@@ -50,6 +50,8 @@ struct TaskModel::Impl {
     std::function<bool(const std::wstring&)> openExisting;
     std::function<void(HWND)> onFlash;
     std::function<void(HWND)> onForeground;
+    MinimizeTarget minimizeTarget;
+    bool minRectLogged = false; // the first answer to HSHELL_GETMINRECT is logged (it shows the route works)
     bool comOwned = false;
     UINT shellHookMsg = 0, readyMsg = 0, restoreMsg = 0;
     std::vector<HWINEVENTHOOK> hooks;
@@ -96,8 +98,10 @@ struct TaskModel::Impl {
     void NoteForeground(HWND fg);
     void MarkDirty();
     void ArmTimer();
-    bool HandleMessage(UINT msg, WPARAM wp, LPARAM lp);
+    bool HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result);
     void OnShellHook(WPARAM code, HWND hwnd);
+    bool AnswerMinRect(SHELLHOOKINFO* info);
+    void RenewShellHook();
     void OnReady();
     void Tick();
 

@@ -38,21 +38,23 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <tuple>
 
 namespace atrium {
 
 namespace {
 
-// A settled change also shows in the bottom bubble, but only while the bar on
-// that display is hidden — its input method entry already shows the glyph
-// otherwise. A fullscreen window in front (a game, a video: it covers the
+// A settled change also shows in the bubble at the caret, but only while the
+// bar on that display is hidden — its input method entry already shows the
+// glyph otherwise. A fullscreen window in front (a game, a video: it covers the
 // screen, not just its work area) keeps the bubble quiet.
-void ShowImeBubble(HWND foreground, const ImeStatus& status)
+void ShowImeBubble(HWND foreground, const ImeStatus& status, const std::optional<RECT>& caret)
 {
     if (!g_app.barOn.value_or(true) || !g_app.ime || !g_app.imeBubble)
         return; // the bar is off with Windows' taskbar back: it shows its own
-    const HMONITOR monitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
+    // The display the caret is on (a window can span two), else the window's.
+    const HMONITOR monitor = caret ? MonitorFromRect(&*caret, MONITOR_DEFAULTTONEAREST) : MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
     Bar* bar = g_app.bar && g_app.bar->Monitor() == monitor ? g_app.bar.get() : nullptr;
     if (!bar)
         for (const auto& secondary : g_app.secondaryBars)
@@ -67,8 +69,8 @@ void ShowImeBubble(HWND foreground, const ImeStatus& status)
         return;
     if (FullScreenInFront(monitor))
         return; // nothing is typed over a fullscreen window
-    g_app.ime->Show(status, info.rcWork, int(info.rcMonitor.bottom));
-    Log(L"ime: %s (layout %08lX) as the bubble", ImeGlyph(status).c_str(), status.layout);
+    g_app.ime->Show(status, caret, info.rcWork, int(info.rcMonitor.bottom));
+    Log(L"ime: %s (layout %08lX) as the bubble, %s", ImeGlyph(status).c_str(), status.layout, caret ? L"at the caret" : L"no caret: at the bottom");
 }
 
 void OnImeSample(ImeWatcher::Sample& sample)
@@ -87,7 +89,7 @@ void OnImeSample(ImeWatcher::Sample& sample)
         g_app.menuBar->SetIme(glyph);
     if (changed) {
         Log(L"ime: %s (layout %08lX)", glyph.c_str(), shown.layout);
-        ShowImeBubble(sample.foreground, shown);
+        ShowImeBubble(sample.foreground, shown, sample.caret);
     }
 }
 
@@ -558,6 +560,8 @@ void ShellIsReady(const wchar_t* why)
 void HandleTaskbarCreated()
 {
     ShellIsReady(L"its taskbar is up");
+    if (g_app.tasks)
+        g_app.tasks->RenewShellHook(); // our answer to where a window minimizes to comes after the new taskbar's
     g_app.trayAdded = false;
     AddTrayIcon();
     if (g_app.tray)

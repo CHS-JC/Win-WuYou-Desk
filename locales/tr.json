@@ -962,7 +962,7 @@
   "Minimize with the genie effect": "Cin efektiyle simge durumuna küçült",
   "Bubble while the bar is hidden": "Çubuk gizliyken baloncuk göster",
   "Input method bubble": "Giriş yöntemi baloncuğu",
-  "While the taskbar is hidden, a glass bubble rises from the bottom of the screen with the new input language, then bursts. Not over full-screen apps.": "Görev çubuğu gizliyken ekranın altından yeni giriş dilini gösteren bir cam baloncuk yükselip kaybolur. Tam ekran uygulamaların üzerinde görünmez.",
+  "While the taskbar is hidden, a switch of input language shows in a small glass bubble under the text cursor, or at the bottom of the screen when the app shows no cursor. Not over full-screen apps.": "Görev çubuğu gizliyken giriş dili değiştiğinde yeni dil, metin imlecinin altında küçük bir cam baloncukta görünür; uygulama imleç göstermiyorsa ekranın altında. Tam ekran uygulamaların üzerinde görünmez.",
   "Keep room for windows": "Pencereler için yer ayır",
   "Maximized windows end above the taskbar. Off: they fill the whole screen and the taskbar floats over them.": "Ekranı kaplayan pencereler görev çubuğunun üstünde biter. Kapalıyken tüm ekranı kaplar ve görev çubuğu üzerlerinde yüzer.",
   "Hide for full-screen apps": "Tam ekran uygulamalar için gizle",

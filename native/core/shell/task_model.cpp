@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -189,8 +190,9 @@ void TaskModel::Impl::ArmTimer()
         timerArmed = true;
 }
 
-bool TaskModel::Impl::HandleMessage(UINT msg, WPARAM wp, LPARAM lp)
+bool TaskModel::Impl::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result)
 {
+    result = 0;
     if (msg == WM_TIMER && wp == kTimerId) {
         KillTimer(ui, kTimerId);
         timerArmed = false;
@@ -213,6 +215,12 @@ bool TaskModel::Impl::HandleMessage(UINT msg, WPARAM wp, LPARAM lp)
         return true;
     }
     if (shellHookMsg && msg == shellHookMsg) {
+        if (wp == HSHELL_GETMINRECT) {
+            // lParam is no window here: the system's SHELLHOOKINFO, the window and its rectangle.
+            result = AnswerMinRect(reinterpret_cast<SHELLHOOKINFO*>(lp)) ? TRUE : FALSE;
+            MarkDirty(); // as every shell hook message does: a window is going down or coming back
+            return true;
+        }
         OnShellHook(wp, reinterpret_cast<HWND>(lp));
         return true;
     }
@@ -240,6 +248,35 @@ void TaskModel::Impl::OnShellHook(WPARAM code, HWND hwnd)
         }
     }
     MarkDirty(); // window created/destroyed/activated/redrawn
+}
+
+// Windows' own minimize and restore animations fly to and from this rectangle (HSHELL_GETMINRECT, asked
+// of every shell hook window in turn while the window goes down or comes back). The window's icon on a
+// bar, so a window goes where it can be found again and comes back out of where it was clicked; a
+// window with no icon keeps the answer Windows already has.
+bool TaskModel::Impl::AnswerMinRect(SHELLHOOKINFO* info)
+{
+    if (!info || !info->hwnd || !minimizeTarget)
+        return false;
+    const std::optional<RECT> icon = minimizeTarget(info->hwnd);
+    if (!icon || icon->right <= icon->left || icon->bottom <= icon->top)
+        return false;
+    info->rc = *icon;
+    if (!minRectLogged) {
+        minRectLogged = true;
+        Log(L"tasks: Windows asked where a window minimizes to; its icon on the bar answers (%ld,%ld %ldx%ld)", icon->left, icon->top,
+            icon->right - icon->left, icon->bottom - icon->top);
+    }
+    return true;
+}
+
+void TaskModel::Impl::RenewShellHook()
+{
+    if (shellHooked)
+        DeregisterShellHookWindow(ui);
+    shellHooked = RegisterShellHookWindow(ui) != FALSE;
+    if (!shellHooked)
+        Log(L"tasks: RegisterShellHookWindow failed again (%lu); no flash notifications, no minimize target", GetLastError());
 }
 
 void TaskModel::Impl::OnReady()
@@ -723,6 +760,10 @@ std::wstring TaskModel::FileLocation(const std::wstring& key) const { return imp
 
 void TaskModel::OnCatalogLoaded() { impl_->iconWorker->RetryFailedIcons(); }
 
-bool TaskModel::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) { return impl_->HandleMessage(msg, wp, lp); }
+bool TaskModel::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) { return impl_->HandleMessage(msg, wp, lp, result); }
+
+void TaskModel::SetMinimizeTarget(MinimizeTarget target) { impl_->minimizeTarget = std::move(target); }
+
+void TaskModel::RenewShellHook() { impl_->RenewShellHook(); }
 
 } // namespace atrium

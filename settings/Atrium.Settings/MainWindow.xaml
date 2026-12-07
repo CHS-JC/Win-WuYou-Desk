@@ -667,7 +667,7 @@
                                                   Toggled="OnImeStatusToggled" Flat="True" />
                                 <local:ToggleTile x:Name="ImeBubbleSwitch" Title="Bubble while the bar is hidden" SwitchName="Input method bubble"
                                                   Toggled="OnImeBubbleToggled" Flat="True"
-                                                  Note="While the taskbar is hidden, a glass bubble rises from the bottom of the screen with the new input language, then bursts. Not over full-screen apps." />
+                                                  Note="While the taskbar is hidden, a switch of input language shows in a small glass bubble under the text cursor, or at the bottom of the screen when the app shows no cursor. Not over full-screen apps." />
                             </StackPanel>
                         </StackPanel>
                         <!-- The status entry: shown, as a ring or as icons -->

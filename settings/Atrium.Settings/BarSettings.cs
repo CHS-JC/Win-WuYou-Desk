@@ -115,7 +115,7 @@ internal sealed partial class BarSettings
     public bool NotifyHideBody { get; set; }           // privacy: no message text, excluded from capture
     public bool NotifyFullscreen { get; set; }         // popups also over full-screen apps (never games)
     public bool ImeStatus { get; set; } = true;        // the status icon shows the foreground window's input language
-    public bool ImeBubble { get; set; } = true;        // with ImeStatus: a bubble from the bottom announces a change while the bar is hidden
+    public bool ImeBubble { get; set; } = true;        // with ImeStatus: while the bar is hidden, a change shows in a small bubble at the text caret
     public bool NotifyListener { get; set; } = true;   // Windows notifications as Atrium cards
     public bool NotifyFeishu { get; set; } = true;     // Feishu messages as Atrium cards (its own popup, read only)
     public bool NotifyWeChat { get; set; } = true;     // WeChat messages as Atrium cards (its chat list, read only)

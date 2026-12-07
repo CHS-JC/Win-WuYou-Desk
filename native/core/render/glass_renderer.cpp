@@ -78,6 +78,15 @@ D3D11_RECT ShapeScissorRect(const GlassParams& p, int w, int h)
             LONG(std::min(float(h), std::ceil(b + m)))};
 }
 
+// Windows' "Animation effects" turned off (Settings > Accessibility > Visual effects): popups fade in
+// and out where they stand instead of growing out of their entry (Apple HIG, Accessibility: with
+// reduced motion, replace movement and scaling with fades). Asked at every pop, so a change applies at once.
+bool MotionReduced()
+{
+    BOOL animate = TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && !animate;
+}
+
 } // namespace
 
 void PopVisual(IDCompositionDevice* device, IDCompositionVisual* visual, bool open, float cx, float cy)
@@ -88,20 +97,29 @@ void PopVisual(IDCompositionDevice* device, IDCompositionVisual* visual, bool op
     if (FAILED(device->CreateScaleTransform(scale.put())) || FAILED(device->CreateAnimation(s.put())) || FAILED(device->CreateAnimation(o.put())) ||
         FAILED(device->CreateEffectGroup(fx.put())))
         return;
+    const bool still = MotionReduced();
     if (open) {
-        SpringTo(s.get(), motion::kPop, 0.92f, 1.0f, 0.6, 12); // a hint past full size, then rest
+        if (!still)
+            SpringTo(s.get(), motion::kPop, 0.92f, 1.0f, 0.6, 12); // a hint past full size, then rest
         EaseOut(o.get(), 0, 0.16, 0.0f, 1.0f);
         o->End(0.16, 1.0f);
     } else {
-        EaseOut(s.get(), 0, 0.13, 1.0f, 0.95f);
-        s->End(0.13, 0.95f);
+        if (!still) {
+            EaseOut(s.get(), 0, 0.13, 1.0f, 0.95f);
+            s->End(0.13, 0.95f);
+        }
         EaseOut(o.get(), 0, 0.12, 1.0f, 0.0f);
         o->End(0.12, 0.0f);
     }
     scale->SetCenterX(cx);
     scale->SetCenterY(cy);
-    scale->SetScaleX(s.get());
-    scale->SetScaleY(s.get());
+    if (still) {
+        scale->SetScaleX(1.0f);
+        scale->SetScaleY(1.0f);
+    } else {
+        scale->SetScaleX(s.get());
+        scale->SetScaleY(s.get());
+    }
     fx->SetOpacity(o.get());
     visual->SetTransform(scale.get());
     visual->SetEffect(fx.get());

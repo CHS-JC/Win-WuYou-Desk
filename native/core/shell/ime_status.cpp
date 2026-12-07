@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cwctype>
 #include <memory>
+#include <optional>
 
 namespace atrium {
 
@@ -40,6 +41,34 @@ HWND FocusWindow(HWND foreground)
             return focus;
     }
     return foreground;
+}
+
+// Where the next key lands: the text caret of the foreground thread, in physical screen px. Only the
+// system caret, which costs one call and crosses into no other process: Win32 edit controls, Qt and
+// the IMM32 paths of Chromium and Electron keep it where their own caret is. The accessible caret
+// (OBJID_CARET, UI Automation) is not asked: it can block on a hung app, and it wakes a browser's
+// accessibility tree, which keeps the browser heavier from then on. None: the bubble goes to the
+// bottom of the display instead.
+std::optional<RECT> CaretRect()
+{
+    GUITHREADINFO info{sizeof(info)};
+    if (!GetGUIThreadInfo(0, &info) || !info.hwndCaret || !IsWindowVisible(info.hwndCaret))
+        return std::nullopt;
+    RECT r = info.rcCaret;
+    if (r.bottom <= r.top)
+        return std::nullopt;
+    // The caret is in the window's client coordinates, in units of its own DPI awareness: convert to
+    // the screen in that awareness, then to physical px, which this per-monitor aware process uses.
+    const DPI_AWARENESS_CONTEXT previous = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(info.hwndCaret));
+    POINT a{r.left, r.top}, b{r.right, r.bottom};
+    const bool mapped = ClientToScreen(info.hwndCaret, &a) && ClientToScreen(info.hwndCaret, &b);
+    if (previous)
+        SetThreadDpiAwarenessContext(previous);
+    if (!mapped)
+        return std::nullopt;
+    LogicalToPhysicalPointForPerMonitorDPI(info.hwndCaret, &a);
+    LogicalToPhysicalPointForPerMonitorDPI(info.hwndCaret, &b);
+    return RECT{a.x, a.y, b.x, b.y};
 }
 
 // The entry's click: an IME on its native script goes to English, otherwise (off, or English) to its
@@ -235,7 +264,7 @@ void ImeWatcher::Run()
             last = status;
         if (status.Empty() || !status.reliable)
             continue; // never announce a read that did not finish
-        PostOwned(window_, message_, 0, std::make_unique<Sample>(Sample{foreground, status}));
+        PostOwned(window_, message_, 0, std::make_unique<Sample>(Sample{foreground, status, CaretRect()}));
     }
 }
 

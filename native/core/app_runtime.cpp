@@ -69,14 +69,20 @@ template<class Panel, class OpenFn> void TogglePopup(Panel& panel, OpenFn open)
     g_app.notes->PanelsChanged();
 }
 
+// Where a window goes down to and comes back from: its app's icon on a bar. The bar on the window's own
+// display first, so with a bar on every display a window goes into the icon beside it rather than across
+// the screens into another one (a minimized window counts as on the display it was restored on). Used by
+// the genie and, through the shell hook, by Windows' own minimize animation.
 std::optional<RECT> GenieIconTarget(HWND window)
 {
-    std::optional<RECT> icon;
+    const HMONITOR own = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    std::optional<RECT> here, elsewhere;
     ForBars([&](Bar& bar) {
-        if (icon || !bar.Visible())
+        if (here || !bar.Visible())
             return;
         for (const TaskItem& item : bar.Items())
             if (std::ranges::find(item.windows, window) != item.windows.end()) {
+                RECT icon;
                 if (bar.Seen()) {
                     icon = bar.EntryRect(item.key);
                 } else {
@@ -84,10 +90,14 @@ std::optional<RECT> GenieIconTarget(HWND window)
                     const LONG cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
                     icon = RECT{cx - 1, cy - 1, cx + 1, cy + 1};
                 }
+                if (bar.Monitor() == own)
+                    here = icon;
+                else if (!elsewhere)
+                    elsewhere = icon;
                 return;
             }
     });
-    return icon;
+    return here ? here : elsewhere;
 }
 
 // Games seen running join Stage Manager's exclusions (stageExcluded), so the settings app lists them.
@@ -558,6 +568,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
             sec->SubmitBarGenieOverlay(std::move(secScene));
         }
     };
+    g_app.tasks->SetMinimizeTarget(GenieIconTarget); // Windows' own minimize goes into the icon too, genie or not
     TaskModel::SetWindowSteps([](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Minimize(w, std::move(step)); },
                               [](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Restore(w, std::move(step)); });
     g_app.status = std::make_unique<SystemStatusReader>(g_app.host, WM_STATUS, WM_VOLUME);
@@ -724,6 +735,8 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.trayPanel.reset(), g_app.tray.reset(), g_app.start.reset();
     g_app.menuBar.reset(), g_app.menu.reset(), g_app.preview.reset();
     TaskModel::SetWindowSteps({}, {});
+    if (g_app.tasks)
+        g_app.tasks->SetMinimizeTarget({}); // Windows' own answer again while the bars go
     if (g_app.genie)
         g_app.genie->SetEnabled(false);
     const ULONGLONG snapshotDeadline = GetTickCount64() + 400;

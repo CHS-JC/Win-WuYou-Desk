@@ -38,13 +38,13 @@ namespace {
 
 LRESULT CALLBACK HostProc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
-    if (g_app.tasks && g_app.tasks->HandleMessage(m, w, l))
-        return 0;
+    LRESULT result = 0;
+    if (g_app.tasks && g_app.tasks->HandleMessage(m, w, l, result))
+        return result;
     if (m == g_app.taskbarCreated && m != 0) {
         HandleTaskbarCreated();
         return 0;
     }
-    LRESULT result = 0;
     if (HandleUiAndStatusMessage(h, m, w, l, result))
         return result;
     if (HandleSystemAndLifecycleMessage(h, m, w, l, result))

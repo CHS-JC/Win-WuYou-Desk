@@ -133,7 +133,6 @@ add_library(atrium_core_lib STATIC
     ui/glass_menu.cpp
     ui/menu_bar.cpp
     ui/ime_bubble.cpp
-    ui/ime_bubble_model.cpp
     ui/launchpad.cpp
     ui/launchpad_categories_ui.cpp
     ui/launchpad_input.cpp

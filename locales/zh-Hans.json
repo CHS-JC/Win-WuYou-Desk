@@ -962,7 +962,7 @@
   "Minimize with the genie effect": "最小化时使用神奇效果",
   "Bubble while the bar is hidden": "任务栏收起时显示泡泡",
   "Input method bubble": "输入法泡泡",
-  "While the taskbar is hidden, a glass bubble rises from the bottom of the screen with the new input language, then bursts. Not over full-screen apps.": "任务栏收起时，切换输入语言会从屏幕底部升起一个玻璃泡泡显示新状态，随后破裂。全屏应用在前时不显示。",
+  "While the taskbar is hidden, a switch of input language shows in a small glass bubble under the text cursor, or at the bottom of the screen when the app shows no cursor. Not over full-screen apps.": "任务栏收起时，切换输入语言会在文字光标下方弹出一个小玻璃泡泡显示新状态；应用没有提供光标位置时，显示在屏幕底部。全屏应用在前时不显示。",
   "Keep room for windows": "为窗口留出位置",
   "Maximized windows end above the taskbar. Off: they fill the whole screen and the taskbar floats over them.": "最大化的窗口停在任务栏上方。关闭后窗口铺满整个屏幕，任务栏浮在窗口上面。",
   "Hide for full-screen apps": "全屏应用时隐藏",

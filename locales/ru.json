@@ -962,7 +962,7 @@
   "Minimize with the genie effect": "Сворачивать с эффектом джинна",
   "Bubble while the bar is hidden": "Пузырёк при скрытой панели",
   "Input method bubble": "Пузырёк способа ввода",
-  "While the taskbar is hidden, a glass bubble rises from the bottom of the screen with the new input language, then bursts. Not over full-screen apps.": "Когда панель задач скрыта, при смене языка ввода со дна экрана поднимается стеклянный пузырёк с новым языком и лопается. Не показывается поверх полноэкранных приложений.",
+  "While the taskbar is hidden, a switch of input language shows in a small glass bubble under the text cursor, or at the bottom of the screen when the app shows no cursor. Not over full-screen apps.": "Когда панель задач скрыта, новый язык ввода появляется в маленьком стеклянном пузырьке под текстовым курсором, а если приложение не показывает курсор, — внизу экрана. Не показывается поверх полноэкранных приложений.",
   "Keep room for windows": "Оставлять место для окон",
   "Maximized windows end above the taskbar. Off: they fill the whole screen and the taskbar floats over them.": "Развёрнутые окна заканчиваются над панелью задач. Если выключено, окна занимают весь экран, а панель задач плавает поверх них.",
   "Hide for full-screen apps": "Скрывать для полноэкранных приложений",

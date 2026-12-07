@@ -121,8 +121,20 @@ public:
     // Reloads failed icons immediately once AppCatalog finishes its initial refresh.
     void OnCatalogLoaded();
 
-    // Forwarded from the UI window procedure; returns true if handled.
-    bool HandleMessage(UINT msg, WPARAM wp, LPARAM lp);
+    // Where a window goes when it minimizes, and comes back from when it is restored. Windows asks the
+    // shell through the shell hook (HSHELL_GETMINRECT) and plays its own animation towards that
+    // rectangle; with Windows' taskbar hidden, its own answer is a button nobody can see. `target` gives
+    // the window's icon on a bar (screen px), or none to leave Windows' answer as it is. It is called on
+    // the UI thread while the system waits (100 ms at most), so it answers from what is at hand.
+    using MinimizeTarget = std::function<std::optional<RECT>(HWND)>;
+    void SetMinimizeTarget(MinimizeTarget target);
+    // The shell restarted (TaskbarCreated): its taskbar has registered its shell hook again, after ours.
+    // Registering again puts Atrium's answer to HSHELL_GETMINRECT after the taskbar's.
+    void RenewShellHook();
+
+    // Forwarded from the UI window procedure; returns true if handled, with the procedure's result in
+    // `result` (HSHELL_GETMINRECT answers TRUE when it set the rectangle).
+    bool HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result);
 
 private:
     struct Impl;
