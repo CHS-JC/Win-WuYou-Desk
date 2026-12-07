@@ -193,6 +193,8 @@ private:
         double flightMs = kGenieFlightMs;
         double dissolveMs = kGenieDissolveMs;
         bool turned = false; // a minimize turned back into a restore (#300): it holds the window as a minimize does
+        double launchedMs = 0.0; // for the log: its first frame, how long after
+        bool framed = false;
     };
 
     static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);

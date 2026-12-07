@@ -21,7 +21,7 @@ constexpr UINT WM_GENIE_PICTURE = WM_APP + 0x5E;
 constexpr UINT WM_GENIE_RESTORE = WM_APP + 0x5F;
 constexpr UINT_PTR kWatchTimer = 0x4751, kIdleTimer = 0x4752, kFreshTimer = 0x4753, kStateTimer = 0x4754, kHwIdleTimer = 0x4755;
 constexpr UINT kWatchMs = 300, kStateMs = 16, kFreshMs = 180, kIdleMs = 4000;
-constexpr ULONGLONG kDrawnMs = 350, kNearMs = 1000, kFarMs = 8000;
+constexpr ULONGLONG kDrawnMs = 200, kNearMs = 1000, kFarMs = 8000;
 constexpr double kRiseLingerMs = 450; // the bar stays up this long after a window has landed in it (or come out)
 constexpr double kHoldMs = 90;
 constexpr int kRows = 64, kBoundsPadPx = 8;
@@ -250,6 +250,8 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
                 }
                 if (r.window == pending_)
                     RunPending();
+                else if (r.window == front_ && r.window != held_)
+                    Watch(); // held now, not on the next watch: a minimize in between would go without it
             }
         } else {
             return false;
@@ -396,7 +398,10 @@ void GenieMinimize::SetEnabled(bool on)
     } else {
         Shutdown();
     }
-    Log(L"genie: %s", on ? L"on" : L"off");
+    ANIMATIONINFO ai{sizeof(ai)};
+    const bool windowsAnimates = !SystemParametersInfoW(SPI_GETANIMATION, sizeof(ai), &ai, 0) || ai.iMinAnimate != 0;
+    // Off, a window that goes down without the genie (not held yet) simply vanishes: worth knowing in a report.
+    Log(L"genie: %s (Windows' own minimize animation %s)", on ? L"on" : L"off", windowsAnimates ? L"on" : L"off");
 }
 
 void GenieMinimize::SetTiming(double flightMs, double dissolveMs)
@@ -748,6 +753,7 @@ void GenieMinimize::LaunchHardwareFlight(HWND window, const CachedPictureHit& hi
         return;
     }
     hwFlights_.push_back(HardwareFlight{id, hit.pictureId, hit.picture, hit.frame, to, window, isRestore, false, false, nowMs, flightMs_, dissolveMs_});
+    hwFlights_.back().launchedMs = nowMs;
     if (!isRestore && waitForCover && window && IsWindow(window)) {
         // The bar's minimize goes down under the layer once it covers the window: Windows' own animation
         // stays off for this window until the flight has landed, even when the next of its app's windows
@@ -870,6 +876,10 @@ void GenieMinimize::OnHardwareFramePresented(uint64_t flightId, uint64_t epoch, 
         return;
     double nowMs = ClockMs();
     if (auto it = std::ranges::find_if(hwFlights_, [flightId](const HardwareFlight& hf) { return hf.id == flightId; }); it != hwFlights_.end()) {
+        if (!it->framed) {
+            it->framed = true;
+            Log(L"genie: %s, first frame %.0f ms after it began", it->isRestore ? L"restore" : L"minimize", nowMs - it->launchedMs);
+        }
         stateMachine_.NotifyCoverPresented(flightId, nowMs);
         if (pourFinished)
             nowMs = std::max(nowMs, it->phaseStartMs + it->flightMs);
