@@ -109,6 +109,9 @@ public:
     // An auto-hidden bar comes up (the Windows key's start menu, startWithBar); it goes again as
     // when the pointer brought it, once nothing keeps it shown.
     void Reveal();
+    // A window pours into its icon or out of it (the genie): an auto-hidden bar comes up for it and stays
+    // until it has landed, as macOS's Dock rises for a minimize. For `ms` (again: longer), then as usual.
+    void HoldUp(UINT ms);
     // Over a game in front (only the Windows key brings the bar there): up without taking the focus from
     // the game, a moment for the pointer to reach it, then gone again when the pointer is not on it.
     // False: it was up already.
@@ -201,7 +204,7 @@ private:
     static constexpr UINT_PTR kAudioFeedbackTimer = 9;
     static constexpr UINT WM_BAR_LAYOUT = WM_APP + 0x71; // defer DPI relayout until SetWindowPos returns
     static constexpr UINT_PTR kTooltipTimer = 1, kFileHoverTimer = 2, kGuardTimer = 3, kSlideTimer = 4, kPointerTimer = 5, kDisplayTimer = 6, kCoverTimer = 7,
-                              kNearTimer = 8, kRenderWatchTimer = 10;
+                              kNearTimer = 8, kRenderWatchTimer = 10, kHoldUpTimer = 11;
     static constexpr UINT kGuardMs = 1000, kPointerMs = 50, kNearMs = 16, kCoverMs = 50, kRenderWatchMs = 1000;
     static constexpr ULONGLONG kRenderHangMs = 3000; // a pass this late: the render thread is stuck (#364, #367's 5 s present)
     static constexpr UINT kTooltipDelayMs = 450, kPreviewSwapMs = 60, kFileHoverDelayMs = 600;
@@ -403,6 +406,7 @@ private:
     // the pointer; `tucked_` slides the bar off the screen, after which its
     // windows are hidden (`slidOut_`).
     bool covered_ = false, revealed_ = false, revealedOverGame_ = false, tucked_ = false, slidOut_ = false;
+    bool heldUp_ = false; // up for a window pouring into or out of its icon (HoldUp)
     // The pointer just above the glass: its place along the bar, and what answers it —
     // the glass rising (hoverRise and riseNear) and the icons magnifying (magnifyNear).
     float nearX_ = -1;

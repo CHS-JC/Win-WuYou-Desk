@@ -148,6 +148,9 @@ public:
     // The bar's click (TaskModel::SetWindowSteps): `minimize` runs once a fresh picture of the window is at
     // hand; `restore` runs when the window has poured back out of its icon. False: not for the genie.
     bool Minimize(HWND window, std::function<void()> minimize);
+    // A window starts pouring into its icon or out of it: `rise(window, ms)` brings an auto-hidden bar
+    // up for the flight (`ms`, the flight and a moment after), so it never pours into thin air.
+    void SetRise(std::function<void(HWND, double)> rise) { rise_ = std::move(rise); }
     bool Restore(HWND window, std::function<void()> restore);
     void SignalSnapshotStop() { snapshots_.SignalStop(); }
     bool WaitSnapshotStop(DWORD timeoutMs) const { return snapshots_.WaitStop(timeoutMs); }
@@ -218,7 +221,9 @@ private:
     void OnHardwareFramePresented(uint64_t flightId, uint64_t epoch, bool pourFinished);
     void OnHardwareDeviceLost(uint64_t epoch);
     void CancelHardwareFlights();
-    void RunPending();            // the bar's minimize, its picture taken (or not in time)
+    void RunPending();            // the bar's minimize, its picture taken (or not in time); then the next queued
+    void RunPendingOne();
+    void Rise(HWND window) const; // its bar up for the flight (rise_)
     void RunRestores();           // flights out of the icon that have landed
     void Paint(Canvas& c);
     bool PaintOne(Canvas& c, Flight& f); // true: done
@@ -232,6 +237,7 @@ private:
     WindowSnapshots snapshots_;
     std::function<std::optional<RECT>(HWND)> target_;
     std::function<bool(HWND)> skip_;
+    std::function<void(HWND, double)> rise_;
     bool enabled_ = false;
     HWINEVENTHOOK hook_ = nullptr, fgHook_ = nullptr;
     HWND front_ = nullptr, held_ = nullptr; // the window in front; the one whose animations are off
@@ -250,6 +256,7 @@ private:
     RECT primedBounds_{};
     ULONGLONG primedUntil_ = 0;
     std::function<void()> pendingMinimize_;
+    std::vector<std::pair<HWND, std::function<void()>>> queued_; // the bar's minimizes after the pending one (an app's windows)
     GenieTransitionLeases transitionLeases_;
     double flightMs_ = kGenieFlightMs;
     double dissolveMs_ = kGenieDissolveMs;

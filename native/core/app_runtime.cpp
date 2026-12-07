@@ -48,6 +48,8 @@
 #include <shellapi.h>
 
 #include <algorithm>
+#include <optional>
+#include <string>
 #include <unordered_set>
 
 namespace atrium {
@@ -69,35 +71,56 @@ template<class Panel, class OpenFn> void TogglePopup(Panel& panel, OpenFn open)
     g_app.notes->PanelsChanged();
 }
 
-// Where a window goes down to and comes back from: its app's icon on a bar. The bar on the window's own
-// display first, so with a bar on every display a window goes into the icon beside it rather than across
-// the screens into another one (a minimized window counts as on the display it was restored on). Used by
-// the genie and, through the shell hook, by Windows' own minimize animation.
-std::optional<RECT> GenieIconTarget(HWND window)
+// The bar a window goes down to and comes back from, and its app's entry there: the bar on the window's
+// own display first, so with a bar on every display a window goes into the icon beside it rather than
+// across the screens into another one (a minimized window counts as on the display it was restored on).
+struct IconSpot {
+    Bar* bar = nullptr;
+    std::wstring key;
+};
+
+std::optional<IconSpot> FindIconSpot(HWND window)
 {
     const HMONITOR own = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-    std::optional<RECT> here, elsewhere;
+    std::optional<IconSpot> here, elsewhere;
     ForBars([&](Bar& bar) {
         if (here || !bar.Visible())
             return;
         for (const TaskItem& item : bar.Items())
             if (std::ranges::find(item.windows, window) != item.windows.end()) {
-                RECT icon;
-                if (bar.Seen()) {
-                    icon = bar.EntryRect(item.key);
-                } else {
-                    const RECT r = bar.BarRect();
-                    const LONG cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
-                    icon = RECT{cx - 1, cy - 1, cx + 1, cy + 1};
-                }
                 if (bar.Monitor() == own)
-                    here = icon;
+                    here = IconSpot{&bar, item.key};
                 else if (!elsewhere)
-                    elsewhere = icon;
+                    elsewhere = IconSpot{&bar, item.key};
                 return;
             }
     });
     return here ? here : elsewhere;
+}
+
+// Where a window goes down to and comes back from: its app's icon on a bar. Auto-hidden, the bar comes up
+// for the genie (RiseForGenie) and the icon is where it will be then: the layout stays while the bar is
+// slid away. Used by the genie and, through the shell hook, by Windows' own minimize animation.
+std::optional<RECT> GenieIconTarget(HWND window)
+{
+    const std::optional<IconSpot> spot = FindIconSpot(window);
+    if (!spot)
+        return std::nullopt;
+    RECT icon = spot->bar->EntryRect(spot->key);
+    if (IsRectEmpty(&icon)) { // not laid out yet: the middle of the bar
+        const RECT r = spot->bar->BarRect();
+        const LONG cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+        icon = RECT{cx - 1, cy - 1, cx + 1, cy + 1};
+    }
+    return icon;
+}
+
+// A window starts pouring into its icon or out of it: the bar with the icon comes up for the flight, as
+// macOS's Dock rises for a minimize, and goes again once it has landed.
+void RiseForGenie(HWND window, double ms)
+{
+    if (const std::optional<IconSpot> spot = FindIconSpot(window))
+        spot->bar->HoldUp(UINT(std::clamp(ms, 100.0, 10000.0)));
 }
 
 // Games seen running join Stage Manager's exclusions (stageExcluded), so the settings app lists them.
@@ -554,6 +577,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
         });
     };
     g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget, [](HWND window) { return g_app.stage && g_app.stage->OwnsMinimize(window); });
+    g_app.genie->SetRise(RiseForGenie);
     g_app.genie->SetHardwareHost(g_app.bar.get());
     g_app.bar->onGenieScene = [](const GenieSceneSnapshot& scene, std::vector<RECT>& cutouts) {
         for (const auto& sec : g_app.secondaryBars) {
