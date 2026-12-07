@@ -730,6 +730,15 @@ void Bar::Reveal()
     UpdateAutoHide();
 }
 
+void Bar::HoldUp(UINT ms)
+{
+    if (!visible_ || BlocksEdgeReveal(hmonitor_))
+        return;
+    heldUp_ = true;
+    SetTimer(input_, kHoldUpTimer, ms, nullptr); // again while held: from now
+    UpdateAutoHide();
+}
+
 bool Bar::RevealOverGame()
 {
     if (!visible_ || !tucked_)
@@ -745,7 +754,7 @@ bool Bar::RevealOverGame()
 
 void Bar::UpdateAutoHide()
 {
-    bool tuck = covered_ && !revealed_ && visible_;
+    bool tuck = covered_ && !revealed_ && !heldUp_ && visible_;
     if (tuck == tucked_)
         return;
     tucked_ = scene_.tucked = tuck;

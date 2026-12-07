@@ -132,6 +132,11 @@ bool Bar::HandleInputTimer(HWND h, WPARAM w)
             WatchNear(); // nothing to answer now: let it fall back
         }
         return true;
+    case kHoldUpTimer:
+        KillTimer(h, kHoldUpTimer);
+        heldUp_ = false;
+        UpdateAutoHide(); // the window has landed: down again unless something else keeps it up
+        return true;
     case kPointerTimer: WatchPointer(); return true;
     case kNearTimer: WatchNear(); return true;
     default: return false;

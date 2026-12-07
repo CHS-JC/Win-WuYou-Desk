@@ -22,6 +22,7 @@ constexpr UINT WM_GENIE_RESTORE = WM_APP + 0x5F;
 constexpr UINT_PTR kWatchTimer = 0x4751, kIdleTimer = 0x4752, kFreshTimer = 0x4753, kStateTimer = 0x4754, kHwIdleTimer = 0x4755;
 constexpr UINT kWatchMs = 300, kStateMs = 16, kFreshMs = 180, kIdleMs = 4000;
 constexpr ULONGLONG kDrawnMs = 350, kNearMs = 1000, kFarMs = 8000;
+constexpr double kRiseLingerMs = 450; // the bar stays up this long after a window has landed in it (or come out)
 constexpr double kHoldMs = 90;
 constexpr int kRows = 64, kBoundsPadPx = 8;
 constexpr size_t kPictureBudget = 128ULL * 1024 * 1024; // pictures of windows not in front stay, for their caption-button minimize
@@ -121,10 +122,12 @@ bool SameSize(const RECT& a, const RECT& b)
 }
 
 // A window covering its whole monitor (fullscreen video, presentations): no layer is laid over it ahead of time.
-bool CoversMonitor(const RECT& frame)
+// A maximized window is not one of them: with Windows' taskbar hidden it covers its monitor too, and the
+// windows people minimize most (an editor, a browser) are maximized; unprepared, their first frame came late.
+bool FullscreenLike(HWND window, const RECT& frame)
 {
     const RECT m = MonitorRect(frame);
-    return frame.left <= m.left && frame.top <= m.top && frame.right >= m.right && frame.bottom >= m.bottom;
+    return !IsZoomed(window) && frame.left <= m.left && frame.top <= m.top && frame.right >= m.right && frame.bottom >= m.bottom;
 }
 
 // An app's own window that can go down: no minimize box asked for, as apps drawing their own title bar
@@ -554,7 +557,7 @@ void GenieMinimize::Prime(HWND window)
         return;
     const std::optional<CachedPictureHit> hit = LookupCachedPicture(window);
     const std::optional<RECT> to = target_ ? target_(window) : std::nullopt;
-    if (!hit || !to || CoversMonitor(hit->frame))
+    if (!hit || !to || FullscreenLike(window, hit->frame))
         return;
     const std::array<HardwareFlight, 1> probe{HardwareFlight{0, hit->pictureId, hit->picture, hit->frame, *to, window}};
     const RECT bounds = CollectFlightBounds(probe, RECT{});
@@ -611,6 +614,8 @@ void GenieMinimize::Minimizing(HWND window)
     }
     eventMs_ = ClockMs();
     const std::optional<CachedPictureHit> hit = LookupCachedPicture(window);
+    if (hit)
+        Rise(window);
     const std::optional<RECT> to = target_ ? target_(window) : std::nullopt;
     Release(window);
     front_ = nullptr;
@@ -628,8 +633,14 @@ void GenieMinimize::Minimizing(HWND window)
 
 bool GenieMinimize::Minimize(HWND window, std::function<void()> minimize)
 {
-    if (!enabled_ || pending_ || !Minimizable(window) || (skip_ && skip_(window)) || !target_ || !target_(window))
+    if (!enabled_ || !Minimizable(window) || (skip_ && skip_(window)) || !target_ || !target_(window))
         return false;
+    if (pending_) {
+        // An app's windows going into its icon together: one after another, each with its fresh picture.
+        if (window != pending_ && std::ranges::none_of(queued_, [window](const auto& q) { return q.first == window; }))
+            queued_.emplace_back(window, std::move(minimize));
+        return true;
+    }
     WindowSnapshotKey key{};
     QueryWindowSnapshotKey(window, 0, key);
     PictureMeta& meta = EnsureProcessMeta(window, key);
@@ -647,12 +658,26 @@ bool GenieMinimize::Minimize(HWND window, std::function<void()> minimize)
 
 void GenieMinimize::RunPending()
 {
+    RunPendingOne();
+    // The next of an app's windows going down together, now that this one is on its way.
+    while (!pending_ && !queued_.empty()) {
+        auto [window, minimize] = std::move(queued_.front());
+        queued_.erase(queued_.begin());
+        if (IsWindow(window) && !IsIconic(window) && !Minimize(window, minimize))
+            minimize(); // no picture for it to pour (or the effect is off): down as Windows does it
+    }
+}
+
+void GenieMinimize::RunPendingOne()
+{
     KillTimer(surface_.Hwnd(), kFreshTimer);
     const HWND window = std::exchange(pending_, nullptr);
     std::function<void()> minimize = std::exchange(pendingMinimize_, nullptr);
     if (!window || !minimize)
         return;
     const std::optional<CachedPictureHit> hit = LookupCachedPicture(window);
+    if (enabled_ && hit)
+        Rise(window);
     const std::optional<RECT> to = target_ ? target_(window) : std::nullopt;
     if (!enabled_ || !hit || !to) {
         Release(window);
@@ -668,11 +693,19 @@ void GenieMinimize::RunPending()
     minimize();
 }
 
+void GenieMinimize::Rise(HWND window) const
+{
+    if (rise_)
+        rise_(window, flightMs_ + dissolveMs_ + kRiseLingerMs);
+}
+
 bool GenieMinimize::Restore(HWND window, std::function<void()> restore)
 {
     if (!enabled_ || (skip_ && skip_(window)))
         return false;
     const std::optional<CachedPictureHit> hit = LookupCachedPicture(window);
+    if (hit)
+        Rise(window);
     const std::optional<RECT> to = target_ ? target_(window) : std::nullopt;
     if (!hit || !to)
         return false;
@@ -715,6 +748,13 @@ void GenieMinimize::LaunchHardwareFlight(HWND window, const CachedPictureHit& hi
         return;
     }
     hwFlights_.push_back(HardwareFlight{id, hit.pictureId, hit.picture, hit.frame, to, window, isRestore, false, false, nowMs, flightMs_, dissolveMs_});
+    if (!isRestore && waitForCover && window && IsWindow(window)) {
+        // The bar's minimize goes down under the layer once it covers the window: Windows' own animation
+        // stays off for this window until the flight has landed, even when the next of its app's windows
+        // going down together takes the hold (Hold) meanwhile.
+        AcquireTransitions(window);
+        hwFlights_.back().restoreTransitions = true;
+    }
     PublishHardwareFlights();
 }
 
