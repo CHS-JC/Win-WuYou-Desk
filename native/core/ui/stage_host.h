@@ -41,11 +41,6 @@ public:
     void SignalSnapshotStop();
     bool WaitSnapshotStop(DWORD timeoutMs) const;
 
-    // The displays Stage Manager has now; Win and an arrow key there, the window in front: true when Stage
-    // Manager did something with it (else Windows' own snapping gets it).
-    std::vector<HMONITOR> Monitors() const;
-    bool WinArrow(DWORD vk, bool shift);
-
     void OnMinimized(HWND window);
     void OnMoveSize(HWND window, bool start);
 

@@ -323,38 +323,6 @@ void StageManager::PaintFlights(Canvas& c)
     }
 }
 
-// Where the stage is in the order of the combinations: a short line in the gap between the cards before
-// and after it (where Win+Up and Win+Down go from).
-void StageManager::PaintStagePlace(Canvas& c)
-{
-    if (entries_.empty())
-        return;
-    auto order = [this](const Entry& e) {
-        for (size_t i = 0; i < recent_.size(); ++i)
-            if (std::ranges::any_of(e.keys, [&](const std::wstring& k) { return HasKey(recent_[i], k); }))
-                return int(i);
-        return -1;
-    };
-    const int slot = int(std::min(slot_, recent_.size()));
-    size_t at = entries_.size(); // the line above this card; past the last, below it
-    for (size_t i = 0; i < entries_.size() && at == entries_.size(); ++i)
-        if (order(entries_[i]) >= slot && (i == 0 || order(entries_[i - 1]) < slot))
-            at = i;
-    const size_t next = std::min(at, entries_.size() - 1);
-    const Entry& e = entries_[next];
-    const D2D1_RECT_F box = Box(e);
-    const float y = at < entries_.size() ? box.top - kStageSlotGap / 2 : box.bottom + kStageSlotGap / 2;
-    const float rv = Reveal(int(next), c.now);
-    const float opacity = e.appear * std::clamp(rv * 1.6f, 0.f, 1.f);
-    if (opacity < 0.004f)
-        return;
-    const float cx = (box.left + box.right) / 2;
-    const float slide = onRight_ ? (size_.width - box.left + 24) * (1 - rv) : -(box.right + 24) * (1 - rv);
-    c.BeginGroup(opacity, 1, cx, y, slide, 0);
-    c.Fill(D2D1::RectF(cx - 17, y - 2, cx + 17, y + 2), 2, D2D1::ColorF(c.theme.accent.r, c.theme.accent.g, c.theme.accent.b, 0.9f));
-    c.EndGroup();
-}
-
 void StageManager::Paint(Canvas& c)
 {
     const bool moving = Animate(c.now);
@@ -368,7 +336,6 @@ void StageManager::Paint(Canvas& c)
                below = more && (wrap || scroll_.Offset() + entries_.size() < scrollCount_);
     for (size_t i = 0; i < entries_.size(); ++i)
         PaintEntry(c, entries_[i], int(i), true, below && i + 1 == entries_.size() ? 1 : above && i == 0 ? -1 : 0);
-    PaintStagePlace(c);
     UpdateRegion(moving);
     if (moving)
         c.Continue();

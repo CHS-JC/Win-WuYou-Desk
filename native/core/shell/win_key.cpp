@@ -26,11 +26,10 @@ INPUT Key(DWORD vk, DWORD scan, bool extended)
 
 } // namespace
 
-void ReplayWinChord(DWORD vk, bool shift)
+void ReplayWinSpace(bool shift)
 {
     const bool winUp = ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000) == 0;
     const bool shiftUp = shift && (GetAsyncKeyState(VK_SHIFT) & 0x8000) == 0;
-    const bool extended = vk != VK_SPACE; // the arrows of the arrow block
     INPUT keys[8]{};
     UINT n = 0;
     auto add = [&](DWORD key, bool ext, bool up) {
@@ -43,8 +42,8 @@ void ReplayWinChord(DWORD vk, bool shift)
         add(VK_LWIN, true, false);
     if (shiftUp)
         add(VK_LSHIFT, false, false);
-    add(vk, extended, false);
-    add(vk, extended, true);
+    add(VK_SPACE, false, false);
+    add(VK_SPACE, false, true);
     if (shiftUp)
         add(VK_LSHIFT, false, true);
     if (winUp)
@@ -90,15 +89,6 @@ WinKey::~WinKey() { KeyboardHook::Instance().Remove(keyToken_); }
 
 void WinKey::SetStartMenuOpen(bool open) { startMenuOpen_.store(open, std::memory_order_release); }
 
-bool WinKey::TakesArrows(HWND front)
-{
-    if (!front)
-        return false;
-    const HMONITOR monitor = MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST);
-    const std::lock_guard l(arrowLock_);
-    return std::ranges::find(arrowMonitors_, monitor) != arrowMonitors_.end();
-}
-
 bool WinKey::OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo)
 {
     auto* self = static_cast<WinKey*>(context);
@@ -113,12 +103,9 @@ bool WinKey::OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down
     const bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0, ctrlAlt = ((GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU)) & 0x8000) != 0;
     const bool digit = down && state.key && vk >= '0' && vk <= '9';
     const bool modified = (freshWin && ctrlAlt) || (digit && (shift || ctrlAlt));
-    // Win+Space and Win+arrows, Shift too (not Ctrl or Alt: Win+Ctrl+arrows stay Windows' desktops; nor
-    // Win+Shift+Left/Right, Windows' move to the next display).
-    const bool arrow = IsArrowKey(vk) && !(shift && (vk == VK_LEFT || vk == VK_RIGHT));
+    // Win+Space, Shift too (not Ctrl or Alt).
     WPARAM take = 0;
-    if (down && !injected && state.key && !IsWindowsKey(vk) && state.use != WinKeyUse::Forwarded && !ctrlAlt &&
-        ((vk == VK_SPACE && self->space_.load(std::memory_order_acquire)) || (arrow && self->TakesArrows(GetForegroundWindow()))))
+    if (down && !injected && vk == VK_SPACE && state.key && state.use != WinKeyUse::Forwarded && !ctrlAlt && self->space_.load(std::memory_order_acquire))
         take = kWinTaken | vk | (shift ? kWinTakenShift : 0);
     const WinKeyAction action = StepWinKey(state, vk, down, winAsync, passThrough, modified, injected, self->alone_, self->numbers_, take, freshWin && shift);
     if (action.maskRelease) {

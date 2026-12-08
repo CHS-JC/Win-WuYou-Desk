@@ -139,8 +139,8 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     g_app.widgetsOn = s.widgets;
 
     const bool keyStart = s.bar && s.winKeyStart && !LowIntegrity(), keyNumbers = s.bar && s.winNumbers && !LowIntegrity();
-    // Win+Space while Atrium shows the input method (its chip says what it switched to), Win+arrows with Stage Manager.
-    const bool keyTaken = (s.imeStatus || g_app.userSettings.stageManager) && !LowIntegrity();
+    // Win+Space while Atrium shows the input method (its chip says what it switched to).
+    const bool keyTaken = s.imeStatus && !LowIntegrity();
     if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || bool(g_app.winKey) != (keyStart || keyNumbers || keyTaken)) {
         g_app.winKey.reset();
         if (keyStart || keyNumbers || keyTaken) {
@@ -528,14 +528,13 @@ void ApplySettings(const Settings& s)
     SyncWinKeyTakes();
 }
 
-// Which Win chords Atrium takes from Windows now: Win+Space while the input method watcher runs, Win+arrows on
-// the displays Stage Manager has.
+// Win+Space is Atrium's while the input method watcher runs and Windows has a language hotkey to press for
+// it (Settings, Input language hot keys); otherwise Windows keeps it, list and all.
 void SyncWinKeyTakes()
 {
     if (!g_app.winKey)
         return;
-    g_app.winKey->SetSpace(g_app.imeOn && g_app.imeWatcher && !g_app.gamePause.paused);
-    g_app.winKey->SetArrowMonitors(g_app.stage && g_app.stage->Enabled() ? g_app.stage->Monitors() : std::vector<HMONITOR>{});
+    g_app.winKey->SetSpace(g_app.imeOn && g_app.imeWatcher && !g_app.gamePause.paused && LanguageHotkey() != 0);
 }
 
 // A popup of the bar's is open: the notification cards keep clear of it.
@@ -787,7 +786,6 @@ void UpdateDesktopMonitor(bool notify)
     const HMONITOR desktop = ResolveDisplay(displays, g_app.desktopDisplay);
     g_app.widgets->SetMonitor(desktop, true);
     g_app.stage->SyncDisplays(displays, true);
-    SyncWinKeyTakes();
     g_app.widgets->SetStageSide(g_app.stage->StageSideOnMonitor(desktop));
     if (notify)
         g_app.notes->PanelsChanged();

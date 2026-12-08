@@ -124,10 +124,6 @@ void StageManager::ActionWorker()
         }
         if (!IsWindow(a.window))
             continue;
-        if (a.kind == Action::Kind::Place) {
-            PlaceWindow(a.window, a.frame);
-            continue;
-        }
         if (a.kind != Action::Kind::MoveBeside) {
             a.kind == Action::Kind::Activate ? TaskModel::ActivateWindowDirect(a.window) : ShowQuietly(a.window);
             continue;
@@ -169,14 +165,7 @@ void StageManager::RemoveKeysFromRecent(const Set& keys)
     for (const std::wstring& k : keys)
         for (Set& old : recent_)
             std::erase(old, k);
-    DropEmptySets();
-}
-
-bool StageManager::DropEmptySets()
-{
-    const size_t before = recent_.size();
-    slot_ = StageDropEmpty(recent_, slot_);
-    return recent_.size() != before;
+    std::erase_if(recent_, [](const Set& set) { return set.empty(); });
 }
 
 void StageManager::ParkReplacedWindows(const Set& keys, Set& left, Set& others)
@@ -230,21 +219,19 @@ void StageManager::ParkReplacedWindows(const Set& keys, Set& left, Set& others)
 }
 
 // `keys` take the stage (or join it: add). Their windows that were put away come back, `front` in
-// front; then every other window up on this screen goes to the strip, all of them together, as the
-// combination that was on the stage: it waits where the stage was in the order, and the combination
-// `keys` came from is on the stage in its place (stage_merge.h).
-void StageManager::Stage(const Set& keys, bool add, HWND front, bool activate, const std::unordered_map<HWND, Pose>* fly, bool before)
+// front; then every other app's windows on this screen go to the strip: windows that were together
+// on the stage move together as one group at the top, and any other visible windows go on cards of
+// their own.
+void StageManager::Stage(const Set& keys, bool add, HWND front, bool activate, const std::unordered_map<HWND, Pose>* fly)
 {
     Unpark(keys, front, activate, fly);
     if (!add) {
         openIntent_.Cancel(); // a different stage supersedes an app launch still waiting for a window
         Set left, others;     // the stage's windows that were up; the rest
         ParkReplacedWindows(keys, left, others);
-        left.insert(left.end(), others.begin(), others.end()); // on the screen together: one combination
-        slot_ = StageSwapCombination(recent_, stage_, slot_, keys, left, before);
-        if (!keys.empty() || !left.empty())
-            Log(L"stage: %s on the stage (%zu of %zu), %zu window(s) to the strip", keys.empty() ? L"the desktop" : keys.front().c_str(), slot_ + 1,
-                recent_.size() + 1, left.size());
+        const std::vector<Set> added = StageApplyReplacedGroups(recent_, stage_, keys, left, others);
+        if (!keys.empty() || !added.empty())
+            Log(L"stage: %s on the stage, %zu set(s) to the strip", keys.empty() ? L"the desktop" : keys.front().c_str(), added.size());
     } else {
         if (!keys.empty())
             Log(L"stage: %s joins the stage", keys.front().c_str());
@@ -448,8 +435,8 @@ bool StageManager::AdoptMinimized()
     for (const std::wstring& k : gone)
         std::erase(stage_, k);
     RemoveKeysFromRecent(gone);
-    for (const std::wstring& k : gone) // each on a card of its own, right after the stage's place
-        recent_.insert(recent_.begin() + ptrdiff_t(std::min(slot_, recent_.size())), Set{k});
+    for (const std::wstring& k : gone)
+        recent_.insert(recent_.begin(), Set{k}); // each on a card of its own
     FlyAdopted(flyIn);
     const bool hasPicture = std::ranges::any_of(flyIn, [&](HWND h) { return Flying(h); });
     if (hasPicture)
@@ -595,7 +582,7 @@ void StageManager::Prune(const std::wstring& keep)
     for (Set& set : recent_)
         std::erase_if(set,
                       [&](const std::wstring& k) { return k != keep && std::ranges::none_of(parked_, [&](const auto& kv) { return kv.second.key == k; }); });
-    DropEmptySets();
+    std::erase_if(recent_, [](const Set& set) { return set.empty(); });
     // Pictures of windows no longer waiting are old by the time they wait again; but not those of the
     // stage's (on their way back from the strip, or up): minimized, they go back with them.
     std::unordered_set<HWND> staged;
@@ -792,7 +779,6 @@ void StageManager::RestoreAll()
             ShowQuietly(h);
     parked_.clear();
     recent_.clear();
-    slot_ = 0;
     stage_.clear();
     pending_.clear();
     for (const auto& [h, p] : pictures_)
