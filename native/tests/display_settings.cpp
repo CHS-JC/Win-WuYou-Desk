@@ -609,6 +609,29 @@ TEST(DisplaySettingsTest, TaskbarReshowGuard)
     EXPECT_TRUE(!guard.Record(12000) && !guard.ShouldBackOff(12000)) << "evicting events older than 2000ms avoids false trip";
 }
 
+TEST(DisplaySettingsTest, NotificationCornerStack)
+{
+    const RECT work{0, 0, 1920, 1040};
+    const float stack = 112 + 2 * 10 + 24; // the card, two peeking edges and a turned card's lift
+    const auto column = notification::TopRightLayout(work, 1, 384, 112, 10, 12, 5);
+    const auto stacked = notification::TopRightLayout(work, 1, 384, 112, 10, 12, 5, 0, stack);
+    EXPECT_TRUE(stacked.rect.right == column.rect.right && stacked.rect.top == column.rect.top && stacked.rect.bottom - stacked.rect.top == 156)
+        << "several new notifications at the top right are one stack, its glass only as tall as the stack";
+    EXPECT_TRUE(stacked.viewHeight == stack && stacked.contentHeight <= stacked.viewHeight) << "a stack never scrolls";
+    const auto one = notification::TopRightLayout(work, 1, 384, 112, 10, 12, 1, 0, stack);
+    EXPECT_TRUE(EqualRect(&one.rect, &stacked.rect)) << "arrivals do not resize the stack's glass";
+    const auto bottomLeft = notification::CornerLayout(work, 1, 384, 112, 10, 12, 4, 54, true, true, stack);
+    EXPECT_TRUE(bottomLeft.rect.left == 12 && bottomLeft.rect.bottom == 1028 && bottomLeft.rect.top == 1028 - 210 && bottomLeft.contentTop == 0)
+        << "at a bottom corner the stack sits at the bottom, its controls below it";
+    const auto list = notification::CornerLayout(work, 1, 384, 112, 10, 12, 4, 54, true, true);
+    EXPECT_TRUE(list.rect.top == 12 && list.rect.bottom == 1028) << "the opened list still takes the corner's full height";
+    const RECT tiny{0, 40, 320, 120};
+    const auto small = notification::TopRightLayout(tiny, 2, 384, 112, 10, 12, 3, 0, stack);
+    EXPECT_TRUE(small.rect.top >= tiny.top && small.rect.bottom <= tiny.bottom) << "a stack too tall for the work area is clamped";
+    EXPECT_TRUE(notification::StackHeight(0, 112, 10) == 0 && notification::StackHeight(1, 112, 10) == 112 && notification::StackHeight(9, 112, 10) == 132)
+        << "a stack shows the card in front and the edges of at most two behind it";
+}
+
 TEST(DisplaySettingsTest, NotificationLayout)
 {
     const RECT work{0, 0, 1920, 1040};

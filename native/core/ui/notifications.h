@@ -1,5 +1,6 @@
 // Notifications at the primary display's top right by default, or above the bar (notifyPlacement).
-// Top-right arrivals push older cards down; the notification centre uses the same position.
+// Several cards are one stack wherever they are: the newest in front, the edges of two more behind
+// it; the wheel turns through it and a click opens the list there (the notification centre).
 // New notices pop up without taking the focus and time out; the bell opens
 // the list, with a capsule like the bar below the cards for its controls,
 // unread marks, dismiss and clear. Senders are internal
@@ -140,7 +141,8 @@ private:
     void OnPopupTimer();
     void OnPopupPresented();
     bool ShowControls(Mode mode) const;
-    bool CanCollapse(Mode mode, bool column) const;
+    bool CanCollapse(Mode mode) const;
+    bool Stacked(Mode mode, size_t shownCount) const; // the cards shown are one stack (else a list)
     size_t LiveCount(Mode mode, size_t shownCount) const;
     void Withdraw(const Notice& withdrawal);
     void ResetView(View& v);
