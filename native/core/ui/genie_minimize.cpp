@@ -41,24 +41,15 @@ constexpr double kPourSettleMs = 100; // the icon stays raised this long past th
 constexpr double kHoldMs = 90;
 constexpr int kRows = 64, kBoundsPadPx = 8;
 constexpr float kStandInPx = 960; // a stand-in picture is drawn at most this many px across
+constexpr size_t kPictureBudget = 128ULL * 1024 * 1024; // pictures of windows not in front stay, for their caption-button minimize
 // A picture stays of every open window, not only of the one in front: any of them can go down or come back
 // without being in front (its minimize button clicked from behind, Win+M, the keyboard, the app itself).
-// Those not in front are kept at most kBackPictureMax px either way (the one in front, at the screen's), and
-// all of them in kBackBudget (KeepToBudget); kPictureBudget is only the ceiling over everything.
-constexpr size_t kPictureBudget = 128ULL * 1024 * 1024;
-constexpr size_t kBackBudget = 32ULL * 1024 * 1024;
-constexpr int kBackPictureMax = 1280;
+// Those not in front are kept at most this many px either way (the one in front, at the screen's).
+constexpr int kBackPictureMax = 2560;
 constexpr ULONGLONG kBackScanMs = 2000; // open windows with no picture of them are looked for this often, one picture each time
 constexpr wchar_t kOverlayClass[] = L"AtriumGenieOverlay";
 
 GenieMinimize* g_genie = nullptr; // the one effect, for its hook
-
-// The bytes a picture `w` x `h` px of a window not in front takes once kept smaller (KeepSmaller)
-size_t BackPictureBytes(LONG w, LONG h)
-{
-    const double scale = std::min(1.0, double(kBackPictureMax) / double(std::max<LONG>(1, std::max(w, h))));
-    return size_t(double(w) * scale) * size_t(double(h) * scale) * 4;
-}
 
 void CALLBACK OnMinimizeStart(HWINEVENTHOOK, DWORD event, HWND h, LONG object, LONG, DWORD, DWORD)
 {
@@ -421,7 +412,6 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
                 else if (r.window == front_)
                     Watch(); // ready now (primed, held), not on the next watch: a minimize in between would go without it
             }
-            KeepToBudget(front_);
         } else {
             return false;
         }
@@ -728,7 +718,6 @@ void GenieMinimize::Watch()
         return true;
     });
     KeepSmaller(root);
-    KeepToBudget(root);
     PictureBackground(root);
     if (primed_ && (primed_ != root || now > primedUntil_))
         Unprime();
@@ -744,7 +733,6 @@ void GenieMinimize::Watch()
         return;
     }
     PictureMeta& meta = EnsureProcessMeta(root, key);
-    meta.frontAt = now;
     const RECT was = meta.frame;
     meta.frame = Frame(root);
     // Up in front: a picture of it is no longer one of it gone down. Not while it goes down under its picture
@@ -810,39 +798,12 @@ bool GenieMinimize::InFlight(HWND window) const
            std::ranges::any_of(hwFlights_, [window](const HardwareFlight& f) { return f.window == window; });
 }
 
-bool GenieMinimize::InUse(HWND window, HWND front) const
-{
-    return window == front || window == pending_ || window == forward_ || window == primed_ || window == held_ || window == deferred_.window ||
-           std::ranges::any_of(queued_, [window](const auto& q) { return q.first == window; }) || InFlight(window);
-}
-
-size_t GenieMinimize::BackBytes(HWND front, HWND* drop) const
-{
-    size_t bytes = 0;
-    std::pair<bool, ULONGLONG> first{true, ~0ULL}; // (gone down, last in front): the lowest goes first
-    if (drop)
-        *drop = nullptr;
-    pictureCache_.ForEach([&](const WindowPictureCache::Entry& e) {
-        const HWND h = e.key.window;
-        if (InUse(h, front))
-            return;
-        bytes += std::min(e.byteSize, BackPictureBytes(e.picture->width, e.picture->height));
-        const auto meta = pictureMeta_.find(h);
-        const std::pair<bool, ULONGLONG> rank{IsIconic(h) != FALSE, meta != pictureMeta_.end() ? meta->second.frontAt : 0};
-        if (drop && (!*drop || rank < first)) {
-            *drop = h;
-            first = rank;
-        }
-    });
-    return bytes;
-}
-
 // Each picture of a window not in front is looked at once: a larger one than kBackPictureMax is made smaller
 // on the snapshot worker (the result replaces it, WM_GENIE_PICTURE), so many windows' pictures fit the budget.
 void GenieMinimize::KeepSmaller(HWND front)
 {
     for (auto& [h, meta] : pictureMeta_) {
-        if (meta.pictureId == 0 || meta.shrunkFrom == meta.pictureId || InUse(h, front))
+        if (h == front || h == pending_ || h == forward_ || meta.pictureId == 0 || meta.shrunkFrom == meta.pictureId || InFlight(h))
             continue;
         meta.shrunkFrom = meta.pictureId;
         const WindowPictureCache::Entry* e = pictureCache_.Find(h, meta.key.pid, meta.key.creationTime);
@@ -850,18 +811,6 @@ void GenieMinimize::KeepSmaller(HWND front)
             continue;
         meta.shrinkGen = ++nextShrinkGen_;
         snapshots_.RequestShrink(h, meta.shrinkGen, e->picture, kBackPictureMax);
-    }
-}
-
-// Pictures of windows not in front keep to kBackBudget, each counted as it will be once kept smaller. Over it,
-// one of an open window goes first (it can be taken again from behind), the one longest out of the front; one
-// of a window gone down goes last (it cannot: it is what comes back out of the icon).
-void GenieMinimize::KeepToBudget(HWND front)
-{
-    HWND drop = nullptr;
-    while (BackBytes(front, &drop) > kBackBudget && drop) {
-        pictureCache_.Erase(drop);
-        Log(L"genie: picture of %p dropped (pictures of windows not in front over %u MB)", drop, unsigned(kBackBudget >> 20));
     }
 }
 
@@ -894,7 +843,9 @@ void GenieMinimize::PictureBackground(HWND front)
         // Only into room the budget has: pictures from behind never push out others (nor each other, round
         // and round); one that will not come is given up on here, and tried again only once it is in front.
         const LONG w = frame.right - frame.left, hh = frame.bottom - frame.top;
-        if (w <= 0 || hh <= 0 || BackBytes(front) + BackPictureBytes(w, hh) > kBackBudget)
+        const double scale = std::min(1.0, double(kBackPictureMax) / double(std::max<LONG>(1, std::max(w, hh))));
+        const size_t bytes = size_t(double(w) * scale) * size_t(double(hh) * scale) * 4;
+        if (w <= 0 || hh <= 0 || pictureCache_.TotalBytes() + bytes > pictureCache_.MaxBytes())
             continue;
         WindowSnapshotKey key{};
         if (!QueryWindowSnapshotKey(h, 0, key))
