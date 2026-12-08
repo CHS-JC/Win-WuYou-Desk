@@ -152,24 +152,8 @@ void HandleTrayCallback(WPARAM w, LPARAM l)
     }
 }
 
-// Win+Space: Windows switches the input language by its own hotkey, without its list; Atrium's chip shows
-// the new one (ImeWatcher). Without a watcher it goes back to Windows.
-static void HandleWinTaken(DWORD vk, bool shift)
-{
-    if (vk == VK_SPACE && g_app.imeWatcher) {
-        g_app.imeWatcher->NextLanguage(shift, WM_IME_CYCLE);
-        return;
-    }
-    Log(L"winkey: Win+%sSpace back to Windows", shift ? L"Shift+" : L"");
-    ReplayWinSpace(shift);
-}
-
 void HandleWinKeyMessage(WPARAM w)
 {
-    if (w & kWinTaken) {
-        HandleWinTaken(DWORD(w & 0xFFFF), (w & kWinTakenShift) != 0);
-        return;
-    }
     Bar* bar = WinKeyBar();
     if (!bar)
         return;
@@ -602,7 +586,6 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
             OnImeSample(*sample);
         return true;
     case WM_WIN_KEY: HandleWinKeyMessage(w); return true;
-    case WM_IME_CYCLE: ReplayWinSpace(w != 0); return true; // Win+Space switched nothing: Windows' own, list and all
     case WM_NOTICE: HandleNoticeMessage(l); return true;
     case WM_BADGES: HandleBadgesMessage(); return true;
     case WM_CATALOG: HandleCatalogMessage(w == 0); return true;

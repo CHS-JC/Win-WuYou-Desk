@@ -26,31 +26,6 @@ INPUT Key(DWORD vk, DWORD scan, bool extended)
 
 } // namespace
 
-void ReplayWinSpace(bool shift)
-{
-    const bool winUp = ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000) == 0;
-    const bool shiftUp = shift && (GetAsyncKeyState(VK_SHIFT) & 0x8000) == 0;
-    INPUT keys[8]{};
-    UINT n = 0;
-    auto add = [&](DWORD key, bool ext, bool up) {
-        keys[n] = Key(key, MapVirtualKeyW(UINT(key), MAPVK_VK_TO_VSC), ext);
-        if (up)
-            keys[n].ki.dwFlags |= KEYEVENTF_KEYUP;
-        ++n;
-    };
-    if (winUp)
-        add(VK_LWIN, true, false);
-    if (shiftUp)
-        add(VK_LSHIFT, false, false);
-    add(VK_SPACE, false, false);
-    add(VK_SPACE, false, true);
-    if (shiftUp)
-        add(VK_LSHIFT, false, true);
-    if (winUp)
-        add(VK_LWIN, true, true);
-    SendInput(n, keys, sizeof(INPUT));
-}
-
 bool IsSystemStartMenuWindow(HWND window)
 {
     if (!window || !IsWindowVisible(window))
@@ -100,14 +75,9 @@ bool WinKey::OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down
     const bool startOpen = self->startMenuOpen_.load(std::memory_order_acquire);
     const HWND fg = (freshWin && !startOpen) ? GetForegroundWindow() : nullptr;
     const bool passThrough = fg != nullptr && (WindowHasHigherIntegrity(fg) || IsSystemStartMenuWindow(fg));
-    const bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0, ctrlAlt = ((GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU)) & 0x8000) != 0;
-    const bool digit = down && state.key && vk >= '0' && vk <= '9';
-    const bool modified = (freshWin && ctrlAlt) || (digit && (shift || ctrlAlt));
-    // Win+Space, Shift too (not Ctrl or Alt).
-    WPARAM take = 0;
-    if (down && !injected && vk == VK_SPACE && state.key && state.use != WinKeyUse::Forwarded && !ctrlAlt && self->space_.load(std::memory_order_acquire))
-        take = kWinTaken | vk | (shift ? kWinTakenShift : 0);
-    const WinKeyAction action = StepWinKey(state, vk, down, winAsync, passThrough, modified, injected, self->alone_, self->numbers_, take, freshWin && shift);
+    const bool modified = (freshWin || (down && state.key && vk >= '0' && vk <= '9')) &&
+                          ((GetAsyncKeyState(VK_SHIFT) | GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU)) & 0x8000) != 0;
+    const WinKeyAction action = StepWinKey(state, vk, down, winAsync, passThrough, modified, injected, self->alone_, self->numbers_);
     if (action.maskRelease) {
         // Keep the placeholder and release in a single batch. If Windows blocks
         // SendInput (for example after a focus change), pass the physical release.
