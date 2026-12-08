@@ -1052,6 +1052,9 @@ bool GenieMinimize::Minimize(HWND window, std::function<void()> minimize)
     Arm(meta.frame);
     pending_ = window;
     pendingMinimize_ = std::move(minimize);
+    // The overlay made ready over it (its swap chain, the picture there is) while the fresh one is taken:
+    // the flight's first frame is then one draw and one present, over the window before it goes.
+    Prime(window);
     snapshots_.Request(window, 64, 64, 0, LargePictureMax(window), true);
     SetTimer(surface_.Hwnd(), kFreshTimer, kFreshMs, nullptr);
     return true;
@@ -1090,7 +1093,7 @@ void GenieMinimize::RunPendingOne()
     pictureMeta_[window].poured = true;
     if (hardwareHost_) {
         eventMs_ = ClockMs();
-        LaunchHardwareFlight(window, *hit, *to, std::move(minimize), false, true);
+        LaunchHardwareFlight(window, *hit, *to, std::move(minimize), false, true, kGenieDockCoverTimeoutMs);
         return;
     }
     minimize();
@@ -1135,7 +1138,8 @@ bool GenieMinimize::Restore(HWND window, std::function<void()> restore)
     return true;
 }
 
-void GenieMinimize::LaunchHardwareFlight(HWND window, const CachedPictureHit& hit, const RECT& to, std::function<void()> cb, bool isRestore, bool waitForCover)
+void GenieMinimize::LaunchHardwareFlight(HWND window, const CachedPictureHit& hit, const RECT& to, std::function<void()> cb, bool isRestore, bool waitForCover,
+                                         double coverTimeoutMs)
 {
     const bool ready = PrepareHardwareFlightLaunch(
         cb,
@@ -1159,7 +1163,7 @@ void GenieMinimize::LaunchHardwareFlight(HWND window, const CachedPictureHit& hi
                 stateMachine_.Cancel(fr.id);
     const bool turns = isRestore && stateMachine_.TurnsBack(window);
     const uint64_t id = isRestore ? stateMachine_.BeginRestore(window, nowMs, std::move(cb)) :
-                                    stateMachine_.BeginMinimize(window, nowMs, std::move(cb), waitForCover, waitForCover);
+                                    stateMachine_.BeginMinimize(window, nowMs, std::move(cb), waitForCover, waitForCover, coverTimeoutMs);
     // The window's flight under way goes on (turned back, or already pouring out): no second one (#300).
     if (const auto it = std::ranges::find_if(hwFlights_, [id](const HardwareFlight& hf) { return hf.id == id; }); it != hwFlights_.end()) {
         if (turns) {

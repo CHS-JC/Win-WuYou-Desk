@@ -369,6 +369,22 @@ TEST(GenieMeshTest, GenieFlightStateMachine)
         EXPECT_EQ(minCount, 1) << "timeout minimize runs strictly once";
     }
 
+    // 2b. The bar's click waits longer for its cover (kGenieDockCoverTimeoutMs), its own entry only.
+    {
+        atrium::GenieFlightStateMachine sm;
+        int dockCount = 0, buttonCount = 0;
+        sm.BeginMinimize(w1, 10.0, [&] { ++dockCount; }, true, true, atrium::kGenieDockCoverTimeoutMs);
+        sm.BeginMinimize(w2, 10.0, [&] { ++buttonCount; }, true, true);
+        for (const auto& fn : sm.Tick(10.0 + atrium::kGenieCoverTimeoutMs))
+            fn();
+        EXPECT_EQ(buttonCount, 1) << "the default wait is unchanged";
+        EXPECT_EQ(dockCount, 0) << "the bar's click still waits for its picture over the window";
+        EXPECT_TRUE(sm.Tick(9.0 + atrium::kGenieDockCoverTimeoutMs).empty());
+        for (const auto& fn : sm.Tick(10.0 + atrium::kGenieDockCoverTimeoutMs))
+            fn();
+        EXPECT_EQ(dockCount, 1) << "it goes down at its own timeout at the latest";
+    }
+
     // 3. Restore flow: pours out, fires restore once, waits for restoreObserved or bounded max hold, dissolves.
     {
         atrium::GenieFlightStateMachine sm;

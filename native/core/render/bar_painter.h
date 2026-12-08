@@ -115,6 +115,16 @@ struct BarAnimation {
     bool MusicOnly() const { return music && !glass && !body; }
 };
 
+// An app's icon where the bar last drew it (window px, after its bounce, its lift and the bar's slide):
+// the genie draws it again over a window going into it or coming out of it, so the icon stays in front.
+struct BarDrawnIcon {
+    std::wstring key;
+    D2D1_RECT_F rect{};
+    std::shared_ptr<const IconImage> image;
+    uint64_t imageId = 0;
+    float opacity = 1;
+};
+
 class BarPainter {
 public:
     BarPainter(ID2D1DeviceContext2* d2d, IDWriteFactory3* dwrite);
@@ -133,6 +143,8 @@ public:
     // presents just composite the cached layer.
     void Draw(ID2D1DeviceContext2* d2d, const BarScene& scene, Ink ink, const std::wstring& time, const std::wstring& date, const std::wstring& contentKey,
               BarAnimation anim, bool forceBody = false);
+    // The apps' icons as the last Draw put them on the window.
+    std::vector<BarDrawnIcon> DrawnIcons() const;
 
 private:
     void DrawContent(ID2D1DeviceContext2* d2d, const BarScene& scene, Ink ink, const std::wstring& time, const std::wstring& date);
@@ -213,6 +225,8 @@ private:
     std::map<std::wstring, Motion> motion_;
     std::map<uint64_t, winrt::com_ptr<ID2D1Bitmap1>> bitmaps_;
     std::vector<uint64_t> usedBitmaps_; // scratch storage for one DrawContent
+    std::vector<BarDrawnIcon> drawnIcons_; // the apps' icons in the content (DrawContent), placed at drawnAt_ (Draw)
+    D2D1_POINT_2F drawnAt_{};
     std::map<std::tuple<int, int, std::wstring>, winrt::com_ptr<IDWriteTextFormat>> formats_;
     double lastMs_ = 0;
     BarEdge lastEdge_ = BarEdge::Bottom, layerEdge_ = BarEdge::Bottom;
