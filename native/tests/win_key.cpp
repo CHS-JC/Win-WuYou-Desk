@@ -110,9 +110,9 @@ TEST(WinKeyTest, TakenKeys)
     EXPECT_TRUE(a.swallow) << "its repeats stay kept";
     EXPECT_FALSE(a.notify) << "its repeats are not posted again";
     EXPECT_TRUE(key(VK_SPACE, false, true).swallow) << "its release stays kept";
-    a = key(VK_DOWN, true, true, kWinTaken | VK_DOWN);
-    EXPECT_TRUE(a.notify) << "another key taken in the same chord is posted";
-    EXPECT_TRUE(key(VK_DOWN, false, true).swallow);
+    a = key(VK_SPACE, true, true, space);
+    EXPECT_TRUE(a.notify) << "Space again with Win still held is posted again (one step further)";
+    EXPECT_TRUE(key(VK_SPACE, false, true).swallow);
     a = key(VK_LWIN, false, true);
     EXPECT_TRUE(a.maskRelease) << "no Start menu after a chord Atrium took";
     EXPECT_FALSE(a.notify) << "no Start menu after a chord Atrium took";

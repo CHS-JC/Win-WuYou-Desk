@@ -1,8 +1,8 @@
 // Pass the physical Windows key down to the next hook so third-party shortcuts
 // can see it. If it comes up alone, mask the system Start menu and release the
 // key before opening Atrium Start. Ordinary combinations stay physical, except
-// the ones Atrium takes (Win+Space, Win+arrows): kept from Windows with their
-// release, posted, and the Windows key's release masked (no Start menu).
+// the one Atrium takes (Win+Space): kept from Windows with its release, posted,
+// and the Windows key's release masked (no Start menu).
 #pragma once
 
 #include <windows.h>
@@ -10,9 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <mutex>
 #include <string_view>
-#include <vector>
 
 namespace atrium {
 
@@ -22,7 +20,6 @@ enum class WinKeyUse { Alone, Forwarded, BarDigit, Taken };
 constexpr WPARAM kWinTaken = 0x10000, kWinTakenShift = 0x20000;
 
 inline bool IsShiftKey(DWORD vk) { return vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT; }
-inline bool IsArrowKey(DWORD vk) { return vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN; }
 
 struct WinKeyAction {
     bool swallow = false, notify = false, maskRelease = false;
@@ -61,9 +58,9 @@ inline bool IsSystemStartMenuProcessName(std::wstring_view name)
 
 bool IsSystemStartMenuWindow(HWND window);
 
-// A Win chord Atrium took and then leaves to Windows after all: sent again as Atrium's own keys (the
-// hook lets them through), with the Windows key around it if it is up by now, and Shift if asked.
-void ReplayWinChord(DWORD vk, bool shift);
+// Win+Space taken and then left to Windows after all: sent again as Atrium's own keys (the hook lets
+// them through), with the Windows key around it if it is up by now, and Shift if asked.
+void ReplayWinSpace(bool shift);
 
 inline bool IsWindowsKey(DWORD vk) { return vk == VK_LWIN || vk == VK_RWIN; }
 
@@ -116,7 +113,7 @@ inline WinKeyAction StepWinKey(WinKeyState& s, DWORD vk, bool down, bool winAsyn
     }
     if (!down || !s.key || s.use == WinKeyUse::Forwarded)
         return {};
-    if (IsShiftKey(vk) && !injected) { // Shift on its own leaves the chord open (Win+Shift+Space, Win+Shift+arrow)
+    if (IsShiftKey(vk) && !injected) { // Shift on its own leaves the chord open (Win+Shift+Space)
         s.shifted = true;
         return {};
     }
@@ -139,7 +136,7 @@ inline WinKeyAction StepWinKey(WinKeyState& s, DWORD vk, bool down, bool winAsyn
 class WinKey {
 public:
     // Posts `msg` to `notify`: wParam 0 when the Windows key was pressed alone
-    // (if `alone`), 1..10 for Win + 1..9, 0 (if `numbers`), kWinTaken | key for a key taken (SetSpace, SetArrowMonitors).
+    // (if `alone`), 1..10 for Win + 1..9, 0 (if `numbers`), kWinTaken | VK_SPACE for Win+Space taken (SetSpace).
     WinKey(HWND notify, UINT msg, bool alone, bool numbers);
     ~WinKey();
     WinKey(const WinKey&) = delete;
@@ -148,23 +145,14 @@ public:
     void SetStartMenuOpen(bool open);
     // Win+Space (and Win+Shift+Space) taken: Atrium switches the input language itself.
     void SetSpace(bool on) { space_.store(on, std::memory_order_release); }
-    // Win+arrows (with Shift too) taken while the window in front is on one of these displays (Stage Manager's).
-    void SetArrowMonitors(std::vector<HMONITOR> monitors)
-    {
-        const std::lock_guard l(arrowLock_);
-        arrowMonitors_ = std::move(monitors);
-    }
 
 private:
     static bool OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo);
     HWND notify_;
     UINT msg_;
-    bool TakesArrows(HWND front);
     bool alone_, numbers_;
     std::atomic<bool> startMenuOpen_{false};
     std::atomic<bool> space_{false};
-    std::mutex arrowLock_;
-    std::vector<HMONITOR> arrowMonitors_;
     WinKeyState state_;
     int keyToken_ = 0; // the shared hook's registration
 };

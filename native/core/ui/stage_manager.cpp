@@ -110,7 +110,7 @@ void StageManager::SetExcluded(std::vector<std::wstring> apps)
     touched |= std::erase_if(stage_, [&](const std::wstring& key) { return StageAppExcluded(excluded_, key); }) > 0;
     for (Set& set : recent_)
         touched |= std::erase_if(set, [&](const std::wstring& key) { return StageAppExcluded(excluded_, key); }) > 0;
-    touched |= DropEmptySets();
+    touched |= std::erase_if(recent_, [](const Set& set) { return set.empty(); }) > 0;
     touched |= std::erase_if(pending_, [&](const std::wstring& key) { return StageAppExcluded(excluded_, key); }) > 0;
     const size_t beforeUp = up_.size();
     ReleaseExcludedUpWindows();
@@ -146,7 +146,6 @@ void StageManager::SuspendStage()
         for (HWND h : ParkedInOrder())
             suspendedState_.parked.push_back({reinterpret_cast<uintptr_t>(h), parked_.at(h).key, windowPid(h)});
         suspendedState_.sets = recent_;
-        suspendedState_.slot = slot_;
         suspendedStage_.clear();
         for (const std::wstring& k : stage_) {
             for (const TaskItem& t : items_) {
@@ -191,7 +190,6 @@ void StageManager::SuspendStage()
     flights_.clear();
     parked_.clear();
     recent_.clear();
-    slot_ = 0;
     stage_.clear();
     pending_.clear();
     items_.clear();
@@ -295,7 +293,6 @@ void StageManager::ResumeStage()
     if (needDownTimer)
         SetTimer(surface_.Hwnd(), kDownTimer, kDownMs, nullptr);
     recent_ = std::move(plan.recent);
-    slot_ = std::min(state.slot, recent_.size());
     stage_ = std::move(plan.stage);
     Update(tasks_.Snapshot(true));
     Rebuild();
@@ -443,7 +440,7 @@ void StageManager::ReleaseWindow(HWND window)
     changed |= std::erase_if(pending_, matches) > 0;
     for (Set& set : recent_)
         changed |= std::erase_if(set, matches) > 0;
-    changed |= DropEmptySets();
+    changed |= std::erase_if(recent_, [](const Set& set) { return set.empty(); }) > 0;
     if (!changed)
         return;
     Rebuild();
@@ -538,8 +535,8 @@ void StageManager::Update(const std::vector<TaskItem>& items)
     UpdateIconVersions(items);
     BuildTaskItems(items, root);
     coveredAt_ = 0; // windows moved: look again
-    // A window put away that came back some other way (the bar, Alt+Tab, a notification) keeps its
-    // place in its combination for a moment: in front, it brings the combination back with it.
+    // A window put away that came back some other way (the bar, Alt+Tab, a notification) keeps its place
+    // in its set for a moment: in front, it brings the rest of its set back with it.
     std::wstring cameBack;
     if (root && !IsIconic(root))
         if (auto it = parked_.find(root); it != parked_.end())
@@ -551,26 +548,31 @@ void StageManager::Update(const std::vector<TaskItem>& items)
     if (!pending_.empty() && GetTickCount64() > pendingUntil_)
         pending_.clear();
     auto active = std::ranges::find_if(items_, [](const TaskItem& t) { return t.active; });
-    // A window in front, on this screen, not on the stage. One of a waiting combination: all of the
-    // combination takes the stage (the one there waits in its place). Any other (a window just opened,
-    // one that was there before): it joins the stage, nothing goes. Not while a combination picked in
-    // the strip is on its way to the front.
+    // A window in front, on this screen, of an app not on the stage: its set takes the stage. Not
+    // while a set picked in the strip is on its way to the front.
     if (active != items_.end() && root && root != dragWindow_ && !IsIconic(root) && OnMonitor(root, monitor_) && !Transient(root)) {
         if (pending_.empty() || HasKey(pending_, active->key)) {
             pending_.clear();
             if (!HasKey(stage_, active->key)) {
-                const bool waiting = std::ranges::any_of(recent_, [&](const Set& set) { return HasKey(set, active->key); });
-                Stage(waiting ? SetOf(active->key) : Set{active->key}, !waiting, root, false);
+                // Another window of an app on the stage (a chat opened from the main window) joins
+                // it; the app's other windows stay up.
+                const std::wstring app = AppKeyOf(active->key);
+                const bool sameApp = std::ranges::any_of(stage_, [&](const std::wstring& k) { return AppKeyOf(k) == app; });
+                const Set keys = sameApp ? Set{active->key} : SetOf(active->key);
+                // The rest of its set flies out of its card, as if the card had been clicked.
+                std::unordered_map<HWND, Pose> from;
+                for (const Entry& e : entries_)
+                    if (std::ranges::any_of(e.keys, [&](const std::wstring& k) { return HasKey(keys, k); }))
+                        for (HWND h : e.windows)
+                            if (Pose pose; h != root && StripPose(h, pose))
+                                from[h] = pose;
+                Stage(keys, sameApp, root, false, &from);
                 MoveBeside(root); // a window taking the stage over the strip moves beside it
             }
         }
     }
-    if (!cameBack.empty() && std::ranges::any_of(recent_, [&](const Set& set) { return HasKey(set, cameBack); }) &&
-        std::ranges::none_of(parked_, [&](const auto& kv) { return kv.second.key == cameBack; })) {
-        RemoveKeysFromRecent(Set{cameBack}); // it did not come to the front after all: it is up, on its own
-        if (!HasKey(stage_, cameBack))
-            stage_.push_back(cameBack);
-    }
+    if (!cameBack.empty() && std::ranges::none_of(parked_, [&](const auto& kv) { return kv.second.key == cameBack; }))
+        RemoveKeysFromRecent(Set{cameBack}); // up on its own, not in front: no longer waiting
     AdoptMinimized(); // the stage's windows as they are now, ready to be minimized
     Rebuild();
 }
@@ -657,7 +659,6 @@ StageDisplaySavedState StageManager::ExportState() const
     for (HWND h : ParkedInOrder())
         state.parked.push_back({reinterpret_cast<uintptr_t>(h), parked_.at(h).key});
     state.sets = recent_;
-    state.slot = slot_;
     return state;
 }
 
@@ -690,8 +691,7 @@ void StageManager::LoadState(const StageDisplaySavedState& state)
             recent_.push_back(Set{p.key});
     for (Set& set : recent_)
         std::erase_if(set, [&](const std::wstring& k) { return std::ranges::none_of(parked_, [&](const auto& kv) { return kv.second.key == k; }); });
-    slot_ = std::min(state.slot, recent_.size());
-    DropEmptySets();
+    std::erase_if(recent_, [](const Set& set) { return set.empty(); });
 }
 
 bool StageManager::OnTimerMessage(WPARAM w)

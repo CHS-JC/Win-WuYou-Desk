@@ -272,92 +272,50 @@ TEST(StageScrollTest, PictureScheduleAndBackoff)
     EXPECT_TRUE(ShouldTakeStagePicture(true, true, 0, 2000, 1500)) << "steady refresh on buttons is 1500 ms";
 }
 
-TEST(StageScrollTest, CombinationsKeepTheirOrder)
+TEST(StageScrollTest, ReplacePreservesMultiWindowGroup)
 {
     using Set = std::vector<std::wstring>;
-    const Set a{L"a.exe|1", L"b.exe|2"}, c{L"c.exe|3"}, d{L"d.exe|4"};
 
-    // 1. Down: the combination after the stage takes it; the stage's windows wait together where it was.
-    Set stage = a;
-    std::vector<Set> recent = {c, d};
-    size_t slot = StageSwapCombination(recent, stage, 0, c, {L"b.exe|2", L"a.exe|1"});
-    EXPECT_EQ(stage, c) << "the combination picked takes the stage";
-    EXPECT_EQ(recent, (std::vector<Set>{{L"b.exe|2", L"a.exe|1"}, d})) << "the windows that were up wait together, in the stage's place";
-    EXPECT_EQ(slot, 1u) << "the stage is where its combination was";
+    // 1. Switching from a 2-window active group {A, B} to {C} keeps {A, B} together as one group.
+    Set stage = {L"a.exe|1", L"b.exe|2"};
+    std::vector<Set> recent = {{L"c.exe|3"}, {L"d.exe|4"}};
+    auto added = StageApplyReplacedGroups(recent, stage, {L"c.exe|3"}, {L"a.exe|1", L"b.exe|2"}, {});
+    EXPECT_EQ(added, (std::vector<Set>{{L"a.exe|1", L"b.exe|2"}})) << "parked stage group stays unified";
+    EXPECT_EQ(stage, (Set{L"c.exe|3"})) << "target group takes the stage";
+    EXPECT_EQ(recent, (std::vector<Set>{{L"a.exe|1", L"b.exe|2"}, {L"d.exe|4"}})) << "prior 2-window group moves to front of strip intact";
 
-    // 2. And back up: the order is the same as before, not the most recent first.
-    const Set back = recent[0];
-    slot = StageSwapCombination(recent, stage, slot, back, c);
-    EXPECT_EQ(stage, (Set{L"b.exe|2", L"a.exe|1"}));
-    EXPECT_EQ(recent, (std::vector<Set>{c, d}));
-    EXPECT_EQ(slot, 0u);
+    // 2. Switching to the desktop keeps {A, B} together in recent.
+    stage = {L"a.exe|1", L"b.exe|2"};
+    recent = {{L"d.exe|4"}};
+    added = StageApplyReplacedGroups(recent, stage, {}, {L"b.exe|2", L"a.exe|1"}, {});
+    EXPECT_EQ(added, (std::vector<Set>{{L"b.exe|2", L"a.exe|1"}})) << "desktop switch keeps active multi-window group together";
+    EXPECT_TRUE(stage.empty()) << "desktop switch clears stage";
+    EXPECT_EQ(recent, (std::vector<Set>{{L"b.exe|2", L"a.exe|1"}, {L"d.exe|4"}})) << "unified group sits at front of strip";
 
-    // 3. Picking the last one keeps everything between where it was.
-    stage = a;
-    recent = {c, d};
-    slot = StageSwapCombination(recent, stage, 1, d, a);
-    EXPECT_EQ(recent, (std::vector<Set>{c, a})) << "the first waits on, the stage's windows wait where the stage was";
-    EXPECT_EQ(slot, 2u);
+    // 3. Dragging one window A out of a 3-window group {A, B, C} onto {D} keeps {B, C} together.
+    stage = {L"b.exe|2", L"c.exe|3"};
+    recent = {{L"d.exe|4"}};
+    added = StageApplyReplacedGroups(recent, stage, {L"d.exe|4", L"a.exe|1"}, {L"b.exe|2", L"c.exe|3"}, {});
+    EXPECT_EQ(added, (std::vector<Set>{{L"b.exe|2", L"c.exe|3"}})) << "remaining stage windows stay grouped when one is dragged away";
+    EXPECT_EQ(stage, (Set{L"d.exe|4", L"a.exe|1"})) << "merged target becomes active stage";
+    EXPECT_EQ(recent, (std::vector<Set>{{L"b.exe|2", L"c.exe|3"}})) << "remaining {B, C} forms one strip card";
 
-    // 4. The desktop (nothing): a new, empty place right after the stage's.
-    stage = a;
-    recent = {c};
-    slot = StageSwapCombination(recent, stage, 0, {}, a);
-    EXPECT_TRUE(stage.empty());
-    EXPECT_EQ(recent, (std::vector<Set>{a, c}));
-    EXPECT_EQ(slot, 1u) << "the empty stage after the windows that were up";
+    // 4. Stray non-stage visible windows park on individual cards behind the unified stage group.
+    stage = {L"a.exe|1", L"b.exe|2"};
+    recent = {{L"c.exe|3"}, {L"x.exe|10"}};
+    added = StageApplyReplacedGroups(recent, stage, {L"c.exe|3"}, {L"a.exe|1", L"b.exe|2"}, {L"x.exe|10", L"y.exe|11"});
+    EXPECT_EQ(added, (std::vector<Set>{{L"a.exe|1", L"b.exe|2"}, {L"x.exe|10"}, {L"y.exe|11"}}))
+        << "stray non-stage windows do not merge into stage group or each other";
+    EXPECT_EQ(recent, (std::vector<Set>{{L"a.exe|1", L"b.exe|2"}, {L"x.exe|10"}, {L"y.exe|11"}}))
+        << "prior stage group leads followed by individual non-stage cards";
 
-    // 5. A window taken along (it was up): it joins the combination picked, which takes the stage.
-    stage = {L"a.exe|1"};
-    recent = {c, d};
-    slot = StageSwapCombination(recent, stage, 1, {L"d.exe|4", L"b.exe|2"}, {L"a.exe|1"});
-    EXPECT_EQ(stage, (Set{L"d.exe|4", L"b.exe|2"}));
-    EXPECT_EQ(recent, (std::vector<Set>{c, {L"a.exe|1"}}));
-    EXPECT_EQ(slot, 2u);
-
-    // 6. A window with no combination to go to becomes one of its own, before or after the stage.
-    stage = a;
-    recent = {c};
-    slot = StageSwapCombination(recent, stage, 0, {L"b.exe|2"}, {L"a.exe|1"}, true);
-    EXPECT_EQ(stage, (Set{L"b.exe|2"}));
-    EXPECT_EQ(recent, (std::vector<Set>{{L"a.exe|1"}, c})) << "the rest waits where the stage was";
-    EXPECT_EQ(slot, 0u) << "the new combination is before it";
-    stage = a;
-    recent = {c};
-    slot = StageSwapCombination(recent, stage, 1, {L"b.exe|2"}, {L"a.exe|1"});
-    EXPECT_EQ(recent, (std::vector<Set>{c, {L"a.exe|1"}}));
-    EXPECT_EQ(slot, 2u) << "the new combination is after it";
-
-    // 7. A combination partly picked: what of it is not picked waits right after the new stage.
-    stage = a;
-    recent = {{L"c.exe|3", L"d.exe|4"}};
-    slot = StageSwapCombination(recent, stage, 0, {L"c.exe|3"}, a);
-    EXPECT_EQ(recent, (std::vector<Set>{a, d}));
-    EXPECT_EQ(slot, 1u);
-
-    // 8. Nothing was up: no empty card.
+    // 5. Initial Stage Manager activation with no prior stage group parks each non-stage window alone.
     stage.clear();
-    recent = {c, d};
-    slot = StageSwapCombination(recent, stage, 1, d, {});
-    EXPECT_EQ(recent, (std::vector<Set>{c}));
-    EXPECT_EQ(slot, 1u);
-}
-
-TEST(StageScrollTest, CombinationNeighboursAndEmptySets)
-{
-    using Set = std::vector<std::wstring>;
-    const std::vector<Set> recent = {{L"a|1"}, {L"b|2"}, {L"c|3"}};
-    auto all = [](const Set&) { return true; };
-    EXPECT_EQ(StageNeighbour(recent, 1, -1, all), 0) << "up: the one before the stage";
-    EXPECT_EQ(StageNeighbour(recent, 1, 1, all), 1) << "down: the one after the stage";
-    EXPECT_EQ(StageNeighbour(recent, 0, -1, all), -1) << "none before the first";
-    EXPECT_EQ(StageNeighbour(recent, 3, 1, all), -1) << "none after the last";
-    EXPECT_EQ(StageNeighbour(recent, 2, -1, [](const Set& s) { return s.front() != L"b|2"; }), 0) << "one on another desktop is skipped";
-
-    std::vector<Set> sets = {{}, {L"a|1"}, {}, {L"b|2"}};
-    EXPECT_EQ(StageDropEmpty(sets, 3), 1u) << "the stage keeps its place among the rest";
-    EXPECT_EQ(sets, (std::vector<Set>{{L"a|1"}, {L"b|2"}}));
-    EXPECT_EQ(StageDropEmpty(sets, 9), 2u) << "a place past the end is the end";
+    recent.clear();
+    added = StageApplyReplacedGroups(recent, stage, {L"a.exe|1"}, {}, {L"b.exe|2", L"c.exe|3"});
+    EXPECT_EQ(added, (std::vector<Set>{{L"b.exe|2"}, {L"c.exe|3"}})) << "initial activation keeps each non-stage window separate";
+    EXPECT_EQ(stage, (Set{L"a.exe|1"})) << "foreground window takes the stage";
+    EXPECT_EQ(recent, (std::vector<Set>{{L"b.exe|2"}, {L"c.exe|3"}})) << "each background app gets its own strip card";
 }
 
 TEST(StageScrollTest, NarrowUpdaterStemExemption)
