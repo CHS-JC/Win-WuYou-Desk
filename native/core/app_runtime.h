@@ -158,6 +158,7 @@ extern AppState g_app;
 
 Bar& ActiveBar();
 Bar* WinKeyBar();
+void SyncWinKeyTakes(); // Win+Space and Win+arrows taken from Windows (app_bars.cpp)
 
 template<class Action> void ForBars(const Action& action)
 {

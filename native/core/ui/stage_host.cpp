@@ -316,6 +316,36 @@ int StageHost::StageSideOnMonitor(HMONITOR monitor) const
     return 0;
 }
 
+std::vector<HMONITOR> StageHost::Monitors() const
+{
+    std::vector<HMONITOR> out;
+    if (!Active())
+        return out;
+    for (const auto& stage : stages_)
+        if (stage->Enabled() && stage->Monitor())
+            out.push_back(stage->Monitor());
+    return out;
+}
+
+bool StageHost::WinArrow(DWORD vk, bool shift)
+{
+    if (!Active())
+        return false;
+    HWND fg = GetForegroundWindow();
+    POINT pt{};
+    GetCursorPos(&pt);
+    const HMONITOR monitor = fg ? MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+    for (const auto& stage : stages_) {
+        if (!stage->Enabled() || stage->Monitor() != monitor)
+            continue;
+        if (vk == VK_LEFT || vk == VK_RIGHT) // with Shift: Windows moves it to the next display
+            return !shift && stage->Half(fg, vk == VK_RIGHT);
+        if (vk == VK_UP || vk == VK_DOWN)
+            return stage->Cycle(vk == VK_UP ? -1 : 1, fg, shift);
+    }
+    return false;
+}
+
 void StageHost::RestoreAll()
 {
     suppressSave_ = true;

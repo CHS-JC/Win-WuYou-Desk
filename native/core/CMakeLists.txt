@@ -144,6 +144,7 @@ add_library(atrium_core_lib STATIC
     ui/stage_paint.cpp
     ui/stage_fade.cpp
     ui/stage_windows.cpp
+    ui/stage_combos.cpp
     ui/window_snapshot.cpp
     shell/weather.cpp
     shell/bluetooth_batteries.cpp

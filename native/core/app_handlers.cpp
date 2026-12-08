@@ -29,6 +29,7 @@
 #include "ui/ime_bubble.h"
 #include "ui/menu_bar.h"
 #include "ui/notifications.h"
+#include "ui/stage_host.h"
 #include "ui/start_menu.h"
 #include "ui/tray_panel.h"
 #include "win32_path.h"
@@ -152,8 +153,26 @@ void HandleTrayCallback(WPARAM w, LPARAM l)
     }
 }
 
+// Win+Space: Atrium switches the input language itself (no Windows list; its chip shows the new one).
+// Win+arrows: Stage Manager's sets. What Atrium does not do after all goes back to Windows.
+static void HandleWinTaken(DWORD vk, bool shift)
+{
+    if (vk == VK_SPACE && g_app.imeWatcher) {
+        g_app.imeWatcher->NextLanguage(shift, WM_IME_CYCLE);
+        return;
+    }
+    if (IsArrowKey(vk) && g_app.stage && g_app.stage->WinArrow(vk, shift))
+        return;
+    Log(L"winkey: Win+%s%s back to Windows", shift ? L"Shift+" : L"", vk == VK_SPACE ? L"Space" : L"arrow");
+    ReplayWinChord(vk, shift);
+}
+
 void HandleWinKeyMessage(WPARAM w)
 {
+    if (w & kWinTaken) {
+        HandleWinTaken(DWORD(w & 0xFFFF), (w & kWinTakenShift) != 0);
+        return;
+    }
     Bar* bar = WinKeyBar();
     if (!bar)
         return;
@@ -586,6 +605,10 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
             OnImeSample(*sample);
         return true;
     case WM_WIN_KEY: HandleWinKeyMessage(w); return true;
+    case WM_IME_CYCLE:
+        Log(L"ime: Win+Space not taken by the window in front: Windows switches it");
+        ReplayWinChord(VK_SPACE, w != 0);
+        return true;
     case WM_NOTICE: HandleNoticeMessage(l); return true;
     case WM_BADGES: HandleBadgesMessage(); return true;
     case WM_CATALOG: HandleCatalogMessage(w == 0); return true;

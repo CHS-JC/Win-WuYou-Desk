@@ -121,6 +121,10 @@ public:
     // The input method entry's click, done on the worker: an IME between Chinese and English (its
     // native mode), else the next input language, for the window in front; then a read.
     void Toggle();
+    // Win+Space (Win+Shift+Space: back), taken from Windows (WinKey): the next input language for the
+    // window in front, on the worker, without Windows' list; Atrium's chip shows it. If the window
+    // does not take it, `fallbackMessage` is posted (wParam 1: back) for Windows to switch it after all.
+    void NextLanguage(bool back, UINT fallbackMessage);
 
 private:
     static void CALLBACK OnWinEvent(HWINEVENTHOOK hook, DWORD event, HWND window, LONG object, LONG child, DWORD thread, DWORD time);
@@ -133,6 +137,8 @@ private:
     HANDLE wake_ = nullptr; // the worker reads after a burst of events
     std::atomic<bool> stop_{false};
     std::atomic<bool> toggle_{false}; // a click waits for the worker
+    std::atomic<int> cycle_{0};       // Win+Space waits for the worker: 1 next, -1 back
+    std::atomic<UINT> cycleFallback_{0};
     std::atomic<bool> caps_{false}; // the latch (hook flips on VK_CAPITAL, worker resyncs on foreground change)
     bool capsDown_ = false;         // ignores VK_CAPITAL auto-repeat
     HWINEVENTHOOK foreground_ = nullptr;

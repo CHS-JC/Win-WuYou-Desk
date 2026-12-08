@@ -93,6 +93,64 @@ TEST(WinKeyTest, DigitHotkeysAndPassThroughModes)
     EXPECT_FALSE(a.swallow) << "passThrough solo Win tap passes through without opening Atrium Start";
 }
 
+TEST(WinKeyTest, TakenKeys)
+{
+    WinKeyState s;
+    auto key = [&](DWORD vk, bool down, bool winDown, WPARAM take = 0, bool shiftDown = false, bool injected = false) {
+        return StepWinKey(s, vk, down, winDown, false, false, injected, true, true, take, shiftDown);
+    };
+    const WPARAM space = kWinTaken | VK_SPACE;
+
+    key(VK_LWIN, true, false);
+    auto a = key(VK_SPACE, true, true, space);
+    EXPECT_TRUE(a.swallow) << "Win+Space is kept from Windows";
+    EXPECT_TRUE(a.notify) << "Win+Space is posted once";
+    EXPECT_EQ(a.notifyParam, space) << "Win+Space is posted once";
+    a = key(VK_SPACE, true, true, space);
+    EXPECT_TRUE(a.swallow) << "its repeats stay kept";
+    EXPECT_FALSE(a.notify) << "its repeats are not posted again";
+    EXPECT_TRUE(key(VK_SPACE, false, true).swallow) << "its release stays kept";
+    a = key(VK_DOWN, true, true, kWinTaken | VK_DOWN);
+    EXPECT_TRUE(a.notify) << "another key taken in the same chord is posted";
+    EXPECT_TRUE(key(VK_DOWN, false, true).swallow);
+    a = key(VK_LWIN, false, true);
+    EXPECT_TRUE(a.maskRelease) << "no Start menu after a chord Atrium took";
+    EXPECT_FALSE(a.notify) << "no Start menu after a chord Atrium took";
+
+    s = {};
+    key(VK_LWIN, true, false);
+    EXPECT_TRUE(Passed(key(VK_SHIFT, true, true))) << "Shift after Win passes and leaves the chord open";
+    a = key(VK_SPACE, true, true, space | kWinTakenShift);
+    EXPECT_EQ(a.notifyParam, space | kWinTakenShift) << "Win+Shift+Space is posted with Shift";
+    key(VK_LWIN, false, true);
+    EXPECT_TRUE(key(VK_SPACE, false, false).swallow) << "the release after the Windows key's is kept too";
+
+    s = {};
+    key(VK_LWIN, true, false);
+    key(VK_SHIFT, true, true);
+    key(VK_SHIFT, false, true);
+    EXPECT_TRUE(Passed(key(VK_LWIN, false, true))) << "Win+Shift alone is not Win alone";
+
+    s = {};
+    key(VK_LWIN, true, false, 0, true);
+    EXPECT_TRUE(Passed(key(VK_LWIN, false, true))) << "Shift held as Win goes down: not Win alone";
+
+    s = {};
+    key(VK_LWIN, true, false);
+    key('V', true, true);
+    EXPECT_TRUE(Passed(key(VK_SPACE, true, true))) << "a chord already Windows' stays Windows'";
+    EXPECT_TRUE(Passed(key(VK_LWIN, false, true)));
+
+    // Taken, then left to Windows after all (the window in front ignored the language request).
+    s = {};
+    key(VK_LWIN, true, false);
+    key(VK_SPACE, true, true, space);
+    EXPECT_TRUE(Passed(key(VK_SPACE, true, true, 0, false, true))) << "Atrium's own replay of the chord reaches Windows";
+    EXPECT_TRUE(Passed(key(VK_SPACE, false, true, 0, false, true))) << "Atrium's own replay of the chord reaches Windows";
+    EXPECT_TRUE(key(VK_SPACE, false, true).swallow) << "the physical release stays kept";
+    EXPECT_TRUE(Passed(key(VK_LWIN, false, true))) << "the chord is Windows' now: its release reaches it as it is";
+}
+
 TEST(WinKeyTest, IntegrityAndStartMenuProcessNames)
 {
     EXPECT_FALSE(IsHigherIntegrityRid(SECURITY_MANDATORY_HIGH_RID, SECURITY_MANDATORY_HIGH_RID))
