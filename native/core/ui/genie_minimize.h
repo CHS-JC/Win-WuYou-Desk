@@ -1,15 +1,16 @@
 // The genie effect, as macOS minimizes (setting genieMinimize): a window going down pours into its icon on
 // the bar, its sides bending towards the icon while the picture slides down into it, the rows nearest the
 // bar first; one the bar restores pours back out of its icon the same way and dissolves into the window.
-// Windows' own minimize animation is off for the window in front while this is on
-// (DWMWA_TRANSITIONS_FORCEDISABLED), once a picture of it is at hand, and back on as soon as it is down,
-// so restoring it some other way is Windows' own. A minimized window has nothing to show: the picture is
-// kept fresh while it is in front (often while the pointer is near its caption buttons, where a minimize
-// comes from), at its monitor's resolution, as Stage Manager keeps its pictures; pictures of windows
-// behind stay (a byte-bounded cache) so one brought back to front is held at once, if its picture still
-// has its size. The bar's own click takes a fresh one first. With the pointer near the caption buttons the
-// effect's layer is on screen, empty and click-through, its swap chain and the picture already on the GPU,
-// so the first frame is there as the window goes. Windows Stage Manager flies itself are left to it.
+// A minimized window has nothing to show, so a picture of the window in front is taken while the pointer is
+// near its caption buttons (where a minimize comes from), at its monitor's resolution, as Stage Manager keeps
+// its pictures; none is taken anywhere else, as each one has the app draw itself once more. The press and the
+// release of its minimize button (WM_NCHITTEST says HTMINBUTTON) go through KeyboardHook's left-button
+// gate: the release waits, a frame or two, until the picture covers the window, and only then reaches the
+// app, so the window goes down under its picture, never a frame before. Windows' own minimize animation is
+// turned off (DWMWA_TRANSITIONS_FORCEDISABLED) for that window just then and back on once it is down, so
+// its other animations (maximize, snap, restore) stay Windows' own. Apps drawing their own caption buttons
+// (no HTMINBUTTON) are held while the pointer is at their buttons, as there is no telling which one is
+// pressed. The bar's own click takes a fresh picture first. Windows Stage Manager flies itself are left to it.
 #pragma once
 
 #include "render/genie_mesh.h"
@@ -19,9 +20,11 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <unordered_map>
 #include <utility>
@@ -162,6 +165,23 @@ private:
         RECT frame{};        // where the window was, screen px
         uint64_t pictureId = 0;
         bool poured = false; // went down in front (into its icon or not; else a picture of it minimized is dropped)
+        RECT probed{};       // the frame its caption buttons were hit-tested at (ProbeButtons)
+        bool hitButtons = false; // its caption buttons answer WM_NCHITTEST (HTMINBUTTON...): the gate knows its minimize
+    };
+    // KeyboardHook's left-button gate, shared with the hook thread (which may still be in it as it is
+    // cleared): a press in `zone` is posted, and a release in it after one waits for OpenGate.
+    struct ButtonGate {
+        std::mutex lock;
+        HWND notify = nullptr; // surface_: WM_GENIE_PRESS, WM_GENIE_RELEASE
+        RECT zone{};           // the window's caption buttons, screen px
+        bool pressedIn = false; // hook thread: the last press was in the zone
+        uint32_t seq = 0;      // the release waiting (OpenGate)
+        HANDLE released = nullptr;
+        ~ButtonGate()
+        {
+            if (released)
+                CloseHandle(released);
+        }
     };
     struct CachedPictureHit {
         std::shared_ptr<const WindowPicture> picture;
@@ -195,6 +215,8 @@ private:
         bool turned = false; // a minimize turned back into a restore (#300): it holds the window as a minimize does
         double launchedMs = 0.0; // for the log: its first frame, how long after
         bool framed = false;
+        bool gated = false;     // from the minimize button's release, held back until this covered the window
+        bool confirmed = false; // ... and the window went down (else it is dropped: the app did not minimize)
     };
 
     static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -226,6 +248,12 @@ private:
     void RunPending();            // the bar's minimize, its picture taken (or not in time); then the next queued
     void RunPendingOne();
     void Rise(HWND window) const; // its bar up for the flight (rise_)
+    void SetGate(HWND window, const RECT& zone); // the left-button gate on `window`'s caption buttons; nullptr: none
+    void OnPress(POINT pt);                      // WM_GENIE_PRESS
+    void OnRelease(uint32_t seq, POINT pt);      // WM_GENIE_RELEASE: cover the window, then let the release go
+    void OpenGate(uint32_t seq) const;
+    void ProbeButtons(HWND window, PictureMeta& meta);
+    void Pace(bool nearButtons); // the watch timer: quick with the pointer near the buttons, slow elsewhere
     void RunRestores();           // flights out of the icon that have landed
     void Paint(Canvas& c);
     bool PaintOne(Canvas& c, Flight& f); // true: done
@@ -263,6 +291,10 @@ private:
     double flightMs_ = kGenieFlightMs;
     double dissolveMs_ = kGenieDissolveMs;
     double eventMs_ = 0; // when the last minimize came, for the log
+    std::shared_ptr<ButtonGate> gate_;
+    HWND gateWindow_ = nullptr; // the gate is set on its buttons
+    int pressHit_ = HTNOWHERE;  // what the last press in the gate's zone hit
+    UINT watchMs_ = 0;          // the watch timer's interval now: quicker with the pointer nearButtons the buttons
 };
 
 } // namespace atrium

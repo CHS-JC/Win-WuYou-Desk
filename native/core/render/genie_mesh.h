@@ -395,6 +395,17 @@ public:
         return entries_.back().id;
     }
 
+    // A flight whose window stayed up (its minimize did not come): gone at the next tick, as it is.
+    void Cancel(uint64_t id)
+    {
+        for (FlightEntry& e : entries_)
+            if (e.id == id) {
+                e.phase = GenieFlightPhase::Completed;
+                e.minimizeCb = nullptr;
+                e.restoreCb = nullptr;
+            }
+    }
+
     void NotifyCoverPresented(uint64_t id, double nowMs)
     {
         for (FlightEntry& e : entries_)
