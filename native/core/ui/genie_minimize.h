@@ -1,13 +1,14 @@
 // The genie effect, as macOS minimizes (setting genieMinimize): a window going down pours into its icon on
 // the bar, its sides bending towards the icon while the picture slides down into it, the rows nearest the
 // bar first; one the bar restores pours back out of its icon the same way and dissolves into the window.
-// A minimized window has nothing to show, so a picture of the window in front is taken while the pointer is
-// near its caption buttons (where a minimize comes from), at its monitor's resolution, as Stage Manager keeps
-// its pictures, or as its minimize button is pressed if none is at hand; none is taken anywhere else, as each
-// one has the app draw itself once more. The press and the release of its minimize button (WM_NCHITTEST says
-// HTMINBUTTON) go through KeyboardHook's left-button gate: the release waits, a frame or two, until the
-// picture covers the window, and only then reaches the app, so the window goes down under its picture,
-// never a frame before. Windows' own minimize animation is
+// A minimized window has nothing to show, so a picture of the window in front is taken once it has settled
+// there (at each size it takes), fresher ones while the pointer is near its caption buttons (where a
+// minimize comes from), at its monitor's resolution, as Stage Manager keeps its pictures, and one as its
+// minimize button is pressed unless one was taken a moment ago; none is taken anywhere else, as each one has
+// the app draw itself once more. While a window is in front, the press and the release of its minimize
+// button (WM_NCHITTEST says HTMINBUTTON) go through KeyboardHook's left-button gate, whatever the window's
+// size: the release waits, a frame or two, until the picture covers the window, and only then reaches the
+// app, so the window goes down under its picture, never a frame before. Windows' own minimize animation is
 // turned off (DWMWA_TRANSITIONS_FORCEDISABLED) for that window just then and back on once it is down, so
 // its other animations (maximize, snap, restore) stay Windows' own. Apps drawing their own caption buttons
 // (no HTMINBUTTON) are held while the pointer is at their buttons, as there is no telling which one is
@@ -167,7 +168,10 @@ private:
         uint64_t pictureId = 0;
         bool poured = false; // went down in front (into its icon or not; else a picture of it minimized is dropped)
         RECT probed{};       // the frame its caption buttons were hit-tested at (ProbeButtons)
+        ULONGLONG probedAt = 0;
         bool hitButtons = false; // its caption buttons answer WM_NCHITTEST (HTMINBUTTON...): the gate knows its minimize
+        ULONGLONG resizedAt = 0; // its size last changed (a picture waits until it has settled)
+        unsigned tries = 0;      // pictures asked for in a row without one of its size coming
     };
     // KeyboardHook's left-button gate, shared with the hook thread (which may still be in it as it is
     // cleared): a press in `zone` is posted, and a release in it after one waits for OpenGate.
@@ -253,7 +257,7 @@ private:
     void OnPress(POINT pt);                      // WM_GENIE_PRESS
     void OnRelease(uint32_t seq, POINT pt);      // WM_GENIE_RELEASE: cover the window, then let the release go
     bool CoverForRelease(HWND window, uint32_t seq); // its picture over it, the release let go once it shows
-    void RunDeferredCover();                     // the picture asked for at the press came (or not in time)
+    void RunDeferredCover();                     // the picture asked for at the press came (or kDeferTimer: not in time)
     bool PictureFits(HWND window);               // a picture of `window` at hand, of its size now
     void OpenGate(uint32_t seq) const;
     void ProbeButtons(HWND window, PictureMeta& meta);
@@ -305,7 +309,7 @@ private:
         double atMs = 0;
     };
     DeferredCover deferred_; // a release waiting for the picture asked for at its press
-    UINT watchMs_ = 0;          // the watch timer's interval now: quicker with the pointer nearButtons the buttons
+    UINT watchMs_ = 0;          // the watch timer's interval now: quicker with the pointer near the buttons
 };
 
 } // namespace atrium
