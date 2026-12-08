@@ -395,6 +395,19 @@ TEST(GenieMeshTest, GenieFlightStateMachine)
             fn();
         EXPECT_EQ(resCalls, 1) << "the window comes up once, as the turned flight lands";
     }
+
+    // A minimize button's flight whose window stayed up is cancelled: gone at the next tick, nothing run.
+    {
+        atrium::GenieFlightStateMachine sm;
+        int minCount = 0;
+        const uint64_t id = sm.BeginMinimize(w1, 0.0, [&] { ++minCount; }, true);
+        const uint64_t other = sm.BeginMinimize(w2, 0.0, nullptr, false);
+        sm.Cancel(id);
+        EXPECT_TRUE(sm.Tick(10.0).empty() && minCount == 0) << "a cancelled flight runs nothing";
+        const auto left = sm.ActiveFrames();
+        ASSERT_EQ(left.size(), 1u) << "only the cancelled flight goes";
+        EXPECT_EQ(left[0].id, other) << "only the cancelled flight goes";
+    }
 }
 
 TEST(GenieMeshTest, GenieSceneEvaluation)

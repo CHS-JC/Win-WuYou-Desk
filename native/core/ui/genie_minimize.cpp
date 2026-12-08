@@ -2,8 +2,10 @@
 
 #include "clock.h"
 #include "log.h"
+#include "shell/keyboard_hook.h"
 
 #include <dwmapi.h>
+#include <windowsx.h>
 
 #include <algorithm>
 #include <array>
@@ -19,9 +21,13 @@ namespace {
 
 constexpr UINT WM_GENIE_PICTURE = WM_APP + 0x5E;
 constexpr UINT WM_GENIE_RESTORE = WM_APP + 0x5F;
+constexpr UINT WM_GENIE_PRESS = WM_APP + 0x62, WM_GENIE_RELEASE = WM_APP + 0x63; // from the left-button gate (hook thread)
 constexpr UINT_PTR kWatchTimer = 0x4751, kIdleTimer = 0x4752, kFreshTimer = 0x4753, kStateTimer = 0x4754, kHwIdleTimer = 0x4755;
-constexpr UINT kWatchMs = 300, kStateMs = 16, kFreshMs = 180, kIdleMs = 4000;
-constexpr ULONGLONG kDrawnMs = 350, kNearMs = 1000, kFarMs = 8000; // drawn: a window just in front may still be repainting
+constexpr UINT kWatchMs = 300, kNearWatchMs = 50, kStateMs = 16, kFreshMs = 180, kIdleMs = 4000;
+// drawn: a window just in front may still be repainting; near: a picture's age at the buttons, band: around them
+constexpr ULONGLONG kDrawnMs = 350, kNearMs = 1000, kBandMs = 4000;
+constexpr DWORD kGateWaitMs = 80;  // the longest a release waits for the cover (the hook thread's own limit is far above)
+constexpr double kGateGraceMs = 250; // a covered window still up this long after its release did not go down
 constexpr double kRiseLingerMs = 450; // the bar stays up this long after a window has landed in it (or come out)
 constexpr double kHoldMs = 90;
 constexpr int kRows = 64, kBoundsPadPx = 8;
@@ -114,6 +120,23 @@ int LargePictureMax(HWND h)
         return 1600;
     const LONG side = std::max(mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top);
     return std::clamp(int(side), 1600, 3840);
+}
+
+// What `window` says is at `pt` (screen px): HTMINBUTTON for its minimize button, as Windows draws it and as
+// browsers, UWP and WinUI apps draw theirs; HTCLIENT where an app draws its own. Never more than a moment.
+int CaptionHit(HWND window, POINT pt)
+{
+    DWORD_PTR hit = HTNOWHERE;
+    if (!SendMessageTimeoutW(window, WM_NCHITTEST, 0, MAKELPARAM(pt.x, pt.y), SMTO_ABORTIFHUNG, 25, &hit))
+        return HTNOWHERE;
+    return int(static_cast<LRESULT>(hit));
+}
+
+// A press or release on the window itself: one on a window over it there (a notification card) is not its button's.
+bool PressedOn(HWND window, POINT pt)
+{
+    const HWND under = WindowFromPoint(pt);
+    return window && under && GetAncestor(under, GA_ROOT) == window;
 }
 
 bool SameSize(const RECT& a, const RECT& b)
@@ -224,9 +247,13 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
     surface_.SetGlassless(true);
     surface_.SetRegionNone(); // over everything and out of the way until something pours
     surface_.paint = [this](Canvas& c) { Paint(c); };
-    surface_.message = [this](UINT m, WPARAM w, LPARAM, LRESULT&) {
+    surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT&) {
         if (m == WM_TIMER && w == kWatchTimer) {
             Watch();
+        } else if (m == WM_GENIE_PRESS) {
+            OnPress(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)});
+        } else if (m == WM_GENIE_RELEASE) {
+            OnRelease(uint32_t(w), POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)});
         } else if (m == WM_TIMER && w == kIdleTimer) {
             KillTimer(surface_.Hwnd(), kIdleTimer);
             if (flights_.empty())
@@ -250,8 +277,8 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
                 }
                 if (r.window == pending_)
                     RunPending();
-                else if (r.window == front_ && r.window != held_)
-                    Watch(); // held now, not on the next watch: a minimize in between would go without it
+                else if (r.window == front_)
+                    Watch(); // ready now (primed, held), not on the next watch: a minimize in between would go without it
             }
         } else {
             return false;
@@ -362,7 +389,9 @@ void GenieMinimize::Shutdown()
     hook_ = fgHook_ = nullptr;
     primed_ = nullptr;
     primedPicture_ = 0;
+    SetGate(nullptr, RECT{});
     KillTimer(surface_.Hwnd(), kWatchTimer);
+    watchMs_ = 0;
     KillTimer(surface_.Hwnd(), kIdleTimer);
     RunPending();
     Release(held_, !held_ || !(skip_ && skip_(held_)));
@@ -394,7 +423,7 @@ void GenieMinimize::SetEnabled(bool on)
                                 WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         fgHook_ =
             SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, OnForeground, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
-        SetTimer(surface_.Hwnd(), kWatchTimer, kWatchMs, nullptr);
+        Pace(false);
     } else {
         Shutdown();
     }
@@ -484,7 +513,7 @@ void GenieMinimize::Arm(const RECT& frame)
     SetTimer(surface_.Hwnd(), kIdleTimer, kIdleMs, nullptr);
 }
 
-// The window in front: its picture kept fresh, and its own minimize animation off once there is one.
+// The window in front: a picture of it while the pointer is near its caption buttons, and the gate on them.
 void GenieMinimize::Watch()
 {
     if (pending_)
@@ -497,7 +526,8 @@ void GenieMinimize::Watch()
     if (pid == GetCurrentProcessId() || !Minimizable(root) || (skip_ && skip_(root)))
         root = nullptr;
     const ULONGLONG now = GetTickCount64();
-    if (root != front_) {
+    const bool sameFront = root == front_;
+    if (!sameFront) {
         if (!held_ || !HasActiveHardwareMinimize(held_))
             Release(held_, !(skip_ && skip_(held_)));
         front_ = root;
@@ -507,9 +537,10 @@ void GenieMinimize::Watch()
         return std::ranges::any_of(flights_, [h](const Flight& f) { return f.window == h; }) ||
                std::ranges::any_of(hwFlights_, [h](const HardwareFlight& f) { return f.window == h; });
     };
+    // Pictures stay of the window in front and of those gone down (for their restore), no others.
     std::erase_if(pictureMeta_, [&](const auto& kv) {
         const HWND h = kv.first;
-        if (h != root && !inFlight(h) && (!IsWindow(h) || (IsIconic(h) && !kv.second.poured && h != pending_))) {
+        if (h != root && h != pending_ && !inFlight(h) && !(IsWindow(h) && IsIconic(h) && kv.second.poured)) {
             pictureCache_.Erase(h);
             return true;
         }
@@ -517,35 +548,177 @@ void GenieMinimize::Watch()
     });
     if (primed_ && (primed_ != root || now > primedUntil_))
         Unprime();
-    if (!root)
-        return;
     WindowSnapshotKey key{};
-    if (!QueryWindowSnapshotKey(root, 0, key))
+    const auto known = sameFront && root ? pictureMeta_.find(root) : pictureMeta_.end();
+    if (known != pictureMeta_.end() && known->second.key.pid != 0)
+        key = known->second.key; // the same window in front: its process is still the one asked last time
+    else if (root && !QueryWindowSnapshotKey(root, 0, key))
+        root = nullptr;
+    if (!root) {
+        SetGate(nullptr, RECT{});
+        Pace(false);
         return;
+    }
     PictureMeta& meta = EnsureProcessMeta(root, key);
     meta.frame = Frame(root);
     meta.poured = false;
-    // Held (Windows' own animation off) only with a picture of the window as it is now: a stale one of
-    // another size would pour the wrong shape, so Windows animates that one while a new picture is taken.
+    // A picture of the window as it is now: a stale one of another size would pour the wrong shape.
     const WindowPictureCache::Entry* cached = pictureCache_.Find(root, key.pid, key.creationTime);
     const bool fits = cached && cached->picture && cached->picture->ok && SameSize(cached->frame, meta.frame);
-    if (fits && target_ && target_(root))
-        Hold(root);
-    else if (held_ == root && !HasActiveHardwareMinimize(root))
-        Release(root);
+    const bool icon = target_ && target_(root).has_value();
     POINT pt{};
     GetCursorPos(&pt);
     const float s = float(GetDpiForWindow(root)) / 96.f;
     const RECT& r = meta.frame;
-    const bool atButtons = PtInRect(&r, pt) && pt.y < r.top + LONG(56 * s) && pt.x > r.right - LONG(200 * s);
-    if (atButtons && held_ == root) {
+    RECT buttons{};
+    const RECT zone{r.right - LONG(200 * s), r.top, r.right, r.top + LONG(56 * s)};
+    IntersectRect(&buttons, &zone, &r);
+    const RECT band{r.right - LONG(360 * s), r.top - LONG(40 * s), r.right + LONG(40 * s), r.top + LONG(120 * s)};
+    const bool atButtons = PtInRect(&buttons, pt) != FALSE;
+    const bool nearButtons = icon && PtInRect(&band, pt) != FALSE;
+    if (nearButtons && !SameSize(meta.probed, r))
+        ProbeButtons(root, meta);
+    // Windows' own animations stay on: the gate turns its minimize animation off as its minimize button is
+    // released. Held while the pointer is at the buttons only where the gate cannot tell that button (an app
+    // drawing its own), or the layer cannot cover the window first (no hardware layer).
+    const bool gated = hardwareHost_ && meta.hitButtons;
+    if (atButtons && fits && icon && !gated)
+        Hold(root);
+    else if (held_ == root && !HasActiveHardwareMinimize(root))
+        Release(root);
+    SetGate(nearButtons && gated ? root : nullptr, buttons);
+    if (atButtons && fits && icon) {
         Arm(r);
         Prime(root);
     }
-    if (now - frontSince_ < kDrawnMs || (fits && now - meta.taken < (atButtons ? kNearMs : kFarMs)) || (!fits && now - meta.taken < kDrawnMs))
+    Pace(nearButtons);
+    if (!nearButtons || now - frontSince_ < kDrawnMs)
+        return;
+    if ((fits && now - meta.taken < (atButtons ? kNearMs : kBandMs)) || (!fits && now - meta.taken < kDrawnMs))
         return;
     meta.taken = now;
     snapshots_.Request(root, 64, 64, 0, LargePictureMax(root));
+}
+
+void GenieMinimize::Pace(bool nearButtons)
+{
+    const UINT ms = nearButtons ? kNearWatchMs : kWatchMs;
+    if (!enabled_ || ms == watchMs_)
+        return;
+    watchMs_ = ms;
+    SetTimer(surface_.Hwnd(), kWatchTimer, ms, nullptr);
+}
+
+// Whether the window's caption buttons answer hit-testing: three points along its top right, where Windows,
+// browsers, UWP and WinUI apps put close, maximize and minimize (46 DIP each).
+void GenieMinimize::ProbeButtons(HWND window, PictureMeta& meta)
+{
+    meta.probed = meta.frame;
+    meta.hitButtons = false;
+    const float s = float(GetDpiForWindow(window)) / 96.f;
+    const LONG y = meta.frame.top + LONG(12 * s);
+    for (const float dx : {23.f, 69.f, 115.f}) {
+        const int hit = CaptionHit(window, POINT{meta.frame.right - LONG(dx * s), y});
+        if (hit == HTMINBUTTON || hit == HTMAXBUTTON || hit == HTCLOSE) {
+            meta.hitButtons = true;
+            break;
+        }
+    }
+}
+
+void GenieMinimize::SetGate(HWND window, const RECT& zone)
+{
+    if (!window || IsRectEmpty(&zone)) {
+        if (!gateWindow_)
+            return;
+        gateWindow_ = nullptr;
+        pressHit_ = HTNOWHERE;
+        KeyboardHook::Instance().ClearLeftButtonGate();
+        const std::lock_guard l(gate_->lock);
+        gate_->zone = RECT{};
+        gate_->pressedIn = false;
+        SetEvent(gate_->released); // a release still waiting goes on
+        return;
+    }
+    if (!gate_) {
+        auto gate = std::make_shared<ButtonGate>();
+        gate->notify = surface_.Hwnd();
+        gate->released = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!gate->released)
+            return;
+        gate_ = std::move(gate);
+    }
+    {
+        const std::lock_guard l(gate_->lock);
+        gate_->zone = zone;
+    }
+    if (gateWindow_ == window)
+        return;
+    const bool wasSet = gateWindow_ != nullptr;
+    gateWindow_ = window;
+    pressHit_ = HTNOWHERE;
+    if (wasSet)
+        return; // already in: its zone is this window's now
+    // On the hook thread: a press in the zone is looked at here (OnPress); the release after it waits until
+    // OnRelease has the window covered, or let it go.
+    KeyboardHook::Instance().SetLeftButtonGate([g = gate_](bool down, POINT pt) {
+        std::unique_lock l(g->lock);
+        const bool in = PtInRect(&g->zone, pt) != FALSE;
+        if (down) {
+            g->pressedIn = in;
+            if (in)
+                PostMessageW(g->notify, WM_GENIE_PRESS, 0, MAKELPARAM(pt.x, pt.y));
+            return;
+        }
+        if (!std::exchange(g->pressedIn, false) || !in)
+            return;
+        const uint32_t seq = ++g->seq;
+        ResetEvent(g->released);
+        if (!PostMessageW(g->notify, WM_GENIE_RELEASE, seq, MAKELPARAM(pt.x, pt.y)))
+            return;
+        const HANDLE released = g->released;
+        l.unlock();
+        WaitForSingleObject(released, kGateWaitMs);
+    });
+    Log(L"genie: gate on %p's caption buttons", window);
+}
+
+void GenieMinimize::OnPress(POINT pt) { pressHit_ = enabled_ && PressedOn(gateWindow_, pt) ? CaptionHit(gateWindow_, pt) : HTNOWHERE; }
+
+// The minimize button released (it was pressed too): the window's picture over it first, then the release
+// goes to the app, which minimizes it under the picture; Minimizing finds the flight under way.
+void GenieMinimize::OnRelease(uint32_t seq, POINT pt)
+{
+    const HWND window = gateWindow_;
+    const int pressed = std::exchange(pressHit_, HTNOWHERE);
+    if (!enabled_ || !hardwareHost_ || !window || pending_ || pressed != HTMINBUTTON || !IsWindow(window) || IsIconic(window) ||
+        HasActiveHardwareMinimize(window) || !PressedOn(window, pt) || CaptionHit(window, pt) != HTMINBUTTON)
+        return OpenGate(seq);
+    const auto meta = pictureMeta_.find(window);
+    const WindowPictureCache::Entry* e = meta != pictureMeta_.end() ? pictureCache_.Find(window, meta->second.key.pid, meta->second.key.creationTime) : nullptr;
+    const bool fits = e && e->picture && e->picture->ok && SameSize(e->frame, Frame(window));
+    const std::optional<CachedPictureHit> hit = fits ? LookupCachedPicture(window) : std::nullopt;
+    const std::optional<RECT> to = target_ ? target_(window) : std::nullopt;
+    if (!hit || !to) {
+        Log(L"genie: %p minimize button, no picture of it as it is (%d) or icon (%d): Windows animates it", window, fits, to.has_value());
+        return OpenGate(seq);
+    }
+    Hold(window);
+    eventMs_ = ClockMs();
+    meta->second.poured = true;
+    LaunchHardwareFlight(window, *hit, *to, [this, seq] { OpenGate(seq); }, false, true);
+    if (const auto it = std::ranges::find_if(hwFlights_, [window](const HardwareFlight& f) { return f.window == window && !f.isRestore; });
+        it != hwFlights_.end())
+        it->gated = true;
+}
+
+void GenieMinimize::OpenGate(uint32_t seq) const
+{
+    if (!gate_)
+        return;
+    const std::lock_guard l(gate_->lock);
+    if (gate_->seq == seq)
+        SetEvent(gate_->released);
 }
 
 void GenieMinimize::PlaceOverlay(const RECT& bounds)
@@ -613,6 +786,9 @@ void GenieMinimize::Minimizing(HWND window)
         return;
     }
     if (HasActiveHardwareMinimize(window)) {
+        for (HardwareFlight& f : hwFlights_)
+            if (f.window == window && !f.isRestore)
+                f.confirmed = true; // its minimize button's: down under its picture as meant
         Release(window);
         front_ = nullptr;
         return;
@@ -828,6 +1004,15 @@ void GenieMinimize::TickHardwareFlights(double nowMs)
             stateMachine_.NotifyRestoreContentObserved(fr.id, nowMs);
     }
 
+    for (HardwareFlight& hf : hwFlights_) {
+        if (!hf.gated || hf.confirmed || nowMs - hf.launchedMs < kGateGraceMs)
+            continue;
+        hf.confirmed = true;
+        if (IsWindow(hf.window) && IsWindowVisible(hf.window) && !IsIconic(hf.window) && !IsWindowCloaked(hf.window)) {
+            Log(L"genie: %p stayed up after its minimize button; its picture is taken away", hf.window);
+            stateMachine_.Cancel(hf.id);
+        }
+    }
     const std::vector<std::function<void()>> due = stateMachine_.Tick(nowMs);
     const std::vector<GenieFlightFrame> after = stateMachine_.ActiveFrames();
     bool needRepublish = false;
