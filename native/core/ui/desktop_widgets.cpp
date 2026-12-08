@@ -6,6 +6,7 @@
 #include "localization.h"
 #include "log.h"
 #include "motion.h"
+#include "screen_state.h"
 #include "../posted.h"
 
 #include <algorithm>
@@ -653,6 +654,8 @@ LRESULT CALLBACK DesktopWidgets::HostProc(HWND h, UINT m, WPARAM w, LPARAM l)
 
 void DesktopWidgets::Tick()
 {
+    if (ScreenAsleep())
+        return; // no one sees the widgets: nothing sampled or drawn until the screen is back (screen_state.h)
     SYSTEMTIME t = ResolveWidgetClockTime();
     bool minute = t.wMinute != lastMinute_;
     lastMinute_ = t.wMinute;

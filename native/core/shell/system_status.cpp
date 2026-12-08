@@ -327,12 +327,61 @@ void SystemStatusReader::WatchVolume()
     }
 }
 
+namespace {
+
+void WINAPI OnInterfaceChange(PVOID changes, PMIB_IPINTERFACE_ROW, MIB_NOTIFICATION_TYPE) { SetEvent(static_cast<HANDLE>(changes)); }
+
+struct DefaultSpeakerClient : winrt::implements<DefaultSpeakerClient, IMMNotificationClient, IAgileObject> {
+    explicit DefaultSpeakerClient(HANDLE changes) : changes_(changes) {}
+    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR, DWORD) noexcept override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) noexcept override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) noexcept override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR) noexcept override
+    {
+        if (flow == eRender && role == eConsole)
+            SetEvent(changes_);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) noexcept override { return S_OK; }
+
+private:
+    HANDLE changes_;
+};
+
+} // namespace
+
+void SystemStatusReader::WatchChanges()
+{
+    if (const DWORD err = NotifyIpInterfaceChange(AF_UNSPEC, OnInterfaceChange, changes_, FALSE, &interfaces_); err != NO_ERROR) {
+        interfaces_ = nullptr;
+        Log(L"status: NotifyIpInterfaceChange failed (%lu)", err);
+    }
+    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(devices_.put())))) {
+        auto client = winrt::make<DefaultSpeakerClient>(changes_);
+        if (SUCCEEDED(devices_->RegisterEndpointNotificationCallback(client.get())))
+            deviceClient_ = std::move(client);
+    }
+}
+
+// Before the thread ends: no callback comes after (CancelMibChangeNotify2 waits for one under way).
+void SystemStatusReader::UnwatchChanges()
+{
+    if (interfaces_)
+        CancelMibChangeNotify2(interfaces_);
+    interfaces_ = nullptr;
+    if (devices_ && deviceClient_)
+        devices_->UnregisterEndpointNotificationCallback(deviceClient_.get());
+    deviceClient_ = nullptr;
+    devices_ = nullptr;
+}
+
 SystemStatusReader::SystemStatusReader(HWND notify, UINT readyMessage, UINT volumeMessage)
     : notify_(notify),
       readyMessage_(readyMessage),
       volumeMessage_(volumeMessage),
       quit_(CreateEventW(nullptr, TRUE, FALSE, nullptr)),
       wake_(CreateEventW(nullptr, FALSE, FALSE, nullptr)),
+      changes_(CreateEventW(nullptr, FALSE, FALSE, nullptr)),
       thread_([this] { Run(); })
 {
 }
@@ -341,6 +390,7 @@ SystemStatusReader::~SystemStatusReader()
 {
     SetEvent(quit_);
     thread_.join();
+    CloseHandle(changes_);
     CloseHandle(wake_);
     CloseHandle(quit_);
 }
@@ -355,14 +405,30 @@ void SystemStatusReader::Run()
         Log(L"status: CoInitializeEx failed (0x%08X)", unsigned(com));
         return;
     }
-    HANDLE events[] = {quit_, wake_};
-    while (WaitForMultipleObjects(2, events, FALSE, INFINITE) == WAIT_OBJECT_0 + 1) {
+    WatchChanges();
+    // Asked (Refresh) at once; told of a change by Windows at most once every kChangeGapMs, however many
+    // come (a link coming up tells of each of its addresses; a restless adapter may never stop).
+    constexpr ULONGLONG kChangeGapMs = 2000;
+    HANDLE events[] = {quit_, wake_, changes_};
+    ULONGLONG changeReadAt = 0;
+    for (;;) {
+        const ULONGLONG since = GetTickCount64() - changeReadAt;
+        const bool hearChanges = since >= kChangeGapMs;
+        const DWORD w = WaitForMultipleObjects(hearChanges ? 3 : 2, events, FALSE, hearChanges ? INFINITE : DWORD(kChangeGapMs - since));
+        if (w == WAIT_TIMEOUT)
+            continue; // changes heard again (one that came meanwhile is still signalled)
+        if (w != WAIT_OBJECT_0 + 1 && w != WAIT_OBJECT_0 + 2)
+            break;
+        if (w == WAIT_OBJECT_0 + 2)
+            changeReadAt = GetTickCount64();
+        ResetEvent(changes_); // this read shows them
         auto status = std::make_unique<SystemStatus>(QuerySystemStatus());
         WatchVolume();
         if (WaitForSingleObject(quit_, 0) == WAIT_OBJECT_0)
             break;
         PostOwned(notify_, readyMessage_, 0, std::move(status));
     }
+    UnwatchChanges();
     UnwatchVolume();
     callback_ = nullptr;
     if (SUCCEEDED(com))

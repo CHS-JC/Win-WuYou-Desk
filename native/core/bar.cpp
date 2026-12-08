@@ -276,7 +276,7 @@ void Bar::DetachInput()
     if (input_) {
         for (UINT_PTR id : {kTooltipTimer, kFileHoverTimer, kGuardTimer, kSlideTimer, kPointerTimer, kDisplayTimer, kCoverTimer, kNearTimer, kRenderWatchTimer})
             KillTimer(input_, id);
-        pointerMs_ = nearMs_ = 0;
+        pointerMs_ = nearMs_ = displayMs_ = 0;
         if (GetCapture() == input_)
             ReleaseCapture();
     }
@@ -433,10 +433,24 @@ void Bar::Apply(const Settings& s)
 // Watching the pointer for the follow mode only with another display to follow it to.
 void Bar::WatchDisplaysIfNeeded()
 {
-    if (visible_ && settings_.dockDisplayMode == L"follow" && displayOverride_.empty() && displays_.size() > 1)
-        SetTimer(input_, kDisplayTimer, kPointerMs, nullptr);
-    else
+    if (visible_ && settings_.dockDisplayMode == L"follow" && displayOverride_.empty() && displays_.size() > 1) {
+        if (!displayMs_)
+            PaceTimer(kDisplayTimer, displayMs_, kPointerMs); // FollowPointer slows it while the pointer rests
+    } else {
         KillTimer(input_, kDisplayTimer);
+        displayMs_ = 0;
+    }
+}
+
+void Bar::FollowPointer()
+{
+    POINT p{};
+    GetCursorPos(&p);
+    const bool resting = p.x == displaySeen_.x && p.y == displaySeen_.y;
+    displaySeen_ = p;
+    WatchDisplays();
+    if (displayMs_) // still watched (WatchDisplays may have ended it)
+        PaceTimer(kDisplayTimer, displayMs_, summonMonitor_ || !resting ? kPointerMs : kPointerRestMs);
 }
 
 void Bar::RefreshDisplays(bool workAreaOnly)

@@ -422,6 +422,7 @@ void UpdateStatus()
 {
     if (g_app.gamePause.paused)
         return;
+    g_app.statusAskedAt = GetTickCount64();
     if (g_app.status)
         g_app.status->Refresh();
 }

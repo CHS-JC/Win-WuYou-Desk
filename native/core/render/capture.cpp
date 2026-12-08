@@ -6,6 +6,7 @@
 #include <windows.graphics.capture.interop.h>
 #include <windows.graphics.directx.direct3d11.interop.h>
 
+#include <algorithm>
 #include <utility>
 
 namespace wgc = winrt::Windows::Graphics::Capture;
@@ -332,7 +333,44 @@ ID3D11Texture2D* DuplicationCapture::Acquire()
         texture_ = resource.try_as<ID3D11Texture2D>();
     if (!texture_)
         Release(); // Pointer-only updates also own a frame.
+    else
+        ReadChanges(info.TotalMetadataBufferSize);
     return texture_.get();
+}
+
+// Where the frame changed, so that the glass can leave alone the frames that changed only elsewhere on
+// the screen. Not told (no metadata, a failure): the whole frame counts as changed.
+void DuplicationCapture::ReadChanges(UINT bytes)
+{
+    changed_.clear();
+    changesKnown_ = false;
+    if (bytes == 0)
+        return;
+    moves_.resize(bytes / sizeof(DXGI_OUTDUPL_MOVE_RECT) + 1);
+    UINT got = 0;
+    if (FAILED(dup_->GetFrameMoveRects(UINT(moves_.size() * sizeof(DXGI_OUTDUPL_MOVE_RECT)), moves_.data(), &got)))
+        return;
+    for (size_t i = 0; i < got / sizeof(DXGI_OUTDUPL_MOVE_RECT); ++i) {
+        const DXGI_OUTDUPL_MOVE_RECT& m = moves_[i];
+        const RECT& to = m.DestinationRect;
+        changed_.push_back(to);
+        changed_.push_back(RECT{m.SourcePoint.x, m.SourcePoint.y, m.SourcePoint.x + (to.right - to.left), m.SourcePoint.y + (to.bottom - to.top)});
+    }
+    const size_t at = changed_.size();
+    changed_.resize(at + bytes / sizeof(RECT) + 1);
+    got = 0;
+    if (FAILED(dup_->GetFrameDirtyRects(UINT((changed_.size() - at) * sizeof(RECT)), changed_.data() + at, &got)))
+        return;
+    changed_.resize(at + got / sizeof(RECT));
+    changesKnown_ = true;
+}
+
+bool DuplicationCapture::Touched(const RECT& r) const
+{
+    if (!changesKnown_)
+        return true;
+    RECT both{};
+    return std::ranges::any_of(changed_, [&](const RECT& c) { return IntersectRect(&both, &c, &r) != FALSE; });
 }
 
 void DuplicationCapture::Release()

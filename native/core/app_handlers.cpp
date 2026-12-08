@@ -11,6 +11,7 @@
 #include "log.h"
 #include "notice_actions.h"
 #include "posted.h"
+#include "screen_state.h"
 #include "settings_server.h"
 #include "shell/displays.h"
 #include "shell/feishu_source.h"
@@ -35,6 +36,7 @@
 
 #include <dbt.h>
 #include <windowsx.h>
+#include <wtsapi32.h>
 
 #include <algorithm>
 #include <cmath>
@@ -230,12 +232,25 @@ void HandleUpdateReadyMessage()
         });
 }
 
+// The status as far as a change of it keeps it read often for a while (kStatusLivelyMs): not the battery's
+// minutes nor the Wi-Fi's signal, which move all the time.
+SystemStatus Settled(SystemStatus s)
+{
+    s.batteryMinutes = -1;
+    s.signal = 0;
+    for (NetworkLink& link : s.links)
+        link.signal = -1;
+    return s;
+}
+
 void HandleStatusMessage(LPARAM l)
 {
     auto status = TakePosted<SystemStatus>(l);
     if (!status)
         return;
     status->brightness = g_app.brightness;
+    if (!(Settled(*status) == Settled(g_app.lastStatus)))
+        g_app.statusChangedAt = GetTickCount64();
     g_app.lastStatus = *status;
     if (g_app.gamePause.paused)
         return;
@@ -402,7 +417,9 @@ bool HandleHostTimer(HWND h, WPARAM w)
             Log(L"guard: it went away; started again");
             EnsureGuard(g_app.guard);
         }
-        if (!g_app.gamePause.paused)
+        const ULONGLONG now = GetTickCount64();
+        const ULONGLONG every = now - g_app.statusChangedAt < kStatusLivelyMs ? kStatusMs : kStatusRestMs;
+        if (!g_app.gamePause.paused && !ScreenAsleep() && now - g_app.statusAskedAt + 500 >= every)
             UpdateStatus();
         if (ShouldRetryTrayStopNow(g_app.trayStopHandoff, GetTickCount64()))
             ApplyShellSettings(g_app.displaySettings);
@@ -448,16 +465,35 @@ bool HandleHostTimer(HWND h, WPARAM w)
     return false;
 }
 
+// The screen went off or came back, the session locked or unlocked: the render threads and the watches
+// rest or go on (screen_state.h). Back, the status may be old: read again.
+void NoteScreen(std::atomic<bool>& flag, bool asleep, const wchar_t* what)
+{
+    if (flag.load(std::memory_order_relaxed) == asleep)
+        return;
+    NoteScreenSleep(flag, asleep);
+    Log(L"core: %s; Atrium %s", what, ScreenAsleep() ? L"rests" : L"goes on");
+    if (!asleep) {
+        ForBars([](Bar& bar) { bar.WakeRender(); });
+        UpdateStatus();
+    }
+}
+
 void HandlePowerBroadcast(WPARAM w, LPARAM l)
 {
-    if ((w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND) && g_app.updates)
+    const auto* s = w == PBT_POWERSETTINGCHANGE ? reinterpret_cast<const POWERBROADCAST_SETTING*>(l) : nullptr;
+    if ((w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND) && g_app.updates) {
         g_app.updates->OnPowerResume();
-    else if (const auto* s = w == PBT_POWERSETTINGCHANGE ? reinterpret_cast<const POWERBROADCAST_SETTING*>(l) : nullptr;
-             s && s->PowerSetting == kBrightnessSetting && s->DataLength == sizeof(DWORD)) {
+    } else if (w == PBT_APMPOWERSTATUSCHANGE) {
+        UpdateStatus(); // plugged in or out, the battery's level: shown at once, not at the next look
+    } else if (s && s->PowerSetting == kBrightnessSetting && s->DataLength == sizeof(DWORD)) {
         g_app.brightness = int(std::min<DWORD>(*reinterpret_cast<const DWORD*>(s->Data), 100));
         g_app.lastStatus.brightness = g_app.brightness;
         g_app.control->BrightnessChanged(g_app.brightness);
         UpdateStatus();
+    } else if (s && s->PowerSetting == kSessionDisplaySetting && s->DataLength == sizeof(DWORD)) {
+        const bool off = *reinterpret_cast<const DWORD*>(s->Data) == 0;
+        NoteScreen(g_displayOff, off, off ? L"the screen is off" : L"the screen is on");
     }
 }
 
@@ -510,6 +546,10 @@ void HandleDestroyMessage()
 {
     if (g_app.brightnessNotify)
         UnregisterPowerSettingNotification(g_app.brightnessNotify);
+    if (g_app.displayNotify)
+        UnregisterPowerSettingNotification(g_app.displayNotify);
+    if (g_app.sessionNotify)
+        WTSUnRegisterSessionNotification(g_app.host);
     if (g_app.usbNotify)
         UnregisterDeviceNotification(g_app.usbNotify);
     RemoveTrayIcon(), PostQuitMessage(0);
@@ -615,6 +655,10 @@ bool HandleSystemAndLifecycleMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT
     case WM_POWERBROADCAST:
         HandlePowerBroadcast(w, l);
         result = TRUE;
+        return true;
+    case WM_WTSSESSION_CHANGE:
+        if (w == WTS_SESSION_LOCK || w == WTS_SESSION_UNLOCK)
+            NoteScreen(g_sessionLocked, w == WTS_SESSION_LOCK, w == WTS_SESSION_LOCK ? L"the session is locked" : L"the session is unlocked");
         return true;
     case WM_DEVICECHANGE:
         if (HandleDeviceBroadcast(w, l)) {

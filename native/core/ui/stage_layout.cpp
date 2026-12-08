@@ -2,6 +2,7 @@
 #include "ui/stage_manager.h"
 
 #include "clock.h"
+#include "screen_state.h"
 #include "shell/displays.h"
 
 #include <dwmapi.h>
@@ -432,6 +433,12 @@ void StageManager::UpdateAutoHidePeek(POINT p, bool dragging, ULONGLONG now)
 void StageManager::Watch()
 {
     const ULONGLONG now = GetTickCount64();
+    // No one sees the screen: nothing to follow or picture until input comes (screen_state.h).
+    if (ScreenAsleep()) {
+        if (Active() && watchMs_ != kWatchIdleMs)
+            watchMs_ = kWatchIdleMs, SetTimer(surface_.Hwnd(), kWatchTimer, kWatchIdleMs, nullptr);
+        return;
+    }
     POINT p{};
     GetCursorPos(&p);
     const bool anyButtonDown = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000) != 0;

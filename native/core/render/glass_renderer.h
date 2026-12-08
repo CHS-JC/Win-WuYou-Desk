@@ -116,6 +116,8 @@ public:
     // Copies the backdrop under the surface (monitor-relative px) into the ROI
     // and queues its comparison with the ROI used for the last present (D04).
     void UpdateBackdrop(ID3D11Texture2D* monitorFrame, int x, int y);
+    // The part of the monitor's frame UpdateBackdrop(x, y) reads.
+    RECT BackdropRect(int x, int y) const;
     bool HasPresented() const { return hasPresented_; }
     bool HasBackdrop() const { return hasBackdrop_; }
     // Runs PopVisual on this surface's visual.
