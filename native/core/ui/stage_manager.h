@@ -1,10 +1,13 @@
-// Stage Manager, after macOS's: the window in front stays on the stage, the others wait in a strip
-// at the side of the screen, each on a card of its own (two windows of one app are two cards),
-// standing at an angle in perspective, with its shadow and its app's icon, nothing behind them. A
-// click there swaps the sets; Shift and a click brings a set onto the stage beside the one there,
-// and the windows on the stage go back to the strip each on a card of its own (a window dragged onto a
-// card joins its set, and they come back together). Activating a window any other way (the bar, Alt+Tab, a
-// notification) changes the stage too.
+// Stage Manager, after macOS's, as combinations of windows (like desktops): the windows up on the screen
+// are one combination, on the stage; the others wait in a strip at the side of the screen, each on a
+// card (its windows stacked, at an angle in perspective, with their shadows and apps' icons), in their
+// order, a short line where the stage is among them. A click on a card, Win+Up/Down (the one before/after)
+// or activating one of its windows any other way (the bar, Alt+Tab, a notification) brings that whole
+// combination onto the stage, and the one there waits as one card in its place. A window just opened
+// joins the stage; no window changes combination by itself: Shift and a click brings a card's windows
+// onto the stage beside the ones there, Win+Shift+Up/Down takes the window in front to the combination
+// before/after (one of its own at either end), a window dragged onto a card joins it. Win+Left/Right put
+// the window in front in a half of the stage (stage_combos.cpp), instead of Windows' snapping.
 //
 // Waiting windows are minimized without activation: Windows' own state, so nothing is lost if
 // Atrium goes away. A minimized window has no picture, so one is taken just before
@@ -102,6 +105,12 @@ public:
     // A window coming back from the strip will fill this monitor (maximized): the bar may go at once.
     std::function<void(HMONITOR)> onCoverSoon;
     void MoveSize(HWND window, bool start) { start ? BeginDrag(window) : FinishDrag(window); } // EVENT_SYSTEM_MOVESIZESTART/END
+    // Win and an arrow key, `window` in front on this screen (stage_combos.cpp). Win+Left/Right: it takes that
+    // half of the stage (there already: all of the screen), a window in that half the other; Win+Up/Down: the
+    // combination before/after this one in the order takes the stage, `window` along with it (`take`, Shift).
+    // False: not a window of Stage Manager's (Windows' own snapping gets the keys).
+    bool Half(HWND window, bool right);
+    bool Cycle(int dir, HWND window, bool take);
     void SetMonitor(HMONITOR monitor, bool refresh = false);
     // The task model changed (every group, also those the bar does not show).
     void Update(const std::vector<TaskItem>& items);
@@ -133,7 +142,7 @@ private:
         float scale = 0;
     };
     struct Action {
-        enum class Kind { MoveBeside, Activate, ShowQuietly } kind = Kind::MoveBeside;
+        enum class Kind { MoveBeside, Activate, ShowQuietly, Place } kind = Kind::MoveBeside;
         HWND window = nullptr;
         RECT frame{}, zone{}, workArea{};
         bool onRight = false;
@@ -198,7 +207,13 @@ private:
     void BuildTaskItems(const std::vector<TaskItem>& items, HWND root);
     void UpdateIconVersions(const std::vector<TaskItem>& items);
     void ReleaseExcludedUpWindows();
-    void Stage(const Set& keys, bool add, HWND front, bool activate, const std::unordered_map<HWND, Pose>* fly = nullptr);
+    // before: a combination that is new in the order goes right before the stage's place (else right after it).
+    void Stage(const Set& keys, bool add, HWND front, bool activate, const std::unordered_map<HWND, Pose>* fly = nullptr, bool before = false);
+    bool DropEmptySets(); // waiting combinations left empty go, the stage keeping its place
+    void PlaceStageWindow(HWND window, const RECT& frame); // Win+Left/Right: the window's frame (px), not maximized
+    static void PlaceWindow(HWND h, const RECT& frame);   // on the action worker
+    RECT StageArea() const;                                // the stage's room: the work area, beside the strip when it stays out
+    HWND StageWindowOf(HWND window) const;                 // the top-level window of one of the stage's windows, or none
     void ParkReplacedWindows(const Set& keys, Set& left, Set& others);
     void RemoveKeysFromRecent(const Set& keys);
     void Park(HWND window, const std::wstring& key);
@@ -211,7 +226,7 @@ private:
     void Foresee();            // pictures of the stage's windows, ahead of a pick
     void PutDown(HWND window, bool fly); // minimizes a window put away, once; its picture flies to the strip
     Set SetOf(const std::wstring& key) const; // the set in the strip `key` belongs to, or just it
-    void Prune();
+    void Prune(const std::wstring& keep = {}); // keep: a window that came back from the strip keeps its place (it brings its set)
     void PruneSurfaceCaches();
     void RecordActiveIconKeys();
     bool IsHigherIntegrity(HWND window, const std::wstring& appKey);
@@ -313,6 +328,7 @@ private:
     }
     bool StepFlight(Canvas& c, Flight& f);
     void PaintFlights(Canvas& c);
+    void PaintStagePlace(Canvas& c); // the stage's place among the cards
     void PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_RECT_F box, float slide, float k, float hv, int index, bool live, bool icons = true);
     void DrawPicture(Canvas& c, const WindowPicture& p, const std::wstring& key, const Pose& pose, float opacity, float shadow = 1, bool image = true,
                      int fade = 0);
@@ -345,7 +361,8 @@ private:
     HMONITOR desktopFgMonitor_ = nullptr;
     std::vector<TaskItem> items_;
     Set stage_;                        // the apps on the stage
-    std::vector<Set> recent_;          // waiting sets, most recent first
+    std::vector<Set> recent_;          // waiting combinations, in their order (like desktops)
+    size_t slot_ = 0;                  // the stage's place in that order: right before recent_[slot_]
     std::unordered_map<HWND, Parked> parked_;
     std::unordered_map<HWND, Picture> pictures_;
     std::unordered_map<std::wstring, Placeholder> placeholders_; // by app

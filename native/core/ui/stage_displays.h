@@ -36,7 +36,8 @@ struct StageLiveWindow {
 
 struct StageDisplaySavedState {
     std::vector<StageSavedWindow> parked;
-    std::vector<std::vector<std::wstring>> sets;
+    std::vector<std::vector<std::wstring>> sets; // the waiting combinations, in their order
+    size_t slot = 0;                             // the stage's place among them
 
     bool Empty() const { return parked.empty() && sets.empty(); }
 };
@@ -129,6 +130,8 @@ inline StageDisplaySavedState ParseSingleStageState(const winrt::Windows::Data::
                 state.sets.push_back(std::move(raw));
         }
     }
+    if (root.HasKey(L"slot") && root.GetNamedValue(L"slot").ValueType() == json::JsonValueType::Number)
+        state.slot = size_t(std::clamp(root.GetNamedNumber(L"slot"), 0.0, double(state.sets.size())));
     return state;
 }
 
@@ -184,6 +187,7 @@ inline std::wstring SerializeStageHostStateJson(const std::unordered_map<std::ws
         json::JsonObject entry;
         entry.SetNamedValue(L"parked", parkedArr);
         entry.SetNamedValue(L"sets", setsArr);
+        entry.SetNamedValue(L"slot", json::JsonValue::CreateNumberValue(static_cast<double>(std::min(st.slot, st.sets.size()))));
         displaysObj.SetNamedValue(id, entry);
     }
     json::JsonObject root;

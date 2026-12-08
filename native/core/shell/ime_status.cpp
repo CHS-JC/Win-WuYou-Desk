@@ -221,6 +221,13 @@ void ImeWatcher::Toggle()
     Wake();
 }
 
+void ImeWatcher::NextLanguage(bool back, UINT fallbackMessage)
+{
+    cycleFallback_ = fallbackMessage;
+    cycle_ = back ? -1 : 1;
+    Wake();
+}
+
 void ImeWatcher::Wake()
 {
     if (wake_)
@@ -238,15 +245,38 @@ void ImeWatcher::Run()
             break;
         // One read for a burst: a switch fires the IME window's event, may
         // move the foreground and comes with a key. Events during the wait and
-        // the read set the event again for the next round.
-        std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        // the read set the event again for the next round. Win+Space does not wait.
+        if (cycle_.load() == 0)
+            std::this_thread::sleep_for(std::chrono::milliseconds(60));
         HWND foreground = GetForegroundWindow();
-        if (!foreground)
+        if (!foreground) {
+            if (const int cycle = cycle_.exchange(0))
+                PostMessageW(window_, cycleFallback_.load(), cycle < 0, 0);
             continue;
+        }
         HWND focus = FocusWindow(foreground), asked = focus;
         ImeStatus status = QueryImeStatus(focus);
         if (status.Empty() && focus != foreground)
             status = QueryImeStatus(asked = foreground);
+        if (const int cycle = cycle_.exchange(0)) {
+            // The next (or previous) input language, as Windows switches it, asked of the window in front; it
+            // has switched once its thread's layout changes. One that does not (it ignores the request) is
+            // left to Windows after all.
+            const DWORD thread = GetWindowThreadProcessId(asked, nullptr);
+            const HKL before = GetKeyboardLayout(thread);
+            const bool posted = PostMessageW(asked, WM_INPUTLANGCHANGEREQUEST, cycle > 0 ? INPUTLANGCHANGE_FORWARD : INPUTLANGCHANGE_BACKWARD,
+                                             LPARAM(cycle > 0 ? HKL_NEXT : HKL_PREV)) != FALSE;
+            bool moved = false;
+            for (int i = 0; posted && i < 15 && !moved; ++i) { // at most 300 ms
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                moved = GetKeyboardLayout(thread) != before;
+            }
+            if (!moved) {
+                PostMessageW(window_, cycleFallback_.load(), cycle < 0, 0);
+                continue;
+            }
+            status = QueryImeStatus(asked);
+        }
         if (toggle_.exchange(false) && status.reliable) {
             if (!Switch(asked, status))
                 std::this_thread::sleep_for(std::chrono::milliseconds(50)); // WM_INPUTLANGCHANGEREQUEST is posted; let the foreground thread process it

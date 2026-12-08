@@ -139,9 +139,11 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     g_app.widgetsOn = s.widgets;
 
     const bool keyStart = s.bar && s.winKeyStart && !LowIntegrity(), keyNumbers = s.bar && s.winNumbers && !LowIntegrity();
-    if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || bool(g_app.winKey) != (keyStart || keyNumbers)) {
+    // Win+Space while Atrium shows the input method (its chip says what it switched to), Win+arrows with Stage Manager.
+    const bool keyTaken = (s.imeStatus || g_app.userSettings.stageManager) && !LowIntegrity();
+    if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || bool(g_app.winKey) != (keyStart || keyNumbers || keyTaken)) {
         g_app.winKey.reset();
-        if (keyStart || keyNumbers) {
+        if (keyStart || keyNumbers || keyTaken) {
             g_app.winKey = std::make_unique<WinKey>(g_app.host, WM_WIN_KEY, keyStart, keyNumbers);
             if (g_app.start)
                 g_app.winKey->SetStartMenuOpen(g_app.start->Visible());
@@ -400,6 +402,7 @@ void ApplyEffectiveSettings(const Settings& s, bool refreshDisplays)
     g_app.tasks->SetPins(s.pins.value_or(std::vector<PinnedApp>{}));
     g_app.tasks->SetShowRunning(s.showRunning);
     ApplyDesktopAndSystemSettings(s);
+    SyncWinKeyTakes(); // also as a game pause starts or ends
     SyncDisplayBars(s, refreshDisplays);
     if (g_app.menuBar) {
         WeatherLocationOverride weatherLoc;
@@ -522,6 +525,17 @@ void ApplySettings(const Settings& s)
     ApplyEffectiveSettings(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), refresh);
     if (step.action == GamePauseAction::ExitPause)
         FinishGamePauseResume();
+    SyncWinKeyTakes();
+}
+
+// Which Win chords Atrium takes from Windows now: Win+Space while the input method watcher runs, Win+arrows on
+// the displays Stage Manager has.
+void SyncWinKeyTakes()
+{
+    if (!g_app.winKey)
+        return;
+    g_app.winKey->SetSpace(g_app.imeOn && g_app.imeWatcher && !g_app.gamePause.paused);
+    g_app.winKey->SetArrowMonitors(g_app.stage && g_app.stage->Enabled() ? g_app.stage->Monitors() : std::vector<HMONITOR>{});
 }
 
 // A popup of the bar's is open: the notification cards keep clear of it.
@@ -773,6 +787,7 @@ void UpdateDesktopMonitor(bool notify)
     const HMONITOR desktop = ResolveDisplay(displays, g_app.desktopDisplay);
     g_app.widgets->SetMonitor(desktop, true);
     g_app.stage->SyncDisplays(displays, true);
+    SyncWinKeyTakes();
     g_app.widgets->SetStageSide(g_app.stage->StageSideOnMonitor(desktop));
     if (notify)
         g_app.notes->PanelsChanged();
