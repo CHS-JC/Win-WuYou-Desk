@@ -5,6 +5,7 @@
 #include "genie_vs.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <utility>
@@ -23,6 +24,24 @@ struct GenieParamsCb {
 static_assert(sizeof(GenieParamsCb) == 80);
 
 bool IsDeviceRemovedHr(HRESULT hr) { return hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET || hr == DXGI_ERROR_DEVICE_HUNG; }
+
+// The bar's icons share the texture cache with the pictures: their ids are kept apart by this bit.
+constexpr uint64_t kIconTextureTag = 1ULL << 63;
+
+// A flight's icon goes over its picture only once the picture (drawn within `drawn`) reaches the icon:
+// before that the bar's own icon shows, drawn once.
+void MarkIconOver(const GenieFlightDraw& f, bool drew, const RECT& drawn, std::span<const GenieIconDraw> icons, std::vector<bool>& iconOver)
+{
+    const int at = drew ? GenieIconFor(f.toRect, icons) : -1;
+    if (at < 0)
+        return;
+    const GenieIconDraw& icon = icons[static_cast<size_t>(at)];
+    const RECT iconRect{static_cast<LONG>(std::floor(icon.left)), static_cast<LONG>(std::floor(icon.top)), static_cast<LONG>(std::ceil(icon.right)),
+                        static_cast<LONG>(std::ceil(icon.bottom))};
+    RECT ix{};
+    if (IntersectRect(&ix, &drawn, &iconRect))
+        iconOver[static_cast<size_t>(at)] = true;
+}
 
 } // namespace
 
@@ -55,6 +74,7 @@ void GenieRenderer::ReleaseSurfaceResources()
     swapH_ = 0;
     textures_.clear();
     presentedCutouts_ = {};
+    presentedIcons_.clear();
     hasPresentedNonEmpty_ = false;
 }
 
@@ -310,9 +330,11 @@ ID3D11ShaderResourceView* GenieRenderer::LookupOrUploadTexture(uint64_t pictureI
     return srv;
 }
 
-void GenieRenderer::PruneUnusedTextures(const GenieSceneSnapshot& scene)
+void GenieRenderer::PruneUnusedTextures(const GenieSceneSnapshot& scene, std::span<const GenieIconDraw> icons)
 {
     const auto uses = [&](uint64_t id) {
+        if ((id & kIconTextureTag) != 0)
+            return std::ranges::any_of(icons, [id](const GenieIconDraw& icon) { return (icon.imageId | kIconTextureTag) == id; });
         const auto same = [id](const GenieFlightDraw& f) { return f.pictureId == id; };
         return std::ranges::any_of(scene.flights, same) || std::ranges::any_of(scene.primes, same);
     };
@@ -343,6 +365,7 @@ GenieRenderer::RenderResult GenieRenderer::RenderIdle(const GenieSceneSnapshot& 
         hasPresentedNonEmpty_ = false;
         presentedSeq_ = scene.seq;
         presentedCutouts_ = {};
+        presentedIcons_.clear();
         idleSinceMs_ = nowMs;
     }
     if (idleSinceMs_ <= 0.0)
@@ -412,7 +435,7 @@ void GenieRenderer::BindFramePipeline(ID3D11RenderTargetView* rtv, int width, in
 }
 
 bool GenieRenderer::DrawFlight(const GenieFlightDraw& f, const GenieFlightEval& ev, const RECT& overlayBounds, const GenieCutoutPack& cutouts, bool& drewFlight,
-                               bool& deviceLost)
+                               bool& deviceLost, RECT* drawnBounds)
 {
     drewFlight = false;
     deviceLost = false;
@@ -472,11 +495,84 @@ bool GenieRenderer::DrawFlight(const GenieFlightDraw& f, const GenieFlightEval& 
     ctx->PSSetShaderResources(0, 1, &srv);
     ctx->DrawIndexed(static_cast<UINT>(mesh.indices.size()), 0, 0);
     drewFlight = true;
+    if (drawnBounds) { // where the picture is on screen, from the mesh's corners (NDC, y up)
+        float x0 = 1.0f, y0 = 1.0f, x1 = -1.0f, y1 = -1.0f;
+        for (const GenieVertex& v : mesh.vertices) {
+            x0 = std::min(x0, v.x);
+            x1 = std::max(x1, v.x);
+            y0 = std::min(y0, v.y);
+            y1 = std::max(y1, v.y);
+        }
+        const float w = static_cast<float>(overlayBounds.right - overlayBounds.left), h = static_cast<float>(overlayBounds.bottom - overlayBounds.top);
+        *drawnBounds = {overlayBounds.left + static_cast<LONG>(std::floor((x0 + 1.0f) * 0.5f * w)),
+                        overlayBounds.top + static_cast<LONG>(std::floor((1.0f - y1) * 0.5f * h)),
+                        overlayBounds.left + static_cast<LONG>(std::ceil((x1 + 1.0f) * 0.5f * w)),
+                        overlayBounds.top + static_cast<LONG>(std::ceil((1.0f - y0) * 0.5f * h))};
+    }
+    return true;
+}
+
+// The flight's icon over its picture: a plain quad of the bar's own bitmap where the bar drew it, with no
+// edge softening (the bitmap's own alpha is its edge).
+bool GenieRenderer::DrawIcon(const GenieIconDraw& icon, const RECT& overlayBounds, const GenieCutoutPack& cutouts, bool& deviceLost)
+{
+    deviceLost = false;
+    const float w = static_cast<float>(overlayBounds.right - overlayBounds.left), h = static_cast<float>(overlayBounds.bottom - overlayBounds.top);
+    if (!icon.image || icon.image->Empty() || w <= 0.0f || h <= 0.0f)
+        return true;
+    ID3D11ShaderResourceView* srv = LookupOrUploadTexture(icon.imageId | kIconTextureTag, *icon.image);
+    if (!srv) {
+        deviceLost = IsDeviceRemoved(S_OK);
+        return !deviceLost;
+    }
+    if (!EnsureVertexBuffer(6)) {
+        deviceLost = IsDeviceRemoved(S_OK);
+        return false;
+    }
+    const auto ndcX = [&](float x) { return (x - static_cast<float>(overlayBounds.left)) / w * 2.0f - 1.0f; };
+    const auto ndcY = [&](float y) { return 1.0f - (y - static_cast<float>(overlayBounds.top)) / h * 2.0f; };
+    const float l = ndcX(icon.left), r = ndcX(icon.right), t = ndcY(icon.top), b = ndcY(icon.bottom);
+    const auto corner = [](float x, float y, float u, float v) { return GenieVertex{x, y, u, v, 0.5f, 0.5f, 1.0f, 0.0f}; };
+    const std::array<GenieVertex, 6> quad{corner(l, t, 0.0f, 0.0f), corner(r, t, 1.0f, 0.0f), corner(l, b, 0.0f, 1.0f),
+                                          corner(r, t, 1.0f, 0.0f), corner(r, b, 1.0f, 1.0f), corner(l, b, 0.0f, 1.0f)};
+
+    auto* ctx = gpu_.context.get();
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    const HRESULT mapHr = ctx->Map(vb_.get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
+    if (FAILED(mapHr)) {
+        deviceLost = IsDeviceRemoved(mapHr);
+        return !deviceLost;
+    }
+    std::memcpy(mapped.pData, quad.data(), sizeof(quad));
+    ctx->Unmap(vb_.get(), 0);
+
+    GenieParamsCb params{};
+    params.opacity = std::clamp(icon.opacity, 0.0f, 1.0f);
+    params.cutoutCount = static_cast<float>(cutouts.count);
+    std::memcpy(params.cutouts, cutouts.rects.data(), sizeof(params.cutouts));
+    ctx->UpdateSubresource(cb_.get(), 0, nullptr, &params, 0, 0);
+
+    const UINT stride = sizeof(GenieVertex);
+    const UINT offset = 0;
+    ID3D11Buffer* vb = vb_.get();
+    ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+    ctx->PSSetShaderResources(0, 1, &srv);
+    ctx->Draw(static_cast<UINT>(quad.size()), 0);
+    return true;
+}
+
+bool GenieRenderer::DrawIcons(std::span<const GenieIconDraw> icons, const std::vector<bool>& iconOver, const RECT& overlayBounds,
+                              const GenieCutoutPack& cutouts, bool& deviceLost)
+{
+    deviceLost = false;
+    for (size_t i = 0; i < icons.size() && i < iconOver.size(); ++i)
+        if (iconOver[i] && !DrawIcon(icons[i], overlayBounds, cutouts, deviceLost))
+            return false;
     return true;
 }
 
 bool GenieRenderer::DrawIntoTarget(const GenieSceneSnapshot& scene, double nowMs, ID3D11RenderTargetView* targetRtv, const RECT& targetBounds, bool& deviceLost,
-                                   std::span<const RECT> cutouts)
+                                   std::span<const RECT> cutouts, std::span<const GenieIconDraw> icons)
 {
     deviceLost = false;
     if (scene.flights.empty())
@@ -514,15 +610,25 @@ bool GenieRenderer::DrawIntoTarget(const GenieSceneSnapshot& scene, double nowMs
     const GenieCutoutPack cutoutPack = BuildGenieCutoutPack(cutouts, targetBounds);
     BindFramePipeline(targetRtv, width, height, false);
     auto* ctx = gpu_.context.get();
+    std::vector<bool> iconOver(icons.size(), false);
     for (const PendingFlight& item : intersecting) {
         bool drew = false;
-        if (!DrawFlight(*item.flight, item.eval, targetBounds, cutoutPack, drew, deviceLost)) {
+        RECT drawn{};
+        if (!DrawFlight(*item.flight, item.eval, targetBounds, cutoutPack, drew, deviceLost, &drawn)) {
             ID3D11ShaderResourceView* nullSrv = nullptr;
             ctx->PSSetShaderResources(0, 1, &nullSrv);
             ctx->RSSetState(nullptr);
             ctx->OMSetRenderTargets(0, nullptr, nullptr);
             return false;
         }
+        MarkIconOver(*item.flight, drew, drawn, icons, iconOver);
+    }
+    if (!DrawIcons(icons, iconOver, targetBounds, cutoutPack, deviceLost)) {
+        ID3D11ShaderResourceView* nullSrv = nullptr;
+        ctx->PSSetShaderResources(0, 1, &nullSrv);
+        ctx->RSSetState(nullptr);
+        ctx->OMSetRenderTargets(0, nullptr, nullptr);
+        return false;
     }
 
     ID3D11ShaderResourceView* nullSrv = nullptr;
@@ -533,14 +639,21 @@ bool GenieRenderer::DrawIntoTarget(const GenieSceneSnapshot& scene, double nowMs
 }
 
 GenieRenderer::RenderResult GenieRenderer::Render(const GenieSceneSnapshot& scene, double nowMs, const FrameNotifyFn& onFramePresented,
-                                                  std::span<const RECT> extraCutouts)
+                                                  std::span<const RECT> extraCutouts, std::span<const GenieIconDraw> icons)
 {
     if (scene.flights.empty())
         return scene.primes.empty() ? RenderIdle(scene, nowMs) : RenderPrime(scene);
 
     idleSinceMs_ = 0.0;
     PruneFlightTracking(scene);
-    PruneUnusedTextures(scene);
+    PruneUnusedTextures(scene, icons);
+
+    // The flights' icons as the bar has them now (they rise and bounce while a window goes in or comes out):
+    // a frame is drawn again when one moves, even with nothing else changing.
+    std::vector<GenieIconDraw> usedIcons;
+    for (const GenieFlightDraw& f : scene.flights)
+        if (const int at = GenieIconFor(f.toRect, icons); at >= 0)
+            usedIcons.push_back(icons[static_cast<size_t>(at)]);
 
     std::vector<GenieFlightEval> evals;
     evals.reserve(scene.flights.size());
@@ -564,7 +677,7 @@ GenieRenderer::RenderResult GenieRenderer::Render(const GenieSceneSnapshot& scen
     allCutouts.insert(allCutouts.end(), extraCutouts.begin(), extraCutouts.end());
     const GenieCutoutPack cutouts = BuildGenieCutoutPack(allCutouts, scene.overlayBounds);
 
-    if (scene.seq == presentedSeq_ && cutouts == presentedCutouts_ && !anyAnimating && !anyPendingNotify)
+    if (scene.seq == presentedSeq_ && cutouts == presentedCutouts_ && usedIcons == presentedIcons_ && !anyAnimating && !anyPendingNotify)
         return {RenderStatus::Ok, false};
 
     if (!EnsurePipeline())
@@ -575,18 +688,26 @@ GenieRenderer::RenderResult GenieRenderer::Render(const GenieSceneSnapshot& scen
         return {surfaceLost ? RenderStatus::DeviceLost : RenderStatus::Ok, false};
 
     std::vector<bool> drewFlights(scene.flights.size(), false);
+    std::vector<bool> iconOver(icons.size(), false);
     BindFramePipeline(rtv_.get(), width, height, true);
     auto* ctx = gpu_.context.get();
     ID3D11ShaderResourceView* nullSrv = nullptr;
     for (size_t i = 0; i < scene.flights.size(); ++i) {
         bool drew = false;
         bool deviceLost = false;
-        if (!DrawFlight(scene.flights[i], evals[i], scene.overlayBounds, cutouts, drew, deviceLost)) {
+        RECT drawn{};
+        if (!DrawFlight(scene.flights[i], evals[i], scene.overlayBounds, cutouts, drew, deviceLost, &drawn)) {
             ctx->PSSetShaderResources(0, 1, &nullSrv);
             ctx->OMSetRenderTargets(0, nullptr, nullptr);
             return {deviceLost ? RenderStatus::DeviceLost : RenderStatus::Ok, !deviceLost && anyAnimating};
         }
         drewFlights[i] = drew;
+        MarkIconOver(scene.flights[i], drew, drawn, icons, iconOver);
+    }
+    if (bool deviceLost = false; !DrawIcons(icons, iconOver, scene.overlayBounds, cutouts, deviceLost)) {
+        ctx->PSSetShaderResources(0, 1, &nullSrv);
+        ctx->OMSetRenderTargets(0, nullptr, nullptr);
+        return {deviceLost ? RenderStatus::DeviceLost : RenderStatus::Ok, !deviceLost && anyAnimating};
     }
 
     ctx->PSSetShaderResources(0, 1, &nullSrv);
@@ -607,6 +728,7 @@ GenieRenderer::RenderResult GenieRenderer::Render(const GenieSceneSnapshot& scen
 
     presentedSeq_ = scene.seq;
     presentedCutouts_ = cutouts;
+    presentedIcons_ = std::move(usedIcons);
     hasPresentedNonEmpty_ = true;
 
     for (size_t i = 0; i < scene.flights.size(); ++i) {

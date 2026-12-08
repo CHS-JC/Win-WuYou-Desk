@@ -215,15 +215,26 @@ struct BarRender {
     // The genie's flights, whole, on their own layer over the bar (as macOS draws them over the Dock): one
     // picture in one present, never split at the bar's edge (the bar's part drawn in its own frame lagged
     // behind the rest, and a window poured out with its bottom strip a moment later).
-    bool RenderGenieStep(GenieRenderer& genieRenderer, double nowMs, Bar::SessionEnd& stop)
+    // `painter`: the bar as drawn in this step, whose app icons go over the pictures going into them (the
+    // icon in front, the window behind it); none while the bar is hidden.
+    bool RenderGenieStep(GenieRenderer& genieRenderer, double nowMs, Bar::SessionEnd& stop, const BarPainter* painter = nullptr)
     {
         CopyLatestGenieScene();
-        const GenieRenderer::RenderResult gr = genieRenderer.Render(genieSnap, nowMs, [&](uint64_t flightId, double /*nowMs*/, bool pourFinished) {
-            if (genieSnap.overlayHwnd) {
-                const LPARAM lParam = static_cast<LPARAM>((genieSnap.epoch << 1) | (pourFinished ? 1ULL : 0ULL));
-                PostMessageW(genieSnap.overlayHwnd, WM_GENIE_FRAME_PRESENTED, static_cast<WPARAM>(flightId), lParam);
-            }
-        });
+        std::vector<GenieIconDraw> icons;
+        if (painter && !genieSnap.flights.empty()) {
+            const float ox = static_cast<float>(snap.window.left), oy = static_cast<float>(snap.window.top);
+            for (const BarDrawnIcon& d : painter->DrawnIcons())
+                icons.push_back({d.rect.left + ox, d.rect.top + oy, d.rect.right + ox, d.rect.bottom + oy, d.image, d.imageId, d.opacity});
+        }
+        const GenieRenderer::RenderResult gr = genieRenderer.Render(
+            genieSnap, nowMs,
+            [&](uint64_t flightId, double /*nowMs*/, bool pourFinished) {
+                if (genieSnap.overlayHwnd) {
+                    const LPARAM lParam = static_cast<LPARAM>((genieSnap.epoch << 1) | (pourFinished ? 1ULL : 0ULL));
+                    PostMessageW(genieSnap.overlayHwnd, WM_GENIE_FRAME_PRESENTED, static_cast<WPARAM>(flightId), lParam);
+                }
+            },
+            {}, icons);
         genieActive = gr.active;
         if (gr.status == GenieRenderer::RenderStatus::DeviceLost) {
             stop = Bar::SessionEnd::Retry;
@@ -730,7 +741,7 @@ struct BarRender {
             stop = Bar::SessionEnd::Retry;
             return false;
         }
-        if (!RenderGenieStep(genieRenderer, frameNowMs, stop))
+        if (!RenderGenieStep(genieRenderer, frameNowMs, stop, &painter))
             return false;
         return true;
     }

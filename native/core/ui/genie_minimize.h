@@ -263,7 +263,8 @@ private:
     void PlaceOverlay(const RECT& bounds);
     void Shutdown();
     void Launch(Flight f);
-    void LaunchHardwareFlight(HWND window, const CachedPictureHit& hit, const RECT& to, std::function<void()> cb, bool isRestore, bool waitForCover);
+    void LaunchHardwareFlight(HWND window, const CachedPictureHit& hit, const RECT& to, std::function<void()> cb, bool isRestore, bool waitForCover,
+                              double coverTimeoutMs = -1.0);
     PictureMeta& EnsureProcessMeta(HWND window, const WindowSnapshotKey& key);
     std::vector<std::function<void()>> DrainHardwareFlights();
     void PublishHardwareFlights();

@@ -670,6 +670,7 @@ void BarPainter::Draw(ID2D1DeviceContext2* d2d, const BarScene& scene, Ink ink, 
             D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
         if (FAILED(d2d->CreateBitmap(size, nullptr, 0, &bp, layer_.put()))) {
             DrawContent(d2d, scene, ink, time, date); // no layer: draw directly
+            drawnAt_ = {};
             return;
         }
         layerKey_.clear();
@@ -689,6 +690,19 @@ void BarPainter::Draw(ID2D1DeviceContext2* d2d, const BarScene& scene, Ink ink, 
     d2d->SetTransform(D2D1::Matrix3x2F::Identity());
     const D2D1_POINT_2F at = BarVectorToArea(BarFrameFor(scene), 0, std::round(frame_.slideY));
     d2d->DrawImage(layer_.get(), &at, nullptr, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_COMPOSITE_MODE_SOURCE_OVER);
+    drawnAt_ = at;
+}
+
+std::vector<BarDrawnIcon> BarPainter::DrawnIcons() const
+{
+    std::vector<BarDrawnIcon> icons = drawnIcons_;
+    for (BarDrawnIcon& icon : icons) {
+        icon.rect.left += drawnAt_.x;
+        icon.rect.right += drawnAt_.x;
+        icon.rect.top += drawnAt_.y;
+        icon.rect.bottom += drawnAt_.y;
+    }
+    return icons;
 }
 
 void BarPainter::DrawContent(ID2D1DeviceContext2* d2d, const BarScene& scene, Ink inks, const std::wstring& time, const std::wstring& date)
@@ -707,6 +721,7 @@ void BarPainter::DrawContent(ID2D1DeviceContext2* d2d, const BarScene& scene, In
     d2d->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE); // premultiplied target: no ClearType
 
     usedBitmaps_.clear();
+    drawnIcons_.clear();
     for (const auto& it : scene.extras) { // the right group follows the clock's ink, the others the apps'
         bool right = it.key == L"#notify" || it.key == L"#tray" || it.key == L"#status" || it.key == L"#ime" || it.key == L"#desktop" || it.key == L"#music" ||
                      it.key == L"#stacks";
@@ -821,7 +836,8 @@ void BarPainter::DrawItem(ID2D1DeviceContext2* d2d, const BarScene& scene, const
     const float up = m.hop * 0.32f * size + (magnifying ? 0.f : 1.5f * s * hover) + 2.0f * s * lift + 4.5f * s * pour;
     const D2D1_POINT_2F iconAnchor = frame.ToArea(D2D1::Point2F(bx, bottom));
     const D2D1_POINT_2F iconShift = BarVectorToArea(frame, cx - bx, -up);
-    d2d->SetTransform(D2D1::Matrix3x2F::Scale(k, k, iconAnchor) * D2D1::Matrix3x2F::Translation(iconShift.x, iconShift.y));
+    const D2D1::Matrix3x2F iconPlace = D2D1::Matrix3x2F::Scale(k, k, iconAnchor) * D2D1::Matrix3x2F::Translation(iconShift.x, iconShift.y);
+    d2d->SetTransform(iconPlace);
     if (it.key == L"#ime") {
         IDWriteTextFormat* f = Format((iconArea.bottom - iconArea.top) * 0.64f, DWRITE_FONT_WEIGHT_NORMAL);
         const float e = motion::EaseOut(imeFade_);
@@ -869,6 +885,12 @@ void BarPainter::DrawItem(ID2D1DeviceContext2* d2d, const BarScene& scene, const
         d2d->DrawImage(shadow_.get(), D2D1_INTERPOLATION_MODE_LINEAR);
         d2d->SetTransform(t);
         d2d->DrawBitmap(bmp, iconArea, m.appear, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
+        if (!m.leaving && !it.key.empty() && it.key[0] != L'#' && it.image) {
+            const D2D1_POINT_2F a = iconPlace.TransformPoint(D2D1::Point2F(iconArea.left, iconArea.top));
+            const D2D1_POINT_2F b = iconPlace.TransformPoint(D2D1::Point2F(iconArea.right, iconArea.bottom));
+            drawnIcons_.push_back(
+                {it.key, D2D1::RectF(std::min(a.x, b.x), std::min(a.y, b.y), std::max(a.x, b.x), std::max(a.y, b.y)), it.image, it.imageId, m.appear});
+        }
     } else {
         D2D1_COLOR_F c = wash;
         c.a *= 1.4f * m.appear;
