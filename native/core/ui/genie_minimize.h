@@ -160,6 +160,9 @@ public:
     // A window has poured out of its icon and is about to come up: `land(window)` has a bar it will lie
     // over go now (the ms it takes; 0: none), and its picture stays over it until then.
     void SetLand(std::function<double(HWND)> land) { land_ = std::move(land); }
+    // The edge of the screen the bar with `window`'s icon sits on: its window pours that way, as macOS pours
+    // every window down into a Dock at the bottom (GenieDirectionToward). None: guessed from where it lies.
+    void SetDock(std::function<std::optional<GenieDirection>(HWND)> dock) { dock_ = std::move(dock); }
     bool Restore(HWND window, std::function<void()> restore);
     void SignalSnapshotStop() { snapshots_.SignalStop(); }
     bool WaitSnapshotStop(DWORD timeoutMs) const { return snapshots_.WaitStop(timeoutMs); }
@@ -208,6 +211,7 @@ private:
         bool restoreTransitions = false;
         double flightMs = kGenieFlightMs;
         double dissolveMs = kGenieDissolveMs;
+        std::optional<GenieDirection> dock; // SetDock, at launch
     };
     struct HardwareFlight {
         uint64_t id = 0;
@@ -227,6 +231,7 @@ private:
         bool gated = false;     // over its window, unbent, until it goes down (its minimize button's release, the bar's click)
         bool confirmed = false; // ... and the window went down (else it is dropped: the app did not minimize)
         double clearAtMs = 0.0; // a restore's picture stays at least until then (a bar going from under it)
+        std::optional<GenieDirection> dock; // SetDock, at launch
     };
 
     static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -282,6 +287,7 @@ private:
     std::function<bool(HWND)> skip_;
     std::function<void(HWND, double, double)> rise_;
     std::function<double(HWND)> land_;
+    std::function<std::optional<GenieDirection>(HWND)> dock_;
     bool enabled_ = false;
     HWINEVENTHOOK hook_ = nullptr, fgHook_ = nullptr;
     HWND front_ = nullptr, held_ = nullptr; // the window in front; the one whose animations are off
