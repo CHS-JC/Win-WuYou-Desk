@@ -22,6 +22,9 @@ inline constexpr int kGenieDefaultPicturePadPx = 2;
 
 inline constexpr double kGenieFlightMs = 560.0;
 inline constexpr double kGenieCoverTimeoutMs = 120.0;
+// A covered window (BeginMinimize's awaitDown) is gone in this long at the latest once its minimize was let
+// go: the flight starts as it goes (NotifyWindowDown), or then.
+inline constexpr double kGenieDownTimeoutMs = 400.0;
 // A restored window reports visible before its own frames are composed (often 60-100 ms later, longer on 4K),
 // so the picture holds a settle time after that before it dissolves; never past the max hold.
 inline constexpr double kGenieRestoreSettleMs = 110.0;
@@ -308,6 +311,7 @@ enum class GenieFlightPhase { CoverWait, Flying, PouringOut, RestoreHolding, Dis
 struct GenieFlightConfig {
     double flightMs = kGenieFlightMs;
     double coverTimeoutMs = kGenieCoverTimeoutMs;
+    double downTimeoutMs = kGenieDownTimeoutMs;
     double restoreSettleMs = kGenieRestoreSettleMs;
     double restoreMaxHoldMs = kGenieRestoreMaxHoldMs;
     double dissolveMs = kGenieDissolveMs;
@@ -331,12 +335,16 @@ public:
     void SetConfig(GenieFlightConfig config) { config_ = config; }
     const GenieFlightConfig& Config() const { return config_; }
 
-    uint64_t BeginMinimize(HWND window, double nowMs, std::function<void()> onMinimize, bool waitForCover = true)
+    // waitForCover: `onMinimize` runs once the picture covers the window (NotifyCoverPresented). awaitDown
+    // (with it): the picture stays over the window, unbent, until the window has gone (NotifyWindowDown):
+    // an app takes a moment to minimize, and the window showed behind the picture bending away.
+    uint64_t BeginMinimize(HWND window, double nowMs, std::function<void()> onMinimize, bool waitForCover = true, bool awaitDown = false)
     {
         FlightEntry e;
         e.id = ++nextId_;
         e.window = window;
         e.isRestore = false;
+        e.awaitDown = awaitDown && waitForCover;
         e.flightMs = std::max(1.0, config_.flightMs);
         e.dissolveMs = std::max(1.0, config_.dissolveMs);
         e.minimizeCb = std::move(onMinimize);
@@ -412,6 +420,16 @@ public:
             if (e.id == id && e.phase == GenieFlightPhase::CoverWait) {
                 e.coverPresented = true;
                 e.coverPresentedAtMs = nowMs;
+            }
+    }
+
+    // The window a covered minimize waits for has gone down (or is gone): its flight starts.
+    void NotifyWindowDown(HWND window, double nowMs)
+    {
+        for (FlightEntry& e : entries_)
+            if (e.window == window && !e.isRestore && e.phase == GenieFlightPhase::CoverWait && e.awaitDown && !e.down) {
+                e.down = true;
+                e.downAtMs = nowMs;
             }
     }
 
@@ -504,6 +522,11 @@ private:
         double coverStartMs = 0.0;
         bool coverPresented = false;
         double coverPresentedAtMs = 0.0;
+        bool awaitDown = false; // the flight waits under the cover for the window to go down
+        bool released = false;  // the cover is up (or timed out): onMinimize has run
+        double releasedAtMs = 0.0;
+        bool down = false;
+        double downAtMs = 0.0;
         double flightStartMs = 0.0;
         double restoreHoldStartMs = 0.0;
         bool restoreObserved = false;
@@ -520,16 +543,26 @@ private:
     void AdvanceMinimizeEntry(FlightEntry& e, double nowMs, std::vector<std::function<void()>>& due) const
     {
         const double coverTimeoutMs = std::max(0.0, config_.coverTimeoutMs);
+        const double downTimeoutMs = std::max(0.0, config_.downTimeoutMs);
         if (e.phase == GenieFlightPhase::CoverWait) {
-            if (!e.coverPresented && (nowMs - e.coverStartMs) < coverTimeoutMs) {
+            if (!e.released) {
+                if (!e.coverPresented && (nowMs - e.coverStartMs) < coverTimeoutMs) {
+                    e.meshT = 0.0f;
+                    e.opacity = 1.0f;
+                    return;
+                }
+                e.released = true;
+                e.releasedAtMs = e.coverPresented ? e.coverPresentedAtMs : (e.coverStartMs + coverTimeoutMs);
+                if (e.minimizeCb)
+                    due.push_back(std::exchange(e.minimizeCb, nullptr));
+            }
+            if (e.awaitDown && !e.down && (nowMs - e.releasedAtMs) < downTimeoutMs) {
                 e.meshT = 0.0f;
                 e.opacity = 1.0f;
                 return;
             }
-            e.flightStartMs = e.coverPresented ? e.coverPresentedAtMs : (e.coverStartMs + coverTimeoutMs);
+            e.flightStartMs = !e.awaitDown ? e.releasedAtMs : e.down ? std::max(e.downAtMs, e.releasedAtMs) : (e.releasedAtMs + downTimeoutMs);
             e.phase = GenieFlightPhase::Flying;
-            if (e.minimizeCb)
-                due.push_back(std::exchange(e.minimizeCb, nullptr));
         }
         if (e.phase == GenieFlightPhase::Flying) {
             const double flightMs = std::max(1.0, e.flightMs);

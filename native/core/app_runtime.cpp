@@ -116,11 +116,14 @@ std::optional<RECT> GenieIconTarget(HWND window)
 }
 
 // A window starts pouring into its icon or out of it: the bar with the icon comes up for the flight, as
-// macOS's Dock rises for a minimize, and goes again once it has landed.
-void RiseForGenie(HWND window, double ms)
+// macOS's Dock rises for a minimize, and goes again once it has landed; the icon itself rises a little
+// while the window pours, so it is plain which one it goes into or comes out of.
+void RiseForGenie(HWND window, double holdMs, double pourMs)
 {
-    if (const std::optional<IconSpot> spot = FindIconSpot(window))
-        spot->bar->HoldUp(UINT(std::clamp(ms, 100.0, 10000.0)));
+    if (const std::optional<IconSpot> spot = FindIconSpot(window)) {
+        spot->bar->HoldUp(UINT(std::clamp(holdMs, 100.0, 10000.0)));
+        spot->bar->Pour(spot->key, std::clamp(pourMs, 100.0, 10000.0));
+    }
 }
 
 // Games seen running join Stage Manager's exclusions (stageExcluded), so the settings app lists them.
