@@ -22,6 +22,8 @@ namespace {
 constexpr UINT WM_GENIE_PICTURE = WM_APP + 0x5E;
 constexpr UINT WM_GENIE_RESTORE = WM_APP + 0x5F;
 constexpr UINT WM_GENIE_PRESS = WM_APP + 0x62, WM_GENIE_RELEASE = WM_APP + 0x63; // from the left-button gate (hook thread)
+// ... a release in the zone whose press came before the gate moved there (the press brought the window to the front)
+constexpr UINT WM_GENIE_LATE_RELEASE = WM_APP + 0x64;
 constexpr UINT_PTR kWatchTimer = 0x4751, kIdleTimer = 0x4752, kFreshTimer = 0x4753, kStateTimer = 0x4754, kHwIdleTimer = 0x4755, kDeferTimer = 0x4756,
                    kForwardTimer = 0x4757;
 constexpr UINT kWatchMs = 300, kNearWatchMs = 50, kStateMs = 16, kFreshMs = 180, kIdleMs = 4000;
@@ -39,6 +41,11 @@ constexpr double kHoldMs = 90;
 constexpr int kRows = 64, kBoundsPadPx = 8;
 constexpr float kStandInPx = 960; // a stand-in picture is drawn at most this many px across
 constexpr size_t kPictureBudget = 128ULL * 1024 * 1024; // pictures of windows not in front stay, for their caption-button minimize
+// A picture stays of every open window, not only of the one in front: any of them can go down or come back
+// without being in front (its minimize button clicked from behind, Win+M, the keyboard, the app itself).
+// Those not in front are kept at most this many px either way (the one in front, at the screen's).
+constexpr int kBackPictureMax = 2560;
+constexpr ULONGLONG kBackScanMs = 2000; // open windows with no picture of them are looked for this often, one picture each time
 constexpr wchar_t kOverlayClass[] = L"AtriumGenieOverlay";
 
 GenieMinimize* g_genie = nullptr; // the one effect, for its hook
@@ -344,8 +351,8 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
             Watch();
         } else if (m == WM_GENIE_PRESS) {
             OnPress(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)});
-        } else if (m == WM_GENIE_RELEASE) {
-            OnRelease(uint32_t(w), POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)});
+        } else if (m == WM_GENIE_RELEASE || m == WM_GENIE_LATE_RELEASE) {
+            OnRelease(uint32_t(w), POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}, m == WM_GENIE_LATE_RELEASE);
         } else if (m == WM_TIMER && w == kIdleTimer) {
             KillTimer(surface_.Hwnd(), kIdleTimer);
             if (flights_.empty())
@@ -360,6 +367,23 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
             RunRestores();
         } else if (m == WM_GENIE_PICTURE) {
             for (WindowSnapshots::Result& r : snapshots_.Take()) {
+                if (r.shrinkGen != 0) { // a picture of a window not in front, made smaller (KeepSmaller)
+                    const auto meta = pictureMeta_.find(r.window);
+                    if (meta == pictureMeta_.end() || meta->second.shrinkGen != r.shrinkGen || meta->second.shrunkFrom != meta->second.pictureId || !r.large.ok)
+                        continue;
+                    if (r.window == front_ || InFlight(r.window)) { // in front again, or on its way: whole; looked at again later
+                        meta->second.shrunkFrom = 0;
+                        continue;
+                    }
+                    const WindowPictureCache::Entry* e = pictureCache_.Find(r.window, meta->second.key.pid, meta->second.key.creationTime);
+                    if (!e)
+                        continue;
+                    const WindowSnapshotKey key = e->key;
+                    const RECT frame = e->frame;
+                    if (pictureCache_.Put(key, frame, std::make_shared<const WindowPicture>(std::move(r.large))))
+                        meta->second.shrunkFrom = meta->second.pictureId = ++nextPictureId_;
+                    continue;
+                }
                 for (HardwareFlight& hf : hwFlights_)
                     if (hf.probing && hf.window == r.window) { // a restored window looked at: drawn yet, or blank
                         hf.probing = false;
@@ -677,19 +701,18 @@ void GenieMinimize::Watch()
         front_ = root;
         frontSince_ = now;
     }
-    const auto inFlight = [&](HWND h) {
-        return std::ranges::any_of(flights_, [h](const Flight& f) { return f.window == h; }) ||
-               std::ranges::any_of(hwFlights_, [h](const HardwareFlight& f) { return f.window == h; });
-    };
-    // Pictures stay of the window in front and of those gone down (for their restore), no others.
+    // Pictures stay of every window still open or gone down, whichever way it went, so each one pours into its
+    // icon and back out of it as itself (a stand-in only for one never seen); those not in front are kept
+    // smaller. A window gone, or hidden away (closed to its tray), has its picture dropped.
     std::erase_if(pictureMeta_, [&](const auto& kv) {
         const HWND h = kv.first;
-        if (h != root && h != pending_ && h != forward_ && !inFlight(h) && !(IsWindow(h) && IsIconic(h) && kv.second.poured)) {
-            pictureCache_.Erase(h);
-            return true;
-        }
-        return false;
+        if (h == root || h == pending_ || h == forward_ || InFlight(h) || (IsWindow(h) && IsWindowVisible(h)))
+            return false;
+        pictureCache_.Erase(h);
+        return true;
     });
+    KeepSmaller(root);
+    PictureBackground(root);
     if (primed_ && (primed_ != root || now > primedUntil_))
         Unprime();
     WindowSnapshotKey key{};
@@ -763,6 +786,75 @@ void GenieMinimize::Watch()
     snapshots_.Request(root, 64, 64, 0, LargePictureMax(root));
 }
 
+bool GenieMinimize::InFlight(HWND window) const
+{
+    return std::ranges::any_of(flights_, [window](const Flight& f) { return f.window == window; }) ||
+           std::ranges::any_of(hwFlights_, [window](const HardwareFlight& f) { return f.window == window; });
+}
+
+// Each picture of a window not in front is looked at once: a larger one than kBackPictureMax is made smaller
+// on the snapshot worker (the result replaces it, WM_GENIE_PICTURE), so many windows' pictures fit the budget.
+void GenieMinimize::KeepSmaller(HWND front)
+{
+    for (auto& [h, meta] : pictureMeta_) {
+        if (h == front || h == pending_ || h == forward_ || meta.pictureId == 0 || meta.shrunkFrom == meta.pictureId || InFlight(h))
+            continue;
+        meta.shrunkFrom = meta.pictureId;
+        const WindowPictureCache::Entry* e = pictureCache_.Find(h, meta.key.pid, meta.key.creationTime);
+        if (!e || !e->picture || !e->picture->ok || std::max(e->picture->width, e->picture->height) <= kBackPictureMax)
+            continue;
+        meta.shrinkGen = ++nextShrinkGen_;
+        snapshots_.RequestShrink(h, meta.shrinkGen, e->picture, kBackPictureMax);
+    }
+}
+
+// Open windows with an icon and no picture of them at their size (not in front since Atrium started, or
+// resized behind others): one is taken every kBackScanMs, smaller, so each has its own if it goes down or
+// comes back without having been in front. Not while a game or a video fills the screen in front.
+void GenieMinimize::PictureBackground(HWND front)
+{
+    const ULONGLONG now = GetTickCount64();
+    if (now < backScanAt_ || (front && FullscreenLike(front, Frame(front))))
+        return;
+    backScanAt_ = now + kBackScanMs;
+    std::vector<HWND> open;
+    EnumWindows(
+        [](HWND h, LPARAM lp) -> BOOL {
+            if (Minimizable(h))
+                reinterpret_cast<std::vector<HWND>*>(lp)->push_back(h);
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&open));
+    for (const HWND h : open) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(h, &pid);
+        if (h == front || h == pending_ || h == forward_ || pid == GetCurrentProcessId() || IsWindowCloaked(h) || (skip_ && skip_(h)) || !target_ ||
+            !target_(h))
+            continue;
+        const RECT frame = Frame(h);
+        if (FullscreenLike(h, frame) || PictureFits(h))
+            continue;
+        // Only into room the budget has: pictures from behind never push out others (nor each other, round
+        // and round); one that will not come is given up on here, and tried again only once it is in front.
+        const LONG w = frame.right - frame.left, hh = frame.bottom - frame.top;
+        const double scale = std::min(1.0, double(kBackPictureMax) / double(std::max<LONG>(1, std::max(w, hh))));
+        const size_t bytes = size_t(double(w) * scale) * size_t(double(hh) * scale) * 4;
+        if (w <= 0 || hh <= 0 || pictureCache_.TotalBytes() + bytes > pictureCache_.MaxBytes())
+            continue;
+        WindowSnapshotKey key{};
+        if (!QueryWindowSnapshotKey(h, 0, key))
+            continue;
+        PictureMeta& meta = EnsureProcessMeta(h, key);
+        if (meta.tries > kMaxBackoff || now - meta.taken < (kDrawnMs << std::min(meta.tries, kMaxBackoff)))
+            continue;
+        meta.taken = now;
+        ++meta.tries;
+        meta.frame = frame;
+        snapshots_.Request(h, 64, 64, 0, std::min(LargePictureMax(h), kBackPictureMax));
+        return; // one at a time
+    }
+}
+
 void GenieMinimize::Pace(bool nearButtons)
 {
     const UINT ms = nearButtons ? kNearWatchMs : kWatchMs;
@@ -818,6 +910,8 @@ void GenieMinimize::SetGate(HWND window, const RECT& zone)
     {
         const std::lock_guard l(gate_->lock);
         gate_->zone = zone;
+        if (gateWindow_ != window)
+            ++gate_->zoneGen;
     }
     if (gateWindow_ == window)
         return;
@@ -833,15 +927,20 @@ void GenieMinimize::SetGate(HWND window, const RECT& zone)
         const bool in = PtInRect(&g->zone, pt) != FALSE;
         if (down) {
             g->pressedIn = in;
+            g->pressAt = pt;
+            g->pressGen = g->zoneGen;
             if (in)
                 PostMessageW(g->notify, WM_GENIE_PRESS, 0, MAKELPARAM(pt.x, pt.y));
             return;
         }
-        if (!std::exchange(g->pressedIn, false) || !in)
+        // A press on the buttons of a window behind others brings it to the front, and the gate moves to it
+        // only then: its release on the same buttons is looked at as one pressed there (OnRelease, late).
+        const bool late = !g->pressedIn && g->pressGen != g->zoneGen && PtInRect(&g->zone, g->pressAt) != FALSE;
+        if (!(std::exchange(g->pressedIn, false) || late) || !in)
             return;
         const uint32_t seq = ++g->seq;
         ResetEvent(g->released);
-        if (!PostMessageW(g->notify, WM_GENIE_RELEASE, seq, MAKELPARAM(pt.x, pt.y)))
+        if (!PostMessageW(g->notify, late ? WM_GENIE_LATE_RELEASE : WM_GENIE_RELEASE, seq, MAKELPARAM(pt.x, pt.y)))
             return;
         const HANDLE released = g->released;
         l.unlock();
@@ -878,10 +977,24 @@ void GenieMinimize::OnPress(POINT pt)
 
 // The minimize button released (it was pressed too): the window's picture over it first, then the release
 // goes to the app, which minimizes it under the picture; Minimizing finds the flight under way.
-void GenieMinimize::OnRelease(uint32_t seq, POINT pt)
+void GenieMinimize::OnRelease(uint32_t seq, POINT pt, bool late)
 {
     const HWND window = gateWindow_;
-    const int pressed = std::exchange(pressHit_, HTNOWHERE);
+    int pressed = std::exchange(pressHit_, HTNOWHERE);
+    if (late) { // pressed before the gate was on it (OnPress did not see it): its picture kept from behind covers it
+        pressed = enabled_ && PressedOn(window, pt) ? CaptionHit(window, pt) : HTNOWHERE;
+        pressPictureMs_ = 0;
+        if (pressed == HTMINBUTTON) {
+            Log(L"genie: %p minimize button pressed from behind", window);
+            // Its picture from behind is of another size (resized there): one now, a moment for it below.
+            WindowSnapshotKey key{};
+            if (!PictureFits(window) && QueryWindowSnapshotKey(window, 0, key)) {
+                EnsureProcessMeta(window, key).taken = GetTickCount64();
+                pressPictureMs_ = ClockMs();
+                snapshots_.Request(window, 64, 64, 0, LargePictureMax(window), true);
+            }
+        }
+    }
     if (!enabled_ || !hardwareHost_ || !window || pending_ || pressed != HTMINBUTTON || !IsWindow(window) || IsIconic(window) ||
         HasActiveHardwareMinimize(window) || !PressedOn(window, pt) || CaptionHit(window, pt) != HTMINBUTTON || !target_ || !target_(window))
         return OpenGate(seq);
