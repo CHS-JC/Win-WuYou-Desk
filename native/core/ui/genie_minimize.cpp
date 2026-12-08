@@ -21,7 +21,7 @@ constexpr UINT WM_GENIE_PICTURE = WM_APP + 0x5E;
 constexpr UINT WM_GENIE_RESTORE = WM_APP + 0x5F;
 constexpr UINT_PTR kWatchTimer = 0x4751, kIdleTimer = 0x4752, kFreshTimer = 0x4753, kStateTimer = 0x4754, kHwIdleTimer = 0x4755;
 constexpr UINT kWatchMs = 300, kStateMs = 16, kFreshMs = 180, kIdleMs = 4000;
-constexpr ULONGLONG kDrawnMs = 200, kNearMs = 1000, kFarMs = 8000;
+constexpr ULONGLONG kDrawnMs = 350, kNearMs = 1000, kFarMs = 8000; // drawn: a window just in front may still be repainting
 constexpr double kRiseLingerMs = 450; // the bar stays up this long after a window has landed in it (or come out)
 constexpr double kHoldMs = 90;
 constexpr int kRows = 64, kBoundsPadPx = 8;
@@ -619,8 +619,8 @@ void GenieMinimize::Minimizing(HWND window)
     }
     eventMs_ = ClockMs();
     const std::optional<CachedPictureHit> hit = LookupCachedPicture(window);
-    if (hit)
-        Rise(window);
+    if (hit && !hardwareHost_)
+        Rise(window); // drawn by the bar's thread: it comes up after the first frame (OnHardwareFramePresented)
     const std::optional<RECT> to = target_ ? target_(window) : std::nullopt;
     Release(window);
     front_ = nullptr;
@@ -681,7 +681,7 @@ void GenieMinimize::RunPendingOne()
     if (!window || !minimize)
         return;
     const std::optional<CachedPictureHit> hit = LookupCachedPicture(window);
-    if (enabled_ && hit)
+    if (enabled_ && hit && !hardwareHost_)
         Rise(window);
     const std::optional<RECT> to = target_ ? target_(window) : std::nullopt;
     if (!enabled_ || !hit || !to) {
@@ -709,8 +709,8 @@ bool GenieMinimize::Restore(HWND window, std::function<void()> restore)
     if (!enabled_ || (skip_ && skip_(window)))
         return false;
     const std::optional<CachedPictureHit> hit = LookupCachedPicture(window);
-    if (hit)
-        Rise(window);
+    if (hit && !hardwareHost_)
+        Rise(window); // drawn by the bar's thread: it comes up after the first frame (OnHardwareFramePresented)
     const std::optional<RECT> to = target_ ? target_(window) : std::nullopt;
     if (!hit || !to)
         return false;
@@ -879,6 +879,9 @@ void GenieMinimize::OnHardwareFramePresented(uint64_t flightId, uint64_t epoch, 
         if (!it->framed) {
             it->framed = true;
             Log(L"genie: %s, first frame %.0f ms after it began", it->isRestore ? L"restore" : L"minimize", nowMs - it->launchedMs);
+            // An auto-hidden bar comes up now, not as the flight begins: its thread draws the flight too, and
+            // waking it and sliding the bar in first left the window gone a few frames before the picture showed.
+            Rise(it->window);
         }
         stateMachine_.NotifyCoverPresented(flightId, nowMs);
         if (pourFinished)
