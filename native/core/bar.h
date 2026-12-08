@@ -91,6 +91,10 @@ public:
     // A window is about to fill the screen (a maximized one flying back out of Stage Manager's strip): the
     // bar goes now, with it, rather than show again for a moment once it lands. For `ms`, then as usual.
     void ExpectCover(UINT ms);
+    // A window pours out of its icon to lie maximized over this bar's screen: the bar goes now, under the
+    // picture, even with the pointer still on it from the click, so the window comes up whole rather than
+    // with the bar over its bottom for a moment more. True: it goes (in BarPainter::kSlideOutMs).
+    bool GiveWay(HWND window);
     const std::vector<TaskItem>& Items() const { return items_; }
     void SetVisible(bool visible);
     bool Visible() const { return visible_; }
@@ -135,7 +139,6 @@ public:
     // Glass layers of popup windows (GlassHost).
     void SetPanel(const GlassPanel& panel) override;
     // Hardware Genie overlay (UI thread).
-    HWND OverlayAnchorHwnd() const override { return visual_; }
     void SetGenieOverlay(HWND hwnd, uint64_t epoch) override;
     void SubmitGenieFlights(GenieSceneSnapshot scene) override;
     void SubmitBarGenieOverlay(GenieSceneSnapshot scene);
@@ -364,6 +367,10 @@ private:
     bool layoutPending_ = false; // coalesce window-move events
     bool coverPending_ = false; // a look at what covers the monitor is due (kCoverTimer)
     ULONGLONG expectCoverUntil_ = 0; // ExpectCover
+    ULONGLONG giveWayUntil_ = 0;     // GiveWay: until then the pointer on the bar does not keep it up as it is covered
+    // The genie's layer (SetGenieOverlay, the primary bar's): drawn over every bar, kept there as one rises.
+    static inline HWND genieOverlayOnTop_ = nullptr;
+    static void KeepGenieOverlayOnTop();
     std::map<std::wstring, CachedIcon> icons_;
     uint64_t nextIconId_ = 1;
     BarScene scene_;

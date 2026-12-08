@@ -90,7 +90,6 @@ public:
     GenieHost& operator=(const GenieHost&) = delete;
     GenieHost(GenieHost&&) = delete;
     GenieHost& operator=(GenieHost&&) = delete;
-    virtual HWND OverlayAnchorHwnd() const { return nullptr; }
     virtual void SetGenieOverlay(HWND hwnd, uint64_t epoch) = 0;
     virtual void SubmitGenieFlights(GenieSceneSnapshot scene) = 0;
     virtual void ClearGenieFlights() = 0;

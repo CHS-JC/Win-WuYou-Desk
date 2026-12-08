@@ -606,6 +606,7 @@ void Bar::SetPanel(const GlassPanel& panel)
 
 void Bar::SetGenieOverlay(HWND hwnd, uint64_t epoch)
 {
+    genieOverlayOnTop_ = hwnd;
     {
         std::lock_guard g(genieLock_);
         genieOverlay_ = hwnd;
@@ -738,6 +739,24 @@ void Bar::ExpectCover(UINT ms)
     UpdateCover();
     coverPending_ = true;
     SetTimer(input_, kCoverTimer, ms + 20, nullptr); // then by what is really in front
+}
+
+bool Bar::GiveWay(HWND window)
+{
+    if (!visible_ || tucked_ || settings_.autoHide == L"never" || !IsWindow(window))
+        return false;
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    const bool maximized = IsZoomed(window) || (IsIconic(window) && GetWindowPlacement(window, &wp) && (wp.flags & WPF_RESTORETOMAXIMIZED) != 0);
+    if (!maximized || MonitorFromWindow(window, MONITOR_DEFAULTTONULL) != hmonitor_)
+        return false;
+    KillTimer(input_, kHoldUpTimer);
+    heldUp_ = false;
+    revealed_ = revealedOverGame_ = false;
+    leftAt_ = 0;
+    giveWayUntil_ = GetTickCount64() + 1200;
+    ExpectCover(1200); // covered now, not once the window's own events come
+    UpdateAutoHide();
+    return tucked_;
 }
 
 void Bar::Reveal()

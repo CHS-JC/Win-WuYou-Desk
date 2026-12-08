@@ -356,7 +356,8 @@ void Bar::UpdateCover()
     GetCursorPos(&p);
     RECT zone = EdgeZone();
     const bool draggingWindow = dodge && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-    revealed_ = covered && !slidOut_ && !draggingWindow && PtInRect(&zone, p) && !(knownFullScreen || FullScreenInFront(hmonitor_));
+    revealed_ = covered && !slidOut_ && !draggingWindow && PtInRect(&zone, p) && !(knownFullScreen || FullScreenInFront(hmonitor_)) &&
+                GetTickCount64() >= giveWayUntil_;
     revealedOverGame_ = false;
     leftAt_ = 0;
     if (mode == L"fullscreen" || dodge)
@@ -377,6 +378,15 @@ void Bar::Raise()
 {
     SetWindowPos(visual_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     SetWindowPos(input_, visual_, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    KeepGenieOverlayOnTop();
+}
+
+// A window pouring into a bar or out of it is drawn over the bar, as macOS draws it over the Dock: a bar
+// raised again (shown for the flight, or back over another topmost window) does not cover the flight.
+void Bar::KeepGenieOverlayOnTop()
+{
+    if (genieOverlayOnTop_ && IsWindowVisible(genieOverlayOnTop_))
+        SetWindowPos(genieOverlayOnTop_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }
 
 Bar::TopWindowScan Bar::ScanAboveVisual(const RECT& area, HWND tray, bool allowFullscreenRaise) const
@@ -430,6 +440,8 @@ void Bar::PlaceWindows(const RECT& win, bool shown)
     SetWindowPos(visual_, HWND_TOPMOST, win.left, win.top, win.right - win.left, win.bottom - win.top, SWP_NOACTIVATE | show | visualZ);
     // Input window right below the visual one, region = the rounded shape.
     SetWindowPos(input_, visual_, win.left, win.top, win.right - win.left, win.bottom - win.top, SWP_NOACTIVATE | show);
+    if (canRaise)
+        KeepGenieOverlayOnTop();
     applied_ = win;
     appliedVisible_ = shown;
     if (becomingVisible)
