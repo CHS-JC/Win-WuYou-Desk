@@ -181,12 +181,14 @@ private:
         ULONGLONG taken = 0; // asked for or taken
         RECT frame{};        // where the window was, screen px
         uint64_t pictureId = 0;
-        bool poured = false; // went down in front (into its icon or not; else a picture of it minimized is dropped)
+        bool poured = false; // went down into its icon (else it went down another way: Windows animated it)
         RECT probed{};       // the frame its caption buttons were hit-tested at (ProbeButtons)
         ULONGLONG probedAt = 0;
         bool hitButtons = false; // its caption buttons answer WM_NCHITTEST (HTMINBUTTON...): the gate knows its minimize
         ULONGLONG resizedAt = 0; // its size last changed (a picture waits until it has settled)
         unsigned tries = 0;      // pictures asked for in a row without one of its size coming
+        uint64_t shrunkFrom = 0; // the picture (pictureId) last looked at for keeping smaller (Watch)
+        unsigned shrinkGen = 0;  // the smaller copy of it asked for (WindowSnapshots::RequestShrink)
     };
     // KeyboardHook's left-button gate, shared with the hook thread (which may still be in it as it is
     // cleared): a press in `zone` is posted, and a release in it after one waits for OpenGate.
@@ -196,6 +198,9 @@ private:
         RECT zone{};           // the window's caption buttons, screen px
         bool pressedIn = false; // hook thread: the last press was in the zone
         uint32_t seq = 0;      // the release waiting (OpenGate)
+        uint32_t zoneGen = 0;  // bumped as the zone moves to another window
+        uint32_t pressGen = 0; // zoneGen at the last press
+        POINT pressAt{};       // where the last press was
         HANDLE released = nullptr;
         ~ButtonGate()
         {
@@ -281,7 +286,7 @@ private:
     void Rise(HWND window) const; // its bar up for the flight (rise_)
     void SetGate(HWND window, const RECT& zone); // the left-button gate on `window`'s caption buttons; nullptr: none
     void OnPress(POINT pt);                      // WM_GENIE_PRESS
-    void OnRelease(uint32_t seq, POINT pt);      // WM_GENIE_RELEASE: cover the window, then let the release go
+    void OnRelease(uint32_t seq, POINT pt, bool late = false); // WM_GENIE_RELEASE: cover the window, then let the release go
     bool CoverForRelease(HWND window, uint32_t seq); // its picture over it, the release let go once it shows
     void RunDeferredCover();                     // the picture asked for at the press came (or kDeferTimer: not in time)
     bool PictureFits(HWND window);               // a picture of `window` at hand, of its size now
@@ -324,6 +329,11 @@ private:
     ULONGLONG primedUntil_ = 0;
     std::function<void()> pendingMinimize_;
     std::vector<std::pair<HWND, std::function<void()>>> queued_; // the bar's minimizes after the pending one (an app's windows)
+    unsigned nextShrinkGen_ = 0;
+    ULONGLONG backScanAt_ = 0; // PictureBackground: when open windows are looked at next
+    bool InFlight(HWND window) const;
+    void KeepSmaller(HWND front);
+    void PictureBackground(HWND front);
     HWND forward_ = nullptr;           // Forward: the window waiting for its fresh picture
     std::function<void()> forwardStep_; // ... and what brings it to the front
     void RunForward();
