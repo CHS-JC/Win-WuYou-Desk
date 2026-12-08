@@ -2,6 +2,7 @@
 
 #include "clock.h"
 #include "log.h"
+#include "screen_state.h"
 #include "shell/keyboard_hook.h"
 
 #include <dwmapi.h>
@@ -686,6 +687,11 @@ void GenieMinimize::Watch()
 {
     if (pending_)
         return;
+    // No one sees the screen: no pictures taken, nothing followed, until input comes (screen_state.h).
+    if (ScreenAsleep()) {
+        Pace(false);
+        return;
+    }
     HWND fg = GetForegroundWindow();
     HWND root = fg ? GetAncestor(fg, GA_ROOTOWNER) : nullptr;
     DWORD pid = 0;

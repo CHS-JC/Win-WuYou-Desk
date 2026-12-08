@@ -105,7 +105,7 @@ bool Bar::HandleInputTimer(HWND h, WPARAM w)
 {
     switch (w) {
     case kAudioFeedbackTimer: HideTooltip(); return true;
-    case kDisplayTimer: WatchDisplays(); return true;
+    case kDisplayTimer: FollowPointer(); return true;
     case kRenderWatchTimer: WatchRender(); return true;
     case kCoverTimer:
         KillTimer(h, kCoverTimer);
@@ -481,6 +481,8 @@ void Bar::WatchPointer()
     POINT p{};
     if (!GetCursorPos(&p))
         return;
+    const bool resting = p.x == pointerSeen_.x && p.y == pointerSeen_.y;
+    pointerSeen_ = p;
     const int summonPx = RemoteVisible() ? std::max(Px(6, scale_), 6) : std::max(Px(2, scale_), 2);
     if (!revealed_) {
         if (InEdgeSummonZone(edge_, p, monitor_, summonPx) && !BlocksEdgeReveal(hmonitor_)) {
@@ -491,8 +493,10 @@ void Bar::WatchPointer()
             UpdateAutoHide();
             return;
         }
-        // Tucked, with the pointer working elsewhere: a look now and then, quick again near the edge.
-        PaceTimer(kPointerTimer, pointerMs_, InEdgeSummonZone(edge_, p, monitor_, Px(kPointerNearDip, scale_)) ? kPointerMs : kPointerFarMs);
+        // Tucked, with the pointer working elsewhere: a look now and then (seldom while it rests), quick again
+        // near the edge.
+        const bool nearEdge = InEdgeSummonZone(edge_, p, monitor_, Px(kPointerNearDip, scale_));
+        PaceTimer(kPointerTimer, pointerMs_, nearEdge ? kPointerMs : resting ? kPointerRestMs : kPointerFarMs);
         return;
     }
     PaceTimer(kPointerTimer, pointerMs_, kPointerMs);
@@ -536,7 +540,9 @@ void Bar::WatchNear(bool publish)
         const D2D1_RECT_F& b = scene_.bar;
         const float px = float(p.x), py = float(p.y);
         const bool close = px > b.left - margin && px < b.right + margin && py > b.top - margin && py < b.bottom + margin;
-        PaceTimer(kNearTimer, nearMs_, close ? kNearMs : kNearFarMs);
+        const bool resting = p.x == nearSeen_.x && p.y == nearSeen_.y;
+        nearSeen_ = p;
+        PaceTimer(kNearTimer, nearMs_, close ? kNearMs : resting ? kPointerRestMs : kNearFarMs);
     }
     nearX_ = scene_.nearX, nearRise_ = scene_.nearRise, nearMagnify_ = scene_.nearMagnify;
     if (changed && publish)

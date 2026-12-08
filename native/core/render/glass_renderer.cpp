@@ -378,17 +378,23 @@ void GlassRenderer::Commit()
         dcomp_->Commit();
 }
 
-void GlassRenderer::UpdateBackdrop(ID3D11Texture2D* frame, int x, int y)
+RECT GlassRenderer::BackdropRect(int x, int y) const
 {
-    D3D11_TEXTURE2D_DESC fd{};
-    frame->GetDesc(&fd);
     int x0 = x - kPad, y0 = y - kPad;
     if (alignedBackdrop_) {
         x0 = int(std::floor(double(x0) / 64)) * 64;
         y0 = int(std::floor(double(y0) / 64)) * 64;
     }
+    return RECT{x0, y0, x0 + int(roiW_), y0 + int(roiH_)};
+}
+
+void GlassRenderer::UpdateBackdrop(ID3D11Texture2D* frame, int x, int y)
+{
+    D3D11_TEXTURE2D_DESC fd{};
+    frame->GetDesc(&fd);
+    const RECT roi = BackdropRect(x, y);
+    const int x0 = roi.left, y0 = roi.top, x1 = roi.right, y1 = roi.bottom;
     roiOrigin_ = POINT{x - x0, y - y0};
-    int x1 = x0 + int(roiW_), y1 = y0 + int(roiH_);
     int cx0 = std::max(0, x0), cy0 = std::max(0, y0), cx1 = std::min(int(fd.Width), x1), cy1 = std::min(int(fd.Height), y1);
     if (!fd.Width || !fd.Height)
         return;

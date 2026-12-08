@@ -5,6 +5,7 @@
 #include "render/capture.h"
 #include "render/glass_renderer.h"
 #include "render/panel_glass_host.h"
+#include "screen_state.h"
 
 #include <psapi.h>
 
@@ -27,6 +28,7 @@ constexpr DWORD kStaleMs = 2000; // present at least this often (echo filter cap
 
 struct RenderMinuteStats {
     unsigned frames = 0;
+    unsigned elsewhere = 0; // frames that changed nothing under the glass
     unsigned presents = 0;
     unsigned skipped = 0;
     unsigned glassDraws = 0;
@@ -134,12 +136,12 @@ void LogRenderMinuteStats(RenderMinuteStats& stats, unsigned keepFrameCopies)
     const double w50 = pct(stats.workMs, 0.5), w95 = pct(stats.workMs, 0.95), p95 = pct(stats.presentMs, 0.95), pan95 = pct(stats.panelsMs, 0.95);
     PROCESS_MEMORY_COUNTERS_EX mem{sizeof(mem)};
     GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&mem), sizeof(mem));
-    Log(L"render: last minute %u frames, %u presents, %u echoes skipped; work p50 %.2f ms, p95 %.2f ms, max %.2f ms; "
+    Log(L"render: last minute %u frames (%u changed only elsewhere), %u presents, %u echoes skipped; work p50 %.2f ms, p95 %.2f ms, max %.2f ms; "
         L"presenting p95 %.2f ms; popups and widgets p95 %.2f ms, max %.2f ms; private %zu MB; glass %u, snap %u, keepFrame %u, flushes %u",
-        stats.frames, stats.presents, stats.skipped, w50, w95, stats.workMs.empty() ? 0.0 : stats.workMs.back(), p95, pan95,
+        stats.frames, stats.elsewhere, stats.presents, stats.skipped, w50, w95, stats.workMs.empty() ? 0.0 : stats.workMs.back(), p95, pan95,
         stats.panelsMs.empty() ? 0.0 : stats.panelsMs.back(), size_t(mem.PrivateUsage >> 20), stats.glassDraws, stats.snapCopies, keepFrameCopies,
         stats.flushes);
-    stats.frames = stats.presents = stats.skipped = stats.glassDraws = stats.snapCopies = stats.flushes = 0;
+    stats.frames = stats.elsewhere = stats.presents = stats.skipped = stats.glassDraws = stats.snapCopies = stats.flushes = 0;
     stats.workMs.clear();
     stats.presentMs.clear();
     stats.panelsMs.clear();
@@ -489,6 +491,8 @@ struct BarRender {
         bool changed = !renderer.HasPresented();
         if (auto rb = renderer.Poll()) {
             changed |= rb->changed;
+            if (rb->changed)
+                quietPolls = 0; // the desktop moves under the glass: follow it closely
             if (!rb->luma.empty())
                 backdropBrightest = *std::max_element(rb->luma.begin(), rb->luma.end());
             SampleBarInks(snap.scene, snap.settings, snap.window, *rb, darkClock, darkApps);
@@ -701,8 +705,11 @@ struct BarRender {
         if (!capture || !needPrimaryScreen)
             return RenderHiddenSessionStep(gpu, renderer, nullptr, panelHost, genieRenderer, nullptr, false, t0, stop);
         ID3D11Texture2D* frame = capture->Acquire();
+        // Polled quickly again only once the glass has seen a change under it (DrawBarFrame), or for any new
+        // frame while a popup's glass shows on this screen: frames that changed only elsewhere (a video,
+        // scrolling, typing) and the echoes of the glass's own presents leave it slow.
         if (capture->RequiresPolling())
-            quietPolls = frame ? 0 : std::min(quietPolls + 1, 1000u);
+            quietPolls = frame && panelHost.HasVisibleGlassScreenPanelOnCaptureMonitor(snap.panels) ? 0 : std::min(quietPolls + 1, 1000u);
         if (capture->Lost() || DeviceLost(gpu, L"acquire")) {
             if (frame)
                 capture->Release();
@@ -728,7 +735,12 @@ struct BarRender {
         }
         const bool hadBackdrop = source != nullptr;
         const bool forceGlass = !renderer.HasPresented() || drawnGeneration == 0 || missedFrame || !EqualRect(&backdropAt, &snap.window);
-        if (source) {
+        // A new frame that changed nothing under the glass: no copy of it and no comparison (popups still get it).
+        const bool elsewhere = frame && !forceGlass && !freeze && renderer.HasBackdrop() &&
+                               !capture->Touched(renderer.BackdropRect(snap.window.left - snap.monitor.left, snap.window.top - snap.monitor.top));
+        if (elsewhere)
+            ++stats.elsewhere;
+        if (source && !elsewhere) {
             renderer.UpdateBackdrop(source.get(), snap.window.left - snap.monitor.left, snap.window.top - snap.monitor.top);
             backdropAt = snap.window;
             missedFrame = false;
@@ -790,6 +802,16 @@ struct BarRender {
             pendingSnap = false;
             return WAIT_OBJECT_0 + 1;
         }
+        // No one sees the screen (off, locked): no frames paced, no screen polled, no clock drawn. A change
+        // published meanwhile is drawn once; the host wakes this thread as the screen comes back, and a
+        // look every couple of seconds finds input that came first (screen_state.h).
+        if (ScreenAsleep()) {
+            bar.renderBeat_.store(0, std::memory_order_relaxed); // resting: not stuck
+            const DWORD w = WaitForMultipleObjects(hc, handles, FALSE, 2000);
+            bar.renderBeat_.store(GetTickCount64(), std::memory_order_relaxed);
+            ++tick;
+            return w;
+        }
         const bool owed = barOwed || owedBody || owedMusic || panelHost.AnyOwed();
         const bool paced = animating || panelsMoving || owed || genieActive;
         if (paced && kWaitForCompositorClock) {
@@ -834,19 +856,22 @@ struct BarRender {
         return w;
     }
 
-    // Desktop Duplication is polled: every frame while the screen changes, less often the longer it has been
-    // still (its updates wait in it meanwhile, none is lost), and never more than 30 times a second on
-    // battery. A still desktop then wakes this thread 10 times a second, not 60.
+    // Desktop Duplication is polled: every frame while the desktop changes under the glass, less often the
+    // longer it has not (its updates wait in it meanwhile, none is lost), never more than 30 times a second
+    // on battery and 20 with Windows' energy saver on. A desktop still under the glass then wakes this thread
+    // 10 times a second, not 60, whatever moves elsewhere on the screen.
     DWORD PollMs()
     {
         const ULONGLONG now = GetTickCount64();
         if (now - powerCheckedAt >= 5000) {
             powerCheckedAt = now;
             SYSTEM_POWER_STATUS ps{};
-            onBattery = GetSystemPowerStatus(&ps) && ps.ACLineStatus == 0;
+            const bool read = GetSystemPowerStatus(&ps) != FALSE;
+            onBattery = read && ps.ACLineStatus == 0;
+            energySaver = read && (ps.SystemStatusFlag & 1) != 0;
         }
         const DWORD ms = quietPolls < 30 ? 16 : quietPolls < 90 ? 33 : 100;
-        return std::max<DWORD>(ms, onBattery ? 33 : 16);
+        return std::max<DWORD>(ms, energySaver ? 50 : onBattery ? 33 : 16);
     }
 
     Bar& bar;
@@ -881,9 +906,9 @@ struct BarRender {
     bool owedBody = false, owedMusic = false, pendingBackdropDirty = false;
     double readyStalledSinceMs = 0;
     uint64_t tick = 1; // compositor frames (every wake-up when not paced by the clock)
-    unsigned quietPolls = 0;       // polls of the capture in a row that brought no new frame (PollMs)
-    ULONGLONG powerCheckedAt = 0;  // PollMs: on battery, as last asked
-    bool onBattery = false;
+    unsigned quietPolls = 0;       // polls of the capture in a row that brought no change under the glass (PollMs)
+    ULONGLONG powerCheckedAt = 0;  // PollMs: on battery, energy saver on, as last asked
+    bool onBattery = false, energySaver = false;
     winrt::com_ptr<ID3D11Texture2D> frozen; // --debug-capturable only
     RenderMinuteStats stats;
 };

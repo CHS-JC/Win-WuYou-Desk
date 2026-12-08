@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <climits>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -216,6 +217,9 @@ private:
     // The pointer far from where it matters (the edge a tucked bar comes up from, the band where the early
     // hover response starts): looked at this seldom, quick again within kPointerNearDip / kNearNearDip of it.
     static constexpr UINT kPointerFarMs = 150, kNearFarMs = 100;
+    // ... and a pointer resting where it was the last time, far from all that, this seldom: it cannot get
+    // anywhere without moving first.
+    static constexpr UINT kPointerRestMs = 250;
     static constexpr double kPointerNearDip = 240, kNearNearDip = 160;
     static constexpr ULONGLONG kRenderHangMs = 3000; // a pass this late: the render thread is stuck (#364, #367's 5 s present)
     static constexpr UINT kTooltipDelayMs = 450, kPreviewSwapMs = 60, kFileHoverDelayMs = 600;
@@ -333,6 +337,7 @@ private:
     void UpdateNearWatch(); // starts or stops that watch (shown bar, hoverRise on)
     void WatchRender();    // a stuck render thread: its stacks written once to a dump beside core.log
     void WatchDisplays();  // summon the shared Dock on another display, after the hover delay
+    void FollowPointer();  // kDisplayTimer: WatchDisplays, paced by whether the pointer rests
     void WatchDisplaysIfNeeded(); // its timer, in the follow mode with several displays
     void Raise();
     struct TopWindowScan {
@@ -423,7 +428,8 @@ private:
     // windows are hidden (`slidOut_`).
     bool covered_ = false, revealed_ = false, revealedOverGame_ = false, tucked_ = false, slidOut_ = false;
     bool heldUp_ = false; // up for a window pouring into or out of its icon (HoldUp)
-    UINT pointerMs_ = 0, nearMs_ = 0; // kPointerTimer's and kNearTimer's pace now (0: off)
+    UINT pointerMs_ = 0, nearMs_ = 0, displayMs_ = 0; // kPointerTimer's, kNearTimer's and kDisplayTimer's pace now (0: off)
+    POINT pointerSeen_{LONG_MIN, LONG_MIN}, nearSeen_{LONG_MIN, LONG_MIN}, displaySeen_{LONG_MIN, LONG_MIN}; // where each last saw the pointer
     void PaceTimer(UINT_PTR id, UINT& now, UINT ms); // `id` at `ms` from here on, if not already
     // The pointer just above the glass: its place along the bar, and what answers it —
     // the glass rising (hoverRise and riseNear) and the icons magnifying (magnifyNear).

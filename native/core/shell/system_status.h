@@ -8,6 +8,7 @@
 
 #include <windows.h>
 #include <endpointvolume.h>
+#include <mmdeviceapi.h>
 
 #include <winrt/base.h>
 
@@ -45,12 +46,19 @@ private:
     void Run();
     void WatchVolume();
     void UnwatchVolume();
+    void WatchChanges();
+    void UnwatchChanges();
     HWND notify_;
     UINT readyMessage_, volumeMessage_;
-    HANDLE quit_, wake_;
+    HANDLE quit_, wake_, changes_; // changes_: from Windows (WatchChanges), read at most every so often
     winrt::com_ptr<IAudioEndpointVolume> watched_;
     winrt::com_ptr<IAudioEndpointVolumeCallback> callback_;
     std::wstring watchedEndpointId_;
+    // Changes that ask for a read at once (a link up or down, another default speaker), so that the host
+    // reads the rest only now and then.
+    HANDLE interfaces_ = nullptr; // NotifyIpInterfaceChange
+    winrt::com_ptr<IMMDeviceEnumerator> devices_;
+    winrt::com_ptr<IMMNotificationClient> deviceClient_;
     std::thread thread_;
 };
 // Changes the default playback volume by `delta` percent points; returns the new level.

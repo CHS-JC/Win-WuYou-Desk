@@ -17,6 +17,7 @@
 
 #include <atomic>
 #include <memory>
+#include <vector>
 
 namespace atrium {
 
@@ -30,6 +31,9 @@ public:
     virtual ID3D11Texture2D* Acquire() = 0;
     virtual void Release() = 0;
     virtual bool RequiresPolling() const { return false; }
+    // Whether the frame Acquire returned changed anything within `r` (frame pixels). A source that
+    // does not tell where its frames changed answers yes.
+    virtual bool Touched(const RECT&) const { return true; }
     // The source stopped (the display mode changed, the secure desktop came): make a new one.
     virtual bool Lost() const { return false; }
     // A source that sends a frame only when its picture changes (the wallpaper): its last frame
@@ -92,14 +96,20 @@ public:
     ID3D11Texture2D* Acquire() override;
     void Release() override;
     bool RequiresPolling() const override { return !paused_ && dup_ != nullptr; }
+    bool Touched(const RECT& r) const override;
     bool Lost() const override { return lost_; }
     bool KeepsOwnWindowsOut() const override { return true; }
     void SetPaused(bool paused) override;
     static bool Temporary(HRESULT why);
 
 private:
+    void ReadChanges(UINT bytes);
+
     winrt::com_ptr<IDXGIOutputDuplication> dup_;
     winrt::com_ptr<ID3D11Texture2D> texture_;
+    std::vector<DXGI_OUTDUPL_MOVE_RECT> moves_;
+    std::vector<RECT> changed_; // where the frame changed: its dirty rectangles, and both ends of each move
+    bool changesKnown_ = false;
     bool acquired_ = false;
     bool lost_ = false;
     bool paused_ = false;

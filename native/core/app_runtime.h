@@ -60,12 +60,19 @@ inline constexpr UINT_PTR kMessengerTimer = 0x57;     // a chat app's flash: did
 inline constexpr UINT_PTR kShellReadyTimer = 0x58;    // signing in: is Explorer's taskbar up yet (WaitForShell)
 inline constexpr ULONGLONG kShellSettledMs = 15000, kShellWaitMs = 60000; // Explorer's taskbar up that long: settled; at most
 inline constexpr UINT kStatusMs = 3000;
+// The status (battery, network, volume) is read at once on a change Windows tells of (a link up or down,
+// another default speaker: the reader's own watch; the power: WM_POWERBROADCAST), and besides every
+// kStatusMs for a while after it last changed, else every kStatusRestMs (the Wi-Fi's signal, the
+// battery's minutes); not while no one sees the screen.
+inline constexpr ULONGLONG kStatusRestMs = 15000, kStatusLivelyMs = 30000;
 inline constexpr UINT kTrayId = 1;
 
 // GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS: Windows reports every change of the
 // built-in screen's brightness (keys, quick settings, our slider), and the
 // current level once on registration.
 inline constexpr GUID kBrightnessSetting = {0x8ffee2c6, 0x2d01, 0x46be, {0xad, 0xb9, 0x39, 0x8a, 0xdd, 0xc5, 0xb4, 0xff}};
+// GUID_SESSION_DISPLAY_STATUS: this session's display off (0), on (1) or dimmed (2).
+inline constexpr GUID kSessionDisplaySetting = {0x2b84c20e, 0xad23, 0x4ddf, {0x93, 0xdb, 0x05, 0xff, 0xbd, 0x7e, 0xfc, 0xa5}};
 inline constexpr GUID kVolumeInterface = {0x53f5630d, 0xb6bf, 0x11d0, {0x94, 0xf2, 0x00, 0xa0, 0xc9, 0x1e, 0xfb, 0x8b}}; // GUID_DEVINTERFACE_VOLUME
 
 struct AppState {
@@ -82,6 +89,7 @@ struct AppState {
     std::vector<std::unique_ptr<Bar>> secondaryBars, drainingBars;
     Bar* activeBar = nullptr; // the last taskbar the pointer interacted with
     SystemStatus lastStatus;
+    ULONGLONG statusAskedAt = 0, statusChangedAt = 0; // kStatusRestMs
     bool capturable = false;
     bool displaysReady = false;
     // Explorer's taskbar is up: only then the tray host and the hidden taskbar take over (WaitForShell).
@@ -150,6 +158,8 @@ struct AppState {
     std::optional<bool> barOn; // the bar module, as last applied
     int brightness = -1;       // the built-in screen's, from GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS
     HPOWERNOTIFY brightnessNotify = nullptr;
+    HPOWERNOTIFY displayNotify = nullptr; // the screen off or on (screen_state.h)
+    bool sessionNotify = false;           // the session locked or unlocked (screen_state.h)
     HDEVNOTIFY usbNotify = nullptr; // volume interface events, for the USB card
     std::wstring readyEvent;
 };
