@@ -83,6 +83,12 @@ public:
     bool Erase(HWND window);
     void Clear();
 
+    template<class F> void ForEach(F&& f) const
+    {
+        for (const auto& [window, entry] : entries_)
+            f(entry);
+    }
+
     size_t TotalBytes() const { return totalBytes_; }
     size_t Count() const { return entries_.size(); }
     size_t MaxBytes() const { return maxBytes_; }

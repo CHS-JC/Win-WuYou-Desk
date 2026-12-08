@@ -138,7 +138,7 @@ TEST(IconCacheTest, PriorityLanesAndAheadReplacement)
 
 TEST(IconCacheTest, CacheBytesEvictionAndStaleSweep)
 {
-    // 3. Incremental cacheBytes accounting, SetVisible no-op short circuit, stale sweep, and 512 / 16 MiB eviction.
+    // 3. Incremental cacheBytes accounting, SetVisible no-op short circuit, stale sweep, and 512-entry / byte-budget eviction.
     AppIconCache cache;
     for (int i = 0; i < 600; ++i) {
         const std::wstring id = L"app" + std::to_wstring(i);
@@ -156,8 +156,8 @@ TEST(IconCacheTest, CacheBytesEvictionAndStaleSweep)
     cache.SetAhead({L"app2"}, 64, 200);
 
     cache.Prune(true, true, [](const std::wstring&) { return false; });
-    EXPECT_LE(cache.icons.size(), kIconCacheMaxCount) << "Prune enforces 16 MiB and 512-entry limits";
-    EXPECT_LE(cache.cacheBytes, kIconCacheMaxBytes) << "Prune enforces 16 MiB and 512-entry limits";
+    EXPECT_LE(cache.icons.size(), kIconCacheMaxCount) << "Prune enforces the byte and 512-entry limits";
+    EXPECT_LE(cache.cacheBytes, kIconCacheMaxBytes) << "Prune enforces the byte and 512-entry limits";
     EXPECT_TRUE(cache.icons.contains({L"app0", 64}) && cache.icons.contains({L"app1", 64}) && cache.icons.contains({L"app2", 64}))
         << "visible and narrowed ahead icons stay protected across eviction";
     EXPECT_FALSE(cache.icons.contains({L"app3", 64})) << "oldest unprotected prewarmed entry is evicted";

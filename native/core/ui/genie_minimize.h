@@ -189,6 +189,7 @@ private:
         unsigned tries = 0;      // pictures asked for in a row without one of its size coming
         uint64_t shrunkFrom = 0; // the picture (pictureId) last looked at for keeping smaller (Watch)
         unsigned shrinkGen = 0;  // the smaller copy of it asked for (WindowSnapshots::RequestShrink)
+        ULONGLONG frontAt = 0;   // last seen in front (Watch): of the pictures not in front, the oldest goes first
     };
     // KeyboardHook's left-button gate, shared with the hook thread (which may still be in it as it is
     // cleared): a press in `zone` is posted, and a release in it after one waits for OpenGate.
@@ -332,7 +333,11 @@ private:
     unsigned nextShrinkGen_ = 0;
     ULONGLONG backScanAt_ = 0; // PictureBackground: when open windows are looked at next
     bool InFlight(HWND window) const;
+    bool InUse(HWND window, HWND front) const; // its picture kept whole: in front, going down or coming up, or about to
+    // Bytes the pictures of windows not in front take, each as it will once kept smaller; `drop`: the one to go first
+    size_t BackBytes(HWND front, HWND* drop = nullptr) const;
     void KeepSmaller(HWND front);
+    void KeepToBudget(HWND front);
     void PictureBackground(HWND front);
     HWND forward_ = nullptr;           // Forward: the window waiting for its fresh picture
     std::function<void()> forwardStep_; // ... and what brings it to the front

@@ -18,7 +18,7 @@
 
 namespace atrium {
 
-inline constexpr size_t kIconCacheMaxBytes = 16 * 1024 * 1024;
+inline constexpr size_t kIconCacheMaxBytes = 4 * 1024 * 1024; // beyond the icons in view, about to be and pinned
 inline constexpr size_t kIconCacheMaxCount = 512;
 
 enum class IconJobTier { Visible = 0, Ahead = 1, Prefetch = 2 };

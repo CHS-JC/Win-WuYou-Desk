@@ -31,7 +31,7 @@ namespace {
 constexpr ULONGLONG kRetryFailedIconMs = 10000;
 // A --app=<url> window shows the browser's icon until its page has set its own: looked at again a few times.
 constexpr ULONGLONG kWebIconRecheckMs[] = {1500, 4000, 10000, 30000};
-constexpr size_t kMaxIconCacheBytes = 16 * 1024 * 1024;
+constexpr size_t kMaxIconCacheBytes = 4 * 1024 * 1024; // sizes no longer shown (the latest of each live icon stays)
 constexpr size_t kMaxIconCacheEntries = 512;
 
 struct ComScope {

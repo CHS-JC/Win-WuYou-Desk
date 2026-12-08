@@ -10,6 +10,7 @@
 #include "launch_args.h"
 #include "localization.h"
 #include "log.h"
+#include "memory_trim.h"
 #include "render/capture.h"
 #include "resource.h"
 #include "settings.h"
@@ -92,6 +93,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     SetCurrentProcessExplicitAppUserModelID(kAppId);
     g_app.instance = instance;
     Log(L"core: starting");
+    LowerMemoryPriority();
     if (LowIntegrity())
         Log(L"core: running at low integrity (Atrium.exe has a Low label?): settings cannot be saved, the Windows key is left alone");
     RegisterApplication(ExeDir());
