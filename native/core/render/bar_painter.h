@@ -42,6 +42,8 @@ struct SceneItem {
     std::wstring glyph;        // Segoe Fluent Icons glyph instead of an image (bar entries)
     int badge = 0;             // > 0: count badge on the icon (unread notifications)
     double bounceMs = 0;       // ClockMs() when a launch bounce started; 0 = none
+    int windows = 0;           // the app's open windows: from two, their layers stack up behind its icon (two at most)
+    double pourUntilMs = 0;    // ClockMs(): one of its windows pours into the icon or out of it until then, the icon raised a little
 };
 
 struct BarScene {
@@ -167,6 +169,8 @@ private:
         float hop = 0;       // current bounce height, px
         float dot = 0;       // 0..1, the running dot
         float alert = 0;     // 0..1, the app asks for attention (its plate lit, as the system taskbar's button)
+        float stack = 0;     // 0..2, the layers behind the icon (SceneItem::windows - 1)
+        float pour = 0;      // 0..1, raised while a window pours into the icon or out of it
         double alertSince = -1; // when it started asking (the first seconds pulse)
         bool darkDot = false;
         InkFade dotInk;
@@ -175,6 +179,7 @@ private:
     };
     D2D1_ELLIPSE RunningDot(const BarScene& scene, const SceneItem& item, const Motion& motion) const;
     void DrawItem(ID2D1DeviceContext2* d2d, const BarScene& scene, const SceneItem& it, ID2D1SolidColorBrush* brush, D2D1_COLOR_F ink, D2D1_COLOR_F wash);
+    void DrawStackLayers(ID2D1DeviceContext2* d2d, const EdgeFrame& frame, ID2D1Bitmap1* bmp, D2D1_RECT_F iconArea, float size, float s, const Motion& m);
     winrt::com_ptr<IDWriteFactory3> dwrite_;
     winrt::com_ptr<ID2D1SolidColorBrush> contentBrush_;
     winrt::com_ptr<ID2D1Effect> shadow_;

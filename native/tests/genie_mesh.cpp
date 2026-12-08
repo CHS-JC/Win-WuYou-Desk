@@ -408,6 +408,42 @@ TEST(GenieMeshTest, GenieFlightStateMachine)
         ASSERT_EQ(left.size(), 1u) << "only the cancelled flight goes";
         EXPECT_EQ(left[0].id, other) << "only the cancelled flight goes";
     }
+
+    // A covered minimize waits under its cover for the window to go down, then flies from that moment.
+    {
+        atrium::GenieFlightStateMachine sm({.flightMs = 400.0});
+        int minCount = 0;
+        const uint64_t id = sm.BeginMinimize(w1, 0.0, [&] { ++minCount; }, true, true);
+        sm.NotifyCoverPresented(id, 20.0);
+        for (const auto& fn : sm.Tick(20.0))
+            fn();
+        EXPECT_EQ(minCount, 1) << "the minimize is let go once the cover shows";
+        sm.Tick(60.0);
+        ASSERT_EQ(sm.ActiveFrames().size(), 1u);
+        EXPECT_TRUE(sm.ActiveFrames()[0].phase == atrium::GenieFlightPhase::CoverWait && sm.ActiveFrames()[0].meshT == 0.0f)
+            << "unbent over the window while it is still up";
+        sm.NotifyWindowDown(w2, 70.0);
+        sm.Tick(75.0);
+        EXPECT_EQ(sm.ActiveFrames()[0].phase, atrium::GenieFlightPhase::CoverWait) << "another window going down does not start it";
+        sm.NotifyWindowDown(w1, 80.0);
+        sm.Tick(180.0);
+        EXPECT_TRUE(sm.ActiveFrames()[0].phase == atrium::GenieFlightPhase::Flying && std::abs(sm.ActiveFrames()[0].meshT - 0.25f) < 0.01f)
+            << "it flies from the moment the window went down";
+        EXPECT_EQ(minCount, 1) << "the minimize runs once";
+    }
+
+    // ... and flies anyway once the window has not gone down in time.
+    {
+        atrium::GenieFlightStateMachine sm({.flightMs = 400.0});
+        const uint64_t id = sm.BeginMinimize(w1, 0.0, [] {}, true, true);
+        sm.NotifyCoverPresented(id, 10.0);
+        sm.Tick(10.0);
+        sm.Tick(10.0 + atrium::kGenieDownTimeoutMs - 1.0);
+        EXPECT_EQ(sm.ActiveFrames()[0].phase, atrium::GenieFlightPhase::CoverWait) << "still waiting just before the limit";
+        sm.Tick(10.0 + atrium::kGenieDownTimeoutMs + 100.0);
+        EXPECT_TRUE(sm.ActiveFrames()[0].phase == atrium::GenieFlightPhase::Flying && std::abs(sm.ActiveFrames()[0].meshT - 0.25f) < 0.01f)
+            << "flying from the limit on";
+    }
 }
 
 TEST(GenieMeshTest, GenieSceneEvaluation)

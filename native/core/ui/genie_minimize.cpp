@@ -27,11 +27,12 @@ constexpr UINT kWatchMs = 300, kNearWatchMs = 50, kStateMs = 16, kFreshMs = 180,
 // drawn: a window just in front may still be repainting; near: a picture's age at the buttons, band: around them
 constexpr ULONGLONG kDrawnMs = 350, kNearMs = 1000, kBandMs = 4000, kReprobeMs = 2000;
 constexpr unsigned kMaxBackoff = 5; // a picture that will not come is asked for again after 350 ms, 700 ms ... 11 s
-constexpr DWORD kGateWaitMs = 120; // the longest a release waits for the cover (the hook thread's own limit is far above)
-constexpr double kGateGraceMs = 250; // a covered window still up this long after its release did not go down
+constexpr DWORD kGateWaitMs = 150; // the longest a release waits for the cover (Windows' limit for the hook is 300 ms or more)
+constexpr double kGateGraceMs = 400; // a covered window still up this long after its flight began did not go down
 constexpr double kDeferredCoverMs = 45; // a release waits this long for the picture asked for at its press, then the one at hand covers
 constexpr double kDeferredLateMs = 75;  // later than this, the cover would not show before the gate lets the release go
 constexpr double kRiseLingerMs = 450; // the bar stays up this long after a window has landed in it (or come out)
+constexpr double kPourSettleMs = 100; // the icon stays raised this long past the flight (a covered window waits for its app first)
 constexpr double kHoldMs = 90;
 constexpr int kRows = 64, kBoundsPadPx = 8;
 constexpr size_t kPictureBudget = 128ULL * 1024 * 1024; // pictures of windows not in front stay, for their caption-button minimize
@@ -769,9 +770,6 @@ bool GenieMinimize::CoverForRelease(HWND window, uint32_t seq)
     eventMs_ = ClockMs();
     meta->second.poured = true;
     LaunchHardwareFlight(window, *hit, *to, [this, seq] { OpenGate(seq); }, false, true);
-    if (const auto it = std::ranges::find_if(hwFlights_, [window](const HardwareFlight& f) { return f.window == window && !f.isRestore; });
-        it != hwFlights_.end())
-        it->gated = true;
     return true;
 }
 
@@ -852,6 +850,19 @@ void GenieMinimize::Minimizing(HWND window)
 {
     if (!enabled_)
         return;
+    // Under its picture (its minimize button's, the bar's click): the picture has waited over it, unbent,
+    // for this moment, and flies now that the window has gone.
+    if (HasActiveHardwareMinimize(window)) {
+        for (HardwareFlight& f : hwFlights_)
+            if (f.window == window && !f.isRestore)
+                f.confirmed = true;
+        stateMachine_.NotifyWindowDown(window, ClockMs());
+        Release(window);
+        if (front_ == window)
+            front_ = nullptr;
+        TickHardwareFlights(ClockMs());
+        return;
+    }
     if (window != held_) {
         // Windows animates it (not held yet): its picture, taken in front, stays for its restore. Others
         // going down (Stage Manager's, Win+D) are not the user's minimize and are not logged.
@@ -866,14 +877,6 @@ void GenieMinimize::Minimizing(HWND window)
     }
     if (skip_ && skip_(window)) {
         Release(window, false);
-        front_ = nullptr;
-        return;
-    }
-    if (HasActiveHardwareMinimize(window)) {
-        for (HardwareFlight& f : hwFlights_)
-            if (f.window == window && !f.isRestore)
-                f.confirmed = true; // its minimize button's: down under its picture as meant
-        Release(window);
         front_ = nullptr;
         return;
     }
@@ -961,7 +964,7 @@ void GenieMinimize::RunPendingOne()
 void GenieMinimize::Rise(HWND window) const
 {
     if (rise_)
-        rise_(window, flightMs_ + dissolveMs_ + kRiseLingerMs);
+        rise_(window, flightMs_ + dissolveMs_ + kRiseLingerMs, flightMs_ + dissolveMs_ + kPourSettleMs);
 }
 
 bool GenieMinimize::Restore(HWND window, std::function<void()> restore)
@@ -1000,8 +1003,8 @@ void GenieMinimize::LaunchHardwareFlight(HWND window, const CachedPictureHit& hi
     primed_ = nullptr;
     primedPicture_ = 0;
     const bool turns = isRestore && stateMachine_.TurnsBack(window);
-    const uint64_t id =
-        isRestore ? stateMachine_.BeginRestore(window, nowMs, std::move(cb)) : stateMachine_.BeginMinimize(window, nowMs, std::move(cb), waitForCover);
+    const uint64_t id = isRestore ? stateMachine_.BeginRestore(window, nowMs, std::move(cb)) :
+                                    stateMachine_.BeginMinimize(window, nowMs, std::move(cb), waitForCover, waitForCover);
     // The window's flight under way goes on (turned back, or already pouring out): no second one (#300).
     if (const auto it = std::ranges::find_if(hwFlights_, [id](const HardwareFlight& hf) { return hf.id == id; }); it != hwFlights_.end()) {
         if (turns) {
@@ -1014,6 +1017,7 @@ void GenieMinimize::LaunchHardwareFlight(HWND window, const CachedPictureHit& hi
     }
     hwFlights_.push_back(HardwareFlight{id, hit.pictureId, hit.picture, hit.frame, to, window, isRestore, false, false, nowMs, flightMs_, dissolveMs_});
     hwFlights_.back().launchedMs = nowMs;
+    hwFlights_.back().gated = !isRestore && waitForCover; // over its window until it goes down (Minimizing), or dropped
     if (!isRestore && waitForCover && window && IsWindow(window)) {
         // The bar's minimize goes down under the layer once it covers the window: Windows' own animation
         // stays off for this window until the flight has landed, even when the next of its app's windows
@@ -1088,12 +1092,18 @@ void GenieMinimize::TickHardwareFlights(double nowMs)
             stateMachine_.NotifyRestoreContentObserved(fr.id, nowMs);
     }
 
+    // A covered window gone down without its minimize event (or before it): its flight starts. One still up
+    // a while after: the app did not minimize it, and its picture is taken away.
     for (HardwareFlight& hf : hwFlights_) {
-        if (!hf.gated || hf.confirmed || nowMs - hf.launchedMs < kGateGraceMs)
+        if (!hf.gated || hf.confirmed)
             continue;
-        hf.confirmed = true;
-        if (IsWindow(hf.window) && IsWindowVisible(hf.window) && !IsIconic(hf.window) && !IsWindowCloaked(hf.window)) {
-            Log(L"genie: %p stayed up after its minimize button; its picture is taken away", hf.window);
+        const bool up = IsWindow(hf.window) && IsWindowVisible(hf.window) && !IsIconic(hf.window) && !IsWindowCloaked(hf.window);
+        if (!up) {
+            hf.confirmed = true;
+            stateMachine_.NotifyWindowDown(hf.window, nowMs);
+        } else if (nowMs - hf.launchedMs >= kGateGraceMs) {
+            hf.confirmed = true;
+            Log(L"genie: %p stayed up under its picture; the picture is taken away", hf.window);
             stateMachine_.Cancel(hf.id);
         }
     }

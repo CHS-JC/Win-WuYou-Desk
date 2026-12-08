@@ -112,6 +112,8 @@ public:
     // A window pours into its icon or out of it (the genie): an auto-hidden bar comes up for it and stays
     // until it has landed, as macOS's Dock rises for a minimize. For `ms` (again: longer), then as usual.
     void HoldUp(UINT ms);
+    // ... and its app's icon rises a little for `ms` (again: longer), then settles.
+    void Pour(const std::wstring& key, double ms);
     // Over a game in front (only the Windows key brings the bar there): up without taking the focus from
     // the game, a moment for the pointer to reach it, then gone again when the pointer is not on it.
     // False: it was up already.
@@ -402,6 +404,7 @@ private:
     int radius_ = 0;
     bool regionExtended_ = false;
     std::map<std::wstring, double> bounces_; // key -> start (ClockMs)
+    std::map<std::wstring, double> pours_;   // key -> a window pours into its icon or out of it until (ClockMs)
     std::map<HWND, GlassPanel> panels_;
     // Stacking guard.
     HWINEVENTHOOK hooks_[3]{};

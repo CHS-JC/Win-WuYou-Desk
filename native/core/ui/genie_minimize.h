@@ -153,9 +153,10 @@ public:
     // The bar's click (TaskModel::SetWindowSteps): `minimize` runs once a fresh picture of the window is at
     // hand; `restore` runs when the window has poured back out of its icon. False: not for the genie.
     bool Minimize(HWND window, std::function<void()> minimize);
-    // A window starts pouring into its icon or out of it: `rise(window, ms)` brings an auto-hidden bar
-    // up for the flight (`ms`, the flight and a moment after), so it never pours into thin air.
-    void SetRise(std::function<void(HWND, double)> rise) { rise_ = std::move(rise); }
+    // A window starts pouring into its icon or out of it: `rise(window, holdMs, pourMs)` brings an
+    // auto-hidden bar up for the flight (`holdMs`, the flight and a moment after), so it never pours into
+    // thin air, and raises the icon a little while the window pours (`pourMs`), so the eye finds which one.
+    void SetRise(std::function<void(HWND, double, double)> rise) { rise_ = std::move(rise); }
     bool Restore(HWND window, std::function<void()> restore);
     void SignalSnapshotStop() { snapshots_.SignalStop(); }
     bool WaitSnapshotStop(DWORD timeoutMs) const { return snapshots_.WaitStop(timeoutMs); }
@@ -220,7 +221,7 @@ private:
         bool turned = false; // a minimize turned back into a restore (#300): it holds the window as a minimize does
         double launchedMs = 0.0; // for the log: its first frame, how long after
         bool framed = false;
-        bool gated = false;     // from the minimize button's release, held back until this covered the window
+        bool gated = false;     // over its window, unbent, until it goes down (its minimize button's release, the bar's click)
         bool confirmed = false; // ... and the window went down (else it is dropped: the app did not minimize)
     };
 
@@ -275,7 +276,7 @@ private:
     WindowSnapshots snapshots_;
     std::function<std::optional<RECT>(HWND)> target_;
     std::function<bool(HWND)> skip_;
-    std::function<void(HWND, double)> rise_;
+    std::function<void(HWND, double, double)> rise_;
     bool enabled_ = false;
     HWINEVENTHOOK hook_ = nullptr, fgHook_ = nullptr;
     HWND front_ = nullptr, held_ = nullptr; // the window in front; the one whose animations are off

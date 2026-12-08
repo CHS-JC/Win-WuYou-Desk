@@ -584,6 +584,17 @@ void Bar::Bounce(const std::wstring& key)
     Publish();
 }
 
+void Bar::Pour(const std::wstring& key, double ms)
+{
+    const double until = ClockMs() + ms;
+    double& known = pours_[key];
+    known = std::max(known, until);
+    for (auto& it : scene_.items)
+        if (it.key == key)
+            it.pourUntilMs = known;
+    Publish();
+}
+
 void Bar::SetPanel(const GlassPanel& panel)
 {
     if (panel.visible)
