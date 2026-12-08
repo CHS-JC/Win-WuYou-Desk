@@ -212,19 +212,18 @@ struct BarRender {
         seenGenieSeq = genieSnap.seq;
     }
 
-    bool RenderGenieStep(GenieRenderer& genieRenderer, double nowMs, bool barVisible, Bar::SessionEnd& stop)
+    // The genie's flights, whole, on their own layer over the bar (as macOS draws them over the Dock): one
+    // picture in one present, never split at the bar's edge (the bar's part drawn in its own frame lagged
+    // behind the rest, and a window poured out with its bottom strip a moment later).
+    bool RenderGenieStep(GenieRenderer& genieRenderer, double nowMs, Bar::SessionEnd& stop)
     {
         CopyLatestGenieScene();
-        const std::span<const RECT> barCutout = barVisible ? std::span<const RECT>(&snap.window, 1) : std::span<const RECT>{};
-        const GenieRenderer::RenderResult gr = genieRenderer.Render(
-            genieSnap, nowMs,
-            [&](uint64_t flightId, double /*nowMs*/, bool pourFinished) {
-                if (genieSnap.overlayHwnd) {
-                    const LPARAM lParam = static_cast<LPARAM>((genieSnap.epoch << 1) | (pourFinished ? 1ULL : 0ULL));
-                    PostMessageW(genieSnap.overlayHwnd, WM_GENIE_FRAME_PRESENTED, static_cast<WPARAM>(flightId), lParam);
-                }
-            },
-            barCutout);
+        const GenieRenderer::RenderResult gr = genieRenderer.Render(genieSnap, nowMs, [&](uint64_t flightId, double /*nowMs*/, bool pourFinished) {
+            if (genieSnap.overlayHwnd) {
+                const LPARAM lParam = static_cast<LPARAM>((genieSnap.epoch << 1) | (pourFinished ? 1ULL : 0ULL));
+                PostMessageW(genieSnap.overlayHwnd, WM_GENIE_FRAME_PRESENTED, static_cast<WPARAM>(flightId), lParam);
+            }
+        });
         genieActive = gr.active;
         if (gr.status == GenieRenderer::RenderStatus::DeviceLost) {
             stop = Bar::SessionEnd::Retry;
@@ -434,8 +433,7 @@ struct BarRender {
             stop = ToSessionEnd(pr.status);
             return false;
         }
-        barHadGenie = false;
-        if (!RenderGenieStep(genieRenderer, ClockMs(), false, stop))
+        if (!RenderGenieStep(genieRenderer, ClockMs(), stop))
             return false;
         if (DeviceLost(gpu, L"hidden")) {
             stop = Bar::SessionEnd::Retry;
@@ -474,8 +472,8 @@ struct BarRender {
         return source;
     }
 
-    bool DrawBarFrame(GlassRenderer& renderer, BarPainter& painter, const PanelGlassHost& panelHost, GenieRenderer& genieRenderer, double frameNowMs,
-                      bool forceGlass, bool hadBackdrop, LARGE_INTEGER t0)
+    bool DrawBarFrame(GlassRenderer& renderer, BarPainter& painter, const PanelGlassHost& panelHost, double frameNowMs, bool forceGlass, bool hadBackdrop,
+                      LARGE_INTEGER t0)
     {
         bool changed = !renderer.HasPresented();
         if (auto rb = renderer.Poll()) {
@@ -501,12 +499,10 @@ struct BarRender {
         animating = anim.Any();
         const Ink inks{clockInk.Value(nowMs), appsInk.Value(nowMs)};
         const ULONGLONG now = GetTickCount64();
-        const bool hasGenieFlights = !genieSnap.flights.empty();
-        const bool genieBarDirty = hasGenieFlights || barHadGenie;
         const bool backdropDirty = forceGlass || changed || pendingBackdropDirty;
         const bool needPresent = backdropDirty || snap.generation != drawnGeneration || textKey != drawnText || dark != drawnDark ||
                                  darkIcons != drawnDarkIcons || anim.Any() || wasGlass || wasBody || wasMusic || barOwed || owedBody || owedMusic ||
-                                 genieBarDirty || now - lastPresent > kStaleMs;
+                                 now - lastPresent > kStaleMs;
         if (!needPresent) {
             readyStalledSinceMs = 0;
             ++stats.skipped; // echo of our own present, or nothing new under the glass
@@ -515,9 +511,8 @@ struct BarRender {
             return true;
         }
         const bool panelsOwed = panelHost.AnyOwed();
-        if (anim.MusicOnly() && !panelsMoving && !panelsOwed && !backdropDirty && !genieBarDirty && snap.generation == drawnGeneration &&
-            textKey == drawnText && dark == drawnDark && darkIcons == drawnDarkIcons && !wasBody && !wasGlass && !barOwed &&
-            ShouldThrottleMusicOnlyFrame(nowMs - lastPresentMs)) {
+        if (anim.MusicOnly() && !panelsMoving && !panelsOwed && !backdropDirty && snap.generation == drawnGeneration && textKey == drawnText &&
+            dark == drawnDark && darkIcons == drawnDarkIcons && !wasBody && !wasGlass && !barOwed && ShouldThrottleMusicOnlyFrame(nowMs - lastPresentMs)) {
             owedMusic |= anim.music;
             barOwed = false;
             if (hadBackdrop)
@@ -548,16 +543,10 @@ struct BarRender {
         BarAnimation drawAnim = anim;
         drawAnim.music = anim.music || wasMusic || owedMusic;
         const std::wstring contentKey = std::to_wstring(snap.generation) + textKey + (dark ? L"d" : L"l") + (darkIcons ? L"d" : L"l");
-        bool genieMidLost = false;
-        const auto midLayer = hasGenieFlights ? std::function<bool(ID3D11RenderTargetView*, int, int)>([&](ID3D11RenderTargetView* rtv, int, int) {
-            return genieRenderer.DrawIntoTarget(genieSnap, frameNowMs, rtv, snap.window, genieMidLost);
-        }) :
-                                                std::function<bool(ID3D11RenderTargetView*, int, int)>{};
         const bool ok = renderer.Present(
-            params, [&](ID2D1DeviceContext2* d2d) { painter.Draw(d2d, snap.scene, inks, time, date, contentKey, drawAnim, forceBody); }, backdropDirty,
-            midLayer);
+            params, [&](ID2D1DeviceContext2* d2d) { painter.Draw(d2d, snap.scene, inks, time, date, contentKey, drawAnim, forceBody); }, backdropDirty);
         if (!ok) {
-            Log(genieMidLost ? L"render: genie mid-layer device lost" : L"render: device lost");
+            Log(L"render: device lost");
             return false;
         }
         if (renderer.LastPresentBusy()) {
@@ -571,7 +560,6 @@ struct BarRender {
             return true;
         }
         readyStalledSinceMs = 0;
-        barHadGenie = hasGenieFlights;
         if (renderer.LastPresentDrewGlass())
             ++stats.glassDraws;
         ++stats.presents;
@@ -738,11 +726,11 @@ struct BarRender {
             return false;
         CopyLatestGenieScene();
         const double frameNowMs = ClockMs();
-        if (CheckBlackBackdrop(renderer) || !DrawBarFrame(renderer, painter, panelHost, genieRenderer, frameNowMs, forceGlass, hadBackdrop, t0)) {
+        if (CheckBlackBackdrop(renderer) || !DrawBarFrame(renderer, painter, panelHost, frameNowMs, forceGlass, hadBackdrop, t0)) {
             stop = Bar::SessionEnd::Retry;
             return false;
         }
-        if (!RenderGenieStep(genieRenderer, frameNowMs, true, stop))
+        if (!RenderGenieStep(genieRenderer, frameNowMs, stop))
             return false;
         return true;
     }
@@ -876,7 +864,6 @@ struct BarRender {
     ULONGLONG duplicationRetryAtMs = 0;
     bool duplicationRetryLogged = false;
     bool genieActive = false;
-    bool barHadGenie = false;
     GenieSceneSnapshot genieSnap;
     uint64_t seenGenieSeq = 0;
     bool wasGlass = false, wasBody = false, wasMusic = false;

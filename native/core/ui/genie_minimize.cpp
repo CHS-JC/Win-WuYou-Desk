@@ -800,14 +800,10 @@ void GenieMinimize::OpenGate(uint32_t seq) const
 
 void GenieMinimize::PlaceOverlay(const RECT& bounds)
 {
-    // Right under the bar (its icons over the flight) while the bar is up and on top; else over everything.
-    // Under a bar that is not topmost (below a revealed taskbar, being raised again), the layer would lose
-    // its own topmost place and go under the very window it pours.
-    HWND zAnchor = hardwareHost_ ? hardwareHost_->OverlayAnchorHwnd() : nullptr;
-    if (zAnchor && (!IsWindowVisible(zAnchor) || (GetWindowLongPtrW(zAnchor, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0))
-        zAnchor = nullptr;
+    // Over everything, the bars too (as macOS draws the genie over the Dock): the whole picture in one layer,
+    // never split at a bar's edge. A bar raised again puts it back on top (Bar::KeepGenieOverlayOnTop).
     if (hwOverlay_)
-        SetWindowPos(hwOverlay_, zAnchor ? zAnchor : HWND_TOPMOST, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
+        SetWindowPos(hwOverlay_, HWND_TOPMOST, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
                      SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
@@ -1088,7 +1084,8 @@ void GenieMinimize::TickHardwareFlights(double nowMs)
             it->holdPrimed = true;
             continue;
         }
-        if (!IsWindow(it->window) || (IsWindowVisible(it->window) && !IsIconic(it->window) && !IsWindowCloaked(it->window)))
+        // Up again under its picture; the picture dissolves into it once a bar giving way to it has gone.
+        if (nowMs >= it->clearAtMs && (!IsWindow(it->window) || (IsWindowVisible(it->window) && !IsIconic(it->window) && !IsWindowCloaked(it->window))))
             stateMachine_.NotifyRestoreContentObserved(fr.id, nowMs);
     }
 
@@ -1124,6 +1121,10 @@ void GenieMinimize::TickHardwareFlights(double nowMs)
                 AcquireTransitions(hf.window);
                 hf.restoreTransitions = true;
             }
+            // Out of its icon, about to come up maximized over a bar: the bar goes now, under the picture,
+            // and the picture waits for it, so the window shows whole, never its bottom strip a moment later.
+            if (nextIt->phase == GenieFlightPhase::RestoreHolding && land_ && hf.window && IsWindow(hf.window))
+                hf.clearAtMs = nowMs + land_(hf.window);
         }
     }
     for (const auto& cb : due)

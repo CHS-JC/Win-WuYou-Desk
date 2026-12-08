@@ -157,6 +157,9 @@ public:
     // auto-hidden bar up for the flight (`holdMs`, the flight and a moment after), so it never pours into
     // thin air, and raises the icon a little while the window pours (`pourMs`), so the eye finds which one.
     void SetRise(std::function<void(HWND, double, double)> rise) { rise_ = std::move(rise); }
+    // A window has poured out of its icon and is about to come up: `land(window)` has a bar it will lie
+    // over go now (the ms it takes; 0: none), and its picture stays over it until then.
+    void SetLand(std::function<double(HWND)> land) { land_ = std::move(land); }
     bool Restore(HWND window, std::function<void()> restore);
     void SignalSnapshotStop() { snapshots_.SignalStop(); }
     bool WaitSnapshotStop(DWORD timeoutMs) const { return snapshots_.WaitStop(timeoutMs); }
@@ -223,6 +226,7 @@ private:
         bool framed = false;
         bool gated = false;     // over its window, unbent, until it goes down (its minimize button's release, the bar's click)
         bool confirmed = false; // ... and the window went down (else it is dropped: the app did not minimize)
+        double clearAtMs = 0.0; // a restore's picture stays at least until then (a bar going from under it)
     };
 
     static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -277,6 +281,7 @@ private:
     std::function<std::optional<RECT>(HWND)> target_;
     std::function<bool(HWND)> skip_;
     std::function<void(HWND, double, double)> rise_;
+    std::function<double(HWND)> land_;
     bool enabled_ = false;
     HWINEVENTHOOK hook_ = nullptr, fgHook_ = nullptr;
     HWND front_ = nullptr, held_ = nullptr; // the window in front; the one whose animations are off
