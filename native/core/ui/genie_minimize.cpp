@@ -32,6 +32,7 @@ constexpr double kGateGraceMs = 400; // a covered window still up this long afte
 constexpr double kDeferredCoverMs = 45; // a release waits this long for the picture asked for at its press, then the one at hand covers
 constexpr double kDeferredLateMs = 75;  // later than this, the cover would not show before the gate lets the release go
 constexpr double kRiseLingerMs = 450; // the bar stays up this long after a window has landed in it (or come out)
+constexpr double kDrawnProbeMs = 40; // a restored window still blank is looked at again this much later
 constexpr double kPourSettleMs = 100; // the icon stays raised this long past the flight (a covered window waits for its app first)
 constexpr double kHoldMs = 90;
 constexpr int kRows = 64, kBoundsPadPx = 8;
@@ -185,13 +186,18 @@ void PaintGenieSoftwareFlight(Canvas& c, const RECT& origin, const std::wstring&
     const float hair = 0.5f * c.scale;
     for (int i = 0; i < rows; ++i) {
         const auto rowIdx = static_cast<size_t>(i);
-        const float p0 = s.a[rowIdx], p1 = s.a[rowIdx + 1] + hair;
+        const float p0 = s.a[rowIdx];
+        if (p0 >= s.clip)
+            break; // this row and the rest have gone into the icon
+        // Only the part of the row short of the icon's line, as the hardware layer clips it.
+        const float f = s.a[rowIdx + 1] > s.clip ? (s.clip - p0) / (s.a[rowIdx + 1] - p0) : 1.f;
+        const float p1 = GenieLerp(p0, s.a[rowIdx + 1], f) + (f < 1.f ? 0.f : hair);
         if (p1 - p0 < 0.55f * c.scale)
             continue;
         const float lo0 = (s.lo[rowIdx] - ox) * invS, hi0 = (s.hi[rowIdx] - ox) * invS;
-        const float lo1 = (s.lo[rowIdx + 1] - ox) * invS, hi1 = (s.hi[rowIdx + 1] - ox) * invS;
+        const float lo1 = (GenieLerp(s.lo[rowIdx], s.lo[rowIdx + 1], f) - ox) * invS, hi1 = (GenieLerp(s.hi[rowIdx], s.hi[rowIdx + 1], f) - ox) * invS;
         const float y0 = (s.sign * p0 - oy) * invS, y1 = (s.sign * p1 - oy) * invS;
-        const float v0 = float(i) / rows, v1 = float(i + 1) / rows;
+        const float v0 = float(i) / rows, v1 = (float(i) + f) / rows;
         const float s0 = s.sign > 0 ? v0 : 1 - v1, s1 = s.sign > 0 ? v1 : 1 - v0;
         std::array<D2D1_POINT_2F, 4> quad{};
         D2D1_RECT_F src{};
@@ -272,6 +278,12 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
             RunRestores();
         } else if (m == WM_GENIE_PICTURE) {
             for (WindowSnapshots::Result& r : snapshots_.Take()) {
+                for (HardwareFlight& hf : hwFlights_)
+                    if (hf.probing && hf.window == r.window) { // a restored window looked at: drawn yet, or blank
+                        hf.probing = false;
+                        hf.drawn = r.picture.ok;
+                        hf.probeAtMs = ClockMs() + kDrawnProbeMs;
+                    }
                 if (!r.large.ok || !pictureMeta_.contains(r.window) || r.key.pid == 0)
                     continue;
                 WindowSnapshotKey key{};
@@ -1090,9 +1102,21 @@ void GenieMinimize::TickHardwareFlights(double nowMs)
             it->holdPrimed = true;
             continue;
         }
-        // Up again under its picture; the picture dissolves into it once a bar giving way to it has gone.
-        if (nowMs >= it->clearAtMs && (!IsWindow(it->window) || (IsWindowVisible(it->window) && !IsIconic(it->window) && !IsWindowCloaked(it->window))))
+        // Up again under its picture: the picture dissolves into it once it is seen drawn (a browser comes up
+        // blank for a moment, and dissolving into that showed an empty window) and a bar giving way to it
+        // has gone. Looked at with a small picture of it, again every kDrawnProbeMs while it is blank.
+        const bool gone = !IsWindow(it->window);
+        if (nowMs < it->clearAtMs || (!gone && (!IsWindowVisible(it->window) || IsIconic(it->window) || IsWindowCloaked(it->window))))
+            continue;
+        if (gone || it->drawn) {
+            Log(L"genie: restore of %p drawn %.0f ms after it was told to come up (%d look%s)", it->window, nowMs - it->askedAtMs, it->probes,
+                it->probes == 1 ? L"" : L"s");
             stateMachine_.NotifyRestoreContentObserved(fr.id, nowMs);
+        } else if (!it->probing && nowMs >= it->probeAtMs) {
+            it->probing = true;
+            ++it->probes;
+            snapshots_.Request(it->window, 32, 32, 0, 0, true);
+        }
     }
 
     // A covered window gone down without its minimize event (or before it): its flight starts. One still up
@@ -1113,6 +1137,7 @@ void GenieMinimize::TickHardwareFlights(double nowMs)
     const std::vector<std::function<void()>> due = stateMachine_.Tick(nowMs);
     const std::vector<GenieFlightFrame> after = stateMachine_.ActiveFrames();
     bool needRepublish = false;
+    std::vector<uint64_t> landed; // out of the icon this tick: their windows are told to come up below
     for (HardwareFlight& hf : hwFlights_) {
         const auto prevIt = std::ranges::find_if(before, [&](const GenieFlightFrame& fr) { return fr.id == hf.id; });
         const auto nextIt = std::ranges::find_if(after, [&](const GenieFlightFrame& fr) { return fr.id == hf.id; });
@@ -1129,12 +1154,30 @@ void GenieMinimize::TickHardwareFlights(double nowMs)
             }
             // Out of its icon, about to come up maximized over a bar: the bar goes now, under the picture,
             // and the picture waits for it, so the window shows whole, never its bottom strip a moment later.
-            if (nextIt->phase == GenieFlightPhase::RestoreHolding && land_ && hf.window && IsWindow(hf.window))
-                hf.clearAtMs = nowMs + land_(hf.window);
+            if (nextIt->phase == GenieFlightPhase::RestoreHolding && hf.window && IsWindow(hf.window)) {
+                if (land_)
+                    hf.clearAtMs = nowMs + land_(hf.window);
+                landed.push_back(hf.id);
+            }
+            if (nextIt->phase == GenieFlightPhase::Dissolving && hf.isRestore && !hf.drawn && hf.window && IsWindow(hf.window))
+                Log(L"genie: restore of %p not seen drawn %.0f ms after it was told to come up (%d look%s); its picture dissolves", hf.window,
+                    nowMs - hf.askedAtMs, hf.probes, hf.probes == 1 ? L"" : L"s");
         }
     }
     for (const auto& cb : due)
         cb();
+    // The restore steps just run can wait on the app (a busy browser takes its time to come up): each
+    // picture's hold counts from when its window was told, so a slow app does not lose its picture at once.
+    // (By id: a restore step waiting on its app can let other events in, and those can change the flights.)
+    for (const uint64_t id : landed) {
+        const auto hf = std::ranges::find_if(hwFlights_, [id](const HardwareFlight& f) { return f.id == id; });
+        if (hf == hwFlights_.end())
+            continue;
+        hf->askedAtMs = ClockMs();
+        stateMachine_.RestoreAsked(hf->window, hf->askedAtMs);
+        Log(L"genie: restore of %p out of its icon; told to come up in %.0f ms%s", hf->window, hf->askedAtMs - nowMs,
+            hf->clearAtMs > nowMs ? L", the bar under it goes" : L"");
+    }
 
     for (auto it = hwFlights_.begin(); it != hwFlights_.end();) {
         if (std::ranges::any_of(after, [&](const GenieFlightFrame& fr) { return fr.id == it->id; })) {

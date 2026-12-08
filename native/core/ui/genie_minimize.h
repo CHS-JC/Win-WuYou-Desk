@@ -232,6 +232,12 @@ private:
         bool confirmed = false; // ... and the window went down (else it is dropped: the app did not minimize)
         double clearAtMs = 0.0; // a restore's picture stays at least until then (a bar going from under it)
         std::optional<GenieDirection> dock; // SetDock, at launch
+        // A restore: when its window was told to come up, and whether it has been seen drawn since (a
+        // picture of it that is not blank: browsers come up blank for a moment), looked for every so often.
+        double askedAtMs = 0.0;
+        bool drawn = false, probing = false;
+        double probeAtMs = 0.0;
+        int probes = 0;
     };
 
     static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
