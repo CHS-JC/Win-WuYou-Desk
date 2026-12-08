@@ -310,6 +310,13 @@ internal sealed partial class BarSettings
         s.TaskbarAppVolumeStep = Math.Round(Math.Clamp(Num("taskbarAppVolumeStep", f.TaskbarAppVolumeStep), 1, 20), MidpointRounding.AwayFromZero);
         string placement = Str("notifyPlacement", f.NotifyPlacement);
         s.NotifyPlacement = NotifyCorners.Contains(placement) ? placement : "dock";
+        // Version 3 (as in the core): every notification at the main screen's top right, the system's own
+        // banners there too (as cards); files before it saved the old defaults with everything else.
+        if (o?["version"] is JsonValue ver3 && ver3.TryGetValue(out double vn3) && vn3 < 3)
+        {
+            if (s.NotifyPlacement == "dock") s.NotifyPlacement = "topRight";
+            s.HideBanners = true;
+        }
         string textColor = Str("textColor", f.TextColor);
         s.TextColor = textColor is "light" or "dark" ? textColor : "auto";
         string autoHide = Str("autoHide", f.AutoHide);

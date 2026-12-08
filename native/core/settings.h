@@ -22,7 +22,9 @@ inline constexpr const wchar_t* kMenuBarItems[] = {L"atrium",    L"settings", L"
 inline constexpr const wchar_t* kControlModules[] = {L"stage", L"energysaver", L"darkmode", L"hotspot", L"dnd", L"airplane"};
 
 struct Settings {
-    static constexpr int kVersion = 2; // 2: Windows notifications on by default (v1 files are migrated)
+    // 2: Windows notifications on by default; 3: notifications at the top right, the system's banners as
+    // cards there (files before are migrated)
+    static constexpr int kVersion = 3;
 
     // Material (presets change only these). Liquid follows macOS Liquid Glass:
     // nearly clear centre, strong lensing over a wide rim, visible dispersion.
@@ -119,7 +121,7 @@ struct Settings {
     // Notifications (Atrium's own cards above the bell).
     double notifyTimeout = 6;        // seconds a popup stays (3..30)
     bool notifyAlways = false;       // popups stay until dismissed (ignores notifyTimeout)
-    std::wstring notifyPlacement = L"dock"; // dock (default) | topLeft | topRight | bottomLeft | bottomRight (the main screen's)
+    std::wstring notifyPlacement = L"topRight"; // topRight (default) | dock | topLeft | bottomLeft | bottomRight (the main screen's)
     bool notifyHideBody = false;     // privacy: no message text; cards excluded from screen capture
     bool notifyFullscreen = false;   // popups also over full-screen apps (never games)
     bool imeStatus = true;           // the status icon shows the foreground window's input language (issue #56)
@@ -172,7 +174,7 @@ struct Settings {
     bool genieMinimize = false;      // windows minimize into their bar icon with the genie effect
     std::wstring genieSpeed = L"normal"; // fastest | fast | normal | slow
     bool windowPeek = true;          // resting on a window's picture in the bar's preview shows that window, the others veiled
-    bool hideBanners = false;        // Do Not Disturb: no system banners, the notifications still become cards
+    bool hideBanners = true;         // Do Not Disturb: no system banners, the notifications still become cards (with access to them)
     bool winKeyStart = false;        // the Windows key alone opens Atrium's start menu instead of Windows'
     bool winNumbers = false;         // Win + 1..9, 0 open the bar's apps
     bool trayHost = true;            // Atrium receives the apps' tray icons itself (shell/tray_host.h)

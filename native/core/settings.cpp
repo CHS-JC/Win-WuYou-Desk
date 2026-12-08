@@ -645,6 +645,13 @@ bool Settings::FromJson(const std::wstring& text, const Settings& base, Settings
     flag(L"taskbarAppVolume", s.taskbarAppVolume);
     str(L"notifyPlacement", s.notifyPlacement);
     str(L"startupMode", s.startupMode);
+    // Version 3: every notification at the main screen's top right, the system's own banners there too (as
+    // cards, hideBanners); files before it saved the old defaults with everything else.
+    if (o.HasKey(L"version") && o.GetNamedValue(L"version").ValueType() == json::JsonValueType::Number && o.GetNamedNumber(L"version") < 3) {
+        if (s.notifyPlacement != L"topLeft" && s.notifyPlacement != L"bottomLeft" && s.notifyPlacement != L"bottomRight")
+            s.notifyPlacement = L"topRight"; // the dock (or what Clamp would make the dock)
+        s.hideBanners = true;
+    }
     ReadPinsJson(o, s);
     s.Clamp();
     out = s;

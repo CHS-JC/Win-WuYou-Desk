@@ -1,6 +1,6 @@
 {
   "keys": {
-    "version": {"type": "number", "default": 2, "min": 1, "max": 2},
+    "version": {"type": "number", "default": 3, "min": 1, "max": 3},
     "preset": {"type": "enum", "default": "liquid", "values": ["liquid", "frosted", "custom"], "fallback": "custom"},
     "transparency": {"type": "number", "default": 0.95, "min": 0, "max": 1, "uiMin": 0, "uiMax": 100, "uiScale": 100, "sliderProp": "Transparency"},
     "blur": {"type": "number", "default": 0.5, "min": 0, "max": 1, "uiMin": 0, "uiMax": 100, "uiScale": 100, "sliderProp": "Blur"},
@@ -76,7 +76,7 @@
     "taskbarAppVolumeStep": {"type": "number", "default": 2, "min": 1, "max": 20, "uiMin": 1, "uiMax": 20, "uiScale": 1, "sliderProp": "TaskbarAppVolumeStep"},
     "notifyTimeout": {"type": "number", "default": 6, "min": 3, "max": 30},
     "notifyAlways": {"type": "bool", "default": false},
-    "notifyPlacement": {"type": "enum", "default": "dock", "values": ["dock", "topLeft", "topRight", "bottomLeft", "bottomRight"], "fallback": "dock"},
+    "notifyPlacement": {"type": "enum", "default": "topRight", "values": ["dock", "topLeft", "topRight", "bottomLeft", "bottomRight"], "fallback": "dock"},
     "notifyHideBody": {"type": "bool", "default": false},
     "notifyFullscreen": {"type": "bool", "default": false},
     "notifyListener": {"type": "bool", "default": true},
@@ -123,7 +123,7 @@
     "barDodge": {"type": "bool", "default": false},
     "barReserve": {"type": "bool", "default": true},
     "barFullscreenHide": {"type": "bool", "default": true},
-    "hideBanners": {"type": "bool", "default": false},
+    "hideBanners": {"type": "bool", "default": true},
     "winKeyStart": {"type": "bool", "default": false},
     "remoteVisible": {"type": "bool", "default": false},
     "pauseDuringGames": {"type": "bool", "default": false},

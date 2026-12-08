@@ -181,9 +181,17 @@ TEST(DisplaySettingsTest, SettingsRoundTripAndDefaults)
         EXPECT_TRUE(Settings::FromJson(settings.ToJson(), Settings{}, parsed) && parsed.taskbarApps == mode) << "every task distribution mode survives saving";
     }
     EXPECT_TRUE(Settings::FromJson(LR"({"height":64})", Settings{}, parsed) && parsed.dockDisplayMode == L"follow" && parsed.taskbarApps == L"all" &&
-                parsed.dockDisplayDelay == 450 && !parsed.taskbarRightPrimaryOnly && parsed.notifyPlacement == L"dock" &&
+                parsed.dockDisplayDelay == 450 && !parsed.taskbarRightPrimaryOnly && parsed.notifyPlacement == L"topRight" &&
                 parsed.stageDisplayMode == L"desktop" && !parsed.stageOuterEdge)
-        << "old settings retain right-side elements, stage display defaults, and default dock notifications";
+        << "old settings retain right-side elements, stage display defaults, and default top-right notifications";
+    EXPECT_TRUE(Settings::FromJson(LR"({"version":2,"notifyPlacement":"dock","hideBanners":false})", Settings{}, parsed) &&
+                parsed.notifyPlacement == L"topRight" && parsed.hideBanners)
+        << "version 2 files move the notifications to the top right once, the system's banners as cards there";
+    EXPECT_TRUE(Settings::FromJson(LR"({"version":2,"notifyPlacement":"bottomLeft"})", Settings{}, parsed) && parsed.notifyPlacement == L"bottomLeft")
+        << "a corner chosen before version 3 stays";
+    EXPECT_TRUE(Settings::FromJson(LR"({"version":3,"notifyPlacement":"dock","hideBanners":false})", Settings{}, parsed) && parsed.notifyPlacement == L"dock" &&
+                !parsed.hideBanners)
+        << "version 3 files keep the placement and banners chosen";
     EXPECT_TRUE(Settings::FromJson(LR"({"notifyPlacement":"bad"})", Settings{}, parsed) && parsed.notifyPlacement == L"dock")
         << "invalid notification placement uses the default";
     EXPECT_TRUE(Settings::FromJson(LR"({"notifyPlacement":false})", settings, parsed) && parsed.notifyPlacement == L"topRight")

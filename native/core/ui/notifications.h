@@ -1,4 +1,4 @@
-// Notifications above the bar by default, or at the primary display's top right.
+// Notifications at the primary display's top right by default, or above the bar (notifyPlacement).
 // Top-right arrivals push older cards down; the notification centre uses the same position.
 // New notices pop up without taking the focus and time out; the bell opens
 // the list, with a capsule like the bar below the cards for its controls,
