@@ -174,9 +174,8 @@ private:
     static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kSettleMs = 2000;
     static constexpr double kFlightMs = 400;
     static constexpr float kBoxW = 172, kBoxH = 112, kTilt = 22, kPictureScale = 1.25f, kPictureRadius = 8, kIcon = 34;
-    // The pictures that fly (large) of the two windows last taken stay whole; older ones are kept kLargeOld px.
-    static constexpr int kLargeOld = 1280, kLargeMax = 4096;
-    static constexpr size_t kLargeKept = 2, kStack = 3;
+    static constexpr int kLargeOld = 1440, kLargeMax = 4096;
+    static constexpr size_t kLargeKept = 4, kStack = 3;
 
     static bool Transient(HWND h);
     static void SetTransitions(HWND h, bool on);
