@@ -23,7 +23,6 @@ namespace atrium {
 namespace {
 
 TaskModel::WindowStep g_minimizing, g_restoring; // SetWindowSteps
-constexpr int kPouredTogether = 4;                // an app's windows going into its icon together with the genie
 
 constexpr UINT_PTR kRestoreTimerId = 0xA702;
 constexpr UINT kRestorePollMs = 50, kRestoreWaitMs = 2000;
@@ -239,33 +238,19 @@ void TaskModel::Impl::Activate(const std::wstring& key, HMONITOR monitor)
             BringToFront(w);
         return;
     }
-    // Several windows (two VS Code windows): they go into the icon together and come back out of it
-    // together, as one window does; the genie pours them one after another, the one in front first.
+    // Several windows (two VS Code windows): one click, one window, as with one window. In front, the window
+    // in front goes into the icon and the others stay where they are (the next click sends the next).
+    // Behind other apps, the latest open one comes forward; all down, the latest comes back out of the icon.
     // Windows are most-recently-active first.
     if (inGroup) {
-        if (GameInFront(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST))) {
+        if (GameInFront(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST)))
             Log(L"tasks: %p is a game in front: not minimized", fg);
-            return;
-        }
-        int poured = 0;
-        for (HWND w : windows) {
-            if (IsIconic(w))
-                continue;
-            if (poured++ < kPouredTogether)
-                Minimize(w);
-            else
-                detail::SendTaskSysCommand(w, SC_MINIMIZE); // a long cascade would keep the next click waiting
-        }
+        else if (!IsIconic(fg))
+            Minimize(fg);
         return;
     }
-    // Behind other apps: its latest open window comes forward. All down: all come back, the latest last,
-    // so it lands on top with the focus.
-    if (const auto open = std::ranges::find_if(windows, [](HWND w) { return !IsIconic(w); }); open != windows.end()) {
-        BringToFront(*open);
-        return;
-    }
-    for (auto it = windows.rbegin(); it != windows.rend(); ++it)
-        BringToFront(*it);
+    const auto open = std::ranges::find_if(windows, [](HWND w) { return !IsIconic(w); });
+    BringToFront(open != windows.end() ? *open : windows.front());
 }
 
 std::vector<AppProcessIdentity> TaskModel::Impl::TerminationTargets(const std::wstring& key) const

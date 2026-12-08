@@ -274,7 +274,7 @@
   "Icon size": "Размер значков",
   "Icon spacing": "Интервал между значками",
   "Click opens window picker": "Открывать выбор окон по клику",
-  "Left-clicking a multi-window app icon opens its window previews instead of sending all its windows into the icon.": "Клик левой кнопкой по значку приложения с несколькими окнами открывает превью его окон, а не убирает все его окна в значок.",
+  "Left-clicking a multi-window app icon opens its window previews instead of sending the window in front into the icon.": "Клик левой кнопкой по значку приложения с несколькими окнами открывает превью его окон, а не убирает в значок переднее окно.",
   "Huge": "Огромный",
   "Network": "Сеть",
   "No network available": "Сеть недоступна",
