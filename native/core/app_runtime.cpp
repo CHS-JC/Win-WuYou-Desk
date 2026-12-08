@@ -602,6 +602,10 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
         }
         return GenieDirection::Down;
     });
+    g_app.genie->SetStandInIcon([](HWND window, int px) {
+        const std::optional<IconSpot> spot = FindIconSpot(window);
+        return spot && g_app.tasks ? g_app.tasks->Icon(spot->key, px) : IconImage{};
+    });
     g_app.tasks->SetMinimizeTarget(GenieIconTarget); // Windows' own minimize goes into the icon too, genie or not
     TaskModel::SetWindowSteps([](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Minimize(w, std::move(step)); },
                               [](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Restore(w, std::move(step)); });

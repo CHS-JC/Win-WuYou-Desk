@@ -145,6 +145,7 @@ public:
     void SetEnabled(bool on);
     void SetTiming(double flightMs, double dissolveMs);
     void Minimizing(HWND window); // EVENT_SYSTEM_MINIMIZESTART
+    void CameUp(HWND window);     // EVENT_SYSTEM_MINIMIZEEND: one not poured out of its icon is noted in the log
     void Foreground() // EVENT_SYSTEM_FOREGROUND: the new front window held at once, not on the next watch
     {
         if (enabled_)
@@ -163,6 +164,9 @@ public:
     // The edge of the screen the bar with `window`'s icon sits on: its window pours that way, as macOS pours
     // every window down into a Dock at the bottom (GenieDirectionToward). None: guessed from where it lies.
     void SetDock(std::function<std::optional<GenieDirection>(HWND)> dock) { dock_ = std::move(dock); }
+    // `icon(window, px)`: its app's icon about `px` across (empty: none at hand), for the stand-in a window with
+    // no picture of it pours out with (StandIn).
+    void SetStandInIcon(std::function<IconImage(HWND, int)> icon) { standInIcon_ = std::move(icon); }
     bool Restore(HWND window, std::function<void()> restore);
     void SignalSnapshotStop() { snapshots_.SignalStop(); }
     bool WaitSnapshotStop(DWORD timeoutMs) const { return snapshots_.WaitStop(timeoutMs); }
@@ -249,6 +253,7 @@ private:
     void AcquireTransitions(HWND window);
     void ReleaseTransitions(HWND window, bool restoreAttribute);
     std::optional<CachedPictureHit> LookupCachedPicture(HWND window);
+    std::optional<CachedPictureHit> StandIn(HWND window); // a minimized window with no picture of it: its icon on a plain panel
     bool HasActiveHardwareMinimize(HWND window) const;
     RECT FlightBounds(const RECT& fallback) const;
     RECT HardwareFlightBounds() const;
@@ -294,6 +299,7 @@ private:
     std::function<void(HWND, double, double)> rise_;
     std::function<double(HWND)> land_;
     std::function<std::optional<GenieDirection>(HWND)> dock_;
+    std::function<IconImage(HWND, int)> standInIcon_;
     bool enabled_ = false;
     HWINEVENTHOOK hook_ = nullptr, fgHook_ = nullptr;
     HWND front_ = nullptr, held_ = nullptr; // the window in front; the one whose animations are off
