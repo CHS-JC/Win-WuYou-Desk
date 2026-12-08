@@ -1,17 +1,14 @@
 #include "ime_status.h"
 
 #include "keyboard_hook.h"
-#include "log.h"
 #include "../posted.h"
 
 #include <imm.h>
 
-#include <algorithm>
 #include <chrono>
 #include <cwctype>
 #include <memory>
 #include <optional>
-#include <vector>
 
 namespace atrium {
 
@@ -224,117 +221,6 @@ void ImeWatcher::Toggle()
     Wake();
 }
 
-void ImeWatcher::NextLanguage(bool back, UINT fallbackMessage)
-{
-    cycleFallback_ = fallbackMessage;
-    cycle_ += back ? -1 : 1;
-    Wake();
-}
-
-DWORD LanguageHotkey()
-{
-    // HKCU\Keyboard Layout\Toggle, "Language Hotkey" ("Hotkey" on older systems): 1 Left Alt+Shift, 2 Ctrl+Shift,
-    // 3 none, 4 the grave accent. Not there: Windows' default, Left Alt+Shift.
-    for (const wchar_t* name : {L"Language Hotkey", L"Hotkey"}) {
-        wchar_t value[8]{};
-        DWORD size = sizeof(value);
-        if (RegGetValueW(HKEY_CURRENT_USER, L"Keyboard Layout\\Toggle", name, RRF_RT_REG_SZ, nullptr, value, &size) == ERROR_SUCCESS)
-            return value[0] == L'1' ? VK_LMENU : value[0] == L'2' ? VK_LCONTROL : 0;
-    }
-    return VK_LMENU;
-}
-
-namespace {
-
-// Windows' language hotkey pressed `times` times, as Atrium's own keys (its hooks let them by).
-bool PressLanguageHotkey(DWORD modifier, int times)
-{
-    std::vector<INPUT> keys;
-    auto add = [&](DWORD vk, bool up) {
-        INPUT in{};
-        in.type = INPUT_KEYBOARD;
-        in.ki.wVk = WORD(vk);
-        in.ki.wScan = WORD(MapVirtualKeyW(UINT(vk), MAPVK_VK_TO_VSC));
-        in.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
-        in.ki.dwExtraInfo = kAtriumSyntheticKey;
-        keys.push_back(in);
-    };
-    for (int i = 0; i < times; ++i) {
-        add(modifier, false);
-        add(VK_LSHIFT, false);
-        add(VK_LSHIFT, true);
-        add(modifier, true);
-    }
-    return !keys.empty() && SendInput(UINT(keys.size()), keys.data(), sizeof(INPUT)) == keys.size();
-}
-
-// The input languages Windows' hotkey goes round (one for several keyboards of a language).
-int InputLanguageCount()
-{
-    const int n = GetKeyboardLayoutList(0, nullptr);
-    std::vector<HKL> list(size_t(std::max(n, 0)));
-    const int got = n > 0 ? GetKeyboardLayoutList(n, list.data()) : 0;
-    std::vector<WORD> languages;
-    for (int i = 0; i < got; ++i) {
-        const WORD language = LOWORD(reinterpret_cast<uintptr_t>(list[size_t(i)]));
-        if (std::ranges::find(languages, language) == languages.end())
-            languages.push_back(language);
-    }
-    return int(languages.size());
-}
-
-// Has the window in front a layout other than `before` (within about `ms`)?
-bool LayoutMoves(DWORD thread, HKL before, int ms)
-{
-    for (int waited = 0; waited < ms; waited += 20) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        if (GetKeyboardLayout(thread) != before)
-            return true;
-    }
-    return false;
-}
-
-} // namespace
-
-// Win+Space taken: once the Windows key and Shift are up (at most 3 s), Windows' own hotkey to the next
-// input language is pressed once for each Space (back: on round the list), so Windows switches the way it
-// always does, only without its list. The window in front not switched by it, the language is asked of it
-// directly; still not, Win+Space goes back to Windows.
-void ImeWatcher::CycleLanguage()
-{
-    const ULONGLONG until = GetTickCount64() + 3000;
-    while (!stop_ && GetTickCount64() < until && ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN) | GetAsyncKeyState(VK_SHIFT)) & 0x8000))
-        std::this_thread::sleep_for(std::chrono::milliseconds(15));
-    const int presses = cycle_.exchange(0);
-    const int count = InputLanguageCount();
-    if (stop_ || presses == 0)
-        return;
-    if (count < 2) { // keyboards of one language only: Windows' hotkey goes nowhere, its Win+Space does
-        PostMessageW(window_, cycleFallback_.load(), presses < 0, 0);
-        return;
-    }
-    const int forward = ((presses % count) + count) % count;
-    if (forward == 0)
-        return; // round to where it was
-    HWND foreground = GetForegroundWindow();
-    const DWORD thread = foreground ? GetWindowThreadProcessId(foreground, nullptr) : 0;
-    const HKL before = thread ? GetKeyboardLayout(thread) : nullptr;
-    const DWORD modifier = LanguageHotkey();
-    bool moved = thread && modifier && PressLanguageHotkey(modifier, forward) && LayoutMoves(thread, before, 400);
-    const wchar_t* how = L"Windows' hotkey";
-    if (!moved && thread && forward == 1) {
-        HWND focus = FocusWindow(foreground);
-        moved = PostMessageW(focus, WM_INPUTLANGCHANGEREQUEST, INPUTLANGCHANGE_FORWARD, LPARAM(HKL_NEXT)) && LayoutMoves(thread, before, 300);
-        how = L"asked of the window";
-    }
-    if (moved) {
-        Log(L"ime: Win+Space, %d step(s) on, by %s", forward, how);
-        return;
-    }
-    Log(L"ime: Win+Space switched nothing (hotkey %lu): Windows gets it", modifier);
-    PostMessageW(window_, cycleFallback_.load(), presses < 0, 0);
-}
-
 void ImeWatcher::Wake()
 {
     if (wake_)
@@ -352,11 +238,8 @@ void ImeWatcher::Run()
             break;
         // One read for a burst: a switch fires the IME window's event, may
         // move the foreground and comes with a key. Events during the wait and
-        // the read set the event again for the next round. After Win+Space, the read shows where it went.
-        if (cycle_.load() != 0)
-            CycleLanguage();
-        else
-            std::this_thread::sleep_for(std::chrono::milliseconds(60));
+        // the read set the event again for the next round.
+        std::this_thread::sleep_for(std::chrono::milliseconds(60));
         HWND foreground = GetForegroundWindow();
         if (!foreground)
             continue;

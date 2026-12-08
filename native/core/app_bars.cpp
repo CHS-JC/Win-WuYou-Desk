@@ -139,11 +139,9 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     g_app.widgetsOn = s.widgets;
 
     const bool keyStart = s.bar && s.winKeyStart && !LowIntegrity(), keyNumbers = s.bar && s.winNumbers && !LowIntegrity();
-    // Win+Space while Atrium shows the input method (its chip says what it switched to).
-    const bool keyTaken = s.imeStatus && !LowIntegrity();
-    if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || bool(g_app.winKey) != (keyStart || keyNumbers || keyTaken)) {
+    if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || bool(g_app.winKey) != (keyStart || keyNumbers)) {
         g_app.winKey.reset();
-        if (keyStart || keyNumbers || keyTaken) {
+        if (keyStart || keyNumbers) {
             g_app.winKey = std::make_unique<WinKey>(g_app.host, WM_WIN_KEY, keyStart, keyNumbers);
             if (g_app.start)
                 g_app.winKey->SetStartMenuOpen(g_app.start->Visible());
@@ -402,7 +400,6 @@ void ApplyEffectiveSettings(const Settings& s, bool refreshDisplays)
     g_app.tasks->SetPins(s.pins.value_or(std::vector<PinnedApp>{}));
     g_app.tasks->SetShowRunning(s.showRunning);
     ApplyDesktopAndSystemSettings(s);
-    SyncWinKeyTakes(); // also as a game pause starts or ends
     SyncDisplayBars(s, refreshDisplays);
     if (g_app.menuBar) {
         WeatherLocationOverride weatherLoc;
@@ -525,16 +522,6 @@ void ApplySettings(const Settings& s)
     ApplyEffectiveSettings(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), refresh);
     if (step.action == GamePauseAction::ExitPause)
         FinishGamePauseResume();
-    SyncWinKeyTakes();
-}
-
-// Win+Space is Atrium's while the input method watcher runs and Windows has a language hotkey to press for
-// it (Settings, Input language hot keys); otherwise Windows keeps it, list and all.
-void SyncWinKeyTakes()
-{
-    if (!g_app.winKey)
-        return;
-    g_app.winKey->SetSpace(g_app.imeOn && g_app.imeWatcher && !g_app.gamePause.paused && LanguageHotkey() != 0);
 }
 
 // A popup of the bar's is open: the notification cards keep clear of it.
