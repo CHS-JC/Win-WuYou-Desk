@@ -20,7 +20,7 @@ internal sealed record PinnedApp(string Name, string Path, string Args, string A
 // Mirrors native/core/settings.h (same keys, ranges and presets). Lengths in DIP.
 internal sealed partial class BarSettings
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3; // 3: notifications at the top right, the system's banners as cards there (as in the core)
 
     public string Preset { get; set; } = "liquid";
     public double Transparency { get; set; } = 0.95;
@@ -110,7 +110,7 @@ internal sealed partial class BarSettings
     public double TaskbarAppVolumeStep { get; set; } = 2;
     public double NotifyTimeout { get; set; } = 6;    // seconds a popup stays
     public bool NotifyAlways { get; set; }            // popups stay until dismissed
-    public string NotifyPlacement { get; set; } = "dock"; // dock (default) | topLeft | topRight | bottomLeft | bottomRight
+    public string NotifyPlacement { get; set; } = "topRight"; // topRight (default) | dock | topLeft | bottomLeft | bottomRight
     public static readonly string[] NotifyCorners = ["topLeft", "topRight", "bottomLeft", "bottomRight"];
     public bool NotifyHideBody { get; set; }           // privacy: no message text, excluded from capture
     public bool NotifyFullscreen { get; set; }         // popups also over full-screen apps (never games)
@@ -159,7 +159,7 @@ internal sealed partial class BarSettings
     public bool GenieMinimize { get; set; }            // windows minimize into their bar icon with the genie effect
     public string GenieSpeed { get; set; } = "normal"; // fastest | fast | normal | slow
     public bool WindowPeek { get; set; } = true;       // resting on a window's picture in the bar's preview shows that window, the others veiled
-    public bool HideBanners { get; set; }              // Do Not Disturb: no system banners, notifications still become cards
+    public bool HideBanners { get; set; } = true;      // Do Not Disturb: no system banners, notifications still become cards
     public bool RemoteVisible { get; set; }            // remote-control apps see Atrium; the glass shows the wallpaper
     public bool PauseDuringGames { get; set; }         // suspend Atrium while a game runs; resume when it exits
     public bool WinKeyStart { get; set; }              // the Windows key alone opens Atrium's start menu
