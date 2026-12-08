@@ -36,15 +36,20 @@ constexpr double kDrawnProbeMs = 40; // a restored window still blank is looked 
 constexpr double kPourSettleMs = 100; // the icon stays raised this long past the flight (a covered window waits for its app first)
 constexpr double kHoldMs = 90;
 constexpr int kRows = 64, kBoundsPadPx = 8;
+constexpr float kStandInPx = 960; // a stand-in picture is drawn at most this many px across
 constexpr size_t kPictureBudget = 128ULL * 1024 * 1024; // pictures of windows not in front stay, for their caption-button minimize
 constexpr wchar_t kOverlayClass[] = L"AtriumGenieOverlay";
 
 GenieMinimize* g_genie = nullptr; // the one effect, for its hook
 
-void CALLBACK OnMinimizeStart(HWINEVENTHOOK, DWORD, HWND h, LONG object, LONG, DWORD, DWORD)
+void CALLBACK OnMinimizeStart(HWINEVENTHOOK, DWORD event, HWND h, LONG object, LONG, DWORD, DWORD)
 {
-    if (object == OBJID_WINDOW && g_genie)
+    if (object != OBJID_WINDOW || !g_genie)
+        return;
+    if (event == EVENT_SYSTEM_MINIMIZESTART)
         g_genie->Minimizing(h);
+    else if (event == EVENT_SYSTEM_MINIMIZEEND)
+        g_genie->CameUp(h);
 }
 
 void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND, LONG object, LONG, DWORD, DWORD)
@@ -160,6 +165,76 @@ bool FullscreenLike(HWND window, const RECT& frame)
 
 // An app's own window that can go down: no minimize box asked for, as apps drawing their own title bar
 // (WeChat, WeCom) minimize from their own button; the genie pours only on an actual minimize anyway.
+bool AppsDark()
+{
+    DWORD light = 1, size = sizeof(light);
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr,
+                 &light, &size);
+    return light == 0;
+}
+
+// Where a minimized window comes back to, screen px, as its picture would show it: its restored place less
+// the resize borders it does not draw, or its monitor's work area if it comes back maximized. (Its placement
+// is in workspace coordinates: off by the work area's corner where a bar sits at the top or left.)
+RECT ComebackFrame(HWND h, bool& maximized)
+{
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    maximized = false;
+    if (!GetWindowPlacement(h, &wp))
+        return RECT{};
+    RECT r = wp.rcNormalPosition;
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mi))
+        return r;
+    if (!(GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOOLWINDOW))
+        OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+    if (wp.flags & WPF_RESTORETOMAXIMIZED) {
+        maximized = true;
+        return mi.rcWork;
+    }
+    if (GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME) {
+        const UINT dpi = GetDpiForWindow(h);
+        const int b = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) - 1;
+        if (r.right - r.left > 4 * b && r.bottom - r.top > 4 * b) {
+            r.left += b;
+            r.right -= b;
+            r.bottom -= b;
+        }
+    }
+    return r;
+}
+
+// A stand-in for a window with no picture of it: a plain panel `frame`'s shape with `icon` in the middle,
+// drawn at most kStandInPx across (the GPU stretches it to the frame).
+std::shared_ptr<const WindowPicture> StandInPicture(const RECT& frame, const IconImage& icon, float corner, float g)
+{
+    const int fw = frame.right - frame.left, fh = frame.bottom - frame.top;
+    if (fw < 16 || fh < 16)
+        return nullptr;
+    const int w = std::max(8, int(std::lround(fw * g))), h = std::max(8, int(std::lround(fh * g)));
+    const uint8_t tone = AppsDark() ? 0x20 : 0xF3;
+    std::vector<uint8_t> px(size_t(w) * h * 4);
+    for (size_t i = 0; i < size_t(w) * h; ++i) {
+        px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = tone;
+        px[i * 4 + 3] = 255;
+    }
+    if (const uint8_t* src = icon.Data(); src && icon.ByteSize() >= size_t(icon.width) * icon.height * 4) {
+        const int ox = (w - icon.width) / 2, oy = (h - icon.height) / 2;
+        for (int y = std::max(0, -oy); y < icon.height && oy + y < h; ++y)
+            for (int x = std::max(0, -ox); x < icon.width && ox + x < w; ++x) {
+                const uint8_t* sp = &src[(size_t(y) * icon.width + x) * 4]; // premultiplied
+                uint8_t* d = &px[(size_t(oy + y) * w + ox + x) * 4];
+                const int inv = 255 - sp[3];
+                for (int c = 0; c < 3; ++c)
+                    d[c] = uint8_t(std::min(255, sp[c] + d[c] * inv / 255));
+            }
+    }
+    WindowPicture picture = BuildWindowPictureFromBgra(px.data(), w, h, w * 4, w, h, corner, false);
+    if (!picture.ok)
+        return nullptr;
+    return std::make_shared<const WindowPicture>(std::move(picture));
+}
+
 bool Minimizable(HWND h)
 {
     const LONG_PTR style = GetWindowLongPtrW(h, GWL_STYLE);
@@ -442,7 +517,7 @@ void GenieMinimize::SetEnabled(bool on)
     enabled_ = on;
     if (on) {
         g_genie = this;
-        hook_ = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZESTART, nullptr, OnMinimizeStart, 0, 0,
+        hook_ = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, nullptr, OnMinimizeStart, 0, 0,
                                 WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         fgHook_ =
             SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, OnForeground, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
@@ -510,6 +585,43 @@ std::optional<GenieMinimize::CachedPictureHit> GenieMinimize::LookupCachedPictur
     const RECT frame = (metaIt != pictureMeta_.end() && !IsRectEmpty(&metaIt->second.frame)) ? metaIt->second.frame : entry->frame;
     const uint64_t pictureId = (metaIt != pictureMeta_.end() && metaIt->second.pictureId != 0) ? metaIt->second.pictureId : ++nextPictureId_;
     return CachedPictureHit{entry->picture, frame, pictureId};
+}
+
+std::optional<GenieMinimize::CachedPictureHit> GenieMinimize::StandIn(HWND window)
+{
+    if (!IsWindow(window) || !IsIconic(window))
+        return std::nullopt;
+    bool maximized = false;
+    const RECT frame = ComebackFrame(window, maximized);
+    const int fw = frame.right - frame.left, fh = frame.bottom - frame.top;
+    if (fw < 16 || fh < 16)
+        return std::nullopt;
+    const float s = float(GetDpiForWindow(window)) / 96.f;
+    const float g = std::min(1.f, kStandInPx / float(std::max(fw, fh)));
+    // Its icon about 96 DIP across on screen.
+    IconImage icon;
+    if (standInIcon_)
+        for (const int px : {std::clamp(int(std::lround(96.f * s * g)), 32, 256), 128, 96, 64, 48, 32}) {
+            icon = standInIcon_(window, px);
+            if (!icon.Empty())
+                break;
+        }
+    std::shared_ptr<const WindowPicture> picture = StandInPicture(frame, icon, maximized ? 0.f : 8.f * s * g, g);
+    if (!picture)
+        return std::nullopt;
+    return CachedPictureHit{std::move(picture), frame, ++nextPictureId_};
+}
+
+void GenieMinimize::CameUp(HWND window)
+{
+    // Ours pour out of the icon (the bar's click); a window of which a picture was kept for that, coming up
+    // some other way (Alt+Tab, its app, Windows), shows Windows' own animation: noted, it tells which it was.
+    if (!enabled_ || std::ranges::any_of(hwFlights_, [window](const HardwareFlight& f) { return f.window == window; }) ||
+        std::ranges::any_of(flights_, [window](const Flight& f) { return f.window == window; }))
+        return;
+    const auto meta = pictureMeta_.find(window);
+    if (meta != pictureMeta_.end() && meta->second.poured)
+        Log(L"genie: %p came up not from its icon (Alt+Tab, its app or Windows)", window);
 }
 
 bool GenieMinimize::HasActiveHardwareMinimize(HWND window) const
@@ -585,7 +697,11 @@ void GenieMinimize::Watch()
     PictureMeta& meta = EnsureProcessMeta(root, key);
     const RECT was = meta.frame;
     meta.frame = Frame(root);
-    meta.poured = false;
+    // Up in front: a picture of it is no longer one of it gone down. Not while it goes down under its picture
+    // (its flight under way, the app not done yet): marked up then, its picture was dropped once it had landed
+    // and the next restore had none, so the window came back without pouring out of its icon.
+    if (!HasActiveHardwareMinimize(root))
+        meta.poured = false;
     if (!SameSize(was, meta.frame))
         meta.resizedAt = now;
     const bool settled = now - frontSince_ >= kDrawnMs && now - meta.resizedAt >= kDrawnMs;
@@ -866,6 +982,8 @@ void GenieMinimize::Minimizing(HWND window)
         for (HardwareFlight& f : hwFlights_)
             if (f.window == window && !f.isRestore)
                 f.confirmed = true;
+        if (const auto meta = pictureMeta_.find(window); meta != pictureMeta_.end())
+            meta->second.poured = true; // its picture stays for its restore
         stateMachine_.NotifyWindowDown(window, ClockMs());
         Release(window);
         if (front_ == window)
@@ -911,8 +1029,12 @@ void GenieMinimize::Minimizing(HWND window)
 
 bool GenieMinimize::Minimize(HWND window, std::function<void()> minimize)
 {
-    if (!enabled_ || !Minimizable(window) || (skip_ && skip_(window)) || !target_ || !target_(window))
+    if (!enabled_ || !Minimizable(window))
         return false;
+    if ((skip_ && skip_(window)) || !target_ || !target_(window)) {
+        Log(L"genie: minimize of %p without it (icon %d, other owner %d)", window, target_ && target_(window).has_value(), skip_ && skip_(window));
+        return false;
+    }
     if (pending_) {
         // An app's windows going into its icon together: one after another, each with its fresh picture.
         if (window != pending_ && std::ranges::none_of(queued_, [window](const auto& q) { return q.first == window; }))
@@ -958,6 +1080,8 @@ void GenieMinimize::RunPendingOne()
         Rise(window);
     const std::optional<RECT> to = target_ ? target_(window) : std::nullopt;
     if (!enabled_ || !hit || !to) {
+        if (enabled_)
+            Log(L"genie: minimize of %p without it (picture %d, icon %d)", window, hit.has_value(), to.has_value());
         Release(window);
         minimize();
         return;
@@ -979,14 +1103,28 @@ void GenieMinimize::Rise(HWND window) const
 
 bool GenieMinimize::Restore(HWND window, std::function<void()> restore)
 {
-    if (!enabled_ || (skip_ && skip_(window)))
+    if (!enabled_)
         return false;
-    const std::optional<CachedPictureHit> hit = LookupCachedPicture(window);
-    if (hit && !hardwareHost_)
-        Rise(window); // drawn by the bar's thread: it comes up after the first frame (OnHardwareFramePresented)
+    if (skip_ && skip_(window)) {
+        Log(L"genie: restore of %p left to its other owner", window);
+        return false;
+    }
     const std::optional<RECT> to = target_ ? target_(window) : std::nullopt;
-    if (!hit || !to)
+    if (!to) {
+        Log(L"genie: restore of %p without it: no icon of it on a bar", window);
         return false;
+    }
+    std::optional<CachedPictureHit> hit = LookupCachedPicture(window);
+    if (!hit) {
+        // No picture of it (it went down before one was taken, or behind other windows): it still pours out
+        // of its icon, as a stand-in that dissolves into it, never coming up at once.
+        hit = StandIn(window);
+        Log(L"genie: restore of %p with no picture of it: %s", window, hit ? L"a stand-in pours out" : L"none either, Windows animates it");
+        if (!hit)
+            return false;
+    }
+    if (!hardwareHost_)
+        Rise(window); // drawn by the bar's thread: it comes up after the first frame (OnHardwareFramePresented)
     eventMs_ = ClockMs();
     if (hardwareHost_) {
         LaunchHardwareFlight(window, *hit, *to, std::move(restore), true, false);
@@ -1012,6 +1150,12 @@ void GenieMinimize::LaunchHardwareFlight(HWND window, const CachedPictureHit& hi
     const double nowMs = ClockMs();
     primed_ = nullptr;
     primedPicture_ = 0;
+    // Sent down again while the picture it came up under is still over it (quick, back and forth): that
+    // picture goes, the new one over the window as it is now is the one that pours into the icon.
+    if (!isRestore)
+        for (const GenieFlightFrame& fr : stateMachine_.ActiveFrames())
+            if (fr.window == window && fr.isRestore && (fr.phase == GenieFlightPhase::RestoreHolding || fr.phase == GenieFlightPhase::Dissolving))
+                stateMachine_.Cancel(fr.id);
     const bool turns = isRestore && stateMachine_.TurnsBack(window);
     const uint64_t id = isRestore ? stateMachine_.BeginRestore(window, nowMs, std::move(cb)) :
                                     stateMachine_.BeginMinimize(window, nowMs, std::move(cb), waitForCover, waitForCover);
@@ -1105,18 +1249,23 @@ void GenieMinimize::TickHardwareFlights(double nowMs)
         // Up again under its picture: the picture dissolves into it once it is seen drawn (a browser comes up
         // blank for a moment, and dissolving into that showed an empty window) and a bar giving way to it
         // has gone. Looked at with a small picture of it, again every kDrawnProbeMs while it is blank.
+        // Looked at as soon as it is up, while the bar still goes, so the picture waits for whichever is later.
         const bool gone = !IsWindow(it->window);
-        if (nowMs < it->clearAtMs || (!gone && (!IsWindowVisible(it->window) || IsIconic(it->window) || IsWindowCloaked(it->window))))
+        if (!gone && (!IsWindowVisible(it->window) || IsIconic(it->window) || IsWindowCloaked(it->window)))
             continue;
-        if (gone || it->drawn) {
-            Log(L"genie: restore of %p drawn %.0f ms after it was told to come up (%d look%s)", it->window, nowMs - it->askedAtMs, it->probes,
-                it->probes == 1 ? L"" : L"s");
-            stateMachine_.NotifyRestoreContentObserved(fr.id, nowMs);
-        } else if (!it->probing && nowMs >= it->probeAtMs) {
-            it->probing = true;
-            ++it->probes;
-            snapshots_.Request(it->window, 32, 32, 0, 0, true);
+        if (!gone && !it->drawn) {
+            if (!it->probing && nowMs >= it->probeAtMs) {
+                it->probing = true;
+                ++it->probes;
+                snapshots_.Request(it->window, 32, 32, 0, 0, true);
+            }
+            continue;
         }
+        if (nowMs < it->clearAtMs)
+            continue;
+        Log(L"genie: restore of %p drawn, %.0f ms after it was told to come up (%d look%s)", it->window, nowMs - it->askedAtMs, it->probes,
+            it->probes == 1 ? L"" : L"s");
+        stateMachine_.NotifyRestoreContentObserved(fr.id, nowMs);
     }
 
     // A covered window gone down without its minimize event (or before it): its flight starts. One still up
@@ -1207,7 +1356,7 @@ void GenieMinimize::OnHardwareFramePresented(uint64_t flightId, uint64_t epoch, 
     if (auto it = std::ranges::find_if(hwFlights_, [flightId](const HardwareFlight& hf) { return hf.id == flightId; }); it != hwFlights_.end()) {
         if (!it->framed) {
             it->framed = true;
-            Log(L"genie: %s, first frame %.0f ms after it began", it->isRestore ? L"restore" : L"minimize", nowMs - it->launchedMs);
+            Log(L"genie: %s of %p, first frame %.0f ms after it began", it->isRestore ? L"restore" : L"minimize", it->window, nowMs - it->launchedMs);
             // An auto-hidden bar comes up now, not as the flight begins: its thread draws the flight too, and
             // waking it and sliding the bar in first left the window gone a few frames before the picture showed.
             Rise(it->window);
@@ -1305,7 +1454,7 @@ bool GenieMinimize::PaintOne(Canvas& c, Flight& f)
 {
     if (f.startMs <= 0) {
         f.startMs = c.now;
-        Log(L"genie: %s, first frame %.0f ms after it began", f.restore ? L"restore" : L"minimize", c.now - eventMs_);
+        Log(L"genie: %s of %p, first frame %.0f ms after it began", f.restore ? L"restore" : L"minimize", f.window, c.now - eventMs_);
     }
     const double ms = c.now - f.startMs;
     const double flightMs = std::max(1.0, f.flightMs);
