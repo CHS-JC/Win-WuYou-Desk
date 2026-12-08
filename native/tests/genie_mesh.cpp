@@ -133,7 +133,8 @@ TEST(GenieMeshTest, GenieMeshInvariants)
         }
     }
 
-    // Verify clipSignedPx sign flips cleanly across the Dock icon line on overlapped window.
+    // A window lying past the icon's line (a maximized one's bottom, under the Dock) is drawn whole: at its
+    // start (a minimize's first frame, a restore's last) and all the way into the icon, nothing is cut.
     atrium::GenieMeshInput overlap;
     overlap.fromRect = {300, 120, 900, 1070};
     overlap.toRect = {560, 1010, 620, 1060}; // icy = 1035
@@ -146,8 +147,56 @@ TEST(GenieMeshTest, GenieMeshInvariants)
     const atrium::GenieMeshOutput overlapMesh = atrium::BuildGenieMesh(overlap);
     ASSERT_FALSE(overlapMesh.degenerate) << "overlapped mesh at t=0 must not be degenerate";
     ASSERT_FALSE(overlapMesh.vertices.empty()) << "overlapped mesh must emit vertices";
-    EXPECT_GT(overlapMesh.vertices.front().clipSignedPx, 0.0f) << "top row must be >= 0 before Dock icon line";
-    EXPECT_LT(overlapMesh.vertices.back().clipSignedPx, 0.0f) << "bottom row past Dock icon line must be < 0 for SV_ClipDistance0";
+    EXPECT_GT(overlapMesh.vertices.front().clipSignedPx, 0.0f) << "top row before the Dock icon line is drawn";
+    EXPECT_GE(overlapMesh.vertices.back().clipSignedPx, 0.0f) << "bottom row past the Dock icon line is drawn too";
+    for (int step = 0; step <= 40; ++step) {
+        overlap.t = static_cast<float>(step) / 40.0f;
+        const atrium::GenieMeshOutput mesh = atrium::BuildGenieMesh(overlap);
+        for (const atrium::GenieVertex& vtx : mesh.vertices)
+            EXPECT_GE(vtx.clipSignedPx, 0.0f) << "nothing of the picture is cut at t=" << overlap.t;
+    }
+}
+
+TEST(GenieMeshTest, PoursTowardTheDockEdge)
+{
+    using atrium::GenieDirection;
+    using atrium::GenieDirectionToward;
+    const RECT icon{1700, 1376, 1756, 1424}; // in a Dock at the bottom of a 2560 x 1440 screen
+    // Snapped to the left half, or tall and narrow at the left: guessed, they poured sideways along the Dock.
+    EXPECT_EQ(atrium::InferGenieDirection(RECT{0, 0, 700, 1440}, icon), GenieDirection::Right);
+    EXPECT_EQ(GenieDirectionToward(RECT{0, 0, 700, 1440}, icon, GenieDirection::Down), GenieDirection::Down);
+    EXPECT_EQ(GenieDirectionToward(RECT{0, 0, 1280, 1440}, icon, GenieDirection::Down), GenieDirection::Down);
+    EXPECT_EQ(GenieDirectionToward(RECT{0, 0, 2560, 1440}, icon, GenieDirection::Down), GenieDirection::Down);
+    // Wholly past the icon's line (a screen set lower than the Dock's): guessed, as without a Dock edge.
+    const RECT below{2600, 1500, 3400, 2000};
+    EXPECT_EQ(GenieDirectionToward(below, icon, GenieDirection::Down), atrium::InferGenieDirection(below, icon));
+    EXPECT_EQ(GenieDirectionToward(RECT{0, 0, 700, 1440}, icon, std::nullopt), GenieDirection::Right);
+    // Docks on the other edges.
+    EXPECT_EQ(GenieDirectionToward(RECT{300, 200, 900, 800}, RECT{8, 480, 56, 528}, GenieDirection::Left), GenieDirection::Left);
+    EXPECT_EQ(GenieDirectionToward(RECT{300, 200, 900, 800}, RECT{1850, 480, 1910, 540}, GenieDirection::Right), GenieDirection::Right);
+    EXPECT_EQ(GenieDirectionToward(RECT{300, 200, 900, 800}, RECT{560, 10, 620, 60}, GenieDirection::Up), GenieDirection::Up);
+
+    // Poured down, the half-screen window narrows into the icon from above: its rows end at the icon's line,
+    // never past it, and across it they close in on the icon.
+    atrium::GenieMeshInput in;
+    in.fromRect = {0, 0, 1280, 1440};
+    in.toRect = icon;
+    in.surfaceBounds = {0, 0, 2560, 1440};
+    in.picWidth = 1280;
+    in.picHeight = 1440;
+    in.texWidth = in.picWidth + 2 * atrium::kGenieDefaultPicturePadPx;
+    in.texHeight = in.picHeight + 2 * atrium::kGenieDefaultPicturePadPx;
+    in.direction = GenieDirectionToward(in.fromRect, icon, GenieDirection::Down);
+    in.inferDirection = false;
+    in.t = 0.9f;
+    const atrium::GenieMeshOutput mesh = atrium::BuildGenieMesh(in);
+    ASSERT_FALSE(mesh.degenerate);
+    for (const atrium::GenieVertex& vtx : mesh.vertices) {
+        const float sx = 0.5f * (vtx.x + 1.0f) * 2560.0f, sy = 0.5f * (1.0f - vtx.y) * 1440.0f;
+        EXPECT_LE(sy, 1400.0f + 0.5f);
+        EXPECT_GE(sx, 1700.0f - 1.0f);
+        EXPECT_LE(sx, 1756.0f + 1.0f);
+    }
 }
 
 TEST(GenieMeshTest, DegenerateTailGuard)

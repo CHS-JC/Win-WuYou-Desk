@@ -167,7 +167,7 @@ bool Minimizable(HWND h)
 }
 
 void PaintGenieSoftwareFlight(Canvas& c, const RECT& origin, const std::wstring& key, const WindowPicture& pic, const RECT& from, const RECT& to, float t,
-                              float alpha, int rows)
+                              float alpha, int rows, std::optional<GenieDirection> dock)
 {
     const float opacity = (1 - GenieSmoothStep(0.86f, 1.f, t)) * alpha;
     if (opacity <= 0.002f)
@@ -175,6 +175,8 @@ void PaintGenieSoftwareFlight(Canvas& c, const RECT& origin, const std::wstring&
     GenieMeshInput in;
     in.fromRect = from;
     in.toRect = to;
+    in.direction = GenieDirectionToward(from, to, dock);
+    in.inferDirection = false;
     const detail::GenieRowSlices s = detail::ComputeGenieRows(in, t, rows);
     if (!s.valid)
         return;
@@ -1013,6 +1015,8 @@ void GenieMinimize::LaunchHardwareFlight(HWND window, const CachedPictureHit& hi
     }
     hwFlights_.push_back(HardwareFlight{id, hit.pictureId, hit.picture, hit.frame, to, window, isRestore, false, false, nowMs, flightMs_, dissolveMs_});
     hwFlights_.back().launchedMs = nowMs;
+    if (window && dock_)
+        hwFlights_.back().dock = dock_(window);
     hwFlights_.back().gated = !isRestore && waitForCover; // over its window until it goes down (Minimizing), or dropped
     if (!isRestore && waitForCover && window && IsWindow(window)) {
         // The bar's minimize goes down under the layer once it covers the window: Windows' own animation
@@ -1061,6 +1065,8 @@ void GenieMinimize::PublishHardwareFlights()
                                    hf.phaseStartMs};
         flightDraw.flightMs = hf.flightMs;
         flightDraw.dissolveMs = hf.dissolveMs;
+        flightDraw.direction = GenieDirectionToward(hf.from, hf.to, hf.dock);
+        flightDraw.inferDirection = false;
         scene.flights.push_back(std::move(flightDraw));
     }
     hardwareHost_->SubmitGenieFlights(std::move(scene));
@@ -1190,6 +1196,8 @@ void GenieMinimize::Launch(Flight f)
     f.key = L"genie|" + std::to_wstring(++flightGen_);
     f.flightMs = flightMs_;
     f.dissolveMs = dissolveMs_;
+    if (f.window && dock_)
+        f.dock = dock_(f.window);
     flights_.push_back(std::move(f));
     Arm(flights_.back().from);
     const RECT origin = surface_.Rect();
@@ -1275,7 +1283,7 @@ bool GenieMinimize::PaintOne(Canvas& c, Flight& f)
 
 void GenieMinimize::PaintFlight(Canvas& c, const Flight& f, float t, float alpha)
 {
-    PaintGenieSoftwareFlight(c, surface_.Rect(), f.key, *f.picture, f.from, f.to, t, alpha, kRows);
+    PaintGenieSoftwareFlight(c, surface_.Rect(), f.key, *f.picture, f.from, f.to, t, alpha, kRows, f.dock);
 }
 
 } // namespace atrium

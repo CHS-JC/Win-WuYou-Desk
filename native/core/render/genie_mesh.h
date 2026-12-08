@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -55,7 +56,7 @@ struct GenieVertex {
     float v = 0.0f;
     float edgeU = 0.0f;        // Content-local 0..1 coord for fwidth() edge AA
     float edgeV = 0.0f;
-    float clipSignedPx = 0.0f; // >= 0 on window side of Dock icon line, < 0 past it (SV_ClipDistance0)
+    float clipSignedPx = 0.0f; // SV_ClipDistance0: >= 0 wherever the picture is (BuildGenieMesh never cuts it)
     float pad = 0.0f;
 };
 static_assert(sizeof(GenieVertex) == 32);
@@ -107,6 +108,24 @@ inline GenieDirection InferGenieDirection(const RECT& fromRect, const RECT& toRe
     if (vertical)
         return icy >= wcy ? GenieDirection::Down : GenieDirection::Up;
     return icx >= wcx ? GenieDirection::Right : GenieDirection::Left;
+}
+
+// The way a window pours into its icon: toward the edge of the screen its Dock sits on (`dock`), as macOS
+// pours every window down into a Dock at the bottom, whatever side of the icon the window is on; guessed
+// from where the window lies only without a Dock edge, or for a window wholly past the icon's line (on a
+// screen set lower than the Dock's), which cannot pour toward that edge.
+inline GenieDirection GenieDirectionToward(const RECT& fromRect, const RECT& toRect, std::optional<GenieDirection> dock)
+{
+    if (dock) {
+        const LONG icx = (toRect.left + toRect.right) / 2, icy = (toRect.top + toRect.bottom) / 2;
+        const bool before = *dock == GenieDirection::Down  ? fromRect.top < icy :
+                            *dock == GenieDirection::Up    ? fromRect.bottom > icy :
+                            *dock == GenieDirection::Right ? fromRect.left < icx :
+                                                             fromRect.right > icx;
+        if (before)
+            return *dock;
+    }
+    return InferGenieDirection(fromRect, toRect);
 }
 
 namespace detail {
@@ -198,6 +217,11 @@ inline void PopulateGenieGrid(const GenieMeshInput& in, const GenieRowSlices& s,
     const float invSurfW = 1.0f / static_cast<float>(in.surfaceBounds.right - in.surfaceBounds.left);
     const float invSurfH = 1.0f / static_cast<float>(in.surfaceBounds.bottom - in.surfaceBounds.top);
 
+    // Nothing of the picture is cut away, not even what lies past the icon's line (a maximized window's
+    // bottom, under the Dock): that part pours into the icon with the rest, drawn over the Dock. Cut at the
+    // line, a window went down with its bottom strip already gone and came up without it, the strip
+    // showing only as the window itself did, a moment after the rest.
+    const float clipLine = std::max(s.aEnd, s.a.back());
     const size_t stride = static_cast<size_t>(cols) + 1;
     out.vertices.reserve((static_cast<size_t>(rows) + 1) * stride);
     for (int r = 0; r <= rows; ++r) {
@@ -205,7 +229,7 @@ inline void PopulateGenieGrid(const GenieMeshInput& in, const GenieRowSlices& s,
         const float a = s.a[static_cast<size_t>(r)];
         const float lo = s.lo[static_cast<size_t>(r)];
         const float hi = s.hi[static_cast<size_t>(r)];
-        const float clipSignedPx = s.aEnd - a;
+        const float clipSignedPx = clipLine - a;
         for (int c = 0; c <= cols; ++c) {
             const float w = static_cast<float>(c) / static_cast<float>(cols);
             const float b = GenieLerp(lo, hi, w);
