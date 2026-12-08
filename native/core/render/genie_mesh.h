@@ -334,6 +334,47 @@ inline GenieMeshOutput BuildGenieMesh(const GenieMeshInput& in)
     return out;
 }
 
+// The part of an icon's bitmap that shows (alpha at least `minAlpha`, premultiplied BGRA, top-down), as
+// fractions of its width and height. A window pours into what the eye takes for its icon, not into the
+// transparent margin many icons have round them, so each flight fits its own icon. The whole bitmap when
+// nothing in it shows.
+struct GenieIconBox {
+    float left = 0.0f, top = 0.0f, right = 1.0f, bottom = 1.0f;
+    bool operator==(const GenieIconBox&) const = default;
+};
+
+inline GenieIconBox GenieOpaqueBox(const uint8_t* bgra, int width, int height, uint8_t minAlpha = 48)
+{
+    if (!bgra || width <= 0 || height <= 0)
+        return {};
+    int x0 = width, y0 = height, x1 = -1, y1 = -1;
+    for (int y = 0; y < height; ++y) {
+        const uint8_t* row = bgra + static_cast<size_t>(y) * static_cast<size_t>(width) * 4;
+        for (int x = 0; x < width; ++x)
+            if (row[static_cast<size_t>(x) * 4 + 3] >= minAlpha) {
+                x0 = std::min(x0, x);
+                x1 = std::max(x1, x);
+                y0 = std::min(y0, y);
+                y1 = std::max(y1, y);
+            }
+    }
+    if (x1 < x0 || y1 < y0)
+        return {};
+    const float w = static_cast<float>(width), h = static_cast<float>(height);
+    return {static_cast<float>(x0) / w, static_cast<float>(y0) / h, static_cast<float>(x1 + 1) / w, static_cast<float>(y1 + 1) / h};
+}
+
+// `box` (GenieOpaqueBox) of an icon drawn at left..right x top..bottom, screen px, to the nearest px.
+inline RECT GenieIconBoxRect(float left, float top, float right, float bottom, const GenieIconBox& box)
+{
+    const float w = right - left, h = bottom - top;
+    RECT r{static_cast<LONG>(std::lround(left + box.left * w)), static_cast<LONG>(std::lround(top + box.top * h)),
+           static_cast<LONG>(std::lround(left + box.right * w)), static_cast<LONG>(std::lround(top + box.bottom * h))};
+    r.right = std::max(r.right, r.left + 1);
+    r.bottom = std::max(r.bottom, r.top + 1);
+    return r;
+}
+
 inline RECT ComputeTightFlightBounds(std::span<const RECT> rects, const RECT& clampBounds, int padPx = 8)
 {
     if (rects.empty() || clampBounds.right <= clampBounds.left || clampBounds.bottom <= clampBounds.top)

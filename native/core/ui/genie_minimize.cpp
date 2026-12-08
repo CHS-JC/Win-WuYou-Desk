@@ -22,7 +22,8 @@ namespace {
 constexpr UINT WM_GENIE_PICTURE = WM_APP + 0x5E;
 constexpr UINT WM_GENIE_RESTORE = WM_APP + 0x5F;
 constexpr UINT WM_GENIE_PRESS = WM_APP + 0x62, WM_GENIE_RELEASE = WM_APP + 0x63; // from the left-button gate (hook thread)
-constexpr UINT_PTR kWatchTimer = 0x4751, kIdleTimer = 0x4752, kFreshTimer = 0x4753, kStateTimer = 0x4754, kHwIdleTimer = 0x4755, kDeferTimer = 0x4756;
+constexpr UINT_PTR kWatchTimer = 0x4751, kIdleTimer = 0x4752, kFreshTimer = 0x4753, kStateTimer = 0x4754, kHwIdleTimer = 0x4755, kDeferTimer = 0x4756,
+                   kForwardTimer = 0x4757;
 constexpr UINT kWatchMs = 300, kNearWatchMs = 50, kStateMs = 16, kFreshMs = 180, kIdleMs = 4000;
 // drawn: a window just in front may still be repainting; near: a picture's age at the buttons, band: around them
 constexpr ULONGLONG kDrawnMs = 350, kNearMs = 1000, kBandMs = 4000, kReprobeMs = 2000;
@@ -102,7 +103,10 @@ template<class FlightRange> RECT CollectFlightBounds(const FlightRange& flights,
     rects.reserve(flights.size() * 2);
     for (const auto& g : flights) {
         rects.push_back(g.from);
-        rects.push_back(g.to);
+        // Room round the icon: the bar draws it risen, bouncing or magnified under the pointer, and the
+        // flight pours into it where it is drawn (GenieRenderer::FlightTarget).
+        const LONG room = std::max(g.to.right - g.to.left, g.to.bottom - g.to.top);
+        rects.push_back(RECT{g.to.left - room, g.to.top - room, g.to.right + room, g.to.bottom + room});
     }
     if (rects.empty()) {
         if (IsRectEmpty(&fallback))
@@ -348,6 +352,8 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
                 surface_.Hide(false);
         } else if (m == WM_TIMER && w == kFreshTimer) {
             RunPending();
+        } else if (m == WM_TIMER && w == kForwardTimer) {
+            RunForward(); // its fresh picture did not come in time: the one at hand, if any
         } else if (m == WM_TIMER && w == kDeferTimer) {
             RunDeferredCover(); // the picture asked for at the press did not come in time: the one at hand
         } else if (m == WM_GENIE_RESTORE) {
@@ -376,6 +382,8 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
                     RunDeferredCover();
                 else if (r.window == pending_)
                     RunPending();
+                else if (r.window == forward_)
+                    RunForward();
                 else if (r.window == front_)
                     Watch(); // ready now (primed, held), not on the next watch: a minimize in between would go without it
             }
@@ -676,7 +684,7 @@ void GenieMinimize::Watch()
     // Pictures stay of the window in front and of those gone down (for their restore), no others.
     std::erase_if(pictureMeta_, [&](const auto& kv) {
         const HWND h = kv.first;
-        if (h != root && h != pending_ && !inFlight(h) && !(IsWindow(h) && IsIconic(h) && kv.second.poured)) {
+        if (h != root && h != pending_ && h != forward_ && !inFlight(h) && !(IsWindow(h) && IsIconic(h) && kv.second.poured)) {
             pictureCache_.Erase(h);
             return true;
         }
@@ -1097,6 +1105,55 @@ void GenieMinimize::RunPendingOne()
         return;
     }
     minimize();
+}
+
+bool GenieMinimize::Forward(HWND window, std::function<void()> raise)
+{
+    if (!enabled_ || !hardwareHost_ || !window || !IsWindow(window) || !IsWindowVisible(window) || IsIconic(window) || IsWindowCloaked(window))
+        return false;
+    if ((skip_ && skip_(window)) || !target_ || !target_(window)) {
+        Log(L"genie: %p to the front without it (icon %d, other owner %d)", window, target_ && target_(window).has_value(), skip_ && skip_(window));
+        return false;
+    }
+    const RECT frame = Frame(window);
+    if (FullscreenLike(window, frame))
+        return false;
+    if (forward_) // clicked again while the last one waits for its picture: that one comes up now
+        RunForward();
+    WindowSnapshotKey key{};
+    QueryWindowSnapshotKey(window, 0, key);
+    PictureMeta& meta = EnsureProcessMeta(window, key);
+    forward_ = window;
+    forwardStep_ = std::move(raise);
+    // A picture of it as it is now, unless one of its size was taken a moment ago (it was in front then).
+    if (PictureFits(window) && GetTickCount64() - meta.taken < kNearMs) {
+        RunForward();
+        return true;
+    }
+    meta.taken = GetTickCount64();
+    snapshots_.Request(window, 64, 64, 0, LargePictureMax(window), true);
+    SetTimer(surface_.Hwnd(), kForwardTimer, kFreshMs, nullptr);
+    return true;
+}
+
+void GenieMinimize::RunForward()
+{
+    KillTimer(surface_.Hwnd(), kForwardTimer);
+    const HWND window = std::exchange(forward_, nullptr);
+    std::function<void()> raise = std::exchange(forwardStep_, nullptr);
+    if (!window || !raise)
+        return;
+    const std::optional<CachedPictureHit> hit = enabled_ && IsWindow(window) && !IsIconic(window) ? LookupCachedPicture(window) : std::nullopt;
+    const std::optional<RECT> to = hit && target_ ? target_(window) : std::nullopt;
+    if (!hit || !to || !hardwareHost_) {
+        if (enabled_)
+            Log(L"genie: %p to the front without it (picture %d, icon %d)", window, hit.has_value(), to.has_value());
+        raise();
+        return;
+    }
+    Log(L"genie: %p comes to the front out of its icon", window);
+    eventMs_ = ClockMs();
+    LaunchHardwareFlight(window, *hit, *to, std::move(raise), true, false);
 }
 
 void GenieMinimize::Rise(HWND window) const

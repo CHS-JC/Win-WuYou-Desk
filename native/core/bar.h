@@ -124,6 +124,8 @@ public:
     bool RevealOverGame();
     // Screen rectangle of an entry ("#start", "#notify", an app key); empty if not shown.
     RECT EntryRect(const std::wstring& key) const;
+    // An app's icon itself (not the plate round it), screen px, as laid out; empty when it has none here.
+    RECT IconRect(const std::wstring& key) const;
     // Screen rectangle of the glass shape.
     RECT BarRect() const;
     RECT WindowRect() const { return window_; }

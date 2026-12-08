@@ -335,6 +335,29 @@ TEST(GenieMeshTest, WindowPictureCache)
     EXPECT_FALSE(atrium::QueryWindowSnapshotKey(FakeHwnd(0xDEAD), 1, queried)) << "invalid HWND must return false";
 }
 
+TEST(GenieMeshTest, IconBoxIsWhatShows)
+{
+    // 8 x 4: alpha 255 at (2..5, 1..2), a faint shadow (alpha 20) at (0, 3), the rest clear.
+    std::vector<uint8_t> px(8 * 4 * 4, 0);
+    for (int y = 1; y <= 2; ++y)
+        for (int x = 2; x <= 5; ++x)
+            px[(static_cast<size_t>(y) * 8 + static_cast<size_t>(x)) * 4 + 3] = 255;
+    px[(3 * 8 + 0) * 4 + 3] = 20;
+    const atrium::GenieIconBox box = atrium::GenieOpaqueBox(px.data(), 8, 4);
+    EXPECT_FLOAT_EQ(box.left, 2.0f / 8.0f);
+    EXPECT_FLOAT_EQ(box.right, 6.0f / 8.0f);
+    EXPECT_FLOAT_EQ(box.top, 1.0f / 4.0f);
+    EXPECT_FLOAT_EQ(box.bottom, 3.0f / 4.0f);
+    EXPECT_EQ(atrium::GenieOpaqueBox(std::vector<uint8_t>(16, 0).data(), 2, 2), atrium::GenieIconBox{}) << "nothing shows: the whole bitmap";
+
+    // Drawn at 100.4..148.4 x 200..248 (risen, between pixels): to the nearest px.
+    const RECT r = atrium::GenieIconBoxRect(100.4f, 200.0f, 148.4f, 248.0f, {0.25f, 0.25f, 0.75f, 0.75f});
+    EXPECT_EQ(r.left, 112);
+    EXPECT_EQ(r.right, 136);
+    EXPECT_EQ(r.top, 212);
+    EXPECT_EQ(r.bottom, 236);
+}
+
 TEST(GenieMeshTest, GenieFlightStateMachine)
 {
     const HWND w1 = FakeHwnd(0x5001);
