@@ -298,7 +298,7 @@ TEST(GenieRenderTest, DissolvingFadeAndCompletedEmpty)
     EXPECT_EQ(MeasureAlphaRegion(completedFrame.image, kTargetBounds).nonZeroCount, 0);
 }
 
-TEST(GenieRenderTest, OverlappedWindowClipDistanceZeroesPastIconLine)
+TEST(GenieRenderTest, OverlappedWindowWholeAtStartNothingPastIconLater)
 {
     const Gpu gpu = Gpu::ForWarp();
     ASSERT_NE(gpu.device.get(), nullptr);
@@ -306,17 +306,22 @@ TEST(GenieRenderTest, OverlappedWindowClipDistanceZeroesPastIconLine)
     const RenderTarget target = MakeTargetRtv(gpu, kTargetSize, kTargetSize);
     const std::shared_ptr<const IconImage> icon = MakeQuadrantIconImage();
 
-    // toRect vertical midpoint is y=180; fromRect extends down to y=220 so SV_ClipDistance0 clips y > 180.
+    // The icon's middle is y=180 and its far edge, as far as the picture goes in, y=188 (kGenieIconShare); the
+    // window reaches down to y=220, past both (a maximized window's bottom, under the Dock). At its start it is
+    // drawn whole, that part too, never cut off; once it pours in, nothing is drawn past the icon's far edge.
     const GenieSceneSnapshot scene = MakeSingleFlightScene(icon, {48, 40, 208, 220}, {112, 170, 144, 190}, GenieDirection::Down, GenieFlightPhase::Flying);
-    const RenderedFrame frame = RenderGenieFrame(gpu, genie, target, scene, 0.0);
-    ASSERT_TRUE(frame.ok);
-    ASSERT_FALSE(frame.deviceLost);
-    EXPECT_TRUE(frame.image.AllPremultipliedValid());
+    const RenderedFrame start = RenderGenieFrame(gpu, genie, target, scene, 0.0);
+    ASSERT_TRUE(start.ok);
+    ASSERT_FALSE(start.deviceLost);
+    EXPECT_TRUE(start.image.AllPremultipliedValid());
+    EXPECT_GT(MeasureAlphaRegion(start.image, {64, 56, 192, 168}).minAlpha, 200);
+    EXPECT_GT(MeasureAlphaRegion(start.image, {64, 192, 192, 214}).minAlpha, 200) << "the part past the icon is there at the start";
 
-    const AlphaStats clippedStats = MeasureAlphaRegion(frame.image, {0, 182, kTargetSize, kTargetSize});
-    const AlphaStats unclippedStats = MeasureAlphaRegion(frame.image, {64, 56, 192, 168});
-    EXPECT_EQ(clippedStats.maxAlpha, 0);
-    EXPECT_GT(unclippedStats.minAlpha, 200);
+    const RenderedFrame late = RenderGenieFrame(gpu, genie, target, scene, 90.0);
+    ASSERT_TRUE(late.ok);
+    ASSERT_FALSE(late.deviceLost);
+    EXPECT_EQ(MeasureAlphaRegion(late.image, {0, 190, kTargetSize, kTargetSize}).maxAlpha, 0) << "nothing past the icon's far edge";
+    EXPECT_GT(MeasureAlphaRegion(late.image, {112, 160, 144, 188}).maxAlpha, 0) << "the picture is going into the icon";
 }
 
 TEST(GenieRenderTest, MultiCutoutDiscardsInsideRects)

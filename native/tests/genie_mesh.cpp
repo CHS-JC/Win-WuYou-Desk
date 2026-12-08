@@ -150,13 +150,15 @@ TEST(GenieMeshTest, GenieMeshInvariants)
         for (const atrium::GenieVertex& vtx : mesh.vertices)
             EXPECT_GE(vtx.clipSignedPx, 0.0f) << "nothing of the picture is cut before it slides in, t=" << overlap.t;
     }
-    // Then it pours into the icon: what has gone past the line is cut away, its near edge last. Short of the
-    // line nothing is squeezed flat (that left a wedge hanging in mid-air): its top is still out near the end.
+    // Then it pours into the icon: what has gone past its far edge is not drawn, its near edge going in last.
+    // Short of the icon nothing is squeezed flat (that left a wedge hanging in mid-air): its top is still out.
     overlap.t = 0.9f;
     const atrium::GenieMeshOutput late = atrium::BuildGenieMesh(overlap);
     ASSERT_FALSE(late.degenerate);
-    EXPECT_GT(late.vertices.front().clipSignedPx, 0.0f) << "its near edge is still out of the icon";
-    EXPECT_LT(late.vertices.back().clipSignedPx, 0.0f) << "its far edge has gone in";
+    EXPECT_NEAR(late.vertices.front().edgeV, 0.0f, 1e-5f) << "its near edge is still out of the icon";
+    EXPECT_LT(late.vertices.back().edgeV, 0.99f) << "its far part has gone in";
+    for (const atrium::GenieVertex& vtx : late.vertices)
+        EXPECT_LE(0.5f * (1.0f - vtx.y) * 1080.0f, 1035.0f + 0.4f * 50.0f + 0.5f) << "nothing past the icon's far edge";
 }
 
 TEST(GenieMeshTest, PoursTowardTheDockEdge)
@@ -178,8 +180,8 @@ TEST(GenieMeshTest, PoursTowardTheDockEdge)
     EXPECT_EQ(GenieDirectionToward(RECT{300, 200, 900, 800}, RECT{1850, 480, 1910, 540}, GenieDirection::Right), GenieDirection::Right);
     EXPECT_EQ(GenieDirectionToward(RECT{300, 200, 900, 800}, RECT{560, 10, 620, 60}, GenieDirection::Up), GenieDirection::Up);
 
-    // Poured down, the half-screen window narrows into the icon from above: what is drawn of it ends at the
-    // icon's line, never past it, and across it closes in on the icon.
+    // Poured down, the half-screen window narrows into the icon from above, as wide as the icon at its middle,
+    // and fills the icon, rounding off to its far edge: never cut off flat across the icon's middle.
     atrium::GenieMeshInput in;
     in.fromRect = {0, 0, 1280, 1440};
     in.toRect = icon;
@@ -193,17 +195,25 @@ TEST(GenieMeshTest, PoursTowardTheDockEdge)
     in.t = 0.95f;
     const atrium::GenieMeshOutput mesh = atrium::BuildGenieMesh(in);
     ASSERT_FALSE(mesh.degenerate);
-    int drawn = 0;
+    const float tip = 1400.0f + atrium::kGenieIconShare * 48.0f; // the icon's far edge
+    float deepest = 0.0f;
     for (const atrium::GenieVertex& vtx : mesh.vertices) {
-        if (vtx.clipSignedPx < 0.0f)
-            continue; // gone into the icon
-        ++drawn;
+        EXPECT_GE(vtx.clipSignedPx, 0.0f) << "nothing drawn past the icon's far edge";
         const float sx = 0.5f * (vtx.x + 1.0f) * 2560.0f, sy = 0.5f * (1.0f - vtx.y) * 1440.0f;
-        EXPECT_LE(sy, 1400.0f + 0.5f);
+        deepest = std::max(deepest, sy);
+        EXPECT_LE(sy, tip + 0.5f);
         EXPECT_GE(sx, 1700.0f - 2.0f);
         EXPECT_LE(sx, 1756.0f + 2.0f);
+        if (sy > 1400.0f + 0.5f) { // inside the icon's far half: within its round
+            const float q = std::min(1.0f, (sy - 1400.0f) / (tip - 1400.0f));
+            EXPECT_LE(std::abs(sx - 1728.0f), atrium::kGenieIconShare * 56.0f * std::sqrt(std::max(0.0f, 1.0f - q * q)) + 1.5f);
+        }
     }
-    EXPECT_GT(drawn, 0) << "the last of it is still going in";
+    EXPECT_GT(deepest, tip - 0.5f) << "the picture fills the icon to its far edge";
+    const size_t stride = static_cast<size_t>(in.cols) + 1;
+    const atrium::GenieVertex& midRowLeft = mesh.vertices[mesh.vertices.size() - stride];
+    const atrium::GenieVertex& midRowRight = mesh.vertices.back();
+    EXPECT_LT(std::abs(midRowRight.x - midRowLeft.x) * 0.5f * 2560.0f, 2.0f) << "it ends round, in a point at the icon's far edge";
 }
 
 TEST(GenieMeshTest, DegenerateTailGuard)
