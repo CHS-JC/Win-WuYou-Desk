@@ -3,10 +3,11 @@
 // bar first; one the bar restores pours back out of its icon the same way and dissolves into the window.
 // A minimized window has nothing to show, so a picture of the window in front is taken while the pointer is
 // near its caption buttons (where a minimize comes from), at its monitor's resolution, as Stage Manager keeps
-// its pictures; none is taken anywhere else, as each one has the app draw itself once more. The press and the
-// release of its minimize button (WM_NCHITTEST says HTMINBUTTON) go through KeyboardHook's left-button
-// gate: the release waits, a frame or two, until the picture covers the window, and only then reaches the
-// app, so the window goes down under its picture, never a frame before. Windows' own minimize animation is
+// its pictures, or as its minimize button is pressed if none is at hand; none is taken anywhere else, as each
+// one has the app draw itself once more. The press and the release of its minimize button (WM_NCHITTEST says
+// HTMINBUTTON) go through KeyboardHook's left-button gate: the release waits, a frame or two, until the
+// picture covers the window, and only then reaches the app, so the window goes down under its picture,
+// never a frame before. Windows' own minimize animation is
 // turned off (DWMWA_TRANSITIONS_FORCEDISABLED) for that window just then and back on once it is down, so
 // its other animations (maximize, snap, restore) stay Windows' own. Apps drawing their own caption buttons
 // (no HTMINBUTTON) are held while the pointer is at their buttons, as there is no telling which one is
@@ -251,6 +252,9 @@ private:
     void SetGate(HWND window, const RECT& zone); // the left-button gate on `window`'s caption buttons; nullptr: none
     void OnPress(POINT pt);                      // WM_GENIE_PRESS
     void OnRelease(uint32_t seq, POINT pt);      // WM_GENIE_RELEASE: cover the window, then let the release go
+    bool CoverForRelease(HWND window, uint32_t seq); // its picture over it, the release let go once it shows
+    void RunDeferredCover();                     // the picture asked for at the press came (or not in time)
+    bool PictureFits(HWND window);               // a picture of `window` at hand, of its size now
     void OpenGate(uint32_t seq) const;
     void ProbeButtons(HWND window, PictureMeta& meta);
     void Pace(bool nearButtons); // the watch timer: quick with the pointer near the buttons, slow elsewhere
@@ -294,6 +298,13 @@ private:
     std::shared_ptr<ButtonGate> gate_;
     HWND gateWindow_ = nullptr; // the gate is set on its buttons
     int pressHit_ = HTNOWHERE;  // what the last press in the gate's zone hit
+    double pressPictureMs_ = 0; // a picture asked for at that press (none at hand), ClockMs
+    struct DeferredCover {
+        HWND window = nullptr;
+        uint32_t seq = 0;
+        double atMs = 0;
+    };
+    DeferredCover deferred_; // a release waiting for the picture asked for at its press
     UINT watchMs_ = 0;          // the watch timer's interval now: quicker with the pointer nearButtons the buttons
 };
 

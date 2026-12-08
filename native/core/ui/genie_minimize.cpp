@@ -26,8 +26,9 @@ constexpr UINT_PTR kWatchTimer = 0x4751, kIdleTimer = 0x4752, kFreshTimer = 0x47
 constexpr UINT kWatchMs = 300, kNearWatchMs = 50, kStateMs = 16, kFreshMs = 180, kIdleMs = 4000;
 // drawn: a window just in front may still be repainting; near: a picture's age at the buttons, band: around them
 constexpr ULONGLONG kDrawnMs = 350, kNearMs = 1000, kBandMs = 4000;
-constexpr DWORD kGateWaitMs = 80;  // the longest a release waits for the cover (the hook thread's own limit is far above)
+constexpr DWORD kGateWaitMs = 120; // the longest a release waits for the cover (the hook thread's own limit is far above)
 constexpr double kGateGraceMs = 250; // a covered window still up this long after its release did not go down
+constexpr double kDeferredCoverMs = 45; // a release waits this long for the picture asked for at its press (the cover then shows in time)
 constexpr double kRiseLingerMs = 450; // the bar stays up this long after a window has landed in it (or come out)
 constexpr double kHoldMs = 90;
 constexpr int kRows = 64, kBoundsPadPx = 8;
@@ -275,7 +276,9 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
                     meta.frame = frame;
                     meta.pictureId = ++nextPictureId_;
                 }
-                if (r.window == pending_)
+                if (r.window == deferred_.window)
+                    RunDeferredCover();
+                else if (r.window == pending_)
                     RunPending();
                 else if (r.window == front_)
                     Watch(); // ready now (primed, held), not on the next watch: a minimize in between would go without it
@@ -633,6 +636,7 @@ void GenieMinimize::SetGate(HWND window, const RECT& zone)
             return;
         gateWindow_ = nullptr;
         pressHit_ = HTNOWHERE;
+        deferred_ = DeferredCover{};
         KeyboardHook::Instance().ClearLeftButtonGate();
         const std::lock_guard l(gate_->lock);
         gate_->zone = RECT{};
@@ -683,7 +687,24 @@ void GenieMinimize::SetGate(HWND window, const RECT& zone)
     Log(L"genie: gate on %p's caption buttons", window);
 }
 
-void GenieMinimize::OnPress(POINT pt) { pressHit_ = enabled_ && PressedOn(gateWindow_, pt) ? CaptionHit(gateWindow_, pt) : HTNOWHERE; }
+bool GenieMinimize::PictureFits(HWND window)
+{
+    const auto meta = pictureMeta_.find(window);
+    const WindowPictureCache::Entry* e = meta != pictureMeta_.end() ? pictureCache_.Find(window, meta->second.key.pid, meta->second.key.creationTime) : nullptr;
+    return e && e->picture && e->picture->ok && SameSize(e->frame, Frame(window));
+}
+
+void GenieMinimize::OnPress(POINT pt)
+{
+    pressHit_ = enabled_ && PressedOn(gateWindow_, pt) ? CaptionHit(gateWindow_, pt) : HTNOWHERE;
+    // The pointer went straight to the button, no picture of the window as it is yet: one now, for the release.
+    const auto meta = pressHit_ == HTMINBUTTON ? pictureMeta_.find(gateWindow_) : pictureMeta_.end();
+    if (meta == pictureMeta_.end() || PictureFits(gateWindow_))
+        return;
+    meta->second.taken = GetTickCount64();
+    pressPictureMs_ = ClockMs();
+    snapshots_.Request(gateWindow_, 64, 64, 0, LargePictureMax(gateWindow_), true);
+}
 
 // The minimize button released (it was pressed too): the window's picture over it first, then the release
 // goes to the app, which minimizes it under the picture; Minimizing finds the flight under way.
@@ -692,17 +713,25 @@ void GenieMinimize::OnRelease(uint32_t seq, POINT pt)
     const HWND window = gateWindow_;
     const int pressed = std::exchange(pressHit_, HTNOWHERE);
     if (!enabled_ || !hardwareHost_ || !window || pending_ || pressed != HTMINBUTTON || !IsWindow(window) || IsIconic(window) ||
-        HasActiveHardwareMinimize(window) || !PressedOn(window, pt) || CaptionHit(window, pt) != HTMINBUTTON)
+        HasActiveHardwareMinimize(window) || !PressedOn(window, pt) || CaptionHit(window, pt) != HTMINBUTTON || !target_ || !target_(window))
         return OpenGate(seq);
-    const auto meta = pictureMeta_.find(window);
-    const WindowPictureCache::Entry* e = meta != pictureMeta_.end() ? pictureCache_.Find(window, meta->second.key.pid, meta->second.key.creationTime) : nullptr;
-    const bool fits = e && e->picture && e->picture->ok && SameSize(e->frame, Frame(window));
-    const std::optional<CachedPictureHit> hit = fits ? LookupCachedPicture(window) : std::nullopt;
-    const std::optional<RECT> to = target_ ? target_(window) : std::nullopt;
-    if (!hit || !to) {
-        Log(L"genie: %p minimize button, no picture of it as it is (%d) or icon (%d): Windows animates it", window, fits, to.has_value());
-        return OpenGate(seq);
+    if (CoverForRelease(window, seq))
+        return;
+    if (ClockMs() - pressPictureMs_ < 400) {
+        deferred_ = DeferredCover{window, seq, ClockMs()}; // the picture asked for at the press is on its way
+        return;
     }
+    Log(L"genie: %p minimize button, no picture of it as it is: Windows animates it", window);
+    OpenGate(seq);
+}
+
+bool GenieMinimize::CoverForRelease(HWND window, uint32_t seq)
+{
+    const auto meta = pictureMeta_.find(window);
+    const std::optional<CachedPictureHit> hit = meta != pictureMeta_.end() && PictureFits(window) ? LookupCachedPicture(window) : std::nullopt;
+    const std::optional<RECT> to = target_ ? target_(window) : std::nullopt;
+    if (!hit || !to)
+        return false;
     Hold(window);
     eventMs_ = ClockMs();
     meta->second.poured = true;
@@ -710,6 +739,20 @@ void GenieMinimize::OnRelease(uint32_t seq, POINT pt)
     if (const auto it = std::ranges::find_if(hwFlights_, [window](const HardwareFlight& f) { return f.window == window && !f.isRestore; });
         it != hwFlights_.end())
         it->gated = true;
+    return true;
+}
+
+void GenieMinimize::RunDeferredCover()
+{
+    const DeferredCover d = std::exchange(deferred_, DeferredCover{});
+    const double late = ClockMs() - d.atMs;
+    if (late <= kDeferredCoverMs && enabled_ && hardwareHost_ && IsWindow(d.window) && !IsIconic(d.window) && !HasActiveHardwareMinimize(d.window) &&
+        CoverForRelease(d.window, d.seq)) {
+        Log(L"genie: %p minimize button, its picture came %.0f ms after the release", d.window, late);
+        return;
+    }
+    Log(L"genie: %p minimize button, its picture came too late (%.0f ms): Windows animates it", d.window, late);
+    OpenGate(d.seq);
 }
 
 void GenieMinimize::OpenGate(uint32_t seq) const

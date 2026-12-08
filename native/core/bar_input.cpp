@@ -534,7 +534,8 @@ void Bar::WatchNear(bool publish)
         // where the early response starts: not sixty looks a second while it works elsewhere.
         const float margin = float(std::max(settings_.nearEnter, settings_.nearLeave) + kNearNearDip) * scale_;
         const D2D1_RECT_F& b = scene_.bar;
-        const bool close = p.x > b.left - margin && p.x < b.right + margin && p.y > b.top - margin && p.y < b.bottom + margin;
+        const float px = float(p.x), py = float(p.y);
+        const bool close = px > b.left - margin && px < b.right + margin && py > b.top - margin && py < b.bottom + margin;
         PaceTimer(kNearTimer, nearMs_, close ? kNearMs : kNearFarMs);
     }
     nearX_ = scene_.nearX, nearRise_ = scene_.nearRise, nearMagnify_ = scene_.nearMagnify;
