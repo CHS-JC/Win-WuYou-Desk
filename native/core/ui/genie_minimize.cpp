@@ -259,20 +259,21 @@ void PaintGenieSoftwareFlight(Canvas& c, const RECT& origin, const std::wstring&
     const float pw = float(pic.width), ph = float(pic.height), pad = float(kPicturePad), invS = 1.f / c.scale;
     const float ox = float(s.vertical ? origin.left : origin.top), oy = float(s.vertical ? origin.top : origin.left);
     const float hair = 0.5f * c.scale;
-    for (int i = 0; i < rows; ++i) {
-        const auto rowIdx = static_cast<size_t>(i);
-        const float p0 = s.a[rowIdx];
-        if (p0 >= s.clip)
-            break; // this row and the rest have gone into the icon
-        // Only the part of the row short of the icon's line, as the hardware layer clips it.
-        const float f = s.a[rowIdx + 1] > s.clip ? (s.clip - p0) / (s.a[rowIdx + 1] - p0) : 1.f;
-        const float p1 = GenieLerp(p0, s.a[rowIdx + 1], f) + (f < 1.f ? 0.f : hair);
-        if (p1 - p0 < 0.55f * c.scale)
+    // Rows end at the icon's far edge (ComputeGenieRows); those through the icon lie close together, so rows
+    // too thin to draw are drawn together with the next.
+    for (int i = 0, j = 0; i < rows; i = j) {
+        j = i + 1;
+        while (j < rows && s.a[static_cast<size_t>(j)] - s.a[static_cast<size_t>(i)] < 0.55f * c.scale)
+            ++j;
+        const auto i0 = static_cast<size_t>(i), i1 = static_cast<size_t>(j);
+        const float p0 = s.a[i0];
+        const float p1 = s.a[i1] + (j < rows ? hair : 0.f);
+        if (p1 - p0 < 0.05f * c.scale)
             continue;
-        const float lo0 = (s.lo[rowIdx] - ox) * invS, hi0 = (s.hi[rowIdx] - ox) * invS;
-        const float lo1 = (GenieLerp(s.lo[rowIdx], s.lo[rowIdx + 1], f) - ox) * invS, hi1 = (GenieLerp(s.hi[rowIdx], s.hi[rowIdx + 1], f) - ox) * invS;
+        const float lo0 = (s.lo[i0] - ox) * invS, hi0 = (s.hi[i0] - ox) * invS;
+        const float lo1 = (s.lo[i1] - ox) * invS, hi1 = (s.hi[i1] - ox) * invS;
         const float y0 = (s.sign * p0 - oy) * invS, y1 = (s.sign * p1 - oy) * invS;
-        const float v0 = float(i) / rows, v1 = (float(i) + f) / rows;
+        const float v0 = s.v[i0], v1 = s.v[i1];
         const float s0 = s.sign > 0 ? v0 : 1 - v1, s1 = s.sign > 0 ? v1 : 1 - v0;
         std::array<D2D1_POINT_2F, 4> quad{};
         D2D1_RECT_F src{};

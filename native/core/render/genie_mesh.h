@@ -17,7 +17,11 @@
 namespace atrium {
 
 inline constexpr int kGenieGridCols = 24;
-inline constexpr int kGenieGridRows = 48;
+inline constexpr int kGenieGridRows = 64;
+// Of a flight's rows, this many shape the part of the picture inside the icon (its rounded end), when there is one.
+inline constexpr int kGenieBowlRows = 16;
+// The share of the icon's plate the picture narrows to, either side of its middle (the icon itself, inside its plate).
+inline constexpr float kGenieIconShare = 0.40f;
 inline constexpr float kGenieMinExtentPx = 2.0f;
 inline constexpr int kGenieDefaultPicturePadPx = 2;
 
@@ -134,12 +138,13 @@ namespace detail {
 
 struct GenieRowSlices {
     std::vector<float> a;
+    std::vector<float> v; // each row's place in the picture, 0 (its near edge) to 1 (its far edge)
     std::vector<float> lo;
     std::vector<float> hi;
     bool vertical = true;
     float sign = 1.0f;
     float aEnd = 0.0f;
-    float clip = 0.0f; // the line the picture is swallowed at: what lies past it is not drawn
+    float clip = 0.0f; // the line the picture is swallowed at (the icon's far edge): nothing past it is drawn
     bool valid = false;
 };
 
@@ -165,40 +170,65 @@ inline GenieRowSlices ComputeGenieRows(const GenieMeshInput& in, float t, int ro
     const float a1 = s.vertical ? (s.sign > 0.0f ? wBottom : -wTop) : (s.sign > 0.0f ? wRight : -wLeft);
     const float b0 = s.vertical ? wLeft : wTop;
     const float b1 = s.vertical ? wRight : wBottom;
-    s.aEnd = s.vertical ? s.sign * icy : s.sign * icx;
-    const float iconHalf = 0.35f * std::max(0.0f, s.vertical ? (iRight - iLeft) : (iBottom - iTop));
+    s.aEnd = s.vertical ? s.sign * icy : s.sign * icx; // the icon's middle line
+    const float iconHalf = kGenieIconShare * std::max(0.0f, s.vertical ? (iRight - iLeft) : (iBottom - iTop));
+    const float bowl = std::max(1.0f, kGenieIconShare * std::max(0.0f, s.vertical ? (iBottom - iTop) : (iRight - iLeft)));
+    const float aTip = s.aEnd + bowl; // the icon's far edge: the last of the picture goes in here
     const float iconMid = s.vertical ? icx : icy;
 
-    // As macOS pours a window into its Dock icon: the window's far edge is drawn to the icon's line while
-    // its sides bend into the lamp's neck, then the whole picture slides down the neck into the icon and is
-    // swallowed at the line, the last of it, its near edge, going in last. Nothing is squeezed flat short
-    // of the icon (that left a wedge hanging in mid-air, fading out). A window lying past the line (a
-    // maximized one's bottom, under the Dock) has that part drawn to the line too, never cut off at the start.
+    // As macOS pours a window into its Dock icon: the window's far edge is drawn into the icon while its sides
+    // bend into the lamp's neck, as wide as the icon at its middle; past the middle the picture fills the icon,
+    // rounding off to the icon's far edge, and the whole picture slides down the neck into it, swallowed there,
+    // its near edge going in last. Never cut off flat across the icon, nor squeezed short of it. A window lying
+    // past the icon (a maximized one's bottom, under the Dock) has that part drawn into it too.
     const float bend = GenieSmoothStep(0.0f, 0.40f, t);
     const float stretch = GenieSmoothStep(0.0f, 0.45f, t);
     const float slide = GenieSmoothStep(0.2f, 1.0f, t);
-    const float path = std::max(kGenieMinExtentPx, s.aEnd - a0); // the window's near edge to the icon's line
-    const float farEdge = GenieLerp(a1, s.aEnd, stretch);
+    const float neck = std::max(kGenieMinExtentPx, s.aEnd - a0); // the window's near edge to the icon's middle
+    const float path = std::max(kGenieMinExtentPx, aTip - a0);   // ... and to its far edge
+    const float farEdge = GenieLerp(a1, aTip, stretch);
+    const float span = farEdge - a0; // the picture's length along the way
     const float shift = slide * path;
-    s.clip = std::max(s.aEnd, farEdge);
+    s.clip = std::max(aTip, farEdge);
+    // Only what is short of the icon's far edge has rows: those through the icon set closer together, so its
+    // rounded end is round, and each row takes the part of the picture that lies there.
+    const float vis0 = a0 + shift;
+    const float vis1 = std::min(farEdge + shift, s.clip);
+    if (span < kGenieMinExtentPx || vis1 - vis0 < kGenieMinExtentPx)
+        return s; // nothing left short of the icon's far edge
+    float split = std::clamp(s.aEnd, vis0, vis1);
+    const int bowlRows = vis1 - split >= 1.0f ? (split - vis0 >= 1.0f ? std::min(rows / 3, kGenieBowlRows) : rows) : 0;
+    const int bodyRows = rows - bowlRows;
+    if (bodyRows == 0)
+        split = vis0;
     const size_t n = static_cast<size_t>(rows) + 1;
     s.a.resize(n);
+    s.v.resize(n);
     for (int r = 0; r <= rows; ++r) {
-        const float v = static_cast<float>(r) / static_cast<float>(rows);
-        s.a[static_cast<size_t>(r)] = a0 + v * (farEdge - a0) + shift;
+        float a = vis0;
+        if (r <= bodyRows && bodyRows > 0)
+            a = GenieLerp(vis0, split, static_cast<float>(r) / static_cast<float>(bodyRows));
+        else if (r > bodyRows)
+            a = GenieLerp(split, vis1, std::sin(1.57079633f * static_cast<float>(r - bodyRows) / static_cast<float>(bowlRows)));
+        s.a[static_cast<size_t>(r)] = a;
+        s.v[static_cast<size_t>(r)] = std::clamp((a - shift - a0) / span, 0.0f, 1.0f);
     }
-    if (s.a.back() - s.a.front() < kGenieMinExtentPx || s.clip - s.a.front() < kGenieMinExtentPx)
-        return s; // nothing left short of the line
 
     s.lo.resize(n);
     s.hi.resize(n);
     float maxCrossWidth = 0.0f;
     for (int r = 0; r <= rows; ++r) {
         // The neck stays where it is while the picture slides down it: a row's width is set by where it is.
-        const float uSide = std::clamp((s.a[static_cast<size_t>(r)] - a0) / path, 0.0f, 1.0f);
-        const float k = bend * GenieSmoothStep(0.0f, 1.0f, uSide);
-        float lo = GenieLerp(b0, iconMid - iconHalf, k);
-        float hi = GenieLerp(b1, iconMid + iconHalf, k);
+        const float a = s.a[static_cast<size_t>(r)];
+        float k = bend, half = iconHalf;
+        if (a <= s.aEnd) {
+            k = bend * GenieSmoothStep(0.0f, 1.0f, std::clamp((a - a0) / neck, 0.0f, 1.0f));
+        } else {
+            const float q = std::clamp((a - s.aEnd) / bowl, 0.0f, 1.0f);
+            half = iconHalf * std::sqrt(std::max(0.0f, 1.0f - q * q)); // the icon's round far half
+        }
+        float lo = GenieLerp(b0, iconMid - half, k);
+        float hi = GenieLerp(b1, iconMid + half, k);
         if (hi < lo) {
             const float mid = 0.5f * (lo + hi);
             lo = mid;
@@ -206,8 +236,7 @@ inline GenieRowSlices ComputeGenieRows(const GenieMeshInput& in, float t, int ro
         }
         s.lo[static_cast<size_t>(r)] = lo;
         s.hi[static_cast<size_t>(r)] = hi;
-        if (s.a[static_cast<size_t>(r)] <= s.clip)
-            maxCrossWidth = std::max(maxCrossWidth, hi - lo);
+        maxCrossWidth = std::max(maxCrossWidth, hi - lo);
     }
     s.valid = maxCrossWidth >= kGenieMinExtentPx;
     return s;
@@ -232,7 +261,7 @@ inline void PopulateGenieGrid(const GenieMeshInput& in, const GenieRowSlices& s,
     const size_t stride = static_cast<size_t>(cols) + 1;
     out.vertices.reserve((static_cast<size_t>(rows) + 1) * stride);
     for (int r = 0; r <= rows; ++r) {
-        const float v = static_cast<float>(r) / static_cast<float>(rows);
+        const float v = s.v[static_cast<size_t>(r)];
         const float a = s.a[static_cast<size_t>(r)];
         const float lo = s.lo[static_cast<size_t>(r)];
         const float hi = s.hi[static_cast<size_t>(r)];
