@@ -90,6 +90,7 @@ struct AppState {
     Bar* activeBar = nullptr; // the last taskbar the pointer interacted with
     SystemStatus lastStatus;
     ULONGLONG statusAskedAt = 0, statusChangedAt = 0; // kStatusRestMs
+    DWORD trimmedInput = 0;                            // memory_trim.h: the rest the working set was last given back for
     bool capturable = false;
     bool displaysReady = false;
     // Explorer's taskbar is up: only then the tray host and the hidden taskbar take over (WaitForShell).

@@ -9,6 +9,7 @@
 #include "host_messages.h"
 #include "localization.h"
 #include "log.h"
+#include "memory_trim.h"
 #include "notice_actions.h"
 #include "posted.h"
 #include "screen_state.h"
@@ -35,6 +36,7 @@
 #include "win32_path.h"
 
 #include <dbt.h>
+#include <psapi.h>
 #include <windowsx.h>
 #include <wtsapi32.h>
 
@@ -421,6 +423,14 @@ bool HandleHostTimer(HWND h, WPARAM w)
         const ULONGLONG every = now - g_app.statusChangedAt < kStatusLivelyMs ? kStatusMs : kStatusRestMs;
         if (!g_app.gamePause.paused && !ScreenAsleep() && now - g_app.statusAskedAt + 500 >= every)
             UpdateStatus();
+        if (RestedForTrim(g_app.trimmedInput)) {
+            PROCESS_MEMORY_COUNTERS before{sizeof(before)}, after{sizeof(after)};
+            GetProcessMemoryInfo(GetCurrentProcess(), &before, sizeof(before));
+            TrimWorkingSet();
+            GetProcessMemoryInfo(GetCurrentProcess(), &after, sizeof(after));
+            Log(L"memory: input rested %us: working set %zu -> %zu MB", unsigned(kTrimIdleMs / 1000), size_t(before.WorkingSetSize >> 20),
+                size_t(after.WorkingSetSize >> 20));
+        }
         if (ShouldRetryTrayStopNow(g_app.trayStopHandoff, GetTickCount64()))
             ApplyShellSettings(g_app.displaySettings);
         if (g_app.chrome)

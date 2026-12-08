@@ -1,6 +1,7 @@
 #include "shell/desktop_agent_host.h"
 
 #include "log.h"
+#include "memory_trim.h"
 #include "settings.h"
 #include "shell/desktop_agent_ipc.h"
 #include "shell/pipe_io.h"
@@ -302,6 +303,8 @@ private:
                 static_cast<unsigned long long>(active));
             RequestQuit();
         }
+        if (RestedForTrim(trimmedInput_))
+            TrimWorkingSet();
     }
 
     static LRESULT CALLBACK HostWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -340,6 +343,7 @@ private:
 
     DWORD corePid_ = 0;
     uint64_t generation_ = 0;
+    DWORD trimmedInput_ = 0; // memory_trim.h
     HINSTANCE instance_ = nullptr;
     DesktopAgentHostOptions options_;
     std::wstring expectedImagePath_;
@@ -1003,6 +1007,7 @@ void DesktopAgentHostApp::OnDropPollTimer()
 
 int RunDesktopAgentWithOptions(DWORD corePid, uint64_t generation, HINSTANCE instance, const DesktopAgentHostOptions& options)
 {
+    LowerMemoryPriority();
     const DWORD sid = CurrentProcessSessionId();
     DesktopAgentHostOptions resolved = options;
     if (resolved.cmdPipeOverride.empty())
