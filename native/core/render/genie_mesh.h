@@ -27,9 +27,11 @@ inline constexpr double kGenieCoverTimeoutMs = 120.0;
 // go: the flight starts as it goes (NotifyWindowDown), or then.
 inline constexpr double kGenieDownTimeoutMs = 400.0;
 // A restored window reports visible before its own frames are composed (often 60-100 ms later, longer on 4K),
-// so the picture holds a settle time after that before it dissolves; never past the max hold.
+// so the picture holds until the window is seen drawn (GenieMinimize looks), then a settle time, before it
+// dissolves; never past the max hold, counted from when the window was told to come up (RestoreAsked): a
+// browser comes up blank for 100-200 ms, and dissolving into that was a flash of an empty window.
 inline constexpr double kGenieRestoreSettleMs = 110.0;
-inline constexpr double kGenieRestoreMaxHoldMs = 400.0;
+inline constexpr double kGenieRestoreMaxHoldMs = 600.0;
 inline constexpr double kGenieDissolveMs = 160.0;
 
 struct GenieTiming {
@@ -56,7 +58,7 @@ struct GenieVertex {
     float v = 0.0f;
     float edgeU = 0.0f;        // Content-local 0..1 coord for fwidth() edge AA
     float edgeV = 0.0f;
-    float clipSignedPx = 0.0f; // SV_ClipDistance0: >= 0 wherever the picture is (BuildGenieMesh never cuts it)
+    float clipSignedPx = 0.0f; // SV_ClipDistance0: >= 0 short of the icon's line, < 0 where the picture has gone in
     float pad = 0.0f;
 };
 static_assert(sizeof(GenieVertex) == 32);
@@ -137,6 +139,7 @@ struct GenieRowSlices {
     bool vertical = true;
     float sign = 1.0f;
     float aEnd = 0.0f;
+    float clip = 0.0f; // the line the picture is swallowed at: what lies past it is not drawn
     bool valid = false;
 };
 
@@ -166,29 +169,33 @@ inline GenieRowSlices ComputeGenieRows(const GenieMeshInput& in, float t, int ro
     const float iconHalf = 0.35f * std::max(0.0f, s.vertical ? (iRight - iLeft) : (iBottom - iTop));
     const float iconMid = s.vertical ? icx : icy;
 
-    const float bend = GenieSmoothStep(0.0f, 0.42f, t);
-    const float slide = GenieSmoothStep(0.12f, 1.0f, t);
+    // As macOS pours a window into its Dock icon: the window's far edge is drawn to the icon's line while
+    // its sides bend into the lamp's neck, then the whole picture slides down the neck into the icon and is
+    // swallowed at the line, the last of it, its near edge, going in last. Nothing is squeezed flat short
+    // of the icon (that left a wedge hanging in mid-air, fading out). A window lying past the line (a
+    // maximized one's bottom, under the Dock) has that part drawn to the line too, never cut off at the start.
+    const float bend = GenieSmoothStep(0.0f, 0.40f, t);
+    const float stretch = GenieSmoothStep(0.0f, 0.45f, t);
+    const float slide = GenieSmoothStep(0.2f, 1.0f, t);
+    const float path = std::max(kGenieMinExtentPx, s.aEnd - a0); // the window's near edge to the icon's line
+    const float farEdge = GenieLerp(a1, s.aEnd, stretch);
+    const float shift = slide * path;
+    s.clip = std::max(s.aEnd, farEdge);
     const size_t n = static_cast<size_t>(rows) + 1;
     s.a.resize(n);
-    constexpr float kLead = 0.9f;
     for (int r = 0; r <= rows; ++r) {
         const float v = static_cast<float>(r) / static_cast<float>(rows);
-        const float u = std::clamp(slide * (1.0f + kLead) - (1.0f - v) * kLead, 0.0f, 1.0f);
-        float a = GenieLerp(a0 + v * (a1 - a0), s.aEnd, u * u * (3.0f - 2.0f * u));
-        // Overlapped window/icon rects can invert the lerp target; clamp monotonic so strips never fold.
-        if (r > 0)
-            a = std::max(s.a[static_cast<size_t>(r - 1)], a);
-        s.a[static_cast<size_t>(r)] = a;
+        s.a[static_cast<size_t>(r)] = a0 + v * (farEdge - a0) + shift;
     }
-    if (s.a.back() - s.a.front() < kGenieMinExtentPx)
-        return s;
+    if (s.a.back() - s.a.front() < kGenieMinExtentPx || s.clip - s.a.front() < kGenieMinExtentPx)
+        return s; // nothing left short of the line
 
     s.lo.resize(n);
     s.hi.resize(n);
-    const float aDen = std::max(1.0f, s.aEnd - a0);
     float maxCrossWidth = 0.0f;
     for (int r = 0; r <= rows; ++r) {
-        const float uSide = std::clamp((s.a[static_cast<size_t>(r)] - a0) / aDen, 0.0f, 1.0f);
+        // The neck stays where it is while the picture slides down it: a row's width is set by where it is.
+        const float uSide = std::clamp((s.a[static_cast<size_t>(r)] - a0) / path, 0.0f, 1.0f);
         const float k = bend * GenieSmoothStep(0.0f, 1.0f, uSide);
         float lo = GenieLerp(b0, iconMid - iconHalf, k);
         float hi = GenieLerp(b1, iconMid + iconHalf, k);
@@ -199,7 +206,8 @@ inline GenieRowSlices ComputeGenieRows(const GenieMeshInput& in, float t, int ro
         }
         s.lo[static_cast<size_t>(r)] = lo;
         s.hi[static_cast<size_t>(r)] = hi;
-        maxCrossWidth = std::max(maxCrossWidth, hi - lo);
+        if (s.a[static_cast<size_t>(r)] <= s.clip)
+            maxCrossWidth = std::max(maxCrossWidth, hi - lo);
     }
     s.valid = maxCrossWidth >= kGenieMinExtentPx;
     return s;
@@ -217,11 +225,10 @@ inline void PopulateGenieGrid(const GenieMeshInput& in, const GenieRowSlices& s,
     const float invSurfW = 1.0f / static_cast<float>(in.surfaceBounds.right - in.surfaceBounds.left);
     const float invSurfH = 1.0f / static_cast<float>(in.surfaceBounds.bottom - in.surfaceBounds.top);
 
-    // Nothing of the picture is cut away, not even what lies past the icon's line (a maximized window's
-    // bottom, under the Dock): that part pours into the icon with the rest, drawn over the Dock. Cut at the
-    // line, a window went down with its bottom strip already gone and came up without it, the strip
-    // showing only as the window itself did, a moment after the rest.
-    const float clipLine = std::max(s.aEnd, s.a.back());
+    // Only what has gone into the icon is cut away (ComputeGenieRows' clip), never the picture at rest: cut
+    // at the icon's line from the start, a maximized window went down with its bottom strip already gone
+    // and came up without it, the strip showing only as the window itself did, a moment after the rest.
+    const float clipLine = s.clip;
     const size_t stride = static_cast<size_t>(cols) + 1;
     out.vertices.reserve((static_cast<size_t>(rows) + 1) * stride);
     for (int r = 0; r <= rows; ++r) {
@@ -484,6 +491,15 @@ public:
             }
     }
 
+    // `window` was told to come up at `nowMs` (its restore step ran, which can wait on a busy app): its
+    // picture's hold is counted from then, not from when it poured out.
+    void RestoreAsked(HWND window, double nowMs)
+    {
+        for (FlightEntry& e : entries_)
+            if (e.window == window && e.phase == GenieFlightPhase::RestoreHolding)
+                e.restoreHoldStartMs = std::max(e.restoreHoldStartMs, nowMs);
+    }
+
     std::vector<std::function<void()>> Tick(double nowMs)
     {
         std::vector<std::function<void()>> due;
@@ -623,7 +639,9 @@ private:
             const double dissolveAt = std::min(settledAt, maxHoldEnd);
             if (nowMs < dissolveAt)
                 return;
-            e.dissolveStartMs = dissolveAt;
+            // From now, not from when it was due: a tick that came late (the UI thread waiting on the app it
+            // restored) still dissolves the picture in full, never drops it at once.
+            e.dissolveStartMs = std::max(dissolveAt, nowMs);
             e.phase = GenieFlightPhase::Dissolving;
         }
         if (e.phase == GenieFlightPhase::Dissolving) {

@@ -133,8 +133,8 @@ TEST(GenieMeshTest, GenieMeshInvariants)
         }
     }
 
-    // A window lying past the icon's line (a maximized one's bottom, under the Dock) is drawn whole: at its
-    // start (a minimize's first frame, a restore's last) and all the way into the icon, nothing is cut.
+    // A window lying past the icon's line (a maximized one's bottom, under the Dock) is drawn whole at its
+    // start (a minimize's first frame, a restore's last), and nothing of it is cut until it slides in.
     atrium::GenieMeshInput overlap;
     overlap.fromRect = {300, 120, 900, 1070};
     overlap.toRect = {560, 1010, 620, 1060}; // icy = 1035
@@ -143,18 +143,20 @@ TEST(GenieMeshTest, GenieMeshInvariants)
     overlap.picHeight = 950;
     overlap.texWidth = 604;
     overlap.texHeight = 954;
-    overlap.t = 0.0f;
-    const atrium::GenieMeshOutput overlapMesh = atrium::BuildGenieMesh(overlap);
-    ASSERT_FALSE(overlapMesh.degenerate) << "overlapped mesh at t=0 must not be degenerate";
-    ASSERT_FALSE(overlapMesh.vertices.empty()) << "overlapped mesh must emit vertices";
-    EXPECT_GT(overlapMesh.vertices.front().clipSignedPx, 0.0f) << "top row before the Dock icon line is drawn";
-    EXPECT_GE(overlapMesh.vertices.back().clipSignedPx, 0.0f) << "bottom row past the Dock icon line is drawn too";
-    for (int step = 0; step <= 40; ++step) {
-        overlap.t = static_cast<float>(step) / 40.0f;
+    for (int step = 0; step <= 8; ++step) {
+        overlap.t = 0.2f * static_cast<float>(step) / 8.0f;
         const atrium::GenieMeshOutput mesh = atrium::BuildGenieMesh(overlap);
+        ASSERT_FALSE(mesh.degenerate) << "overlapped mesh must not be degenerate at t=" << overlap.t;
         for (const atrium::GenieVertex& vtx : mesh.vertices)
-            EXPECT_GE(vtx.clipSignedPx, 0.0f) << "nothing of the picture is cut at t=" << overlap.t;
+            EXPECT_GE(vtx.clipSignedPx, 0.0f) << "nothing of the picture is cut before it slides in, t=" << overlap.t;
     }
+    // Then it pours into the icon: what has gone past the line is cut away, its near edge last. Short of the
+    // line nothing is squeezed flat (that left a wedge hanging in mid-air): its top is still out near the end.
+    overlap.t = 0.9f;
+    const atrium::GenieMeshOutput late = atrium::BuildGenieMesh(overlap);
+    ASSERT_FALSE(late.degenerate);
+    EXPECT_GT(late.vertices.front().clipSignedPx, 0.0f) << "its near edge is still out of the icon";
+    EXPECT_LT(late.vertices.back().clipSignedPx, 0.0f) << "its far edge has gone in";
 }
 
 TEST(GenieMeshTest, PoursTowardTheDockEdge)
@@ -176,8 +178,8 @@ TEST(GenieMeshTest, PoursTowardTheDockEdge)
     EXPECT_EQ(GenieDirectionToward(RECT{300, 200, 900, 800}, RECT{1850, 480, 1910, 540}, GenieDirection::Right), GenieDirection::Right);
     EXPECT_EQ(GenieDirectionToward(RECT{300, 200, 900, 800}, RECT{560, 10, 620, 60}, GenieDirection::Up), GenieDirection::Up);
 
-    // Poured down, the half-screen window narrows into the icon from above: its rows end at the icon's line,
-    // never past it, and across it they close in on the icon.
+    // Poured down, the half-screen window narrows into the icon from above: what is drawn of it ends at the
+    // icon's line, never past it, and across it closes in on the icon.
     atrium::GenieMeshInput in;
     in.fromRect = {0, 0, 1280, 1440};
     in.toRect = icon;
@@ -188,15 +190,20 @@ TEST(GenieMeshTest, PoursTowardTheDockEdge)
     in.texHeight = in.picHeight + 2 * atrium::kGenieDefaultPicturePadPx;
     in.direction = GenieDirectionToward(in.fromRect, icon, GenieDirection::Down);
     in.inferDirection = false;
-    in.t = 0.9f;
+    in.t = 0.95f;
     const atrium::GenieMeshOutput mesh = atrium::BuildGenieMesh(in);
     ASSERT_FALSE(mesh.degenerate);
+    int drawn = 0;
     for (const atrium::GenieVertex& vtx : mesh.vertices) {
+        if (vtx.clipSignedPx < 0.0f)
+            continue; // gone into the icon
+        ++drawn;
         const float sx = 0.5f * (vtx.x + 1.0f) * 2560.0f, sy = 0.5f * (1.0f - vtx.y) * 1440.0f;
         EXPECT_LE(sy, 1400.0f + 0.5f);
-        EXPECT_GE(sx, 1700.0f - 1.0f);
-        EXPECT_LE(sx, 1756.0f + 1.0f);
+        EXPECT_GE(sx, 1700.0f - 2.0f);
+        EXPECT_LE(sx, 1756.0f + 2.0f);
     }
+    EXPECT_GT(drawn, 0) << "the last of it is still going in";
 }
 
 TEST(GenieMeshTest, DegenerateTailGuard)
@@ -493,6 +500,28 @@ TEST(GenieMeshTest, GenieFlightStateMachine)
         EXPECT_TRUE(sm.ActiveFrames()[0].phase == atrium::GenieFlightPhase::Flying && std::abs(sm.ActiveFrames()[0].meshT - 0.25f) < 0.01f)
             << "flying from the limit on";
     }
+}
+
+TEST(GenieMeshTest, RestoreHoldCountsFromTheAsk)
+{
+    // The restore step waited on a busy app (a browser coming up): the picture holds its full time from when
+    // the window was told, and a tick that comes late still dissolves it in full, never drops it at once.
+    const HWND w = FakeHwnd(0x77);
+    atrium::GenieFlightStateMachine sm;
+    sm.BeginRestore(w, 0.0, nullptr);
+    sm.Tick(atrium::kGenieFlightMs);
+    ASSERT_FALSE(sm.ActiveFrames().empty());
+    ASSERT_EQ(sm.ActiveFrames()[0].phase, atrium::GenieFlightPhase::RestoreHolding);
+    const double asked = atrium::kGenieFlightMs + 300.0;
+    sm.RestoreAsked(w, asked);
+    sm.Tick(asked + atrium::kGenieRestoreMaxHoldMs - 1.0);
+    ASSERT_FALSE(sm.ActiveFrames().empty());
+    EXPECT_EQ(sm.ActiveFrames()[0].phase, atrium::GenieFlightPhase::RestoreHolding) << "held from when the window was told";
+    const double late = asked + atrium::kGenieRestoreMaxHoldMs + atrium::kGenieDissolveMs + 50.0;
+    sm.Tick(late);
+    ASSERT_FALSE(sm.ActiveFrames().empty()) << "a late tick still dissolves the picture";
+    EXPECT_EQ(sm.ActiveFrames()[0].phase, atrium::GenieFlightPhase::Dissolving);
+    EXPECT_TRUE(sm.Tick(late + atrium::kGenieDissolveMs).empty() && sm.Empty()) << "and then completes";
 }
 
 TEST(GenieMeshTest, GenieSceneEvaluation)

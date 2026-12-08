@@ -1025,6 +1025,16 @@ void Bar::RenderThread()
             const DWORD delayMs = static_cast<DWORD>(CapturePolicy::RenderRetryDelayMs(consecutiveRetries + 1));
             Log(L"render: 0x%08X %s; rebuilding in %lu ms", static_cast<unsigned>(e.code()), e.message().c_str(), delayMs);
         }
+        if (end != SessionEnd::Exit) {
+            // The genie's layer is drawn by this session: ended, a picture on screen goes with it at once.
+            bool genieOn = false;
+            {
+                std::lock_guard g(genieLock_);
+                genieOn = !genieScene_.flights.empty();
+            }
+            if (genieOn)
+                Log(L"render: the session ends (%s) with a genie picture on screen", end == SessionEnd::Retry ? L"retry" : L"switch");
+        }
         if (end == SessionEnd::Retry) {
             NotifyGenieDeviceLost();
             const ULONGLONG ranMs = GetTickCount64() - startedAt;
