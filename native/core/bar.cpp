@@ -276,6 +276,7 @@ void Bar::DetachInput()
     if (input_) {
         for (UINT_PTR id : {kTooltipTimer, kFileHoverTimer, kGuardTimer, kSlideTimer, kPointerTimer, kDisplayTimer, kCoverTimer, kNearTimer, kRenderWatchTimer})
             KillTimer(input_, id);
+        pointerMs_ = nearMs_ = 0;
         if (GetCapture() == input_)
             ReleaseCapture();
     }
@@ -693,6 +694,14 @@ void CALLBACK Bar::WinEvent(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG idO
                 bar->layoutPending_ = true;
                 PostMessageW(bar->input_, WM_BAR_LAYOUT, 0, 0);
             }
+        }
+        // A window maximized on this monitor: the bar goes as it grows (Windows animates it from here), not
+        // after a pause, which left the strip under the bar showing a moment after the rest of the window.
+        if (!bar->covered_ && bar->settings_.autoHide != L"never" && IsZoomed(hwnd) && MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) == bar->hmonitor_) {
+            KillTimer(bar->input_, kCoverTimer);
+            bar->coverPending_ = false;
+            bar->UpdateCover();
+            return;
         }
         // Windows move many times a second while dragged: the windows of the monitor are walked
         // once for each burst, not for every step.

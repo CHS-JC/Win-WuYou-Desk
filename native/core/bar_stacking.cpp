@@ -309,6 +309,7 @@ void Bar::UpdateCover()
         covered_ = revealed_ = revealedOverGame_ = false;
         leftAt_ = 0;
         KillTimer(input_, kPointerTimer);
+        pointerMs_ = 0;
         UpdateAutoHide();
         return;
     }
@@ -362,10 +363,13 @@ void Bar::UpdateCover()
         Log(L"bar: monitor %p %s (%s%s)", hmonitor_, covered ? L"covered: auto-hide" : L"clear", mode.c_str(), dodge ? L"+dodge" : L"");
     else
         Log(L"bar: auto-hide %s (%s)", covered ? L"always" : L"never", mode.c_str());
-    if (covered)
-        SetTimer(input_, kPointerTimer, kPointerMs, nullptr);
-    else
+    if (covered) {
+        pointerMs_ = 0;
+        PaceTimer(kPointerTimer, pointerMs_, kPointerMs); // WatchPointer slows it while the pointer is far
+    } else {
         KillTimer(input_, kPointerTimer);
+        pointerMs_ = 0;
+    }
     UpdateAutoHide();
 }
 
