@@ -28,12 +28,11 @@ bool IsDeviceRemovedHr(HRESULT hr) { return hr == DXGI_ERROR_DEVICE_REMOVED || h
 // The bar's icons share the texture cache with the pictures: their ids are kept apart by this bit.
 constexpr uint64_t kIconTextureTag = 1ULL << 63;
 
-// A flight's icon goes over its picture only once the picture (drawn within `drawn`) reaches the icon:
-// before that the bar's own icon shows, drawn once.
-void MarkIconOver(const GenieFlightDraw& f, bool drew, const RECT& drawn, std::span<const GenieIconDraw> icons, std::vector<bool>& iconOver)
+// A flight's icon (`at` in `icons`) goes over its picture only once the picture (drawn within `drawn`)
+// reaches the icon: before that the bar's own icon shows, drawn once.
+void MarkIconOver(int at, bool drew, const RECT& drawn, std::span<const GenieIconDraw> icons, std::vector<bool>& iconOver)
 {
-    const int at = drew ? GenieIconFor(f.toRect, icons) : -1;
-    if (at < 0)
+    if (!drew || at < 0)
         return;
     const GenieIconDraw& icon = icons[static_cast<size_t>(at)];
     const RECT iconRect{static_cast<LONG>(std::floor(icon.left)), static_cast<LONG>(std::floor(icon.top)), static_cast<LONG>(std::ceil(icon.right)),
@@ -73,6 +72,7 @@ void GenieRenderer::ReleaseSurfaceResources()
     swapW_ = 0;
     swapH_ = 0;
     textures_.clear();
+    iconBoxes_.clear();
     presentedCutouts_ = {};
     presentedIcons_.clear();
     hasPresentedNonEmpty_ = false;
@@ -434,8 +434,23 @@ void GenieRenderer::BindFramePipeline(ID3D11RenderTargetView* rtv, int width, in
     ctx->PSSetConstantBuffers(0, 1, &cb);
 }
 
+RECT GenieRenderer::FlightTarget(const GenieFlightDraw& f, std::span<const GenieIconDraw> icons, int& iconAt)
+{
+    iconAt = GenieIconFor(f.toRect, icons);
+    if (iconAt < 0)
+        return f.toRect;
+    const GenieIconDraw& icon = icons[static_cast<size_t>(iconAt)];
+    auto box = iconBoxes_.find(icon.imageId);
+    if (box == iconBoxes_.end()) {
+        if (iconBoxes_.size() > 256)
+            iconBoxes_.clear();
+        box = iconBoxes_.emplace(icon.imageId, GenieOpaqueBox(icon.image->Data(), icon.image->width, icon.image->height)).first;
+    }
+    return GenieIconBoxRect(icon.left, icon.top, icon.right, icon.bottom, box->second);
+}
+
 bool GenieRenderer::DrawFlight(const GenieFlightDraw& f, const GenieFlightEval& ev, const RECT& overlayBounds, const GenieCutoutPack& cutouts, bool& drewFlight,
-                               bool& deviceLost, RECT* drawnBounds)
+                               bool& deviceLost, RECT* drawnBounds, const RECT* toRect)
 {
     drewFlight = false;
     deviceLost = false;
@@ -444,7 +459,7 @@ bool GenieRenderer::DrawFlight(const GenieFlightDraw& f, const GenieFlightEval& 
 
     GenieMeshInput in;
     in.fromRect = f.fromRect;
-    in.toRect = f.toRect;
+    in.toRect = toRect ? *toRect : f.toRect;
     in.surfaceBounds = overlayBounds;
     in.texWidth = f.image->width;
     in.texHeight = f.image->height;
@@ -614,14 +629,16 @@ bool GenieRenderer::DrawIntoTarget(const GenieSceneSnapshot& scene, double nowMs
     for (const PendingFlight& item : intersecting) {
         bool drew = false;
         RECT drawn{};
-        if (!DrawFlight(*item.flight, item.eval, targetBounds, cutoutPack, drew, deviceLost, &drawn)) {
+        int at = -1;
+        const RECT to = FlightTarget(*item.flight, icons, at);
+        if (!DrawFlight(*item.flight, item.eval, targetBounds, cutoutPack, drew, deviceLost, &drawn, &to)) {
             ID3D11ShaderResourceView* nullSrv = nullptr;
             ctx->PSSetShaderResources(0, 1, &nullSrv);
             ctx->RSSetState(nullptr);
             ctx->OMSetRenderTargets(0, nullptr, nullptr);
             return false;
         }
-        MarkIconOver(*item.flight, drew, drawn, icons, iconOver);
+        MarkIconOver(at, drew, drawn, icons, iconOver);
     }
     if (!DrawIcons(icons, iconOver, targetBounds, cutoutPack, deviceLost)) {
         ID3D11ShaderResourceView* nullSrv = nullptr;
@@ -696,13 +713,15 @@ GenieRenderer::RenderResult GenieRenderer::Render(const GenieSceneSnapshot& scen
         bool drew = false;
         bool deviceLost = false;
         RECT drawn{};
-        if (!DrawFlight(scene.flights[i], evals[i], scene.overlayBounds, cutouts, drew, deviceLost, &drawn)) {
+        int at = -1;
+        const RECT to = FlightTarget(scene.flights[i], icons, at);
+        if (!DrawFlight(scene.flights[i], evals[i], scene.overlayBounds, cutouts, drew, deviceLost, &drawn, &to)) {
             ctx->PSSetShaderResources(0, 1, &nullSrv);
             ctx->OMSetRenderTargets(0, nullptr, nullptr);
             return {deviceLost ? RenderStatus::DeviceLost : RenderStatus::Ok, !deviceLost && anyAnimating};
         }
         drewFlights[i] = drew;
-        MarkIconOver(scene.flights[i], drew, drawn, icons, iconOver);
+        MarkIconOver(at, drew, drawn, icons, iconOver);
     }
     if (bool deviceLost = false; !DrawIcons(icons, iconOver, scene.overlayBounds, cutouts, deviceLost)) {
         ctx->PSSetShaderResources(0, 1, &nullSrv);

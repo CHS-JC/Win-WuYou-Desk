@@ -217,7 +217,11 @@ private:
     RenderResult RenderPrime(const GenieSceneSnapshot& scene);
     void BindFramePipeline(ID3D11RenderTargetView* rtv, int width, int height, bool clearTarget);
     bool DrawFlight(const GenieFlightDraw& f, const GenieFlightEval& ev, const RECT& overlayBounds, const GenieCutoutPack& cutouts, bool& drewFlight,
-                    bool& deviceLost, RECT* drawnBounds = nullptr);
+                    bool& deviceLost, RECT* drawnBounds = nullptr, const RECT* toRect = nullptr);
+    // Where flight `f` goes into its icon: the part of the icon that shows (GenieOpaqueBox), where the bar
+    // draws it now (risen, bouncing, magnified); its launch rect when the bar has none. `iconAt`: its icon in
+    // `icons`, -1 for none.
+    RECT FlightTarget(const GenieFlightDraw& f, std::span<const GenieIconDraw> icons, int& iconAt);
     bool DrawIcon(const GenieIconDraw& icon, const RECT& overlayBounds, const GenieCutoutPack& cutouts, bool& deviceLost);
     bool DrawIcons(std::span<const GenieIconDraw> icons, const std::vector<bool>& iconOver, const RECT& overlayBounds, const GenieCutoutPack& cutouts,
                    bool& deviceLost);
@@ -253,6 +257,7 @@ private:
     winrt::com_ptr<ID3D11RenderTargetView> rtv_;
 
     std::unordered_map<uint64_t, CachedTexture> textures_;
+    std::unordered_map<uint64_t, GenieIconBox> iconBoxes_; // by icon imageId
     std::unordered_set<uint64_t> reportedFirstFrames_;
     std::unordered_set<uint64_t> reportedPourDone_;
 

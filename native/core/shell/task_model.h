@@ -93,8 +93,9 @@ public:
     static void ActivateWindowDirect(HWND window);
     // An animation that plays a window's minimize or restore by these clicks (the genie): given the window
     // and the step itself, it returns true to take the step over and run it when it is ready. UI thread.
+    // `raising`: a window open behind others brought to the front by its app's icon (it grows out of the icon).
     using WindowStep = std::function<bool(HWND, std::function<void()>)>;
-    static void SetWindowSteps(WindowStep minimizing, WindowStep restoring);
+    static void SetWindowSteps(WindowStep minimizing, WindowStep restoring, WindowStep raising = {});
     // True means the native close command was queued; the application still
     // owns confirmation, cancellation and close-to-tray behavior.
     static bool CloseWindow(HWND window);

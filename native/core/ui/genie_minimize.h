@@ -168,6 +168,10 @@ public:
     // no picture of it pours out with (StandIn).
     void SetStandInIcon(std::function<IconImage(HWND, int)> icon) { standInIcon_ = std::move(icon); }
     bool Restore(HWND window, std::function<void()> restore);
+    // The bar's click on an app whose window is open behind others: a fresh picture of it pours out of the
+    // icon to where the window is, and `raise` brings it to the front as it lands (as a restore does), so it
+    // grows out of its icon. False: not for the genie (a game, no icon), raised at once by the caller.
+    bool Forward(HWND window, std::function<void()> raise);
     void SignalSnapshotStop() { snapshots_.SignalStop(); }
     bool WaitSnapshotStop(DWORD timeoutMs) const { return snapshots_.WaitStop(timeoutMs); }
 
@@ -320,6 +324,9 @@ private:
     ULONGLONG primedUntil_ = 0;
     std::function<void()> pendingMinimize_;
     std::vector<std::pair<HWND, std::function<void()>>> queued_; // the bar's minimizes after the pending one (an app's windows)
+    HWND forward_ = nullptr;           // Forward: the window waiting for its fresh picture
+    std::function<void()> forwardStep_; // ... and what brings it to the front
+    void RunForward();
     GenieTransitionLeases transitionLeases_;
     double flightMs_ = kGenieFlightMs;
     double dissolveMs_ = kGenieDissolveMs;

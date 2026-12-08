@@ -885,6 +885,16 @@ RECT Bar::EntryRect(const std::wstring& key) const
     return frame.ToArea(RECT{LONG(scene_.bar.right) - h, LONG(scene_.bar.top), LONG(scene_.bar.right), LONG(scene_.bar.bottom)});
 }
 
+RECT Bar::IconRect(const std::wstring& key) const
+{
+    const EdgeFrame frame{edge_, window_};
+    for (const auto& it : scene_.items)
+        if (it.key == key)
+            return frame.ToArea(
+                RECT{LONG(std::lround(it.icon.left)), LONG(std::lround(it.icon.top)), LONG(std::lround(it.icon.right)), LONG(std::lround(it.icon.bottom))});
+    return {};
+}
+
 RECT Bar::BarRect() const
 {
     return EdgeFrame{edge_, window_}.ToArea(RECT{LONG(scene_.bar.left), LONG(scene_.bar.top), LONG(scene_.bar.right), LONG(scene_.bar.bottom)});

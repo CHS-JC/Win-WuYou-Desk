@@ -106,7 +106,9 @@ std::optional<RECT> GenieIconTarget(HWND window)
     const std::optional<IconSpot> spot = FindIconSpot(window);
     if (!spot)
         return std::nullopt;
-    RECT icon = spot->bar->EntryRect(spot->key);
+    RECT icon = spot->bar->IconRect(spot->key); // the icon, not the plate round it: the window goes into what is drawn
+    if (IsRectEmpty(&icon))
+        icon = spot->bar->EntryRect(spot->key);
     if (IsRectEmpty(&icon)) { // not laid out yet: the middle of the bar
         const RECT r = spot->bar->BarRect();
         const LONG cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
@@ -608,7 +610,8 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     });
     g_app.tasks->SetMinimizeTarget(GenieIconTarget); // Windows' own minimize goes into the icon too, genie or not
     TaskModel::SetWindowSteps([](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Minimize(w, std::move(step)); },
-                              [](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Restore(w, std::move(step)); });
+                              [](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Restore(w, std::move(step)); },
+                              [](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Forward(w, std::move(step)); });
     g_app.status = std::make_unique<SystemStatusReader>(g_app.host, WM_STATUS, WM_VOLUME);
     g_app.usb = std::make_unique<UsbVolumeMonitor>([host = g_app.host] { PostMessageW(host, WM_USB, 0, 0); });
     BindNoteAndWidgetCallbacks();

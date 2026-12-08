@@ -92,6 +92,9 @@ struct TaskModel::Impl {
     static BOOL CALLBACK CollectWindow(HWND h, LPARAM lp);
     static void Minimize(HWND h);
     static void BringToFront(HWND h, bool allowStep = true);
+    // The bar's click: a window open behind others comes to the front out of its app's icon (the raising
+    // step), one minimized out of it as BringToFront brings it.
+    void FromIcon(HWND h) const;
     static void Raise(HWND h);
 
     void OnEvent(DWORD event, HWND hwnd);
