@@ -463,10 +463,19 @@ void Bar::ApplyRemoteDropFiles(const std::wstring& key, const std::vector<std::w
         onDropFiles(key, files);
 }
 
+void Bar::PaceTimer(UINT_PTR id, UINT& now, UINT ms)
+{
+    if (now == ms)
+        return;
+    now = ms;
+    SetTimer(input_, id, ms, nullptr);
+}
+
 void Bar::WatchPointer()
 {
     if (!covered_ || !visible_) {
         KillTimer(input_, kPointerTimer);
+        pointerMs_ = 0;
         return;
     }
     POINT p{};
@@ -478,10 +487,15 @@ void Bar::WatchPointer()
             revealed_ = true;
             revealedOverGame_ = false;
             leftAt_ = 0;
+            PaceTimer(kPointerTimer, pointerMs_, kPointerMs);
             UpdateAutoHide();
+            return;
         }
+        // Tucked, with the pointer working elsewhere: a look now and then, quick again near the edge.
+        PaceTimer(kPointerTimer, pointerMs_, InEdgeSummonZone(edge_, p, monitor_, Px(kPointerNearDip, scale_)) ? kPointerMs : kPointerFarMs);
         return;
     }
+    PaceTimer(kPointerTimer, pointerMs_, kPointerMs);
     const bool blocked = BlocksEdgeReveal(hmonitor_);
     if (revealedOverGame_ && !blocked) {
         revealedOverGame_ = false;
@@ -515,6 +529,14 @@ void Bar::WatchNear(bool publish)
         return;
     p = LayoutPoint(p);
     const bool changed = near_.Sample(scene_, {float(p.x), float(p.y)}, settings_.nearEnter, settings_.nearLeave, available);
+    if (nearMs_ && (watching || scene_.pointerX >= 0)) {
+        // Far from the bar a look now and then is enough, quick again before the pointer can reach the band
+        // where the early response starts: not sixty looks a second while it works elsewhere.
+        const float margin = float(std::max(settings_.nearEnter, settings_.nearLeave) + kNearNearDip) * scale_;
+        const D2D1_RECT_F& b = scene_.bar;
+        const bool close = p.x > b.left - margin && p.x < b.right + margin && p.y > b.top - margin && p.y < b.bottom + margin;
+        PaceTimer(kNearTimer, nearMs_, close ? kNearMs : kNearFarMs);
+    }
     nearX_ = scene_.nearX, nearRise_ = scene_.nearRise, nearMagnify_ = scene_.nearMagnify;
     if (changed && publish)
         Publish();
@@ -523,10 +545,12 @@ void Bar::WatchNear(bool publish)
 void Bar::UpdateNearWatch()
 {
     const bool wanted = settings_.magnify > 1.001f && ((settings_.hoverRise && settings_.riseNear) || settings_.magnifyNear);
-    if (visible_ && !tucked_ && !slidOut_ && wanted)
-        SetTimer(input_, kNearTimer, kNearMs, nullptr);
-    else {
+    if (visible_ && !tucked_ && !slidOut_ && wanted) {
+        if (!nearMs_)
+            PaceTimer(kNearTimer, nearMs_, kNearMs); // WatchNear slows it while the pointer is far
+    } else {
         KillTimer(input_, kNearTimer);
+        nearMs_ = 0;
         near_.Reset();
         if (nearX_ >= 0 || nearRise_ || nearMagnify_) {
             nearX_ = scene_.nearX = -1;

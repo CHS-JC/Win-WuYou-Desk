@@ -116,9 +116,10 @@ struct BarAnimation {
 class BarPainter {
 public:
     BarPainter(ID2D1DeviceContext2* d2d, IDWriteFactory3* dwrite);
-    // Auto-hide: going down eases in and out; coming up decelerates with a
-    // slight overshoot.
-    static constexpr double kSlideOutMs = 300, kSlideInMs = 420;
+    // Auto-hide: going down eases in and out, in about the time Windows takes to
+    // maximize a window (the bar goes as the window grows over it); coming up
+    // decelerates with a slight overshoot.
+    static constexpr double kSlideOutMs = 220, kSlideInMs = 420;
 
     // Advances animations to `nowMs` (ClockMs); reports which channels are still moving.
     BarAnimation Animate(const BarScene& scene, double nowMs);

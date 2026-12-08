@@ -206,6 +206,10 @@ private:
     static constexpr UINT_PTR kTooltipTimer = 1, kFileHoverTimer = 2, kGuardTimer = 3, kSlideTimer = 4, kPointerTimer = 5, kDisplayTimer = 6, kCoverTimer = 7,
                               kNearTimer = 8, kRenderWatchTimer = 10, kHoldUpTimer = 11;
     static constexpr UINT kGuardMs = 1000, kPointerMs = 50, kNearMs = 16, kCoverMs = 50, kRenderWatchMs = 1000;
+    // The pointer far from where it matters (the edge a tucked bar comes up from, the band where the early
+    // hover response starts): looked at this seldom, quick again within kPointerNearDip / kNearNearDip of it.
+    static constexpr UINT kPointerFarMs = 150, kNearFarMs = 100;
+    static constexpr double kPointerNearDip = 240, kNearNearDip = 160;
     static constexpr ULONGLONG kRenderHangMs = 3000; // a pass this late: the render thread is stuck (#364, #367's 5 s present)
     static constexpr UINT kTooltipDelayMs = 450, kPreviewSwapMs = 60, kFileHoverDelayMs = 600;
     static constexpr DWORD kLeaveMs = 500;
@@ -407,6 +411,8 @@ private:
     // windows are hidden (`slidOut_`).
     bool covered_ = false, revealed_ = false, revealedOverGame_ = false, tucked_ = false, slidOut_ = false;
     bool heldUp_ = false; // up for a window pouring into or out of its icon (HoldUp)
+    UINT pointerMs_ = 0, nearMs_ = 0; // kPointerTimer's and kNearTimer's pace now (0: off)
+    void PaceTimer(UINT_PTR id, UINT& now, UINT ms); // `id` at `ms` from here on, if not already
     // The pointer just above the glass: its place along the bar, and what answers it —
     // the glass rising (hoverRise and riseNear) and the icons magnifying (magnifyNear).
     float nearX_ = -1;

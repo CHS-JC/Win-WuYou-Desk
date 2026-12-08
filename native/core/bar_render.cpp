@@ -702,6 +702,8 @@ struct BarRender {
         if (!capture || !needPrimaryScreen)
             return RenderHiddenSessionStep(gpu, renderer, nullptr, panelHost, genieRenderer, nullptr, false, t0, stop);
         ID3D11Texture2D* frame = capture->Acquire();
+        if (capture->RequiresPolling())
+            quietPolls = frame ? 0 : std::min(quietPolls + 1, 1000u);
         if (capture->Lost() || DeviceLost(gpu, L"acquire")) {
             if (frame)
                 capture->Release();
@@ -813,7 +815,7 @@ struct BarRender {
         const bool pollPrimary = primaryPolling && (snap.visible || panelHost.HasVisibleGlassScreenPanelOnCaptureMonitor(snap.panels));
         const bool pollCapture = pollPrimary || panelHost.AnyCaptureRequiresPolling();
         if (!anyScreenPaused && pollCapture)
-            idle = std::min<DWORD>(idle, 16);
+            idle = std::min<DWORD>(idle, PollMs());
         else if (!anyScreenPaused && primaryPolling)
             idle = std::min<DWORD>(idle, 250);
         if (!capture && !anyScreenPaused && duplicationRetryAtMs != 0) {
@@ -831,6 +833,21 @@ struct BarRender {
         bar.renderBeat_.store(GetTickCount64(), std::memory_order_relaxed);
         ++tick;
         return w;
+    }
+
+    // Desktop Duplication is polled: every frame while the screen changes, less often the longer it has been
+    // still (its updates wait in it meanwhile, none is lost), and never more than 30 times a second on
+    // battery. A still desktop then wakes this thread 10 times a second, not 60.
+    DWORD PollMs()
+    {
+        const ULONGLONG now = GetTickCount64();
+        if (now - powerCheckedAt >= 5000) {
+            powerCheckedAt = now;
+            SYSTEM_POWER_STATUS ps{};
+            onBattery = GetSystemPowerStatus(&ps) && ps.ACLineStatus == 0;
+        }
+        const DWORD ms = quietPolls < 30 ? 16 : quietPolls < 90 ? 33 : 100;
+        return std::max<DWORD>(ms, onBattery ? 33 : 16);
     }
 
     Bar& bar;
@@ -866,6 +883,9 @@ struct BarRender {
     bool owedBody = false, owedMusic = false, pendingBackdropDirty = false;
     double readyStalledSinceMs = 0;
     uint64_t tick = 1; // compositor frames (every wake-up when not paced by the clock)
+    unsigned quietPolls = 0;       // polls of the capture in a row that brought no new frame (PollMs)
+    ULONGLONG powerCheckedAt = 0;  // PollMs: on battery, as last asked
+    bool onBattery = false;
     winrt::com_ptr<ID3D11Texture2D> frozen; // --debug-capturable only
     RenderMinuteStats stats;
 };
