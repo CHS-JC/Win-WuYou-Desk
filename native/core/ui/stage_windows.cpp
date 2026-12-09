@@ -167,25 +167,6 @@ StageManager::Set StageManager::SetOf(const std::wstring& key) const
     return Set{key};
 }
 
-StageManager::Set StageManager::WithAppWindows(const Set& keys) const
-{
-    if (oneAtATime_ || keys.empty())
-        return keys;
-    Set out = keys;
-    for (const TaskItem& t : items_) {
-        if (t.windows.empty() || HasKey(out, t.key) || !StageHasApp(keys, AppKeyOf(t.key)))
-            continue;
-        const HWND h = t.windows.front(); // items_ are window by window
-        BOOL here = TRUE;
-        if (desktops_ && SUCCEEDED(desktops_->IsWindowOnCurrentVirtualDesktop(h, &here)) && !here)
-            continue; // on another virtual desktop: it stays there
-        // Waiting in the strip, or up on this screen; not one the user minimized (it stays down).
-        if (parked_.contains(h) || (IsWindowVisible(h) && !IsIconic(h) && OnMonitor(h, monitor_) && !Transient(h)))
-            out.push_back(t.key);
-    }
-    return out;
-}
-
 std::unordered_map<HWND, StageManager::Pose> StageManager::CardPoses(const Set& keys, HWND skip)
 {
     std::unordered_map<HWND, Pose> poses;
@@ -267,7 +248,7 @@ void StageManager::Stage(const Set& keys, bool add, HWND front, bool activate, c
         openIntent_.Cancel(); // a different stage supersedes an app launch still waiting for a window
         Set left, others;     // the stage's windows that were up; the rest
         ParkReplacedWindows(keys, left, others);
-        const std::vector<Set> added = StageApplyReplacedGroups(recent_, stage_, keys, left, others);
+        const std::vector<Set> added = StageApplyReplacedGroups(recent_, stage_, keys, left, others, oneAtATime_);
         if (!keys.empty() || !added.empty())
             Log(L"stage: %s on the stage, %zu set(s) to the strip", keys.empty() ? L"the desktop" : keys.front().c_str(), added.size());
     } else {
@@ -362,11 +343,27 @@ void StageManager::PutDown(HWND window, bool fly)
     f.key = key;
     f.toStrip = true;
     f.place = PlacePose(it->second.frame);
+    // Minimized once its picture is on the screen (FlightShown): the layer's first frame can come late,
+    // and a window gone before it showed the desktop for a moment.
+    f.hold = f.down = true;
     SetLarge(f);
     flights_.push_back(std::move(f));
     Launch();
-    ShowWindowAsync(window, SW_SHOWMINNOACTIVE);
     surface_.Invalidate();
+}
+
+void StageManager::GoDown(Flight& f)
+{
+    f.down = false;
+    if (IsWindow(f.window) && !IsIconic(f.window))
+        ShowWindowAsync(f.window, SW_SHOWMINNOACTIVE);
+}
+
+void StageManager::FlightShown()
+{
+    for (Flight& f : flights_)
+        if (f.down && f.drawn)
+            GoDown(f);
 }
 
 // The stage's windows get their own minimize animation back (the option off, Stage Manager off, exit):
@@ -474,8 +471,9 @@ bool StageManager::AdoptMinimized()
         std::erase(stage_, k);
     RemoveKeysFromRecent(gone);
     for (const std::wstring& k : gone)
-        recent_.insert(recent_.begin(), Set{k}); // on its app's card (StageJoinSameApps), or one of its own
-    StageJoinSameApps(recent_);
+        recent_.insert(recent_.begin(), Set{k}); // a card of its own (one at a time, on its app's card)
+    if (oneAtATime_)
+        StageJoinSameApps(recent_);
     FlyAdopted(flyIn);
     const bool hasPicture = std::ranges::any_of(flyIn, [&](HWND h) { return Flying(h); });
     if (hasPicture)
@@ -761,6 +759,11 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
         for (const auto& [seq, h] : mine)
             MoveBeside(h);
     // Picked in the strip: the pictures fly back to the windows' places, the windows come up as they land.
+    // A window whose picture still waits on it to go down (PutDown) was never minimized: it stays as it is.
+    std::unordered_set<HWND> up;
+    for (const Flight& f : flights_)
+        if (f.down)
+            up.insert(f.window);
     bool flying = false;
     for (const auto& [seq, h] : mine) {
         const Pose* from = nullptr;
@@ -768,7 +771,7 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
             if (auto it = fly->find(h); it != fly->end())
                 from = &it->second;
         std::wstring key;
-        auto picture = from ? PictureOf(h, parked_[h].key, key) : nullptr;
+        auto picture = from && !up.contains(h) ? PictureOf(h, parked_[h].key, key) : nullptr;
         std::erase_if(flights_, [&](const Flight& f) { return f.window == h; });
         if (!picture || !IsWindow(h) || !key.starts_with(L"stage|w|"))
             continue;
@@ -785,7 +788,7 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
         if (Flying(h))
             restoring_[h] = now; // wait out the flight until StepFlight triggers restore
         else
-            UnparkDirect(h, h != front, now);
+            UnparkDirect(h, h != front && !up.contains(h), now);
     }
     if (!front)
         return;
@@ -800,8 +803,21 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
     }
 }
 
-void StageManager::RestoreAll()
+void StageManager::RestoreAll(bool fly)
 {
+    // Where the windows put away are seen, before the model goes: their pictures fly back from there,
+    // from their cards, or from the screen's edge while the strip is in.
+    std::unordered_map<HWND, Pose> from;
+    if (fly)
+        for (const auto& [h, p] : parked_) {
+            BOOL here = TRUE;
+            if (!IsWindow(h) || !IsIconic(h) || !HasPicture(h) || (desktops_ && SUCCEEDED(desktops_->IsWindowOnCurrentVirtualDesktop(h, &here)) && !here))
+                continue;
+            if (Pose pose; StripPose(h, pose))
+                from[h] = pose;
+            else if (!shown_)
+                from[h] = EdgePose();
+        }
     suspendedState_ = {};
     suspendedStage_.clear();
     openIntent_.Cancel();
@@ -813,33 +829,58 @@ void StageManager::RestoreAll()
     excludedWindows_.clear();
     higherIntegrityLogged_.clear();
     shrinkAfterFlight_ = false;
-    // Pictures on their way back: their windows come up now.
-    for (Flight& f : flights_)
-        if (!f.toStrip && !f.restored && IsWindow(f.window)) {
-            SetTransitions(f.window, true);
-            ShowQuietly(f.window);
+    if (fly) {
+        // Pictures on their way back fly on; those on their way to the strip are let go (a window not
+        // down yet stays up; one down comes back below).
+        std::erase_if(flights_, [](const Flight& f) { return f.toStrip; });
+    } else {
+        // Pictures on their way back: their windows come up now.
+        for (Flight& f : flights_)
+            if (!f.toStrip && !f.restored && IsWindow(f.window)) {
+                SetTransitions(f.window, true);
+                ShowQuietly(f.window);
+            }
+        flights_.clear();
+        flight_.Hide(false);
+    }
+    for (HWND h : ParkedInOrder()) {
+        if (!IsWindow(h))
+            continue;
+        std::wstring key;
+        const auto pose = from.find(h);
+        auto picture = pose != from.end() ? PictureOf(h, parked_[h].key, key) : nullptr;
+        if (picture && picture->ok && key.starts_with(L"stage|w|")) {
+            // Up as its picture lands (StepFlight), without Windows' own animation, which it gets back then.
+            Flight f{h, picture, key, {}, {}, false, pose->second, PlacePose(parked_[h].frame), 0, 0, false, false};
+            SetLarge(f);
+            flights_.push_back(std::move(f));
+            continue;
         }
-    flights_.clear();
-    flight_.Hide(false);
-    for (const auto& [h, p] : parked_)
-        if (IsWindow(h))
-            SetTransitions(h, true);
-    for (HWND h : ParkedInOrder())
-        if (IsWindow(h) && IsIconic(h))
+        SetTransitions(h, true);
+        if (IsIconic(h))
             ShowQuietly(h);
+    }
+    if (fly && !flights_.empty())
+        Launch();
     parked_.clear();
     recent_.clear();
     stage_.clear();
     pending_.clear();
+    ForgetPictures(true);
+    NotifyStateChanged();
+    Rebuild();
+}
+
+void StageManager::ForgetPictures(bool keepFlying)
+{
+    const auto kept = [&](HWND h) { return keepFlying && Flying(h); };
     for (const auto& [h, p] : pictures_)
-        if (p.gen)
+        if (p.gen && !kept(h))
             ForgetImages(L"stage|w|" + std::to_wstring(reinterpret_cast<uintptr_t>(h)) + L"|" + std::to_wstring(p.gen), true);
-    pictures_.clear();
+    std::erase_if(pictures_, [&](const auto& kv) { return !kept(kv.first); });
     for (const auto& [app, ph] : placeholders_)
         ForgetImages(L"stage|p|" + app, false);
     placeholders_.clear();
-    NotifyStateChanged();
-    Rebuild();
 }
 
 bool StageManager::IsHigherIntegrity(HWND window, const std::wstring& appKey)

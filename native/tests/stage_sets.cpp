@@ -98,4 +98,24 @@ TEST(StageSetsTest, ReplacedWindowsJoinTheirAppsCard)
     EXPECT_EQ(recent, (std::vector<Set>{{L"a.exe|1", L"b.exe|2", L"b.exe|8"}}));
 }
 
+TEST(StageSetsTest, AllAtOnceKeepsTheSetsTheUserMade)
+{
+    using Set = std::vector<std::wstring>;
+
+    // A window leaving the stage gets a card of its own; its app's other card stays as it is.
+    Set stage = {L"a.exe|1", L"d.exe|5"};
+    std::vector<Set> recent = {{L"c.exe|3"}, {L"a.exe|6", L"b.exe|2"}};
+    auto added = StageApplyReplacedGroups(recent, stage, {L"d.exe|5"}, {L"a.exe|1"}, {}, false);
+    EXPECT_EQ(added, (std::vector<Set>{{L"a.exe|1"}}));
+    EXPECT_EQ(stage, (Set{L"d.exe|5"}));
+    EXPECT_EQ(recent, (std::vector<Set>{{L"a.exe|1"}, {L"c.exe|3"}, {L"a.exe|6", L"b.exe|2"}}));
+
+    // A set going to the strip does not take in the cards of its apps.
+    stage = {L"a.exe|1", L"b.exe|2"};
+    recent = {{L"c.exe|3"}, {L"b.exe|8"}};
+    StageApplyReplacedGroups(recent, stage, {L"c.exe|3"}, {L"a.exe|1", L"b.exe|2"}, {}, false);
+    EXPECT_EQ(stage, (Set{L"c.exe|3"}));
+    EXPECT_EQ(recent, (std::vector<Set>{{L"a.exe|1", L"b.exe|2"}, {L"b.exe|8"}}));
+}
+
 } // namespace
