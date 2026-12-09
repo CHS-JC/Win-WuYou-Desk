@@ -118,6 +118,13 @@ Require(new BarSettings().StageNotFullscreen && BarSettings.FromJson([], new()).
         !BarSettings.FromJson(JsonNode.Parse("""{"stageNotFullscreen":"bad"}""")!.AsObject(), notFullscreenOff).StageNotFullscreen &&
         !new BarSettings().SameAs(notFullscreenOff),
     "Stage Manager's flight layer stays clear of full-screen detection by default, and off survives round trips, partial updates, and malformed values.");
+var oneAtATime = BarSettings.FromJson(JsonNode.Parse("""{"stageOneAtATime":true}""")!.AsObject(), new());
+Require(!new BarSettings().StageOneAtATime && !BarSettings.FromJson([], new()).StageOneAtATime &&
+        oneAtATime.StageOneAtATime && BarSettings.FromJson(oneAtATime.ToJson(), new()).StageOneAtATime &&
+        BarSettings.FromJson([], oneAtATime).StageOneAtATime &&
+        BarSettings.FromJson(JsonNode.Parse("""{"stageOneAtATime":"bad"}""")!.AsObject(), oneAtATime).StageOneAtATime &&
+        !new BarSettings().SameAs(oneAtATime),
+    "Stage Manager shows all of an app's windows at once by default; one at a time survives round trips, partial updates, and malformed values.");
 var dragMergeOff = BarSettings.FromJson(JsonNode.Parse("""{"stageDragMerge":false}""")!.AsObject(), new());
 Require(!dragMergeOff.StageDragMerge && !BarSettings.FromJson(dragMergeOff.ToJson(), new()).StageDragMerge &&
         !BarSettings.FromJson([], dragMergeOff).StageDragMerge &&

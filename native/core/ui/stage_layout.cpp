@@ -372,7 +372,7 @@ bool StageManager::NeedsAdopt(ULONGLONG now) const
 
 bool StageManager::WatchActive(ULONGLONG now) const
 {
-    if (dragWindow_ != nullptr || !flights_.empty() || !leaving_.empty() || lastStep_ != 0)
+    if (dragWindow_ != nullptr || carrying_ || !flights_.empty() || !leaving_.empty() || lastStep_ != 0)
         return true;
     if (peek_ || edgeSince_ != 0 || inside_ || pressed_ >= 0 || closePressed_ >= 0)
         return true;
@@ -380,7 +380,7 @@ bool StageManager::WatchActive(ULONGLONG now) const
         return true;
     if (!pending_.empty() || !restoring_.empty() || NeedsAdopt(now))
         return true;
-    if (std::ranges::any_of(entries_, [](const Entry& e) { return e.hover.moving || e.drop.moving; }))
+    if (outCue_.moving || std::ranges::any_of(entries_, [](const Entry& e) { return e.hover.moving || e.drop.moving; }))
         return true;
     return std::ranges::any_of(parked_, [](const auto& kv) { return !kv.second.down; });
 }
@@ -476,7 +476,8 @@ void StageManager::Watch()
         SyncWatchTimer(now);
         return;
     }
-    UpdateAutoHidePeek(p, dragging, now);
+    if (!carrying_) // a card carried: the strip stays out for it to fall back into
+        UpdateAutoHidePeek(p, dragging, now);
     StepDrag(p);
     SyncWatchTimer(now);
 }

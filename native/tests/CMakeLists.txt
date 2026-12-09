@@ -54,6 +54,7 @@ add_executable(atrium_unit_tests
     stage_displays.cpp
     stage_excluded.cpp
     stage_scroll.cpp
+    stage_sets.cpp
     stage_watch.cpp
     start_menu_sort.cpp
     system_search.cpp

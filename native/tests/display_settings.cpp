@@ -248,6 +248,10 @@ TEST(DisplaySettingsTest, StageDragMergeAndFlags)
     EXPECT_TRUE(Settings::FromJson(LR"({})", off, parsed) && !parsed.stageDragMerge) << "partial updates retain disabled stageDragMerge";
     EXPECT_TRUE(Settings::FromJson(LR"({"stageDragMerge":"bad"})", off, parsed) && !parsed.stageDragMerge) << "malformed stageDragMerge retains fallback";
     EXPECT_TRUE(defaults.stageAvoid && Settings::FromJson(LR"({})", Settings{}, parsed) && parsed.stageAvoid) << "stageAvoid is on by default";
+    EXPECT_TRUE(!defaults.stageOneAtATime && Settings::FromJson(LR"({"stageOneAtATime":true})", Settings{}, parsed) && parsed.stageOneAtATime &&
+                Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && parsed.stageOneAtATime && Settings::FromJson(LR"({})", parsed, parsed) &&
+                parsed.stageOneAtATime)
+        << "stageOneAtATime is off by default (all of an app's windows together, as macOS), and on survives saving";
     EXPECT_TRUE(defaults.imeBubble && Settings::FromJson(LR"({"imeBubble":false})", Settings{}, parsed) && !parsed.imeBubble &&
                 Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && !parsed.imeBubble)
         << "imeBubble is on by default, and off survives saving";

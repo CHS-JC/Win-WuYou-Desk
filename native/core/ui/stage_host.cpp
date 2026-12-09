@@ -118,6 +118,7 @@ void StageHost::ApplyParamsToStage(StageManager& stage, bool onRight) const
     stage.SetAutoHide(autoHide_);
     stage.SetMinimizeToStrip(minimizeToStrip_);
     stage.SetDragMerge(dragMerge_);
+    stage.SetOneAtATime(oneAtATime_);
     stage.SetExcluded(excluded_);
     stage.SetCloseButton(closeButton_);
     stage.SetScrollWrap(scrollWrap_);
@@ -180,6 +181,7 @@ void StageHost::ApplySettings(const Settings& s, const std::vector<DisplayInfo>&
     autoHide_ = s.stageAutoHide;
     minimizeToStrip_ = s.stageMinimize;
     dragMerge_ = s.stageDragMerge;
+    oneAtATime_ = s.stageOneAtATime;
     avoid_ = s.stageAvoid;
     closeButton_ = s.stageCloseButton;
     scrollWrap_ = s.stageScrollWrap;
