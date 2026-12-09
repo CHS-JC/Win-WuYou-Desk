@@ -70,6 +70,7 @@ add_executable(atrium_unit_tests
     widget_refresh.cpp
     win_key.cpp
     win32_path.cpp
+    window_overview.cpp
     window_switcher.cpp
     window_snapshot.cpp)
 target_link_libraries(atrium_unit_tests PRIVATE atrium_core_lib GTest::gtest_main)

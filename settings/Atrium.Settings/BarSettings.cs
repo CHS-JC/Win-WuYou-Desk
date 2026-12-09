@@ -161,6 +161,7 @@ internal sealed partial class BarSettings
     public string GenieSpeed { get; set; } = "normal"; // fastest | fast | normal | slow
     public bool WindowPeek { get; set; } = true;       // resting on a window's picture in the bar's preview shows that window, the others veiled
     public bool AltTabSwitcher { get; set; } = true;   // Alt+Tab opens Atrium's switcher instead of Windows'
+    public bool WinTabOverview { get; set; } = true;   // Win+Tab opens Atrium's overview instead of Windows' Task View
     public bool HideBanners { get; set; } = true;      // Do Not Disturb: no system banners, notifications still become cards
     public bool RemoteVisible { get; set; }            // remote-control apps see Atrium; the glass shows the wallpaper
     public bool PauseDuringGames { get; set; }         // suspend Atrium while a game runs; resume when it exits
@@ -262,7 +263,7 @@ internal sealed partial class BarSettings
         WidgetLocationRegion == o.WidgetLocationRegion && WidgetLocationCity == o.WidgetLocationCity &&
         WidgetLocationCoords == o.WidgetLocationCoords && WidgetLocationTimezone == o.WidgetLocationTimezone &&
         HideTaskbar == o.HideTaskbar && HideTaskbarKeepWindow == o.HideTaskbarKeepWindow && GenieMinimize == o.GenieMinimize && GenieSpeed == o.GenieSpeed &&
-        WindowPeek == o.WindowPeek && AltTabSwitcher == o.AltTabSwitcher && HideBanners == o.HideBanners &&
+        WindowPeek == o.WindowPeek && AltTabSwitcher == o.AltTabSwitcher && WinTabOverview == o.WinTabOverview && HideBanners == o.HideBanners &&
         RemoteVisible == o.RemoteVisible && PauseDuringGames == o.PauseDuringGames &&
         WinKeyStart == o.WinKeyStart && WinNumbers == o.WinNumbers &&
         StartOnLogin == o.StartOnLogin && StartupMode == o.StartupMode && AutoUpdate == o.AutoUpdate &&

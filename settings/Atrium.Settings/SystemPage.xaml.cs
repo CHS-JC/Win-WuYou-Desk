@@ -49,6 +49,7 @@ public sealed partial class SystemPage : UserControl
         KeepTaskbarWindowSwitch.IsOn = s.HideTaskbarKeepWindow;
         PeekSwitch.IsOn = s.WindowPeek;
         AltTabSwitch.IsOn = s.AltTabSwitcher;
+        WinTabSwitch.IsOn = s.WinTabOverview;
         HideBannersSwitch.IsOn = s.HideBanners;
         WinKeySwitch.IsOn = s.WinKeyStart;
         WinNumbersSwitch.IsOn = s.WinNumbers;
@@ -117,6 +118,7 @@ public sealed partial class SystemPage : UserControl
     private void OnKeepTaskbarWindowToggled(object sender, RoutedEventArgs e) => Apply(s => s.HideTaskbarKeepWindow = KeepTaskbarWindowSwitch.IsOn);
     private void OnPeekToggled(object sender, RoutedEventArgs e) => Apply(s => s.WindowPeek = PeekSwitch.IsOn);
     private void OnAltTabToggled(object sender, RoutedEventArgs e) => Apply(s => s.AltTabSwitcher = AltTabSwitch.IsOn);
+    private void OnWinTabToggled(object sender, RoutedEventArgs e) => Apply(s => s.WinTabOverview = WinTabSwitch.IsOn);
     private void OnHideBannersToggled(object sender, RoutedEventArgs e) => Apply(s => s.HideBanners = HideBannersSwitch.IsOn);
     private void OnWinKeyToggled(object sender, RoutedEventArgs e) => Apply(s => s.WinKeyStart = WinKeySwitch.IsOn);
     private void OnWinNumbersToggled(object sender, RoutedEventArgs e) => Apply(s => s.WinNumbers = WinNumbersSwitch.IsOn);

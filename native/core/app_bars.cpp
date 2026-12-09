@@ -43,6 +43,7 @@
 #include "ui/start_menu.h"
 #include "ui/tray_panel.h"
 #include "ui/window_preview.h"
+#include "ui/window_overview.h"
 #include "ui/window_switcher.h"
 #include "win32_path.h"
 
@@ -142,15 +143,19 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     g_app.widgetsOn = s.widgets;
 
     const bool keyStart = s.bar && s.winKeyStart && !LowIntegrity(), keyNumbers = s.bar && s.winNumbers && !LowIntegrity();
-    if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || bool(g_app.winKey) != (keyStart || keyNumbers)) {
+    const bool keyTab = s.winTabOverview && !LowIntegrity();
+    if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || keyTab != g_app.winTab || bool(g_app.winKey) != (keyStart || keyNumbers || keyTab)) {
         g_app.winKey.reset();
-        if (keyStart || keyNumbers) {
-            g_app.winKey = std::make_unique<WinKey>(g_app.host, WM_WIN_KEY, keyStart, keyNumbers);
+        if (keyStart || keyNumbers || keyTab) {
+            g_app.winKey = std::make_unique<WinKey>(g_app.host, WM_WIN_KEY, keyStart, keyNumbers, keyTab);
             if (g_app.start)
                 g_app.winKey->SetStartMenuOpen(g_app.start->Visible());
         }
         g_app.winKeyStart = keyStart;
         g_app.winNumbers = keyNumbers;
+        if (!keyTab && g_app.overview)
+            g_app.overview->Stop(); // Win+Tab is Windows' again: an open overview goes, nothing changed
+        g_app.winTab = keyTab;
     }
     // Alt+Tab: Atrium's switcher, or Windows' again (an open one goes, nothing switched).
     if (const bool altTab = s.altTabSwitcher && !LowIntegrity(); altTab != bool(g_app.switchKey)) {

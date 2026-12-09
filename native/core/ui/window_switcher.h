@@ -45,6 +45,9 @@ public:
     void Foreground(HWND window);        // a window came to the front: first in the order
     void SetPeek(bool on);
     void Stop(); // Alt+Tab given back to Windows: an open switcher goes, nothing switched
+    // The windows as Alt+Tab lists them, the one in front first, then those most recently in front (Win+Tab's
+    // overview shows them in this order); `name` is each one's title.
+    std::vector<SwitchWindow> Ordered();
     // A window's picture as it last looked, kept by the genie or Stage Manager: shown on its card when DWM
     // gives no live one (and flown from it). None: its app's icon.
     void SetPictures(std::function<std::shared_ptr<const WindowPicture>(HWND)> pictures) { pictures_ = std::move(pictures); }

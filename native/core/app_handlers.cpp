@@ -32,6 +32,7 @@
 #include "ui/ime_bubble.h"
 #include "ui/menu_bar.h"
 #include "ui/notifications.h"
+#include "ui/window_overview.h"
 #include "ui/window_switcher.h"
 #include "ui/start_menu.h"
 #include "ui/tray_panel.h"
@@ -160,6 +161,19 @@ void HandleTrayCallback(WPARAM w, LPARAM l)
 
 void HandleWinKeyMessage(WPARAM w)
 {
+    if (w == kWinTabParam) {
+        // Win+Tab: Atrium's overview; Windows' Task View over a full-screen game (which a picture of would not
+        // show, and which an overview would take out of full screen).
+        if (!g_app.overview)
+            return;
+        if (!g_app.overview->Open() && KeepsSystemSwitcher(GetForegroundWindow())) {
+            Log(L"winkey: Win+Tab over a full-screen app: Windows' Task View");
+            OpenSystemTaskView();
+            return;
+        }
+        g_app.overview->Toggle();
+        return;
+    }
     Bar* bar = WinKeyBar();
     if (!bar)
         return;

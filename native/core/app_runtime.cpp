@@ -43,6 +43,7 @@
 #include "ui/stage_host.h"
 #include "ui/start_menu.h"
 #include "ui/tray_panel.h"
+#include "ui/window_overview.h"
 #include "ui/window_preview.h"
 #include "ui/window_switcher.h"
 #include "win32_path.h"
@@ -149,6 +150,56 @@ HWND UnderBars()
             lowest = w;
     }
     return lowest;
+}
+
+// The part of a screen Win+Tab's overview spreads the windows in: its work area less the bars on it (the menu
+// bar, the Dock), which stay over the overview as they stay over the windows.
+RECT OverviewArea(HMONITOR monitor)
+{
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(monitor, &mi))
+        return RECT{};
+    RECT a = mi.rcWork;
+    auto cut = [&](RECT b) {
+        RECT on{};
+        if (IsRectEmpty(&b) || !IntersectRect(&on, &b, &mi.rcMonitor))
+            return;
+        if (on.right - on.left >= on.bottom - on.top) { // across the screen: at its top or its bottom
+            if (on.top + on.bottom < mi.rcMonitor.top + mi.rcMonitor.bottom)
+                a.top = std::max(a.top, on.bottom);
+            else
+                a.bottom = std::min(a.bottom, on.top);
+        } else if (on.left + on.right < mi.rcMonitor.left + mi.rcMonitor.right) {
+            a.left = std::max(a.left, on.right);
+        } else {
+            a.right = std::min(a.right, on.left);
+        }
+    };
+    ForBars([&](Bar& b) {
+        if (b.Monitor() == monitor)
+            cut(b.BarRect());
+    });
+    if (g_app.menuBar)
+        cut(g_app.menuBar->BarRect());
+    return a.right - a.left > 200 && a.bottom - a.top > 200 ? a : mi.rcWork;
+}
+
+// A window's picture as it last looked, kept by the genie or Stage Manager (Alt+Tab's cards, Win+Tab's overview,
+// when DWM gives no live one).
+std::shared_ptr<const WindowPicture> KeptPicture(HWND h)
+{
+    std::shared_ptr<const WindowPicture> p = g_app.genie ? g_app.genie->KeptPicture(h) : nullptr;
+    if (!p && g_app.stage)
+        p = g_app.stage->KeptPicture(h);
+    return p;
+}
+
+// Windows' own animations off for a window brought back from minimized under its picture (it neither zooms out
+// of the bar nor pours out of the Dock), and back.
+void QuietWindow(HWND h, bool on)
+{
+    if (g_app.genie)
+        g_app.genie->Quiet(h, on);
 }
 
 // Games seen running join Stage Manager's exclusions (stageExcluded), so the settings app lists them.
@@ -673,16 +724,17 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     // A card with no live picture shows the one kept of its window (as it last looked); a minimized window
     // chosen comes up under its picture with its own animation off (it neither zooms out of the bar nor pours
     // out of the Dock).
-    g_app.switcher->SetPictures([](HWND h) {
-        std::shared_ptr<const WindowPicture> p = g_app.genie ? g_app.genie->KeptPicture(h) : nullptr;
-        if (!p && g_app.stage)
-            p = g_app.stage->KeptPicture(h);
-        return p;
-    });
-    g_app.switcher->SetQuiet([](HWND h, bool on) {
-        if (g_app.genie)
-            g_app.genie->Quiet(h, on);
-    });
+    g_app.switcher->SetPictures(KeptPicture);
+    g_app.switcher->SetQuiet(QuietWindow);
+    // Win+Tab: the same windows in the same order, spread over the screen.
+    g_app.overview = std::make_unique<WindowOverview>(
+        instance, [] { return g_app.switcher ? g_app.switcher->Ordered() : std::vector<SwitchWindow>{}; },
+        [](const std::wstring& key, int px) { return g_app.tasks ? g_app.tasks->Icon(key, px) : IconImage{}; });
+    g_app.overview->SetPictures(KeptPicture);
+    g_app.overview->SetQuiet(QuietWindow);
+    g_app.overview->underBars = UnderBars;
+    g_app.overview->area = OverviewArea;
+    g_app.overview->taskView = OpenSystemTaskView;
     g_app.ime = std::make_unique<ImeBubble>(instance);
     ConfigureBar(*g_app.bar);
     g_app.displaysReady = true;
@@ -828,6 +880,8 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.winKey.reset(), g_app.switchKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
     if (g_app.switcher)
         g_app.switcher->Stop();
+    if (g_app.overview)
+        g_app.overview->Stop();
     g_app.preview->Close();
     std::vector<Bar*> stopBars;
     ForBars([&](Bar& bar) { stopBars.push_back(&bar); });
@@ -843,7 +897,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.wechat.reset(), g_app.feishu.reset(), g_app.usb.reset();
     g_app.notes.reset(), g_app.widgets.reset(), g_app.calendar.reset(), g_app.control.reset();
     g_app.trayPanel.reset(), g_app.tray.reset(), g_app.start.reset();
-    g_app.menuBar.reset(), g_app.menu.reset(), g_app.preview.reset(), g_app.switcher.reset();
+    g_app.menuBar.reset(), g_app.menu.reset(), g_app.preview.reset(), g_app.overview.reset(), g_app.switcher.reset();
     TaskModel::SetWindowSteps({}, {});
     if (g_app.tasks)
         g_app.tasks->SetMinimizeTarget({}); // Windows' own answer again while the bars go
