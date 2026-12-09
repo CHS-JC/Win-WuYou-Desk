@@ -605,6 +605,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     };
     g_app.stage->underBars = UnderBars;
     g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget, [](HWND window) { return g_app.stage && g_app.stage->OwnsMinimize(window); });
+    g_app.genie->SetHandOff([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverMinimize(window, std::move(release)); });
     g_app.genie->SetRise(RiseForGenie);
     g_app.genie->SetHardwareHost(g_app.bar.get());
     g_app.genie->SetLand([](HWND window) {
@@ -632,9 +633,20 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
         return spot && g_app.tasks ? g_app.tasks->Icon(spot->key, px) : IconImage{};
     });
     g_app.tasks->SetMinimizeTarget(GenieIconTarget); // Windows' own minimize goes into the icon too, genie or not
-    TaskModel::SetWindowSteps([](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Minimize(w, std::move(step)); },
-                              [](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Restore(w, std::move(step)); },
-                              [](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Forward(w, std::move(step)); });
+    // A window of a stage goes to its strip and comes back out of its card, Stage Manager's way: covered
+    // before it goes, the bar's click on one waiting brings its set back.
+    TaskModel::SetWindowSteps(
+        [](HWND w, std::function<void()> step) {
+            if (g_app.stage && g_app.stage->CoverMinimize(w, step))
+                return true;
+            return g_app.genie && g_app.genie->Minimize(w, std::move(step));
+        },
+        [](HWND w, std::function<void()> step) {
+            if (g_app.stage && g_app.stage->BringBack(w))
+                return true;
+            return g_app.genie && g_app.genie->Restore(w, std::move(step));
+        },
+        [](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Forward(w, std::move(step)); });
     g_app.status = std::make_unique<SystemStatusReader>(g_app.host, WM_STATUS, WM_VOLUME);
     g_app.usb = std::make_unique<UsbVolumeMonitor>([host = g_app.host] { PostMessageW(host, WM_USB, 0, 0); });
     BindNoteAndWidgetCallbacks();

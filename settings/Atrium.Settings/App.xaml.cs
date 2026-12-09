@@ -130,7 +130,7 @@ public partial class App : Application
         AttachWindowLifecycle(window);
         CurrentWindow = window;
         window.Activate();
-        old?.Close();
+        if (old != null) window.AfterShown(old.Close);
     }
 
     // The new window takes the pending snapshots after reading the core's

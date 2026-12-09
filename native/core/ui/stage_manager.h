@@ -96,6 +96,14 @@ public:
     void SetMinimizeToStrip(bool on);
     // EVENT_SYSTEM_MINIMIZESTART (its hook while the option is on): at once, not when the task model next reports.
     void Minimized(HWND window);
+    // The user minimizes a window on the stage (its minimize button through the genie's gate, the bar's
+    // click), with stageMinimize: its picture covers it first and `release` then lets the minimize go, so
+    // the window goes down under its picture, never a frame before. False: not one of the stage's windows,
+    // or no picture of it as it is (the minimize goes on as it would).
+    bool CoverMinimize(HWND window, std::function<void()> release);
+    // The bar's click on a window waiting in the strip: its set comes back as when its card is clicked,
+    // the pictures flying out of the card. False: not one of the strip's windows.
+    bool BringBack(HWND window);
     // A window dragged onto a group in the strip joins it (stageDragMerge).
     void SetDragMerge(bool on);
     void SetAvoid(bool on) { avoid_ = on; } // stageAvoid: a window taking the stage over the strip moves beside it
@@ -173,6 +181,14 @@ private:
         bool hold = false, down = false, drawn = false;
         double held = 0; // ms waited so
         double up = -1;  // back: the flight's elapsed when the window was first seen up under it
+        // The user's minimize (CoverMinimize): it waits on the window's place until the window is down
+        // (AdoptMinimized flies it on), `release` letting the minimize go once it is on the screen.
+        bool cover = false;
+        std::function<void()> release;
+        ULONGLONG since = 0; // cover: when the minimize was held
+        unsigned batch = 0; // back: flights of one pick land and fade as one
+        double fadeAt = 0;  // back: its elapsed when its picture may fade (AdvanceFlight)
+        bool cut = false;   // PaintFlights: it ends this frame
     };
     using Set = std::vector<std::wstring>; // windows (WindowKey) that come and go together
     struct Entry {
@@ -261,7 +277,12 @@ private:
     void KeepPicture();        // a picture of the window in front, ready for when it is minimized
     void RequestPicture(HWND window, bool urgent = false);
     void SetLarge(Flight& f);  // the flight's large picture, if the window has one
-    void GoDown(Flight& f);    // a held flight's window is minimized, under its picture
+    void GoDown(Flight& f);    // a held flight's window is minimized (or its own minimize let go), under its picture
+    void PrimeLayer();         // the flight layer up (nothing on it), so a cover's first frame is not its slow first
+    // Flights ended early (`which`): a minimize held for its cover goes on (GoDown).
+    size_t DropFlights(const std::function<bool(const Flight&)>& which);
+    void RunReleases(); // the minimizes GoDown let go, off any pass over flights_
+    static constexpr UINT kReleaseMessage = WM_APP + 0x5D; // to flight_: RunReleases
     void FlightShown();        // the flight layer showed a frame: held windows go down
     Pose EdgePose() const;     // off the screen's edge on the strip's side (the strip not out), flight DIP
     bool Beside(RECT& frame) const { return Active() && avoid_ && !autoHide_ && !IsRectEmpty(&rect_) && StageBesideRect(frame, Zone(), WorkArea(), onRight_); }
@@ -352,7 +373,8 @@ private:
             return std::ranges::find(stage_, t.key) != stage_.end() && std::ranges::find(t.windows, window) != t.windows.end();
         });
     }
-    bool StepFlight(Canvas& c, Flight& f);
+    bool AdvanceFlight(double now, Flight& f);
+    bool DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered);
     void PaintFlights(Canvas& c);
     void PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_RECT_F box, float slide, float k, float hv, int index, bool live, bool icons = true);
     void DrawPicture(Canvas& c, const WindowPicture& p, const std::wstring& key, const Pose& pose, float opacity, float shadow = 1, bool image = true,
@@ -407,6 +429,8 @@ private:
     unsigned pictureGen_ = 0;
     UINT watchMs_ = 0;
     uint64_t seq_ = 0;
+    unsigned batch_ = 0; // Flight::batch of the last pick
+    std::vector<std::function<void()>> releases_; // GoDown: minimizes to let go (RunReleases)
     Set pending_;                      // picked in the strip, not in front yet
     ULONGLONG pendingUntil_ = 0;
     StageOpenIntent openIntent_;

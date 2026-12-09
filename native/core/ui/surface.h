@@ -84,6 +84,10 @@ public:
     // (dx, dy); DIP. Groups nest.
     void BeginGroup(float opacity, float k, float cx, float cy, float dx = 0, float dy = 0, float turn = 0);
     void EndGroup();
+    // Draws what follows as one, then faded as a whole: where one part lies over another only the one in
+    // front shows through (a group fades each part on its own). Until EndLayer.
+    void BeginLayer(float opacity);
+    void EndLayer();
     // What follows is one mark of several parts (an icon): its ink is chosen once, for `r` as a whole,
     // so it never turns dark in one part and light in another. Until EndInkArea; DIP.
     void BeginInkArea(D2D1_RECT_F r) { inkArea_ = r; }

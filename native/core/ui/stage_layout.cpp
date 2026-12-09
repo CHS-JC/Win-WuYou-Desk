@@ -441,7 +441,7 @@ void StageManager::Watch()
     const ULONGLONG now = GetTickCount64();
     // A picture that never showed (the flight layer not painting): its window goes down all the same.
     for (Flight& f : flights_)
-        if (auto p = parked_.find(f.window); f.down && (p == parked_.end() || now - p->second.since > kDownLateMs))
+        if (auto p = parked_.find(f.window); f.down && (f.cover ? now - f.since > kDownLateMs : p == parked_.end() || now - p->second.since > kDownLateMs))
             GoDown(f);
     // No one sees the screen: nothing to follow or picture until input comes (screen_state.h).
     if (ScreenAsleep()) {

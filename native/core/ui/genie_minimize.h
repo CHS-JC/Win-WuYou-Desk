@@ -167,6 +167,10 @@ public:
     // `icon(window, px)`: its app's icon about `px` across (empty: none at hand), for the stand-in a window with
     // no picture of it pours out with (StandIn).
     void SetStandInIcon(std::function<IconImage(HWND, int)> icon) { standInIcon_ = std::move(icon); }
+    // A window `skip` names (another animation owns it) still has the gate on its caption buttons: its
+    // minimize button's release waits until `handOff(window, release)` has it covered, which then runs
+    // `release` (false: it goes at once). Stage Manager covers its windows this way.
+    void SetHandOff(std::function<bool(HWND, std::function<void()>)> handOff) { handOff_ = std::move(handOff); }
     bool Restore(HWND window, std::function<void()> restore);
     // The bar's click on an app whose window is open behind others: a fresh picture of it pours out of the
     // icon to where the window is, and `raise` brings it to the front as it lands (as a restore does), so it
@@ -292,6 +296,7 @@ private:
     bool PictureFits(HWND window);               // a picture of `window` at hand, of its size now
     void OpenGate(uint32_t seq) const;
     void ProbeButtons(HWND window, PictureMeta& meta);
+    void HandOffGate(HWND window, PictureMeta& meta, bool settled, ULONGLONG now);
     void Pace(bool nearButtons); // the watch timer: quick with the pointer near the buttons, slow elsewhere
     void RunRestores();           // flights out of the icon that have landed
     void Paint(Canvas& c);
@@ -306,6 +311,8 @@ private:
     WindowSnapshots snapshots_;
     std::function<std::optional<RECT>(HWND)> target_;
     std::function<bool(HWND)> skip_;
+    std::function<bool(HWND, std::function<void()>)> handOff_;
+    bool HandedOff(HWND window) const { return window && handOff_ && skip_ && skip_(window); }
     std::function<void(HWND, double, double)> rise_;
     std::function<double(HWND)> land_;
     std::function<std::optional<GenieDirection>(HWND)> dock_;
