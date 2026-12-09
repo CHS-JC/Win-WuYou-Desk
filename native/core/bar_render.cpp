@@ -214,11 +214,11 @@ struct BarRender {
         seenGenieSeq = genieSnap.seq;
     }
 
-    // The genie's flights, whole, on their own layer over the bar (as macOS draws them over the Dock): one
-    // picture in one present, never split at the bar's edge (the bar's part drawn in its own frame lagged
+    // The genie's flights, whole, on their own layer under the bar, as the windows they draw lie under it:
+    // one picture in one present, never split at the bar's edge (the bar's part drawn in its own frame lagged
     // behind the rest, and a window poured out with its bottom strip a moment later).
-    // `painter`: the bar as drawn in this step, whose app icons go over the pictures going into them (the
-    // icon in front, the window behind it); none while the bar is hidden.
+    // `painter`: the bar as drawn in this step, whose app icons the pictures pour into (each where the bar
+    // draws it, risen or bouncing); none while the bar is hidden.
     bool RenderGenieStep(GenieRenderer& genieRenderer, double nowMs, Bar::SessionEnd& stop, const BarPainter* painter = nullptr)
     {
         CopyLatestGenieScene();

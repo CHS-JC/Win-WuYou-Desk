@@ -32,6 +32,7 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
 {
     surface_.SetGlassless(true);
     flight_.SetGlassless(true);
+    flight_.SetUnderGlass(true);
     flight_.paint = [this](Canvas& c) { PaintFlights(c); };
     flight_.message = [this](UINT m, WPARAM w, LPARAM, LRESULT&) {
         if (m != WM_TIMER || w != kFlightTimer)

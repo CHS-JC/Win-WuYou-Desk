@@ -62,6 +62,7 @@ public:
     // The bar's glass on screen (popups open below it), and an entry's ("#control", "#clock").
     RECT BarRect() const { return rect_; }
     RECT EntryRect(const std::wstring& key) const;
+    HWND Hwnd() const { return surface_.Hwnd(); }
 
     // The control centre, or its Wi-Fi or Bluetooth page alone (the network and Bluetooth entries).
     std::function<void(RECT anchor, RECT bar)> onControl, onWifi, onBluetooth, onClock;

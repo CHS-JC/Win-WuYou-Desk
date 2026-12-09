@@ -72,6 +72,18 @@ void SetCaptureExclusion(HWND hwnd, bool visible)
         Log(L"capture: SetWindowDisplayAffinity failed (%lu)", GetLastError());
 }
 
+void IncludeInCapture(HWND hwnd)
+{
+    if (!hwnd)
+        return;
+    BOOL off = FALSE;
+    CompositionData d{kExcludedFromDda, &off, sizeof(off)};
+    if (SetComposition())
+        SetComposition()(hwnd, &d);
+    if (!SetWindowDisplayAffinity(hwnd, WDA_NONE))
+        Log(L"capture: SetWindowDisplayAffinity failed (%lu)", GetLastError());
+}
+
 // ---- Windows.Graphics.Capture -------------------------------------------------
 
 MonitorCapture::MonitorCapture(Gpu gpu, HMONITOR monitor, HANDLE frameEvent) : gpu_(std::move(gpu)), monitor_(monitor), frameEvent_(frameEvent) { Start(true); }

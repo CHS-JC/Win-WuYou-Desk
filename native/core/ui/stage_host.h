@@ -45,6 +45,8 @@ public:
     void OnMoveSize(HWND window, bool start);
 
     std::function<void(HMONITOR)> onCoverSoon;
+    // The window Stage Manager's flight layer goes right under (the lowest bar): see StageManager::underBars.
+    std::function<HWND()> underBars;
 
 private:
     bool Active() const { return enabled_ && !suspended_; }
