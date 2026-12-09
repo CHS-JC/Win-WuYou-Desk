@@ -52,6 +52,9 @@
                     <local:ToggleTile x:Name="AltTabSwitch" Title="Switch windows with Alt+Tab" SwitchName="Switch windows with Alt+Tab"
                                       Toggled="OnAltTabToggled"
                                       Note="Alt+Tab shows Atrium's switcher: your windows live, side by side, and the one you choose flies into place. Apps running as administrator and full-screen games keep Windows' own switcher." />
+                    <local:ToggleTile x:Name="WinTabSwitch" Title="See all windows with Win+Tab" SwitchName="See all windows with Win+Tab"
+                                      Toggled="OnWinTabToggled"
+                                      Note="Win+Tab spreads your windows out over the screen, live, and the one you click grows back into place. The Virtual desktops button above them opens Windows' Task View." />
                     <local:ToggleTile x:Name="HideBannersSwitch" Title="Hide system banners" SwitchName="Hide system banners"
                                       Toggled="OnHideBannersToggled"
                                       Note="Turns on Windows' Do Not Disturb; notifications still appear as Atrium cards. Restored when turned off or Atrium quits." />

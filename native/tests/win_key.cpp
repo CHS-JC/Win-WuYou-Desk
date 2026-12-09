@@ -108,3 +108,38 @@ TEST(WinKeyTest, IntegrityAndStartMenuProcessNames)
 }
 
 } // namespace
+
+TEST(WinKeyTest, WinTabOpensTheOverview)
+{
+    WinKeyState s;
+    auto key = [&](DWORD vk, bool down, bool winDown, bool modified = false, bool injected = false, bool tab = true) {
+        return StepWinKey(s, vk, down, winDown, false, modified, injected, true, true, tab);
+    };
+
+    key(VK_LWIN, true, false);
+    auto a = key(VK_TAB, true, true);
+    EXPECT_TRUE(a.swallow) << "Tab never reaches Windows' Task View";
+    EXPECT_TRUE(a.notify);
+    EXPECT_EQ(a.notifyParam, kWinTabParam);
+    EXPECT_TRUE(key(VK_TAB, true, true).swallow) << "its auto-repeat is kept too, and opens nothing";
+    EXPECT_FALSE(key(VK_TAB, true, true).notify);
+    EXPECT_TRUE(key(VK_TAB, false, true).swallow) << "so is its release";
+    a = key(VK_TAB, true, true);
+    EXPECT_TRUE(a.notify) << "Tab again, Win still held: the overview closes";
+    key(VK_TAB, false, true);
+    a = key(VK_LWIN, false, true);
+    EXPECT_FALSE(a.notify) << "no Start menu after Win+Tab";
+    EXPECT_TRUE(a.maskRelease) << "the release is masked";
+
+    s = {};
+    key(VK_LWIN, true, false);
+    EXPECT_TRUE(Passed(key(VK_TAB, true, true, false, false, false))) << "winTabOverview off: Windows' own";
+
+    s = {};
+    key(VK_LWIN, true, false);
+    EXPECT_TRUE(Passed(key(VK_TAB, true, true, true))) << "Ctrl+Win+Tab stays Windows'";
+
+    s = {};
+    key(VK_LWIN, true, false);
+    EXPECT_TRUE(Passed(key(VK_TAB, true, true, false, true))) << "an injected Tab passes (Atrium's own Task View request)";
+}

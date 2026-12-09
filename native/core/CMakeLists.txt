@@ -152,6 +152,8 @@ add_library(atrium_core_lib STATIC
     shell/logon_task.cpp
     ui/window_peek.cpp
     ui/window_preview.cpp
+    ui/window_overview.cpp
+    ui/window_place.cpp
     ui/window_switcher.cpp
     ui/widget_faces.cpp
     ui/widget_weather_face.cpp

@@ -52,6 +52,7 @@ class SwitchKey;
 class WeChatSource;
 class WinKey;
 class WindowPreview;
+class WindowOverview;
 class WindowSwitcher;
 
 inline constexpr UINT_PTR kStatusTimer = 0x52;        // the bar's status icon
@@ -141,13 +142,14 @@ struct AppState {
     std::unique_ptr<WinKey> winKey;
     std::unique_ptr<SwitchKey> switchKey;      // Alt+Tab, while altTabSwitcher
     std::unique_ptr<WindowSwitcher> switcher;  // its glass
+    std::unique_ptr<WindowOverview> overview;  // Win+Tab, while winTabOverview
     std::unique_ptr<ImeWatcher> imeWatcher; // the events that may change the input method (issue #56)
     ImeWatch imeWatch;                      // what announces (a foreground change only reseeds it)
     std::unique_ptr<ImeBubble> ime;         // the bubble that announces while the bar is hidden
     bool imeOn = true;                      // the "show the input language" setting, as last applied
     bool imeBubble = true;                  // imeBubble, as last applied
     HANDLE guard = nullptr;                 // the guard process (EnsureGuard)
-    bool winKeyStart = false, winNumbers = false; // what it watches
+    bool winKeyStart = false, winNumbers = false, winTab = false; // what it watches
     bool widgetsOn = false;
     std::wstring desktopDisplay; // effective setting, also available during display broadcasts
     Settings userSettings;

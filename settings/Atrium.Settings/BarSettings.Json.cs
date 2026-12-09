@@ -125,6 +125,7 @@ internal sealed partial class BarSettings
             ["genieSpeed"] = GenieSpeed,
             ["windowPeek"] = WindowPeek,
             ["altTabSwitcher"] = AltTabSwitcher,
+            ["winTabOverview"] = WinTabOverview,
             ["hideBanners"] = HideBanners,
             ["remoteVisible"] = RemoteVisible,
             ["pauseDuringGames"] = PauseDuringGames,
@@ -292,6 +293,7 @@ internal sealed partial class BarSettings
         s.GenieSpeed = NormalizeGenieSpeed(Str("genieSpeed", f.GenieSpeed));
         s.WindowPeek = Flag("windowPeek", f.WindowPeek);
         s.AltTabSwitcher = Flag("altTabSwitcher", f.AltTabSwitcher);
+        s.WinTabOverview = Flag("winTabOverview", f.WinTabOverview);
         s.HideBanners = Flag("hideBanners", f.HideBanners);
         s.RemoteVisible = Flag("remoteVisible", f.RemoteVisible);
         s.PauseDuringGames = Flag("pauseDuringGames", f.PauseDuringGames);
