@@ -2,6 +2,7 @@
 #pragma once
 
 #include "stage_excluded.h"
+#include "stage_sets.h"
 
 #include <windows.h>
 #include <d2d1.h>
@@ -82,7 +83,8 @@ inline bool StageMergeGroups(std::vector<std::wstring>& stage, std::vector<std::
 // Replaces `stage` with `nextStage` after `parkedLeft` (parked keys that belonged to `stage`,
 // ordered frontmost-first) and `parkedOthers` (parked keys from outside `stage`, ordered
 // frontmost-first) have been parked. All keys in `parkedLeft` stay together in a single strip
-// group at the front of `recent`, followed by each key in `parkedOthers` on its own card.
+// group at the front of `recent`, followed by a card for each app of `parkedOthers`; then an app
+// waits on one card (StageJoinSameApps): windows going to the strip join their app's card there.
 inline std::vector<std::vector<std::wstring>> StageApplyReplacedGroups(std::vector<std::vector<std::wstring>>& recent, std::vector<std::wstring>& stage,
                                                                        const std::vector<std::wstring>& nextStage, const std::vector<std::wstring>& parkedLeft,
                                                                        const std::vector<std::wstring>& parkedOthers)
@@ -100,11 +102,12 @@ inline std::vector<std::vector<std::wstring>> StageApplyReplacedGroups(std::vect
     if (!leftGroup.empty())
         added.push_back(std::move(leftGroup));
 
-    for (const std::wstring& k : parkedOthers) {
-        if (k.empty() || std::ranges::any_of(added, [&](const auto& group) { return has(group, k); }))
-            continue;
-        added.push_back(std::vector<std::wstring>{k});
-    }
+    std::vector<std::wstring> others;
+    for (const std::wstring& k : parkedOthers)
+        if (!k.empty() && std::ranges::none_of(added, [&](const auto& group) { return has(group, k); }))
+            others.push_back(k);
+    for (std::vector<std::wstring>& card : StageCardsByApp(others))
+        added.push_back(std::move(card));
 
     std::vector<std::wstring> next;
     for (const std::wstring& k : nextStage)
@@ -115,6 +118,7 @@ inline std::vector<std::vector<std::wstring>> StageApplyReplacedGroups(std::vect
         std::erase_if(set, placed);
     std::erase_if(recent, [](const auto& set) { return set.empty(); });
     recent.insert(recent.begin(), added.begin(), added.end());
+    StageJoinSameApps(recent);
     stage = std::move(next);
     return added;
 }

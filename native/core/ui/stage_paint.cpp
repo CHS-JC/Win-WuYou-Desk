@@ -201,8 +201,8 @@ void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fad
         c.Continue();
     const float rv = Reveal(std::max(index, 0), c.now);
     const float opacity = e.appear * std::clamp(rv * 1.6f, 0.f, 1.f);
-    // A card whose pictures are all on their way in (or out) shows once they are there.
-    if (opacity < 0.004f || std::ranges::all_of(e.windows, [&](HWND h) { return Flying(h); }))
+    // A card whose pictures are all on their way in (or out, or carried) shows once they are there.
+    if (opacity < 0.004f || std::ranges::all_of(e.windows, [&](HWND h) { return Flying(h) || Carried(h); }))
         return;
     const D2D1_RECT_F box = Box(e);
     const float cx = (box.left + box.right) / 2, cy = (box.top + box.bottom) / 2;
@@ -221,7 +221,7 @@ void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fad
     bool hasFront = false;
     for (size_t j = e.windows.size(); j-- > 0;) {
         HWND h = e.windows[j];
-        if (Flying(h))
+        if (Flying(h) || Carried(h))
             continue;
         auto parked = parked_.find(h);
         std::wstring key;
@@ -285,8 +285,48 @@ bool StageManager::StepFlight(Canvas& c, Flight& f)
     return f.toStrip ? t >= 1 : over >= kFlightFadeMs;
 }
 
+float StageManager::CarryLift() const
+{
+    const RECT zone = Zone();
+    const float s = PopupScale(WorkArea());
+    const float off = float(onRight_ ? zone.left - carryAt_.x : carryAt_.x - zone.right) / s;
+    return SmoothStep(-40.f, 160.f, off);
+}
+
+// A card carried out of the strip: where window j's picture is, under the pointer (flight DIP). It
+// turns to the eye and grows a little as it leaves the strip.
+StageManager::Pose StageManager::CarryPose(size_t j, const WindowPicture& p) const
+{
+    const MONITORINFO mi = MonitorInfo();
+    const float s = PopupScale(mi.rcWork), dir = onRight_ ? -1.f : 1.f, lift = CarryLift(), k = 1 + 0.14f * lift;
+    Pose pose;
+    pose.cx = pose.ox = float(carryAt_.x - mi.rcMonitor.left) / s - carryGrab_.x;
+    pose.cy = pose.oy = float(carryAt_.y - mi.rcMonitor.top) / s - carryGrab_.y;
+    pose.angle = dir * kTilt * (1 - lift);
+    pose.z = -kStackZ * float(j);
+    const float f = std::min(kBoxW / float(p.width), kBoxH / float(p.height)) * std::pow(0.93f, float(j)) * k;
+    const float w = float(p.width) * f, h = float(p.height) * f;
+    const float x = pose.cx - w / 2 + dir * kStackDx * k * float(j), y = pose.cy - h / 2 - kStackDy * k * float(j);
+    pose.rect = D2D1::RectF(x, y, x + w, y + h);
+    return pose;
+}
+
+void StageManager::PaintCarry(Canvas& c)
+{
+    if (!carrying_)
+        return;
+    for (size_t j = carryWindows_.size(); j-- > 0;) {
+        const HWND h = carryWindows_[j];
+        auto parked = parked_.find(h);
+        std::wstring key;
+        auto p = parked != parked_.end() ? PictureOf(h, parked->second.key, key) : nullptr;
+        if (p && p->ok && p->width > 0 && p->height > 0)
+            DrawPicture(c, *p, key, CarryPose(j, *p), 1, 1 + 0.6f * CarryLift()); // lifted: a deeper shadow
+    }
+}
+
 // The pictures in flight, over everything: into the strip (the card shows them once they land) or
-// back to their windows' places (the windows come up under them, then they fade).
+// back to their windows' places (the windows come up under them, then they fade); and a card carried.
 void StageManager::PaintFlights(Canvas& c)
 {
     const bool drew = !flights_.empty();
@@ -312,9 +352,10 @@ void StageManager::PaintFlights(Canvas& c)
     }
     if (ended && flights_.empty() && shrinkAfterFlight_)
         ScheduleOldLargeShrinks();
+    PaintCarry(c);
     if (!flights_.empty() || drew) {
         c.Continue();
-    } else {
+    } else if (!carrying_) {
         // Clicks go through until the next flight; the layer goes if none comes for a while.
         HRGN none = CreateRectRgn(0, 0, 0, 0);
         if (!SetWindowRgn(flight_.Hwnd(), none, FALSE))
@@ -326,6 +367,17 @@ void StageManager::PaintFlights(Canvas& c)
 void StageManager::Paint(Canvas& c)
 {
     const bool moving = Animate(c.now);
+    // A window of the stage held over the strip, off its cards: the strip lights up, where it will wait.
+    const float out = outCue_.Step(dragOut_ && shown_, c.now);
+    if (outCue_.moving)
+        c.Continue();
+    if (out > 0.004f && !entries_.empty()) {
+        const D2D1_RECT_F first = Box(entries_.front()), last = Box(entries_.back());
+        const D2D1_RECT_F column = D2D1::RectF(first.left - 14, std::min(first.top, last.top) - 14, first.right + 14, std::max(first.bottom, last.bottom) + 28);
+        const D2D1_COLOR_F& a = c.theme.accent;
+        c.Fill(column, 18, D2D1::ColorF(a.r, a.g, a.b, 0.10f * out));
+        c.Stroke(column, 18, D2D1::ColorF(a.r, a.g, a.b, 0.75f * out), 2.f);
+    }
     for (Entry& e : leaving_)
         PaintEntry(c, e, -1, false);
     // More sets than the strip holds (the wheel pages through them): the last card blurs more and

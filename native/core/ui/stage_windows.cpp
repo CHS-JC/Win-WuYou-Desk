@@ -93,7 +93,7 @@ void StageManager::SetTransitions(HWND h, bool on)
     DwmSetWindowAttribute(h, DWMWA_TRANSITIONS_FORCEDISABLED, &off, sizeof(off));
 }
 
-// Each window waits on a card of its own: keyed by its app's key and itself ('|' is in neither an
+// Each window has a key of its own (its app's card stacks them): its app's key and itself ('|' is in neither an
 // app's path nor its AUMID).
 std::wstring StageManager::WindowKey(const std::wstring& app, HWND h)
 {
@@ -132,6 +132,13 @@ void StageManager::ActionWorker()
         if (!IsIconic(a.window) || !IsWindowEnabled(a.window) || IsZoomed(a.window) || !GetWindowPlacement(a.window, &wp) ||
             (wp.flags & WPF_RESTORETOMAXIMIZED))
             continue;
+        if (a.kind == Action::Kind::Shift) {
+            OffsetRect(&wp.rcNormalPosition, a.to.left - a.frame.left, a.to.top - a.frame.top);
+            wp.showCmd = SW_SHOWMINNOACTIVE;
+            wp.flags = 0;
+            SetWindowPlacement(a.window, &wp);
+            continue;
+        }
         RECT frame = a.frame;
         if (IsRectEmpty(&frame)) {
             frame = wp.rcNormalPosition;
@@ -158,6 +165,37 @@ StageManager::Set StageManager::SetOf(const std::wstring& key) const
         if (HasKey(set, key))
             return set;
     return Set{key};
+}
+
+StageManager::Set StageManager::WithAppWindows(const Set& keys) const
+{
+    if (oneAtATime_ || keys.empty())
+        return keys;
+    Set out = keys;
+    for (const TaskItem& t : items_) {
+        if (t.windows.empty() || HasKey(out, t.key) || !StageHasApp(keys, AppKeyOf(t.key)))
+            continue;
+        const HWND h = t.windows.front(); // items_ are window by window
+        BOOL here = TRUE;
+        if (desktops_ && SUCCEEDED(desktops_->IsWindowOnCurrentVirtualDesktop(h, &here)) && !here)
+            continue; // on another virtual desktop: it stays there
+        // Waiting in the strip, or up on this screen; not one the user minimized (it stays down).
+        if (parked_.contains(h) || (IsWindowVisible(h) && !IsIconic(h) && OnMonitor(h, monitor_) && !Transient(h)))
+            out.push_back(t.key);
+    }
+    return out;
+}
+
+std::unordered_map<HWND, StageManager::Pose> StageManager::CardPoses(const Set& keys, HWND skip)
+{
+    std::unordered_map<HWND, Pose> poses;
+    for (const Entry& e : entries_)
+        for (HWND h : e.windows) {
+            const auto parked = parked_.find(h);
+            if (Pose pose; h != skip && parked != parked_.end() && HasKey(keys, parked->second.key) && StripPose(h, pose))
+                poses[h] = pose;
+        }
+    return poses;
 }
 
 void StageManager::RemoveKeysFromRecent(const Set& keys)
@@ -436,7 +474,8 @@ bool StageManager::AdoptMinimized()
         std::erase(stage_, k);
     RemoveKeysFromRecent(gone);
     for (const std::wstring& k : gone)
-        recent_.insert(recent_.begin(), Set{k}); // each on a card of its own
+        recent_.insert(recent_.begin(), Set{k}); // on its app's card (StageJoinSameApps), or one of its own
+    StageJoinSameApps(recent_);
     FlyAdopted(flyIn);
     const bool hasPicture = std::ranges::any_of(flyIn, [&](HWND h) { return Flying(h); });
     if (hasPicture)
@@ -579,6 +618,7 @@ void StageManager::Prune(const std::wstring& keep)
         }
         return false;
     });
+    std::erase_if(home_, [&](const auto& kv) { return !parked_.contains(kv.first); }); // came back some other way: where it is
     for (Set& set : recent_)
         std::erase_if(set,
                       [&](const std::wstring& k) { return k != keep && std::ranges::none_of(parked_, [&](const auto& kv) { return kv.second.key == k; }); });
@@ -706,6 +746,16 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
             return IsZoomed(m.second) || (IsIconic(m.second) && GetWindowPlacement(m.second, &wp) && (wp.flags & WPF_RESTORETOMAXIMIZED));
         }))
         onCoverSoon(monitor_);
+    // Dragged to the strip: back to where they were taken from (before the flights aim at their places).
+    for (const auto& [seq, h] : mine)
+        if (auto home = home_.find(h); home != home_.end()) {
+            Parked& p = parked_[h];
+            if (IsIconic(h) && !EqualRect(&p.frame, &home->second)) {
+                EnqueueAction({Action::Kind::Shift, h, p.frame, {}, {}, false, home->second});
+                p.frame = home->second;
+            }
+            home_.erase(home);
+        }
     // Kept out of the strip's band: they come back beside it.
     if (moveBeside)
         for (const auto& [seq, h] : mine)

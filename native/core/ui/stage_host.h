@@ -68,6 +68,7 @@ private:
     bool autoHide_ = false;
     bool minimizeToStrip_ = false;
     bool dragMerge_ = true;
+    bool oneAtATime_ = false;
     bool avoid_ = true;
     bool closeButton_ = true;
     bool scrollWrap_ = true;

@@ -137,7 +137,8 @@ internal sealed partial class BarSettings
     public bool StageOuterEdge { get; set; }           // place each side-by-side display's strip on its outer edge
     public bool StageAutoHide { get; set; }            // the strip only comes out while the pointer rests on its edge
     public bool StageMinimize { get; set; }            // a window minimized on the stage goes to the strip (off unless chosen)
-    public bool StageDragMerge { get; set; } = true;   // a window released over a group in the strip joins it
+    public bool StageDragMerge { get; set; } = true;   // a window released over a group in the strip joins it; beside the cards, leaves its set
+    public bool StageOneAtATime { get; set; }          // one window of each app on the stage, the others on its card (macOS's One at a Time)
     public bool StageAvoid { get; set; } = true;       // always shown, a window taking the stage over the strip moves beside it
     public bool StageCloseButton { get; set; } = true; // a card in the strip shows a close button under the pointer
     public bool StageScrollWrap { get; set; } = true;  // scrolling the strip wraps past the last card back to the first
@@ -252,7 +253,7 @@ internal sealed partial class BarSettings
         WidgetsOnRight == o.WidgetsOnRight && WidgetBackdrop == o.WidgetBackdrop &&
         StageManager == o.StageManager && StageDisplayMode == o.StageDisplayMode && StageOnRight == o.StageOnRight && StageOuterEdge == o.StageOuterEdge &&
         StageAutoHide == o.StageAutoHide && StageMinimize == o.StageMinimize &&
-        StageDragMerge == o.StageDragMerge && StageCloseButton == o.StageCloseButton &&
+        StageDragMerge == o.StageDragMerge && StageOneAtATime == o.StageOneAtATime && StageCloseButton == o.StageCloseButton &&
         StageScrollWrap == o.StageScrollWrap && StageNotFullscreen == o.StageNotFullscreen &&
         StageAvoid == o.StageAvoid &&
         StageExcluded.SequenceEqual(o.StageExcluded, StringComparer.OrdinalIgnoreCase) && WidgetMaterial == o.WidgetMaterial &&
