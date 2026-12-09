@@ -561,8 +561,13 @@ void GenieMinimize::SetEnabled(bool on)
     }
     ANIMATIONINFO ai{sizeof(ai)};
     const bool windowsAnimates = !SystemParametersInfoW(SPI_GETANIMATION, sizeof(ai), &ai, 0) || ai.iMinAnimate != 0;
-    // Off, a window that goes down without the genie (not held yet) simply vanishes: worth knowing in a report.
-    Log(L"genie: %s (Windows' own minimize animation %s)", on ? L"on" : L"off", windowsAnimates ? L"on" : L"off");
+    BOOL effects = TRUE;
+    const bool effectsOn = !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &effects, 0) || effects;
+    // Off, a window that goes down without the genie (not held yet) simply vanishes, and windows open, close,
+    // maximize and restore in one frame (Windows' own animations, which Atrium leaves to Windows): worth
+    // knowing in a report.
+    Log(L"genie: %s (Windows' own window animations %s, animation effects %s)", on ? L"on" : L"off", windowsAnimates ? L"on" : L"off",
+        effectsOn ? L"on" : L"off");
 }
 
 void GenieMinimize::SetTiming(double flightMs, double dissolveMs)
@@ -580,6 +585,19 @@ void GenieMinimize::AcquireTransitions(HWND window) { transitionLeases_.Acquire(
 void GenieMinimize::ReleaseTransitions(HWND window, bool restoreAttribute)
 {
     transitionLeases_.Release(window, restoreAttribute, [](HWND h) { return IsWindow(h) != FALSE; }, SetTransitionsDisabled);
+}
+
+void GenieMinimize::Quiet(HWND window, bool on)
+{
+    if (on) {
+        AcquireTransitions(window);
+        return;
+    }
+    ReleaseTransitions(window, true);
+    // Up now, and no hold of the genie's on it: its own animations (maximize, restore, close), whatever they were
+    // while it was down (Stage Manager turns them off for a window it puts away).
+    if (!transitionLeases_.Contains(window) && IsWindow(window) && !IsIconic(window))
+        SetTransitionsDisabled(window, false);
 }
 
 void GenieMinimize::Release(HWND window, bool restoreTransitions)

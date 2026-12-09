@@ -1,10 +1,12 @@
 // Alt+Tab, Atrium's (SwitchKey, altTabSwitcher). The open windows, most recently used first, in a piece of
-// glass in the middle of the screen: each one live (a DWM thumbnail) under its app's icon and title. The
+// glass in the middle of the screen: each one as it looks (a DWM thumbnail; minimized, as it last looked;
+// with none from DWM, the picture the genie or Stage Manager kept of it) under its app's icon and title. The
 // choice is a plate that glides from card to card; resting on one peeks at its window (windowPeek). Letting
-// Alt go, the chosen window's picture flies from its card to the window's place, the window comes to the
-// front under it and the picture goes; one minimized (or waiting in Stage Manager's strip) comes back as the
-// Dock or the strip brings it. A quick Alt+Tab shows no glass: the window comes to the front at once, and
-// the one that was in front fades away over it instead of vanishing.
+// Alt go, the chosen window's picture grows from its card to the window's place, the window comes to the
+// front under it and the picture goes; a minimized one too (it comes up under its picture, Windows' own
+// animation off), never out of the Dock. A quick Alt+Tab shows no glass: the window comes to the front at
+// once, and the one that was in front fades away over it instead of vanishing; a minimized one grows into its
+// place out of nothing.
 #pragma once
 
 #include "icon_image.h"
@@ -13,11 +15,14 @@
 #include "ui/surface.h"
 #include "ui/switcher_layout.h"
 #include "ui/window_peek.h"
+#include "ui/window_snapshot.h"
 
 #include <dwmapi.h>
 
 #include <functional>
+#include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace atrium {
@@ -40,15 +45,27 @@ public:
     void Foreground(HWND window);        // a window came to the front: first in the order
     void SetPeek(bool on);
     void Stop(); // Alt+Tab given back to Windows: an open switcher goes, nothing switched
+    // A window's picture as it last looked, kept by the genie or Stage Manager: shown on its card when DWM
+    // gives no live one (and flown from it). None: its app's icon.
+    void SetPictures(std::function<std::shared_ptr<const WindowPicture>(HWND)> pictures) { pictures_ = std::move(pictures); }
+    // `quiet(window, true)`: Windows' own animations off for a window this brings back from minimized (its picture
+    // grows to its place, then the window comes up under it at once); `false`: back as they were.
+    void SetQuiet(std::function<void(HWND, bool)> quiet) { quiet_ = std::move(quiet); }
 
 private:
     struct Card {
         HWND window = nullptr;
         std::wstring key, title; // the window's title, else its app's name
-        IconImage icon;
+        IconImage icon, bigIcon; // the title row's; the one standing in for a picture (as large as drawn)
+        int bigIconPx = 0;
         bool iconic = false;
         HTHUMBNAIL thumb = nullptr;
+        int tries = 0;          // DwmRegisterThumbnail attempts (again as the glass refreshes, a few times)
         RECT source{};          // the window as it looks, in the thumbnail's px
+        RECT place{};           // where the window is, or comes back to if minimized, screen px
+        float aspect = 1.6f;    // its width over its height there
+        std::shared_ptr<const WindowPicture> still; // no live picture: the one last kept of it
+        bool stillAsked = false;
         D2D1_RECT_F rect{};     // where it goes, content DIP
         float x = 0, y = 0, vx = 0, vy = 0; // where it is (its top left gliding there as others go)
         RECT shown{};           // its picture's last place, screen px
@@ -60,10 +77,14 @@ private:
         HWND picture = nullptr; // whose picture
         HWND raise = nullptr;   // the window that comes to the front
         HTHUMBNAIL thumb = nullptr;
+        std::shared_ptr<const WindowPicture> still; // drawn instead when DWM gives no live picture
         RECT source{};
         D2D1_RECT_F from{}, to{}; // screen px
         bool grow = false, raised = false;
-        double start = 0, raisedAt = 0;
+        bool fadeIn = false;  // comes out of nothing at its place (a quick switch to a minimized window)
+        bool restore = false; // its window is minimized: it comes up under the picture, its animations off (quiet_)
+        bool quiet = false;   // quiet_ was asked: given back as the flight ends
+        double start = 0, raisedAt = 0, upAt = -1; // upAt: its window seen up under it (restore)
         int frames = 0;
     };
 
@@ -75,32 +96,43 @@ private:
     void Cancel();
     void CloseChosen();
     void ShowGlass();
+    void AttachPictures(); // live pictures (DWM thumbnails) on the cards, else the ones kept (pictures_)
     void CloseGlass(); // the glass goes; its pictures with it
     void Layout(); // the cards' places and the glass's (on the screen of the window in front)
     void Refresh(); // cards of windows gone (closed, Delete) go, the rest glide together
     void Paint(Canvas& c);
     bool UpdateThumbs(double now); // true: still coming
+    float Appear(size_t index, double now) const; // how far card `index`'s picture has come, 0..1
+    D2D1_RECT_F PictureRect(const Card& card, float k) const; // its picture on its card, content DIP, `k` its scale
     bool Message(UINT m, WPARAM w, LPARAM l, LRESULT& result);
     int CardAt(POINT content) const;
     std::vector<Card> Collect();
 
     void FlyFromCard(size_t index);
     void FadeOver(HWND front, HWND target);
+    void ComeUp(HWND target); // a quick switch to a minimized window: it grows into its place out of nothing
     bool StartFlight(Flight f, RECT layer);
     void PaintFlight(Canvas& c);
     void EndFlight();
+    void Land(Flight& f);    // the flight is over its window's place: the window comes up (to the front) under it
+    void ReleaseQuietLate(); // quietLate_'s own animations back
     static void Raise(HWND window);
 
     Surface glass_, layer_;
     WindowPeek peek_;
     std::function<std::vector<SwitchWindow>()> windows_;
     std::function<IconImage(const std::wstring&, int)> icon_;
+    std::function<std::shared_ptr<const WindowPicture>(HWND)> pictures_;
+    std::function<void(HWND, bool)> quiet_;
+    HWND quietLate_ = nullptr; // a cut-short flight's window: its own animations back once it is up (kQuietTimer)
+    std::unordered_set<HWND> noThumbLogged_;
     std::vector<HWND> recent_; // most recently in front first
     std::vector<Card> cards_;
     size_t chosen_ = 0;
     HWND front_ = nullptr; // in front as switching began
     bool active_ = false, shown_ = false, peekOn_ = true;
     double readyAt_ = 0; // the glass is out: the pictures come
+    double shownAt_ = 0; // the glass was shown (the pictures come a moment after, should onReady not come)
     struct Plate {
         float x = 0, y = 0, vx = 0, vy = 0, w = 0, h = 0;
         bool set = false;

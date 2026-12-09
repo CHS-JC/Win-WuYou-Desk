@@ -41,6 +41,8 @@ public:
     void PrimeCover(HWND window);
     // The bar's click on a window waiting in a strip: its set comes back, flying out of its card. False: not one.
     bool BringBack(HWND window);
+    // The picture a stage keeps of `window`, if any (StageManager::KeptPicture).
+    std::shared_ptr<const WindowPicture> KeptPicture(HWND window) const;
     void Update(const std::vector<TaskItem>& items);
     void OpenInCurrentGroup(const std::wstring& app, const std::function<void()>& launch = nullptr, HMONITOR targetMonitor = nullptr);
     int StageSideOnMonitor(HMONITOR monitor) const;

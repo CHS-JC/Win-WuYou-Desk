@@ -296,6 +296,14 @@ void StageHost::PrimeCover(HWND window)
         stage->PrimeCover(stage->OwnsMinimize(window) ? window : nullptr);
 }
 
+std::shared_ptr<const WindowPicture> StageHost::KeptPicture(HWND window) const
+{
+    for (const auto& stage : stages_)
+        if (auto picture = stage->KeptPicture(window))
+            return picture;
+    return nullptr;
+}
+
 bool StageHost::BringBack(HWND window)
 {
     if (!Active())
