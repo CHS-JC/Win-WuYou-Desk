@@ -49,6 +49,9 @@
                     <local:ToggleTile x:Name="PeekSwitch" Title="Peek at windows" SwitchName="Peek at windows"
                                       Toggled="OnPeekToggled"
                                       Note="Rest the pointer on a window's picture in the bar's preview to see that window where it is, with the other windows faded." />
+                    <local:ToggleTile x:Name="AltTabSwitch" Title="Switch windows with Alt+Tab" SwitchName="Switch windows with Alt+Tab"
+                                      Toggled="OnAltTabToggled"
+                                      Note="Alt+Tab shows Atrium's switcher: your windows live, side by side, and the one you choose flies into place. Apps running as administrator and full-screen games keep Windows' own switcher." />
                     <local:ToggleTile x:Name="HideBannersSwitch" Title="Hide system banners" SwitchName="Hide system banners"
                                       Toggled="OnHideBannersToggled"
                                       Note="Turns on Windows' Do Not Disturb; notifications still appear as Atrium cards. Restored when turned off or Atrium quits." />

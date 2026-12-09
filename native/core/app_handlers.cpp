@@ -25,12 +25,14 @@
 #include "shell/update_checker.h"
 #include "shell/usb_volume.h"
 #include "shell/wechat_source.h"
+#include "shell/switch_key.h"
 #include "shell/win_key.h"
 #include "ui/control_center.h"
 #include "ui/desktop_widgets.h"
 #include "ui/ime_bubble.h"
 #include "ui/menu_bar.h"
 #include "ui/notifications.h"
+#include "ui/window_switcher.h"
 #include "ui/start_menu.h"
 #include "ui/tray_panel.h"
 #include "win32_path.h"
@@ -654,6 +656,10 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
     case WM_ATRIUM_AGENT_DROP_FILES: HandleAgentDropFilesMessage(l); return true;
     case WM_LISTENER_ACCESS: ApplyShellSettings(g_app.displaySettings); return true;
     case WM_GAME_WATCH: SyncGamePause(); return true;
+    case WM_SWITCH_KEY:
+        if (g_app.switcher && g_app.switchKey)
+            g_app.switcher->Command(SwitchCommand(w));
+        return true;
     default: return false;
     }
 }

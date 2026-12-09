@@ -175,6 +175,7 @@ struct Settings {
     bool genieMinimize = false;      // windows minimize into their bar icon with the genie effect
     std::wstring genieSpeed = L"normal"; // fastest | fast | normal | slow
     bool windowPeek = true;          // resting on a window's picture in the bar's preview shows that window, the others veiled
+    bool altTabSwitcher = true;      // Alt+Tab opens Atrium's switcher (ui/window_switcher.h) instead of Windows'
     bool hideBanners = true;         // Do Not Disturb: no system banners, the notifications still become cards (with access to them)
     bool winKeyStart = false;        // the Windows key alone opens Atrium's start menu instead of Windows'
     bool winNumbers = false;         // Win + 1..9, 0 open the bar's apps
