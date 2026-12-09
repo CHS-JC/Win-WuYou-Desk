@@ -378,6 +378,16 @@ void Bar::Raise()
 {
     SetWindowPos(visual_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     SetWindowPos(input_, visual_, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    KeepGenieOverlayOnTop();
+}
+
+// A window pouring into a bar is drawn over the bar, as macOS draws it over the Dock: a bar raised again
+// (shown for the flight, or back over another topmost window) does not cover it. One coming out of a bar
+// lies under it (Bar::SetGenieOverBars), and a bar raised goes over it.
+void Bar::KeepGenieOverlayOnTop()
+{
+    if (genieOverlayOnTop_ && IsWindowVisible(genieOverlayOnTop_))
+        SetWindowPos(genieOverlayOnTop_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }
 
 Bar::TopWindowScan Bar::ScanAboveVisual(const RECT& area, HWND tray, bool allowFullscreenRaise) const
@@ -431,6 +441,8 @@ void Bar::PlaceWindows(const RECT& win, bool shown)
     SetWindowPos(visual_, HWND_TOPMOST, win.left, win.top, win.right - win.left, win.bottom - win.top, SWP_NOACTIVATE | show | visualZ);
     // Input window right below the visual one, region = the rounded shape.
     SetWindowPos(input_, visual_, win.left, win.top, win.right - win.left, win.bottom - win.top, SWP_NOACTIVATE | show);
+    if (canRaise)
+        KeepGenieOverlayOnTop();
     applied_ = win;
     appliedVisible_ = shown;
     if (becomingVisible)

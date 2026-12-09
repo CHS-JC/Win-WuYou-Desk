@@ -345,8 +345,7 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
 {
     pictureCache_.SetMaxBytes(kPictureBudget);
     surface_.SetGlassless(true);
-    surface_.SetUnderGlass(true);
-    surface_.SetRegionNone(); // under the bars, over every window, and out of the way until something pours
+    surface_.SetRegionNone(); // out of the way until something pours
     surface_.paint = [this](Canvas& c) { Paint(c); };
     surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT&) {
         if (m == WM_TIMER && w == kWatchTimer) {
@@ -680,8 +679,10 @@ void GenieMinimize::Arm(const RECT& frame)
         if (!EqualRect(&now, &bounds))
             surface_.Move(bounds, true);
     }
-    // Under the bars, as the hardware layer (PlaceOverlay).
-    SetWindowPos(surface_.Hwnd(), under_ ? under_() : HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    // Over the bars or under them, as the hardware layer (PlaceOverlay).
+    const bool over = std::ranges::any_of(flights_, [](const Flight& f) { return !f.restore && !f.restoreDue; });
+    surface_.SetUnderGlass(!over);
+    SetWindowPos(surface_.Hwnd(), over || !under_ ? HWND_TOPMOST : under_(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     SetTimer(surface_.Hwnd(), kIdleTimer, kIdleMs, nullptr);
 }
 
@@ -1059,14 +1060,23 @@ void GenieMinimize::OpenGate(uint32_t seq) const
         SetEvent(gate_->released);
 }
 
-void GenieMinimize::PlaceOverlay(const RECT& bounds)
+void GenieMinimize::PlaceOverlay(const RECT& bounds, bool over)
 {
-    // Under the bars, as the window it draws lies under them, over every other window: the whole picture in one
-    // layer, which pours out from behind the bar's glass and into it, never shown in front of a bar that then
-    // comes over the window again. A bar raised later goes over it by itself.
+    // The whole picture in one layer, never split at a bar's edge. Going into its icon: over everything, the
+    // bars too, as macOS draws the genie over the Dock (a bar raised again puts it back on top,
+    // Bar::KeepGenieOverlayOnTop). Coming out: under the bars, as the window it becomes lies under them, over
+    // every other window; it pours out from behind the bar's glass, never shown in front of a bar that then
+    // comes over the window again (a bar raised later goes over it by itself).
+    if (hardwareHost_)
+        hardwareHost_->SetGenieOverBars(over);
     if (hwOverlay_)
-        SetWindowPos(hwOverlay_, under_ ? under_() : HWND_TOPMOST, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
+        SetWindowPos(hwOverlay_, over || !under_ ? HWND_TOPMOST : under_(), bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
                      SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+bool GenieMinimize::PoursIn() const
+{
+    return std::ranges::any_of(hwFlights_, [](const HardwareFlight& f) { return !f.isRestore || f.turned; });
 }
 
 void GenieMinimize::Prime(HWND window)
@@ -1086,11 +1096,12 @@ void GenieMinimize::Prime(HWND window)
     if (!hwOverlay_ || IsRectEmpty(&bounds))
         return;
     KillTimer(hwOverlay_, kHwIdleTimer);
-    PlaceOverlay(bounds);
+    PlaceOverlay(bounds, true); // for a minimize
     primed_ = window;
     primedPicture_ = hit->pictureId;
     primedBounds_ = bounds;
     GenieSceneSnapshot scene{0, hardwareEpoch_, hwOverlay_, bounds, {}};
+    scene.overBars = true;
     scene.primes.push_back(GenieFlightDraw{0, hit->pictureId, std::shared_ptr<const IconImage>(hit->picture, &hit->picture->image), hit->picture->width,
                                            hit->picture->height, kPicturePad, hit->frame, *to, GenieFlightPhase::CoverWait});
     hardwareHost_->SubmitGenieFlights(std::move(scene));
@@ -1384,10 +1395,12 @@ void GenieMinimize::PublishHardwareFlights()
             SetTimer(hwOverlay_, kHwIdleTimer, kIdleMs, nullptr);
         return;
     }
-    PlaceOverlay(bounds);
+    const bool over = PoursIn();
+    PlaceOverlay(bounds, over);
 
     const std::vector<GenieFlightFrame> frames = stateMachine_.ActiveFrames();
     GenieSceneSnapshot scene{0, hardwareEpoch_, hwOverlay_, bounds, {}};
+    scene.overBars = over;
     scene.flights.reserve(hwFlights_.size());
     for (HardwareFlight& hf : hwFlights_) {
         const auto frameIt = std::ranges::find_if(frames, [&](const GenieFlightFrame& fr) { return fr.id == hf.id; });
