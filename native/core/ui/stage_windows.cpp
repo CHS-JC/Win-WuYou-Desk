@@ -124,8 +124,12 @@ void StageManager::ActionWorker()
         }
         if (!IsWindow(a.window))
             continue;
-        if (a.kind != Action::Kind::MoveBeside) {
+        if (a.kind == Action::Kind::Activate || a.kind == Action::Kind::ShowQuietly) {
             a.kind == Action::Kind::Activate ? TaskModel::ActivateWindowDirect(a.window) : ShowQuietly(a.window);
+            continue;
+        }
+        if (a.kind == Action::Kind::Place) {
+            PlaceDown(a.window, a.to);
             continue;
         }
         WINDOWPLACEMENT wp{sizeof(wp)};
@@ -157,6 +161,27 @@ void StageManager::ActionWorker()
         wp.flags = 0;
         SetWindowPlacement(a.window, &wp);
     }
+}
+
+// A window down comes back as an ordinary window with its frame at `to` (screen px): its placement is of the
+// whole window, the invisible resize borders on its sides and bottom included, in its work area's coordinates.
+void StageManager::PlaceDown(HWND window, const RECT& to)
+{
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    if (!IsIconic(window) || !IsWindowEnabled(window) || !GetWindowPlacement(window, &wp))
+        return;
+    const UINT dpi = GetDpiForWindow(window);
+    const int b = (GetWindowLongPtrW(window, GWL_STYLE) & WS_THICKFRAME) ?
+                      GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) :
+                      0;
+    RECT r{to.left - b, to.top, to.right + b, to.bottom + b};
+    MONITORINFO mi{sizeof(mi)};
+    if (!(GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) && GetMonitorInfoW(MonitorFromRect(&to, MONITOR_DEFAULTTONEAREST), &mi))
+        OffsetRect(&r, mi.rcMonitor.left - mi.rcWork.left, mi.rcMonitor.top - mi.rcWork.top);
+    wp.rcNormalPosition = r;
+    wp.showCmd = SW_SHOWMINNOACTIVE;
+    wp.flags = 0; // not back to maximized
+    SetWindowPlacement(window, &wp);
 }
 
 StageManager::Set StageManager::SetOf(const std::wstring& key) const
@@ -373,22 +398,18 @@ bool StageManager::CoverMinimize(HWND window, std::function<void()> release)
         !(up_.contains(window) || InStage(window)) || parked_.contains(window) || Flying(window))
         return false;
     RECT frame{};
-    if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame))) && !GetWindowRect(window, &frame))
-        return false;
-    std::wstring key;
-    for (const TaskItem& t : items_)
-        if (std::ranges::find(t.windows, window) != t.windows.end())
-            key = t.key;
     std::wstring cacheKey;
-    auto picture = key.empty() ? nullptr : PictureOf(window, key, cacheKey);
-    if (!picture || !picture->ok || picture->width <= 0 || picture->height <= 0 || !cacheKey.starts_with(L"stage|w|"))
-        return false;
-    // Of another shape (resized since it was taken): it would not cover the window.
-    const float aspect = float(frame.right - frame.left) / float(std::max<LONG>(1, frame.bottom - frame.top));
-    if (std::abs(float(picture->width) / float(picture->height) - aspect) > 0.03f * aspect) {
-        Log(L"stage: %s minimized with no picture of it as it is", key.c_str());
+    auto picture = CoverPicture(window, frame, cacheKey);
+    if (!picture) {
+        Log(L"stage: %p minimized with no picture of it as it is", window);
         return false;
     }
+    // Drawn ahead (PrimeCover) where it is: the layer shows it as it comes up, no frame to wait for.
+    const bool primed = primed_ == window && primedPicture_ == picture && EqualRect(&primedFrame_, &frame);
+    if (primedShown_ == window)
+        primedShown_ = nullptr; // its own cover, as this flight's first frame draws it: seen at once
+    primed_ = nullptr;
+    primedPicture_ = nullptr;
     restoring_.erase(window); // just picked or not: it goes now
     up_[window] = frame;      // where it comes back to
     SetTransitions(window, false);
@@ -404,7 +425,7 @@ bool StageManager::CoverMinimize(HWND window, std::function<void()> release)
     SetLarge(f);
     flights_.push_back(std::move(f));
     Launch();
-    Log(L"stage: %s covered for its minimize", key.c_str());
+    Log(L"stage: %p covered for its minimize%s", window, primed ? L" (drawn ahead)" : L"");
     return true;
 }
 
@@ -434,15 +455,54 @@ void StageManager::RunReleases()
         release();
 }
 
-void StageManager::PrimeLayer()
+void StageManager::PrimeCover(HWND window)
 {
-    if (flight_.Visible() || !flights_.empty())
+    if (window && (!minimizeToStrip_ || !Active() || carrying_ || !IsWindow(window) || IsIconic(window) || parked_.contains(window) || Flying(window) ||
+                   !(up_.contains(window) || InStage(window))))
+        window = nullptr;
+    RECT frame{};
+    std::wstring cacheKey;
+    auto picture = window ? CoverPicture(window, frame, cacheKey) : nullptr;
+    if (!picture)
+        window = nullptr;
+    if (window == primed_ && picture == primedPicture_ && EqualRect(&frame, &primedFrame_) && (!window || flight_.Visible()))
         return;
-    Launch(); // nothing to draw: its first paint lets clicks through again and starts its idle timer
+    primed_ = window;
+    primedPicture_ = std::move(picture);
+    primedKey_ = std::move(cacheKey);
+    primedFrame_ = frame;
+    if (!flights_.empty() || carrying_)
+        return; // the layer is busy and seen: a cover drawn on it now would show
+    if (window && !flight_.Visible())
+        Launch(false);
+    else if (flight_.Visible())
+        flight_.Invalidate();
+}
+
+std::shared_ptr<const WindowPicture> StageManager::CoverPicture(HWND window, RECT& frame, std::wstring& cacheKey)
+{
+    if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame))) && !GetWindowRect(window, &frame))
+        return nullptr;
+    std::wstring key;
+    for (const TaskItem& t : items_)
+        if (std::ranges::find(t.windows, window) != t.windows.end())
+            key = t.key;
+    auto picture = key.empty() ? nullptr : PictureOf(window, key, cacheKey);
+    if (!picture || !picture->ok || picture->width <= 0 || picture->height <= 0 || !cacheKey.starts_with(L"stage|w|"))
+        return nullptr;
+    // Of another shape (resized since it was taken): it would not cover the window.
+    const float aspect = float(frame.right - frame.left) / float(std::max<LONG>(1, frame.bottom - frame.top));
+    if (std::abs(float(picture->width) / float(picture->height) - aspect) > 0.03f * aspect)
+        return nullptr;
+    return picture;
 }
 
 void StageManager::FlightShown()
 {
+    if (revealOnPresent_ && flightsPainted_) {
+        Reveal(); // seen from DWM's next frame on: the windows go down with the frame after
+        return;
+    }
     for (Flight& f : flights_)
         if (f.down && f.drawn)
             GoDown(f);
@@ -602,8 +662,6 @@ void StageManager::KeepPicture()
     const bool hasPicture = it != pictures_.end() && it->second.picture && it->second.picture->ok;
     const int misses = it == pictures_.end() ? 0 : it->second.misses;
     const ULONGLONG age = it == pictures_.end() || it->second.taken == 0 ? ULLONG_MAX : now - it->second.taken;
-    if (titleBar && hasPicture)
-        PrimeLayer(); // its minimize covers it with no wait for the layer's slow first frame
     if (!ShouldTakeStagePicture(hasPicture, titleBar, misses, now - frontSince_, age))
         return;
     pictures_[root].taken = now; // asked for: not again meanwhile

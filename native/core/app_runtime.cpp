@@ -605,7 +605,11 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     };
     g_app.stage->underBars = UnderBars;
     g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget, [](HWND window) { return g_app.stage && g_app.stage->OwnsMinimize(window); });
-    g_app.genie->SetHandOff([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverMinimize(window, std::move(release)); });
+    g_app.genie->SetHandOff([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverMinimize(window, std::move(release)); },
+                            [](HWND window) {
+                                if (g_app.stage)
+                                    g_app.stage->PrimeCover(window);
+                            });
     g_app.genie->SetRise(RiseForGenie);
     g_app.genie->SetHardwareHost(g_app.bar.get());
     g_app.genie->SetLand([](HWND window) {

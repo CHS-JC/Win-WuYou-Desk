@@ -101,6 +101,10 @@ public:
     // the window goes down under its picture, never a frame before. False: not one of the stage's windows,
     // or no picture of it as it is (the minimize goes on as it would).
     bool CoverMinimize(HWND window, std::function<void()> release);
+    // The pointer is at `window`'s minimize button (null: at none): its cover is drawn ahead on the flight layer,
+    // unseen, so a minimize shows it at once instead of after the layer's next frame (or its slow first).
+    void PrimeCover(HWND window);
+    void Reveal(); // the flight layer seen (its region the whole layer again)
     // The bar's click on a window waiting in the strip: its set comes back as when its card is clicked,
     // the pictures flying out of the card. False: not one of the strip's windows.
     bool BringBack(HWND window);
@@ -149,8 +153,9 @@ private:
         float scale = 0;
     };
     struct Action {
-        // Shift: a window down comes back at `to` instead of `frame` (px).
-        enum class Kind { MoveBeside, Activate, ShowQuietly, Shift } kind = Kind::MoveBeside;
+        // Shift: a window down comes back at `to` instead of `frame` (px). Place: a window down comes back as
+        // an ordinary window (not maximized) with its frame at `to` (screen px).
+        enum class Kind { MoveBeside, Activate, ShowQuietly, Shift, Place } kind = Kind::MoveBeside;
         HWND window = nullptr;
         RECT frame{}, zone{}, workArea{};
         bool onRight = false;
@@ -239,6 +244,8 @@ private:
     void CancelCarry();
     float CarryLift() const; // 0 over the strip, 1 well off it
     Pose CarryPose(size_t j, const WindowPicture& p) const;
+    Pose CardCarryPose(size_t j, const WindowPicture& p) const; // its picture as on the card, under the pointer
+    static Pose Between(const Pose& a, const Pose& b, float e);
     bool Carried(HWND window) const { return carrying_ && std::ranges::find(carryWindows_, window) != carryWindows_.end(); }
     void PaintCarry(Canvas& c);
     // The cards' close buttons (stage_paint.cpp / stage_manager.cpp): painted at `corner` (the front picture's top right, the
@@ -259,7 +266,7 @@ private:
     void PictureTaken();       // WM_STAGE_PICTURE
     void ApplyShrinkResult(const WindowSnapshots::Result& r);
     void ScheduleOldLargeShrinks();
-    void Launch();             // the flight layer, up for a flight
+    void Launch(bool shown = true); // the flight layer, up for a flight (not shown: drawn on unseen, PrimeCover)
     void Foresee();            // pictures of the stage's windows, ahead of a pick
     void PutDown(HWND window, bool fly); // minimizes a window put away, once; its picture flies to the strip
     Set SetOf(const std::wstring& key) const; // the set in the strip `key` belongs to, or just it
@@ -278,7 +285,8 @@ private:
     void RequestPicture(HWND window, bool urgent = false);
     void SetLarge(Flight& f);  // the flight's large picture, if the window has one
     void GoDown(Flight& f);    // a held flight's window is minimized (or its own minimize let go), under its picture
-    void PrimeLayer();         // the flight layer up (nothing on it), so a cover's first frame is not its slow first
+    // The window's picture as it is, to cover it at `frame` (its frame now): none if there is none of its size.
+    std::shared_ptr<const WindowPicture> CoverPicture(HWND window, RECT& frame, std::wstring& cacheKey);
     // Flights ended early (`which`): a minimize held for its cover goes on (GoDown).
     size_t DropFlights(const std::function<bool(const Flight&)>& which);
     void RunReleases(); // the minimizes GoDown let go, off any pass over flights_
@@ -307,6 +315,7 @@ private:
         actionCv_.notify_one();
     }
     static void ShowQuietly(HWND h);
+    static void PlaceDown(HWND window, const RECT& to);
     void ActionWorker();
     void NotifyStateChanged();
     void ReleaseMovedOffWindows();
@@ -407,6 +416,19 @@ private:
     POINT pressAt_{};                     // where the card was pressed, content px
     POINT carryAt_{};                     // the pointer, screen px
     D2D1_POINT_2F carryGrab_{};           // the pointer from the front picture's middle, DIP
+    // A card carried: each window as it would join the stage (StageDropRect), and where on the front picture
+    // the pointer holds it (a fraction of its size from its middle).
+    struct CarryWindow {
+        SIZE size{};          // its frame's, px (maximized: the size it comes back to)
+        bool maximized = false;
+        float aspect = 0;     // its picture's
+        POINT offset{};       // its frame's middle from the front window's, px
+    };
+    std::vector<CarryWindow> carryInfo_;
+    D2D1_POINT_2F carryGrabFrac_{};
+    std::vector<RECT> CarryTargets() const; // where each carried window goes if let go on the stage now, px
+    RECT StageArea() const;                 // the work area beside the strip, px
+    bool StageHasWindows() const;           // a window of the stage is up on this display
     HWND front_ = nullptr;    // the stage's window in front at the last look
     ULONGLONG frontSince_ = 0; // since when (its picture waits until it has drawn itself)
     bool applied_ = false;             // the settings have said once whether it is on
@@ -430,6 +452,15 @@ private:
     UINT watchMs_ = 0;
     uint64_t seq_ = 0;
     unsigned batch_ = 0; // Flight::batch of the last pick
+    HWND primed_ = nullptr; // PrimeCover: the window whose cover is drawn ahead
+    RECT primedFrame_{};
+    std::shared_ptr<const WindowPicture> primedPicture_;
+    std::wstring primedKey_;
+    // The flight layer is up but unseen (an empty region), and the cover its last frame drew there (none: an
+    // empty frame). Shown with another cover on it, it would show that one for a frame: it waits for the
+    // flights' own frame (revealOnPresent_).
+    bool flightUnseen_ = false, revealOnPresent_ = false, flightsPainted_ = false;
+    HWND primedShown_ = nullptr;
     std::vector<std::function<void()>> releases_; // GoDown: minimizes to let go (RunReleases)
     Set pending_;                      // picked in the strip, not in front yet
     ULONGLONG pendingUntil_ = 0;

@@ -119,3 +119,35 @@ TEST(StageSetsTest, AllAtOnceKeepsTheSetsTheUserMade)
 }
 
 } // namespace
+
+// A window let go on the stage beside others: where it is let go, its own size, kept on the stage.
+TEST(StageDropRect, KeepsItsSizeWhereLetGo)
+{
+    const RECT area{300, 0, 2300, 1400};
+    const RECT r = atrium::StageDropRect(SIZE{800, 600}, false, 0, POINT{1000, 700}, area);
+    EXPECT_EQ(r.right - r.left, 800);
+    EXPECT_EQ(r.bottom - r.top, 600);
+    EXPECT_EQ(r.left, 600);
+    EXPECT_EQ(r.top, 400);
+    // Let go near the strip: kept beside it, on the stage.
+    const RECT edge = atrium::StageDropRect(SIZE{800, 600}, false, 0, POINT{320, 100}, area);
+    EXPECT_EQ(edge.left, 300);
+    EXPECT_EQ(edge.top, 0);
+}
+
+// A maximized window comes back as an ordinary one, so the window on the stage stays in view.
+TEST(StageDropRect, MaximizedComesBackSmaller)
+{
+    const RECT area{300, 0, 2300, 1400};
+    const RECT r = atrium::StageDropRect(SIZE{2000, 1400}, true, 16.f / 9.f, POINT{1300, 700}, area);
+    const LONG w = r.right - r.left, h = r.bottom - r.top;
+    EXPECT_LE(w, 2000 * 72 / 100);
+    EXPECT_LE(h, 1400 * 82 / 100);
+    EXPECT_NEAR(float(w) / float(h), 16.f / 9.f, 0.01f);
+    EXPECT_GE(r.left, area.left);
+    EXPECT_LE(r.right, area.right);
+    // One with an ordinary size to come back to keeps it (of its picture's shape).
+    const RECT normal = atrium::StageDropRect(SIZE{900, 700}, true, 0, POINT{1300, 700}, area);
+    EXPECT_EQ(normal.right - normal.left, 900);
+    EXPECT_EQ(normal.bottom - normal.top, 700);
+}

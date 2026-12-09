@@ -37,6 +37,8 @@ public:
     // The user minimizes a window of a stage (its minimize button, the bar's click): its picture over it first,
     // then `release` lets the minimize go (StageManager::CoverMinimize). False: it goes at once.
     bool CoverMinimize(HWND window, std::function<void()> release);
+    // The pointer near `window`'s minimize button (null: near none): its cover drawn ahead (PrimeCover).
+    void PrimeCover(HWND window);
     // The bar's click on a window waiting in a strip: its set comes back, flying out of its card. False: not one.
     bool BringBack(HWND window);
     void Update(const std::vector<TaskItem>& items);
