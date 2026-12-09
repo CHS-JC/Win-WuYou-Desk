@@ -381,9 +381,8 @@ void Bar::Raise()
     KeepGenieOverlayOnTop();
 }
 
-// A window pouring into a bar is drawn over the bar, as macOS draws it over the Dock: a bar raised again
-// (shown for the flight, or back over another topmost window) does not cover it. One coming out of a bar
-// lies under it (Bar::SetGenieOverBars), and a bar raised goes over it.
+// A window pouring into a bar or out of it is drawn over the bar, as macOS draws it over the Dock: a bar
+// raised again (shown for the flight, or back over another topmost window) does not cover the flight.
 void Bar::KeepGenieOverlayOnTop()
 {
     if (genieOverlayOnTop_ && IsWindowVisible(genieOverlayOnTop_))
