@@ -66,6 +66,20 @@ TEST(SwitchKeyTest, KeysWhileSwitchingNeverReachTheApp)
     EXPECT_TRUE(Passed(k.Release('G'))) << "a release never pressed through Atrium passes";
 }
 
+TEST(SwitchKeyTest, ModifiersPassAndAMissedReleaseIsForgotten)
+{
+    Keys k;
+    k.Press(VK_LMENU);
+    k.Press(VK_TAB);
+    EXPECT_TRUE(Passed(k.Press(VK_LWIN))) << "the Windows key's own hook may keep its release: never held here";
+    EXPECT_TRUE(Passed(k.Press(VK_LCONTROL)));
+    EXPECT_TRUE(k.Press('Q').swallow);
+    k.Release(VK_LMENU);
+    // Q's release went to another hook that kept it: the next press of Q is the app's, and so is its release.
+    EXPECT_TRUE(Passed(k.Press('Q')));
+    EXPECT_TRUE(Passed(k.Release('Q'))) << "no key left held down in Windows";
+}
+
 TEST(SwitchKeyTest, EscapeCancelsAndTabBeginsAgain)
 {
     Keys k;

@@ -43,6 +43,9 @@ struct SwitchKeyState {
 
 inline bool IsAltKey(DWORD vk) { return vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU; }
 inline bool IsShiftKey(DWORD vk) { return vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT; }
+// Passed on while switching too: the Windows key's own hook (WinKey) may keep its release, which would leave
+// it held here; Ctrl after Alt is no shortcut in an app.
+inline bool IsPassedModifier(DWORD vk) { return vk == VK_LWIN || vk == VK_RWIN || vk == VK_CONTROL || vk == VK_LCONTROL || vk == VK_RCONTROL; }
 
 // One key, as the low-level hook sees it. `altAsync`: Windows holds Alt down (a release this hook missed, as
 // when Windows dropped it for a while, ends the switching); `passToWindows`: Alt+Tab is Windows' this time.
@@ -74,14 +77,15 @@ inline SwitchKeyAction StepSwitchKey(SwitchKeyState& s, DWORD vk, bool down, boo
         return {.swallow = true};
     }
     if (!s.active) {
+        s.held[vk] = false; // pressed where the app sees it: so is its release (one missed here is forgotten)
         if (vk != VK_TAB || !s.alt || injected || passToWindows)
             return {};
         s.active = true;
         s.held[vk] = true;
         return {.swallow = true, .mask = true, .command = s.shift ? SwitchCommand::BeginBack : SwitchCommand::Begin};
     }
-    if (injected)
-        return {}; // another program's keys
+    if (injected || IsPassedModifier(vk))
+        return {}; // another program's keys; Ctrl and Win as they are
     s.held[vk] = true;
     SwitchCommand c = SwitchCommand::None;
     switch (vk) {

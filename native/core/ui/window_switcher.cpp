@@ -549,8 +549,10 @@ void WindowSwitcher::Commit()
         FlyFromCard(chosen_);
         return;
     }
+    // Only an app's window fades over (not the desktop, nor one of Atrium's own).
+    const bool listed = std::ranges::any_of(cards_, [this](const Card& c) { return c.window == front_; });
     CloseGlass();
-    FadeOver(front_, target);
+    FadeOver(listed ? front_ : nullptr, target);
 }
 
 void WindowSwitcher::Cancel()
