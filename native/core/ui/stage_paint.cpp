@@ -22,7 +22,7 @@ constexpr UINT kFlightIdleMs = 60000, kFlightOffMs = 500;
 // Into the strip: a window is minimized at the latest kDownWaitMs after its picture was first drawn,
 // and the picture waits for it at most kHoldMaxMs. Back: the picture fades kUpSettleMs after the
 // window is seen up under it, or kUpWaitMs after landing if it is not.
-constexpr double kDownWaitMs = 100, kHoldMaxMs = 220, kUpSettleMs = 120, kUpWaitMs = 600;
+constexpr double kDownWaitMs = 320, kHoldMaxMs = 220, kUpSettleMs = 120, kUpWaitMs = 600;
 // The user's minimize covered (CoverMinimize): the picture waits on the window's place for the window to go
 // down into the strip at most kCoverMaxMs (an app may ask first, or minimize slowly).
 constexpr double kCoverMaxMs = 1000;
@@ -426,38 +426,43 @@ void StageManager::PaintFlights(Canvas& c)
             c.EndLayer();
         layer = 0;
     };
-    for (Flight& f : flights_) {
-        if (f.cut)
-            continue;
-        const auto at = !f.toStrip && f.batch != 0 ? fadeAt.find(f.batch) : fadeAt.end();
-        const double fade = at != fadeAt.end() ? at->second : f.fadeAt;
-        const double over = f.elapsed - fade;
-        const bool layered = at != fadeAt.end() && count[f.batch] > 1 && over > 0;
-        if (layer != (layered ? f.batch : 0)) {
-            endLayer();
-            if (layered) {
-                c.BeginLayer(1 - float(std::clamp(over / kFlightFadeMs, 0.0, 1.0)));
-                layer = f.batch;
+    // Those going into the strip first, those coming out of it over them: the set picked comes to the front,
+    // its pictures growing out of their card in front of the set it takes the place of (drawn under that one,
+    // a maximized window grew unseen behind it and was there all at once).
+    for (const bool back : {false, true})
+        for (Flight& f : flights_) {
+            if (f.cut || f.toStrip == back)
+                continue;
+            const auto at = !f.toStrip && f.batch != 0 ? fadeAt.find(f.batch) : fadeAt.end();
+            const double fade = at != fadeAt.end() ? at->second : f.fadeAt;
+            const double over = f.elapsed - fade;
+            const bool layered = at != fadeAt.end() && count[f.batch] > 1 && over > 0;
+            if (layer != (layered ? f.batch : 0)) {
+                endLayer();
+                if (layered) {
+                    c.BeginLayer(1 - float(std::clamp(over / kFlightFadeMs, 0.0, 1.0)));
+                    layer = f.batch;
+                }
             }
+            f.cut = DrawFlight(c, f, fade, layered);
         }
-        f.cut = DrawFlight(c, f, fade, layered);
-    }
     endLayer();
     for (auto it = flights_.begin(); it != flights_.end();) {
         if (!it->cut) {
             ++it;
             continue;
         }
-        // Up again: its own animations back, unless minimizing it on the stage sends its picture
-        // into the strip (then it stays without, and is looked at as the stage's from now).
+        // Up again: its own animations back (maximize, restore, close stay Windows' own); minimized on the
+        // stage, its picture covers it first and turns them off just then (CoverMinimize). Minimizing it there
+        // sends it into the strip: it is looked at as the stage's from now.
         if (!it->toStrip && minimizeToStrip_ && enabled_ && !IsIconic(it->window)) {
             RECT r{};
             if (FAILED(DwmGetWindowAttribute(it->window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))))
                 GetWindowRect(it->window, &r);
             up_[it->window] = r;
-        } else if (!it->toStrip) {
-            SetTransitions(it->window, true);
         }
+        if (!it->toStrip && IsWindow(it->window) && !IsIconic(it->window))
+            SetTransitions(it->window, true);
         it = flights_.erase(it);
         ended = true;
         surface_.Invalidate(); // the card shows its picture now

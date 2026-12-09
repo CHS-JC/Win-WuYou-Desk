@@ -670,6 +670,19 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
             return windows;
         },
         [](const std::wstring& key, int px) { return g_app.tasks ? g_app.tasks->Icon(key, px) : IconImage{}; });
+    // A card with no live picture shows the one kept of its window (as it last looked); a minimized window
+    // chosen comes up under its picture with its own animation off (it neither zooms out of the bar nor pours
+    // out of the Dock).
+    g_app.switcher->SetPictures([](HWND h) {
+        std::shared_ptr<const WindowPicture> p = g_app.genie ? g_app.genie->KeptPicture(h) : nullptr;
+        if (!p && g_app.stage)
+            p = g_app.stage->KeptPicture(h);
+        return p;
+    });
+    g_app.switcher->SetQuiet([](HWND h, bool on) {
+        if (g_app.genie)
+            g_app.genie->Quiet(h, on);
+    });
     g_app.ime = std::make_unique<ImeBubble>(instance);
     ConfigureBar(*g_app.bar);
     g_app.displaysReady = true;

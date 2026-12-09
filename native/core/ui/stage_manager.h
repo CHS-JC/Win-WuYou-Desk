@@ -105,6 +105,16 @@ public:
     // unseen, so a minimize shows it at once instead of after the layer's next frame (or its slow first).
     void PrimeCover(HWND window);
     void Reveal(); // the flight layer seen (its region the whole layer again)
+    // The picture kept of `window` (put away, or on the stage), the large one if there is one; none if none.
+    std::shared_ptr<const WindowPicture> KeptPicture(HWND window) const
+    {
+        const auto it = pictures_.find(window);
+        if (it == pictures_.end())
+            return nullptr;
+        if (it->second.large && it->second.large->ok)
+            return it->second.large;
+        return it->second.picture && it->second.picture->ok ? it->second.picture : nullptr;
+    }
     // The bar's click on a window waiting in the strip: its set comes back as when its card is clicked,
     // the pictures flying out of the card. False: not one of the strip's windows.
     bool BringBack(HWND window);
@@ -184,6 +194,7 @@ private:
         // Into the strip: the picture waits on the window's place until the window is down under it, so
         // that no frame shows neither (down: it is minimized once a frame with the picture is shown).
         bool hold = false, down = false, drawn = false;
+        int shown = 0;   // frames presented since it was first drawn (FlightShown): down after the second
         double held = 0; // ms waited so
         double up = -1;  // back: the flight's elapsed when the window was first seen up under it
         // The user's minimize (CoverMinimize): it waits on the window's place until the window is down

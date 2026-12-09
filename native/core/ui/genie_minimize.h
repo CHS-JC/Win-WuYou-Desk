@@ -183,6 +183,15 @@ public:
     bool Forward(HWND window, std::function<void()> raise);
     void SignalSnapshotStop() { snapshots_.SignalStop(); }
     bool WaitSnapshotStop(DWORD timeoutMs) const { return snapshots_.WaitStop(timeoutMs); }
+    // Another animation brings `window` back itself (Alt+Tab: its picture grows out of its card to its place):
+    // Windows' own animations off for it while `on`, counted with the genie's own holds so neither undoes the other.
+    void Quiet(HWND window, bool on);
+    // The picture of `window` kept for its minimize (as it last looked in front), if there is one.
+    std::shared_ptr<const WindowPicture> KeptPicture(HWND window)
+    {
+        const auto hit = window ? LookupCachedPicture(window) : std::nullopt;
+        return hit ? hit->picture : nullptr;
+    }
 
 private:
     struct PictureMeta {

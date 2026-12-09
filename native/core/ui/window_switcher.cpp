@@ -22,13 +22,20 @@ namespace {
 // DIP. The glass, the cards in it (title row over the picture), the pictures' height range.
 constexpr float kRadius = 26, kPad = 14, kCardPad = 10, kTitleH = 26, kGap = 6, kCardR = kRadius - kPad, kIcon = 18;
 constexpr float kThumbMaxH = 150, kThumbMinH = 72, kMinAspect = 0.62f, kMaxAspect = 1.9f;
-constexpr UINT_PTR kShowTimer = 0x5D01, kAltTimer = 0x5D02, kPeekTimer = 0x5D03, kRefreshTimer = 0x5D04, kFlightTimer = 0x5D05;
+constexpr UINT_PTR kShowTimer = 0x5D01, kAltTimer = 0x5D02, kPeekTimer = 0x5D03, kRefreshTimer = 0x5D04, kFlightTimer = 0x5D05, kQuietTimer = 0x5D06;
 // The glass waits a moment (a quick Alt+Tab needs none); Alt is looked at now and then in case its release
 // went by unseen; a choice rests a while before its window is peeked at.
-constexpr UINT kShowMs = 120, kAltMs = 50, kPeekMs = 650, kRefreshMs = 250, kFlightMaxMs = 1500;
+constexpr UINT kShowMs = 120, kAltMs = 50, kPeekMs = 650, kRefreshMs = 250, kFlightMaxMs = 2000;
+constexpr int kThumbTries = 4;
 // The pictures come one after another; the flight to the window's place, then its picture goes once the
 // window is in front under it (a moment for that to be on the screen); a quick switch's fade.
-constexpr double kAppearMs = 170, kStaggerMs = 14, kFlyMs = 320, kSettleMs = 50, kFadeMs = 130, kFadeOverMs = 200;
+constexpr double kReadyLateMs = 150, kAppearMs = 170, kStaggerMs = 14, kFlyMs = 340, kSettleMs = 50, kFadeMs = 130, kFadeOverMs = 200;
+// A minimized window comes up under its picture: the picture stays kUpSettleMs after it is seen up (a frame of
+// it drawn), at most kUpWaitMs after landing. A quick switch to one grows it into its place from kComeFrom.
+constexpr double kUpSettleMs = 90, kUpWaitMs = 600, kComeMs = 260;
+// A flight cut short before its window came up: that window's own animation stays off this much longer.
+constexpr UINT kQuietLateMs = 800;
+constexpr float kComeFrom = 0.9f;
 constexpr motion::Spring kGlide{0.32f, 0.86f};  // cards closing up as one goes
 constexpr motion::Spring kChoice{0.26f, 0.84f}; // the plate from card to card
 
@@ -72,6 +79,76 @@ RECT MonitorRect(const RECT& r)
     return mi.rcMonitor;
 }
 
+// Where the window is, or comes back to when it is restored (minimized): its frame, screen px. Its placement
+// is of the whole window, the invisible resize borders on its sides and bottom included, in its work area's
+// coordinates (stage_windows.cpp, PlaceDown); maximized again, it fills its work area.
+bool PlaceOf(HWND h, RECT& place)
+{
+    if (!IsIconic(h))
+        return FrameOf(h, place);
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    if (!GetWindowPlacement(h, &wp))
+        return false;
+    RECT r = wp.rcNormalPosition;
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mi))
+        return false;
+    if (wp.flags & WPF_RESTORETOMAXIMIZED) {
+        place = mi.rcWork;
+        return true;
+    }
+    if (!(GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOOLWINDOW))
+        OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
+    if (GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME) {
+        const UINT dpi = GetDpiForWindow(h);
+        const int b = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+        if (r.right - r.left > 2 * b && r.bottom - r.top > b)
+            r = RECT{r.left + b, r.top, r.right - b, r.bottom - b};
+    }
+    place = r;
+    return r.right > r.left && r.bottom > r.top;
+}
+
+// The part of a window's DWM picture that is the window as it looks. Minimized, the picture is the one from
+// before (the window's whole rect), which ThumbnailSourceRect cannot measure: its invisible resize borders, at
+// its sides and bottom (maximized, all round), are known from its style and DPI.
+RECT SourceOf(HWND h, SIZE source)
+{
+    const RECT whole{0, 0, source.cx, source.cy};
+    if (!IsIconic(h))
+        return ThumbnailSourceRect(h, source);
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    if (!(GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME) || !GetWindowPlacement(h, &wp))
+        return whole;
+    const UINT dpi = GetDpiForWindow(h);
+    const int b = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+    const bool maximized = (wp.flags & WPF_RESTORETOMAXIMIZED) != 0;
+    LONG w = wp.rcNormalPosition.right - wp.rcNormalPosition.left;
+    if (maximized) {
+        MONITORINFO mi{sizeof(mi)};
+        if (!GetMonitorInfoW(MonitorFromRect(&wp.rcNormalPosition, MONITOR_DEFAULTTONEAREST), &mi))
+            return whole;
+        w = mi.rcWork.right - mi.rcWork.left + 2 * b;
+    }
+    if (w <= 2 * b)
+        return whole;
+    const LONG t = LONG(std::lround(double(b) * double(source.cx) / double(w)));
+    const RECT r{t, maximized ? t : 0, source.cx - t, source.cy - t};
+    return r.right > r.left && r.bottom > r.top ? r : whole;
+}
+
+std::wstring StillKey(const WindowPicture& p) { return L"switch|still|" + std::to_wstring(reinterpret_cast<uintptr_t>(&p)); }
+
+// A kept picture (window_snapshot.h) drawn with its window part filling `r`: the image has kPicturePad px around it.
+void DrawStill(Canvas& c, const WindowPicture& p, D2D1_RECT_F r, float opacity)
+{
+    if (p.image.Empty() || p.width <= 0 || p.height <= 0)
+        return;
+    const float kx = (r.right - r.left) / float(p.width), ky = (r.bottom - r.top) / float(p.height);
+    const float px = float(kPicturePad) * kx, py = float(kPicturePad) * ky;
+    c.Image(StillKey(p), p.image, D2D1::RectF(r.left - px, r.top - py, r.right + px, r.bottom + py), opacity);
+}
+
 } // namespace
 
 WindowSwitcher::WindowSwitcher(HINSTANCE instance, std::function<std::vector<SwitchWindow>()> windows, std::function<IconImage(const std::wstring&, int)> icon)
@@ -93,9 +170,12 @@ WindowSwitcher::WindowSwitcher(HINSTANCE instance, std::function<std::vector<Swi
     layer_.SetGlassless(true);
     layer_.paint = [this](Canvas& c) { PaintFlight(c); };
     layer_.message = [this](UINT m, WPARAM w, LPARAM, LRESULT&) {
-        if (m != WM_TIMER || w != kFlightTimer)
+        if (m != WM_TIMER || (w != kFlightTimer && w != kQuietTimer))
             return false;
-        EndFlight(); // its frames stopped coming: the window comes to the front all the same
+        if (w == kQuietTimer)
+            ReleaseQuietLate();
+        else
+            EndFlight(); // its frames stopped coming: the window comes to the front all the same
         return true;
     };
 }
@@ -153,6 +233,7 @@ void WindowSwitcher::Stop()
     if (active_)
         Cancel();
     EndFlight();
+    ReleaseQuietLate();
 }
 
 // The windows in Windows' Alt+Tab order: the one in front, then those most recently in front, then the rest as
@@ -190,6 +271,8 @@ std::vector<WindowSwitcher::Card> WindowSwitcher::Collect()
         if (c.title.empty())
             c.title = keys[h].name.empty() ? Tr(L"Windows") : keys[h].name;
         c.iconic = IsIconic(h) != FALSE;
+        if (PlaceOf(h, c.place))
+            c.aspect = float(c.place.right - c.place.left) / float(c.place.bottom - c.place.top);
         cards.push_back(std::move(c));
     }
     return cards;
@@ -269,8 +352,7 @@ void WindowSwitcher::Layout()
     for (float thumbH = kThumbMaxH;; thumbH -= 6) {
         std::vector<D2D1_SIZE_F> sizes;
         for (const Card& c : cards_) {
-            const float aspect = float(std::max<LONG>(1, c.source.right - c.source.left)) / float(std::max<LONG>(1, c.source.bottom - c.source.top));
-            const float w = std::clamp(thumbH * aspect, thumbH * kMinAspect, thumbH * kMaxAspect);
+            const float w = std::clamp(thumbH * c.aspect, thumbH * kMinAspect, thumbH * kMaxAspect);
             sizes.push_back(D2D1::SizeF(w + 2 * kCardPad, kCardPad + kTitleH + thumbH + kCardPad));
         }
         rects = FlowCards(sizes, maxW, kGap, size);
@@ -290,58 +372,85 @@ void WindowSwitcher::ShowGlass()
     if (shown_ || !active_ || cards_.empty())
         return;
     KillTimer(glass_.Hwnd(), kShowTimer);
-    // Each window live, as Windows' own switcher shows it: a thumbnail registered on the glass.
-    for (Card& c : cards_) {
-        c.source = RECT{0, 0, 16, 10};
-        if (FAILED(DwmRegisterThumbnail(glass_.Hwnd(), c.window, &c.thumb))) {
-            c.thumb = nullptr;
-            continue;
-        }
-        SIZE source{};
-        if (!ValidThumbnailSource(DwmQueryThumbnailSourceSize(c.thumb, &source), source)) {
-            DwmUnregisterThumbnail(c.thumb);
-            c.thumb = nullptr;
-            continue;
-        }
-        c.source = ThumbnailSourceRect(c.window, source);
-    }
-    Layout();
+    Layout(); // each card as its window is shaped (PlaceOf), before any picture
     for (Card& c : cards_) {
         c.x = c.rect.left, c.y = c.rect.top, c.vx = c.vy = 0;
         c.chosen = {};
     }
     shown_ = true;
     readyAt_ = 0;
+    shownAt_ = ClockMs();
     plate_ = {};
     lastPaint_ = 0;
     const RECT r = glassRect_;
     glass_.Show(r, false, POINT{(r.left + r.right) / 2, (r.top + r.bottom) / 2});
+    AttachPictures(); // on the glass now on the screen
     SetTimer(glass_.Hwnd(), kRefreshTimer, kRefreshMs, nullptr);
     if (peekOn_)
         SetTimer(glass_.Hwnd(), kPeekTimer, kPeekMs, nullptr);
     Log(L"switcher: %zu window(s)", cards_.size());
 }
 
+// Each window live, as Windows' own switcher shows it: a DWM thumbnail registered on the glass once it is on
+// the screen (asked for again as the glass refreshes, a few times, if DWM said no). With none, the picture the
+// genie or Stage Manager last kept of the window (as it looked in front), else its app's icon.
+void WindowSwitcher::AttachPictures()
+{
+    for (Card& c : cards_) {
+        if (c.thumb || c.tries >= kThumbTries)
+            continue;
+        ++c.tries;
+        HRESULT hr = DwmRegisterThumbnail(glass_.Hwnd(), c.window, &c.thumb);
+        SIZE source{};
+        if (SUCCEEDED(hr)) {
+            hr = DwmQueryThumbnailSourceSize(c.thumb, &source);
+            if (!ValidThumbnailSource(hr, source)) {
+                DwmUnregisterThumbnail(c.thumb);
+                if (SUCCEEDED(hr))
+                    hr = E_FAIL;
+            }
+        }
+        if (FAILED(hr)) {
+            c.thumb = nullptr;
+            if (noThumbLogged_.insert(c.window).second)
+                Log(L"switcher: no live picture of %p (0x%08X, try %d, glass %s)", c.window, unsigned(hr), c.tries, glass_.Visible() ? L"shown" : L"hidden");
+            if (!c.stillAsked && pictures_) {
+                c.stillAsked = true;
+                c.still = pictures_(c.window);
+            }
+            continue;
+        }
+        c.source = SourceOf(c.window, source);
+    }
+    glass_.Invalidate();
+}
+
 void WindowSwitcher::CloseGlass()
 {
     for (UINT_PTR id : {kShowTimer, kPeekTimer, kRefreshTimer})
         KillTimer(glass_.Hwnd(), id);
-    for (Card& c : cards_)
+    for (Card& c : cards_) {
         if (c.thumb) {
             DwmUnregisterThumbnail(c.thumb);
             c.thumb = nullptr;
         }
+        if (c.still)
+            glass_.ForgetImage(StillKey(*c.still));
+        if (!c.bigIcon.Empty())
+            glass_.ForgetImage(L"switch|big|" + c.key + L"|" + std::to_wstring(c.bigIconPx));
+    }
     cards_.clear();
     if (glass_.Visible())
         glass_.Hide(true);
     shown_ = false;
-    readyAt_ = 0;
+    readyAt_ = shownAt_ = 0;
 }
 
 void WindowSwitcher::Refresh()
 {
     if (!shown_)
         return;
+    AttachPictures();
     const HWND chosen = chosen_ < cards_.size() ? cards_[chosen_].window : nullptr;
     const size_t before = cards_.size();
     std::erase_if(cards_, [](Card& c) {
@@ -422,17 +531,54 @@ void WindowSwitcher::Paint(Canvas& c)
             left += kIcon + 7;
         }
         c.Text(card.title, D2D1::RectF(left, top - 1, r.right - kCardPad, top + kTitleH - 1), 12.5f, Mix(t.subtext, t.text, chosen), DWRITE_FONT_WEIGHT_MEDIUM);
-        if (!card.thumb) {
-            // No picture from DWM: the app's icon, large, on a card.
-            const D2D1_RECT_F image = D2D1::RectF(r.left + kCardPad, top + kTitleH, r.right - kCardPad, r.bottom - kCardPad);
-            c.Fill(image, kCardR - 4, t.card);
-            const float ic = std::min(56.f, (image.bottom - image.top) * 0.5f), mx = (image.left + image.right) / 2, my = (image.top + image.bottom) / 2;
-            if (!card.icon.Empty())
-                c.Image(iconKey, card.icon, D2D1::RectF(mx - ic / 2, my - ic / 2, mx + ic / 2, my + ic / 2), 0.9f);
+        if (card.thumb)
+            continue; // DWM draws it (UpdateThumbs)
+        const float a = Appear(i, c.now), dim = card.iconic ? 0.72f : 1.f;
+        if (card.still && card.still->ok) {
+            // No live picture: the one kept of it, as it last looked, coming and lifted as a live one.
+            DrawStill(c, *card.still, PictureRect(card, (0.94f + 0.06f * a) * (1 + 0.025f * chosen)), a * dim);
+            continue;
         }
+        // None at all: its app's icon, sharp (asked for at the size it is drawn), on a plain panel of the window's shape.
+        const D2D1_RECT_F image = PictureRect(card, 1);
+        c.Fill(image, 8, Alpha(t.card, a));
+        const float ic = std::min(64.f, std::min(image.right - image.left, image.bottom - image.top) * 0.45f);
+        const float mx = (image.left + image.right) / 2, my = (image.top + image.bottom) / 2;
+        if (const int px = int(std::lround(ic * c.scale)); px != card.bigIconPx && icon_) {
+            if (!card.bigIcon.Empty())
+                glass_.ForgetImage(L"switch|big|" + card.key + L"|" + std::to_wstring(card.bigIconPx));
+            card.bigIcon = icon_(card.key, px);
+            card.bigIconPx = px;
+        }
+        if (!card.bigIcon.Empty())
+            c.Image(L"switch|big|" + card.key + L"|" + std::to_wstring(card.bigIconPx), card.bigIcon,
+                    D2D1::RectF(mx - ic / 2, my - ic / 2, mx + ic / 2, my + ic / 2), a * dim);
     }
     if (UpdateThumbs(c.now) || moving)
         c.Continue();
+}
+
+float WindowSwitcher::Appear(size_t index, double now) const
+{
+    // Once the glass is out (onReady); should that not come, a moment after it was shown.
+    const double start = readyAt_ > 0 ? readyAt_ : (shownAt_ > 0 ? shownAt_ + kReadyLateMs : 0);
+    if (start <= 0)
+        return 0.f;
+    return motion::EaseOut(float(std::clamp((now - start - double(index) * kStaggerMs) / kAppearMs, 0.0, 1.0)));
+}
+
+D2D1_RECT_F WindowSwitcher::PictureRect(const Card& card, float k) const
+{
+    const float w = card.rect.right - card.rect.left, h = card.rect.bottom - card.rect.top;
+    const float bw = w - 2 * kCardPad, bh = h - 2 * kCardPad - kTitleH;
+    float aspect = card.aspect;
+    if (card.thumb)
+        aspect = float(std::max<LONG>(1, card.source.right - card.source.left)) / float(std::max<LONG>(1, card.source.bottom - card.source.top));
+    else if (card.still && card.still->ok && card.still->height > 0)
+        aspect = float(card.still->width) / float(card.still->height);
+    const float dh = std::min(bh, bw / std::max(aspect, 0.01f)) * k, dw = dh * aspect;
+    const float cx = card.x + kCardPad + bw / 2, cy = card.y + kCardPad + kTitleH + bh / 2;
+    return D2D1::RectF(cx - dw / 2, cy - dh / 2, cx + dw / 2, cy + dh / 2);
 }
 
 bool WindowSwitcher::UpdateThumbs(double now)
@@ -441,20 +587,15 @@ bool WindowSwitcher::UpdateThumbs(double now)
     bool coming = false;
     for (size_t i = 0; i < cards_.size(); ++i) {
         Card& card = cards_[i];
+        // One after another once the glass is out, each a little larger than it came; the chosen one lifted.
+        const float a = Appear(i, now);
+        if (a < 1)
+            coming = true;
+        const D2D1_RECT_F d = PictureRect(card, (0.94f + 0.06f * a) * (1 + 0.025f * card.chosen.value));
+        POINT tl = glass_.ContentToScreen(POINT{LONG(std::lround(d.left * s)), LONG(std::lround(d.top * s))});
+        card.shown = RECT{tl.x, tl.y, tl.x + LONG(std::lround((d.right - d.left) * s)), tl.y + LONG(std::lround((d.bottom - d.top) * s))};
         if (!card.thumb)
             continue;
-        // One after another once the glass is out, each a little larger than it came; the chosen one lifted.
-        const float a = readyAt_ > 0 ? motion::EaseOut(float((now - readyAt_ - double(i) * kStaggerMs) / kAppearMs)) : 0.f;
-        if (readyAt_ > 0 && a < 1)
-            coming = true;
-        const float k = (0.94f + 0.06f * a) * (1 + 0.025f * card.chosen.value);
-        const float w = card.rect.right - card.rect.left, h = card.rect.bottom - card.rect.top;
-        const float bw = w - 2 * kCardPad, bh = h - 2 * kCardPad - kTitleH;
-        const float sw = float(std::max<LONG>(1, card.source.right - card.source.left)), sh = float(std::max<LONG>(1, card.source.bottom - card.source.top));
-        const float fit = std::min(bw / sw, bh / sh), dw = sw * fit * k, dh = sh * fit * k;
-        const float cx = card.x + kCardPad + bw / 2, cy = card.y + kCardPad + kTitleH + bh / 2;
-        POINT tl = glass_.ContentToScreen(POINT{LONG(std::lround((cx - dw / 2) * s)), LONG(std::lround((cy - dh / 2) * s))});
-        card.shown = RECT{tl.x, tl.y, tl.x + LONG(std::lround(dw * s)), tl.y + LONG(std::lround(dh * s))};
         ScreenToClient(glass_.Hwnd(), &tl);
         DWM_THUMBNAIL_PROPERTIES p{};
         p.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_SOURCECLIENTAREAONLY;
@@ -575,18 +716,17 @@ void WindowSwitcher::CloseChosen()
         Log(L"switcher: asked %p to close", cards_[chosen_].window);
 }
 
-// The chosen window's picture leaves its card for the window's place: as it lands, the window comes to the
-// front under it and the picture goes. Minimized (or waiting in Stage Manager's strip), it comes back as the
-// Dock or the strip brings it back.
+// The chosen window's picture leaves its card for the window's place, growing to its size: as it lands, the
+// window comes to the front under it and the picture goes. A minimized one too: it comes up under the picture
+// (its own animation off), never out of the Dock.
 void WindowSwitcher::FlyFromCard(size_t index)
 {
     const Card& card = cards_[index];
     const HWND target = card.window;
     const bool peeking = peek_.Window() == target;
-    const bool hasThumb = card.thumb != nullptr;
-    const RECT shown = card.shown;
-    RECT frame{};
-    if (card.iconic || IsIconic(target) || !hasThumb || !FrameOf(target, frame)) {
+    const bool iconic = IsIconic(target) != FALSE;
+    RECT to{};
+    if (IsRectEmpty(&card.shown) || !PlaceOf(target, to)) {
         peek_.Hide();
         CloseGlass();
         Raise(target);
@@ -595,9 +735,11 @@ void WindowSwitcher::FlyFromCard(size_t index)
     Flight f;
     f.picture = f.raise = target;
     f.grow = true;
-    f.to = ToF(frame);
-    f.from = peeking ? f.to : ToF(shown); // peeked at: its picture is already in its place
-    RECT layer = MonitorRect(frame), other = MonitorRect(shown);
+    f.restore = iconic;
+    f.still = card.thumb ? nullptr : card.still;
+    f.to = ToF(to);
+    f.from = peeking && !iconic ? f.to : ToF(card.shown); // peeked at: its picture is already in its place
+    RECT layer = MonitorRect(to), other = MonitorRect(card.shown);
     UnionRect(&layer, &layer, &other);
     --layer.bottom; // not the whole screen: Windows would take it for a full-screen app (stage_layout.cpp)
     const bool flying = StartFlight(f, layer);
@@ -611,11 +753,15 @@ void WindowSwitcher::FlyFromCard(size_t index)
 }
 
 // A quick Alt+Tab: the window comes to the front at once, and the one that was in front fades over it instead
-// of vanishing in one frame.
+// of vanishing in one frame. To a minimized window: it grows into its place (ComeUp).
 void WindowSwitcher::FadeOver(HWND front, HWND target)
 {
+    if (IsIconic(target)) {
+        ComeUp(target);
+        return;
+    }
     RECT frame{};
-    if (!front || front == target || !IsWindow(front) || !IsWindowVisible(front) || IsIconic(front) || IsIconic(target) || !FrameOf(front, frame)) {
+    if (!front || front == target || !IsWindow(front) || !IsWindowVisible(front) || IsIconic(front) || !FrameOf(front, frame)) {
         Raise(target);
         return;
     }
@@ -629,6 +775,27 @@ void WindowSwitcher::FadeOver(HWND front, HWND target)
         Raise(target);
 }
 
+void WindowSwitcher::ComeUp(HWND target)
+{
+    RECT to{};
+    if (!PlaceOf(target, to)) {
+        Raise(target);
+        return;
+    }
+    Flight f;
+    f.picture = f.raise = target;
+    f.grow = f.fadeIn = f.restore = true;
+    f.still = pictures_ ? pictures_(target) : nullptr;
+    f.to = ToF(to);
+    const float cx = (f.to.left + f.to.right) / 2, cy = (f.to.top + f.to.bottom) / 2, hw = (f.to.right - f.to.left) / 2 * kComeFrom,
+                hh = (f.to.bottom - f.to.top) / 2 * kComeFrom;
+    f.from = D2D1::RectF(cx - hw, cy - hh, cx + hw, cy + hh);
+    RECT layer = MonitorRect(to);
+    --layer.bottom;
+    if (!StartFlight(f, layer))
+        Raise(target);
+}
+
 bool WindowSwitcher::StartFlight(Flight f, RECT layer)
 {
     layerRect_ = layer;
@@ -636,20 +803,32 @@ bool WindowSwitcher::StartFlight(Flight f, RECT layer)
         layer_.Show(layer, false, POINT{layer.left, layer.top}, false);
     else
         layer_.Move(layer);
-    if (FAILED(DwmRegisterThumbnail(layer_.Hwnd(), f.picture, &f.thumb))) {
-        f.thumb = nullptr;
-        layer_.Hide(false);
-        return false;
-    }
+    // The window live (DWM; minimized, as it last looked), else the picture kept of it.
     SIZE source{};
-    if (!ValidThumbnailSource(DwmQueryThumbnailSourceSize(f.thumb, &source), source)) {
-        DwmUnregisterThumbnail(f.thumb);
-        layer_.Hide(false);
-        return false;
+    HRESULT hr = DwmRegisterThumbnail(layer_.Hwnd(), f.picture, &f.thumb);
+    if (SUCCEEDED(hr)) {
+        hr = DwmQueryThumbnailSourceSize(f.thumb, &source);
+        if (!ValidThumbnailSource(hr, source)) {
+            DwmUnregisterThumbnail(f.thumb);
+            if (SUCCEEDED(hr))
+                hr = E_FAIL;
+        }
     }
-    f.source = ThumbnailSourceRect(f.picture, source);
+    if (FAILED(hr)) {
+        f.thumb = nullptr;
+        if ((!f.still || !f.still->ok) && pictures_)
+            f.still = pictures_(f.picture);
+        if (!f.still || !f.still->ok) {
+            Log(L"switcher: no picture of %p to fly (0x%08X)", f.picture, unsigned(hr));
+            layer_.Hide(false);
+            return false;
+        }
+    } else {
+        f.still = nullptr;
+        f.source = SourceOf(f.picture, source);
+    }
     f.start = ClockMs();
-    flight_ = f;
+    flight_ = std::move(f);
     SetTimer(layer_.Hwnd(), kFlightTimer, kFlightMaxMs, nullptr);
     layer_.Invalidate();
     return true;
@@ -658,34 +837,40 @@ bool WindowSwitcher::StartFlight(Flight f, RECT layer)
 void WindowSwitcher::PaintFlight(Canvas& c)
 {
     Flight& f = flight_;
-    if (!f.thumb)
+    if (!f.thumb && !f.still)
         return;
     ++f.frames;
-    const double t = c.now - f.start;
+    const double t = c.now - f.start, flyMs = f.fadeIn ? kComeMs : kFlyMs;
     D2D1_RECT_F r = f.to;
     float opacity = 1, lift = 0;
     if (f.grow) {
-        const float e = motion::EaseOut(float(t / kFlyMs));
+        const float e = motion::EaseOut(float(t / flyMs));
         r = Between(f.from, f.to, e);
         lift = e;
-        if (t >= kFlyMs && !f.raised) {
-            Raise(f.raise);
-            f.raised = true;
-            f.raisedAt = c.now;
-        }
+        if (f.fadeIn)
+            opacity = motion::EaseOut(float(std::clamp(t / (flyMs * 0.6), 0.0, 1.0)));
+        // One coming up from minimized lands a little early (the picture all but at its size): its app has a
+        // moment more to draw it before the picture goes.
+        if (t >= flyMs * (f.restore ? 0.86 : 1.0) && !f.raised)
+            Land(f);
     } else if (!f.raised && f.frames >= 2) {
         // The picture is on the screen (a frame shown): the window comes to the front under it.
-        Raise(f.raise);
-        f.raised = true;
-        f.raisedAt = c.now;
+        Land(f);
     }
     if (hidePeek_ && f.frames >= 2) {
         peek_.Hide(); // the picture covers the window's place now
         hidePeek_ = false;
     }
     if (f.raised) {
-        // A moment for the window to be in front under its picture, then the picture goes.
-        const double since = c.now - f.raisedAt - (f.grow ? kSettleMs : 0.0), fade = f.grow ? kFadeMs : kFadeOverMs;
+        // A moment for the window to be in front under its picture, then the picture goes. One coming up from
+        // minimized: once a frame of it has been drawn (an app may take a moment), at most kUpWaitMs.
+        double settle = f.grow ? kSettleMs : 0.0;
+        if (f.restore) {
+            if (f.upAt < 0 && IsWindow(f.raise) && !IsIconic(f.raise) && IsWindowVisible(f.raise))
+                f.upAt = c.now;
+            settle = f.upAt >= 0 ? f.upAt - f.raisedAt + kUpSettleMs : kUpWaitMs;
+        }
+        const double since = c.now - f.raisedAt - settle, fade = f.grow ? kFadeMs : kFadeOverMs;
         if (since >= fade) {
             EndFlight();
             return;
@@ -693,13 +878,18 @@ void WindowSwitcher::PaintFlight(Canvas& c)
         opacity = since <= 0 ? 1.f : 1 - motion::EaseOut(float(since / fade));
     }
     // A soft shadow under the flying picture, as under a window (the window's own takes over as it comes).
+    const float s = c.scale;
+    const D2D1_RECT_F d = D2D1::RectF((r.left - float(layerRect_.left)) / s, (r.top - float(layerRect_.top)) / s, (r.right - float(layerRect_.left)) / s,
+                                      (r.bottom - float(layerRect_.top)) / s);
     if (f.grow && lift * opacity > 0.01f) {
-        const float s = c.scale;
-        const D2D1_RECT_F d = D2D1::RectF((r.left - float(layerRect_.left)) / s, (r.top - float(layerRect_.top)) / s, (r.right - float(layerRect_.left)) / s,
-                                          (r.bottom - float(layerRect_.top)) / s);
         c.BeginBlur();
         c.Fill(D2D1::RectF(d.left + 6, d.top + 12, d.right - 6, d.bottom + 8), 10, D2D1::ColorF(0, 0, 0, 0.28f * lift * opacity));
         c.EndBlur(16);
+    }
+    if (f.still) {
+        DrawStill(c, *f.still, d, std::clamp(opacity, 0.f, 1.f));
+        c.Continue();
+        return;
     }
     POINT tl{LONG(std::lround(r.left)), LONG(std::lround(r.top))};
     ScreenToClient(layer_.Hwnd(), &tl);
@@ -714,12 +904,36 @@ void WindowSwitcher::PaintFlight(Canvas& c)
     c.Continue();
 }
 
+// Over the window's place: it comes to the front under its picture. Minimized, it comes up there at once, its
+// own animation off (quiet_) so that it neither zooms out of the bar nor pours out of the Dock (the genie's way
+// of bringing one back, which TaskModel::ActivateWindow would take).
+void WindowSwitcher::Land(Flight& f)
+{
+    f.raised = true;
+    f.raisedAt = ClockMs();
+    if (f.restore && IsWindow(f.raise) && IsIconic(f.raise)) {
+        if (quiet_ && !f.quiet) {
+            quiet_(f.raise, true);
+            f.quiet = true;
+        }
+        ForegroundAttach attach(GetForegroundWindow());
+        AllowSetForegroundWindow(ASFW_ANY);
+        TaskModel::ActivateWindowDirect(f.raise);
+        return;
+    }
+    Raise(f.raise);
+}
+
 void WindowSwitcher::EndFlight()
 {
     KillTimer(layer_.Hwnd(), kFlightTimer);
     if (flight_.thumb)
         DwmUnregisterThumbnail(flight_.thumb);
-    const HWND raise = flight_.raised ? nullptr : flight_.raise;
+    if (flight_.still)
+        layer_.ForgetImage(StillKey(*flight_.still));
+    if (!flight_.raised && flight_.raise && (flight_.thumb || flight_.still))
+        Land(flight_); // never a switch lost
+    const HWND quiet = flight_.quiet ? flight_.raise : nullptr;
     flight_ = {};
     if (hidePeek_) {
         peek_.Hide();
@@ -727,8 +941,25 @@ void WindowSwitcher::EndFlight()
     }
     if (layer_.Visible())
         layer_.Hide(false);
-    if (raise)
-        Raise(raise); // never a switch lost
+    if (!quiet || !quiet_)
+        return;
+    if (IsWindow(quiet) && IsIconic(quiet)) {
+        // Cut short (a new Alt+Tab, the flight's timer) before it came up: its own animation stays off until
+        // it has, or it would zoom out of the bar.
+        ReleaseQuietLate();
+        quietLate_ = quiet;
+        SetTimer(layer_.Hwnd(), kQuietTimer, kQuietLateMs, nullptr);
+        return;
+    }
+    quiet_(quiet, false); // its own animations back, now that it is up
+}
+
+void WindowSwitcher::ReleaseQuietLate()
+{
+    KillTimer(layer_.Hwnd(), kQuietTimer);
+    if (quietLate_ && quiet_)
+        quiet_(quietLate_, false);
+    quietLate_ = nullptr;
 }
 
 void WindowSwitcher::Raise(HWND window)

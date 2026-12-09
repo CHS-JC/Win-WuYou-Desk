@@ -503,8 +503,11 @@ void StageManager::FlightShown()
         Reveal(); // seen from DWM's next frame on: the windows go down with the frame after
         return;
     }
+    // Down once a second frame with its picture has been handed over: Present() returning is not yet the
+    // picture on the screen (a large layer's first frame can take the GPU a while), and a window gone at the
+    // first one showed the desktop where it was for a moment.
     for (Flight& f : flights_)
-        if (f.down && f.drawn)
+        if (f.down && f.drawn && ++f.shown >= 2)
             GoDown(f);
 }
 
@@ -525,9 +528,14 @@ void StageManager::ReleaseUp()
 
 void StageManager::SyncUpTransitions(const std::unordered_map<HWND, RECT>& up)
 {
+    // A window up on the stage keeps Windows' own animations (maximize, restore, snap, close): its minimize is
+    // covered by its picture first, which turns them off just then (CoverMinimize; the bar's click too). Only
+    // one still under a picture flying back stays without, until the picture has gone.
     for (const auto& [h, frame] : up)
-        if ((!up_.contains(h) || Flying(h)) && HasPicture(h))
+        if (Flying(h))
             SetTransitions(h, false);
+        else if (!up_.contains(h))
+            SetTransitions(h, true);
     for (const auto& [h, frame] : up_)
         if (!up.contains(h) && !parked_.contains(h) && IsWindow(h))
             SetTransitions(h, true);
