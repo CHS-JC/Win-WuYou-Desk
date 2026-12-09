@@ -139,6 +139,7 @@ public:
     // The window that had the foreground before a click on the logo activated the bar.
     HWND PreviousForeground() const { return previousForeground_; }
     bool Seen() const { return visible_ && !tucked_; } // on screen, not tucked away
+    bool Holds(HWND window) const { return window && (window == visual_ || window == input_); } // one of the bar's windows
     // Glass layers of popup windows (GlassHost).
     void SetPanel(const GlassPanel& panel) override;
     // Hardware Genie overlay (UI thread).
@@ -375,9 +376,6 @@ private:
     bool coverPending_ = false; // a look at what covers the monitor is due (kCoverTimer)
     ULONGLONG expectCoverUntil_ = 0; // ExpectCover
     ULONGLONG giveWayUntil_ = 0;     // GiveWay: until then the pointer on the bar does not keep it up as it is covered
-    // The genie's layer (SetGenieOverlay, the primary bar's): drawn over every bar, kept there as one rises.
-    static inline HWND genieOverlayOnTop_ = nullptr;
-    static void KeepGenieOverlayOnTop();
     std::map<std::wstring, CachedIcon> icons_;
     uint64_t nextIconId_ = 1;
     BarScene scene_;

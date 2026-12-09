@@ -161,6 +161,9 @@ public:
     // A window has poured out of its icon and is about to come up: `land(window)` has a bar it will lie
     // over go now (the ms it takes; 0: none), and its picture stays over it until then.
     void SetLand(std::function<double(HWND)> land) { land_ = std::move(land); }
+    // The window the layer the flights are drawn on goes right under (the lowest of the bars), so a picture
+    // passes behind the bars as its window does; HWND_TOPMOST: over everything.
+    void SetUnder(std::function<HWND()> under) { under_ = std::move(under); }
     // The edge of the screen the bar with `window`'s icon sits on: its window pours that way, as macOS pours
     // every window down into a Dock at the bottom (GenieDirectionToward). None: guessed from where it lies.
     void SetDock(std::function<std::optional<GenieDirection>(HWND)> dock) { dock_ = std::move(dock); }
@@ -308,6 +311,7 @@ private:
     std::function<bool(HWND)> skip_;
     std::function<void(HWND, double, double)> rise_;
     std::function<double(HWND)> land_;
+    std::function<HWND()> under_;
     std::function<std::optional<GenieDirection>(HWND)> dock_;
     std::function<IconImage(HWND, int)> standInIcon_;
     bool enabled_ = false;

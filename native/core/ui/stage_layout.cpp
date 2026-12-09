@@ -46,7 +46,7 @@ float EaseOut3(float t) { return 1 - (1 - t) * (1 - t) * (1 - t); }
 
 } // namespace
 
-// The flight layer over the whole screen: kept up between flights (its first frame is slow), and
+// The flight layer over the whole screen, under the bars: kept up between flights (its first frame is slow), and
 // letting clicks through while nothing flies. With stageNotFullscreen a pixel short of the screen's
 // bottom: a topmost window over the whole monitor reads to Windows as a full-screen app
 // (SHQueryUserNotificationState busy), which holds notifications back, and the apps that go quiet
@@ -60,9 +60,15 @@ void StageManager::Launch()
     KillTimer(flight_.Hwnd(), kFlightTimer);
     SetWindowRgn(flight_.Hwnd(), nullptr, FALSE);
     if (!flight_.Visible())
-        flight_.Show(layer, false, POINT{mi.rcMonitor.left, mi.rcMonitor.top}, false);
+        flight_.Show(layer, false, POINT{mi.rcMonitor.left, mi.rcMonitor.top}, false, false);
     else
-        flight_.Move(layer);
+        flight_.Move(layer, true);
+    // Under the bars, as the windows it flies lie under them (the bar's glass shows it), over the strip,
+    // whose cards they fly into and out of.
+    constexpr UINT kZOnly = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    SetWindowPos(flight_.Hwnd(), underBars ? underBars() : HWND_TOPMOST, 0, 0, 0, 0, kZOnly);
+    if (surface_.Visible())
+        SetWindowPos(surface_.Hwnd(), flight_.Hwnd(), 0, 0, 0, 0, kZOnly);
     flight_.Invalidate();
     SyncWatchTimer(GetTickCount64());
 }

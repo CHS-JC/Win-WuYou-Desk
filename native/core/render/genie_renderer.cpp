@@ -704,8 +704,9 @@ GenieRenderer::RenderResult GenieRenderer::Render(const GenieSceneSnapshot& scen
     if (!EnsureSurface(scene.overlayHwnd, width, height, surfaceLost))
         return {surfaceLost ? RenderStatus::DeviceLost : RenderStatus::Ok, false};
 
+    // The layer lies under the bars (GenieMinimize::PlaceOverlay): the bar's own icon is in front of the picture
+    // pouring into it, so the icons only say where each flight ends.
     std::vector<bool> drewFlights(scene.flights.size(), false);
-    std::vector<bool> iconOver(icons.size(), false);
     BindFramePipeline(rtv_.get(), width, height, true);
     auto* ctx = gpu_.context.get();
     ID3D11ShaderResourceView* nullSrv = nullptr;
@@ -721,12 +722,6 @@ GenieRenderer::RenderResult GenieRenderer::Render(const GenieSceneSnapshot& scen
             return {deviceLost ? RenderStatus::DeviceLost : RenderStatus::Ok, !deviceLost && anyAnimating};
         }
         drewFlights[i] = drew;
-        MarkIconOver(at, drew, drawn, icons, iconOver);
-    }
-    if (bool deviceLost = false; !DrawIcons(icons, iconOver, scene.overlayBounds, cutouts, deviceLost)) {
-        ctx->PSSetShaderResources(0, 1, &nullSrv);
-        ctx->OMSetRenderTargets(0, nullptr, nullptr);
-        return {deviceLost ? RenderStatus::DeviceLost : RenderStatus::Ok, !deviceLost && anyAnimating};
     }
 
     ctx->PSSetShaderResources(0, 1, &nullSrv);

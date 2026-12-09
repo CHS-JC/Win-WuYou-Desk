@@ -345,7 +345,8 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
 {
     pictureCache_.SetMaxBytes(kPictureBudget);
     surface_.SetGlassless(true);
-    surface_.SetRegionNone(); // over everything and out of the way until something pours
+    surface_.SetUnderGlass(true);
+    surface_.SetRegionNone(); // under the bars, over every window, and out of the way until something pours
     surface_.paint = [this](Canvas& c) { Paint(c); };
     surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT&) {
         if (m == WM_TIMER && w == kWatchTimer) {
@@ -673,12 +674,14 @@ void GenieMinimize::Arm(const RECT& frame)
         return;
     const RECT bounds = FlightBounds(frame);
     if (!surface_.Visible()) {
-        surface_.Show(bounds, false, POINT{bounds.left, bounds.top}, false);
+        surface_.Show(bounds, false, POINT{bounds.left, bounds.top}, false, false);
     } else {
         const RECT now = surface_.Rect();
         if (!EqualRect(&now, &bounds))
-            surface_.Move(bounds);
+            surface_.Move(bounds, true);
     }
+    // Under the bars, as the hardware layer (PlaceOverlay).
+    SetWindowPos(surface_.Hwnd(), under_ ? under_() : HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     SetTimer(surface_.Hwnd(), kIdleTimer, kIdleMs, nullptr);
 }
 
@@ -1058,10 +1061,11 @@ void GenieMinimize::OpenGate(uint32_t seq) const
 
 void GenieMinimize::PlaceOverlay(const RECT& bounds)
 {
-    // Over everything, the bars too (as macOS draws the genie over the Dock): the whole picture in one layer,
-    // never split at a bar's edge. A bar raised again puts it back on top (Bar::KeepGenieOverlayOnTop).
+    // Under the bars, as the window it draws lies under them, over every other window: the whole picture in one
+    // layer, which pours out from behind the bar's glass and into it, never shown in front of a bar that then
+    // comes over the window again. A bar raised later goes over it by itself.
     if (hwOverlay_)
-        SetWindowPos(hwOverlay_, HWND_TOPMOST, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
+        SetWindowPos(hwOverlay_, under_ ? under_() : HWND_TOPMOST, bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top,
                      SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
@@ -1482,7 +1486,7 @@ void GenieMinimize::TickHardwareFlights(double nowMs)
                 AcquireTransitions(hf.window);
                 hf.restoreTransitions = true;
             }
-            // Out of its icon, about to come up maximized over a bar: the bar goes now, under the picture,
+            // Out of its icon, about to come up maximized where a bar is: the bar goes now, off the picture,
             // and the picture waits for it, so the window shows whole, never its bottom strip a moment later.
             if (nextIt->phase == GenieFlightPhase::RestoreHolding && hf.window && IsWindow(hf.window)) {
                 if (land_)

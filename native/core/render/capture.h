@@ -126,6 +126,10 @@ bool PreferPowerSavingGpu();
 // backdrop); out of every other capture too unless `visible`. In remote-control
 // mode out of none: the glass shows the wallpaper and nothing reads the screen.
 void SetCaptureExclusion(HWND hwnd, bool visible);
+// A layer of Atrium's under the bars (windows in flight: the genie's, Stage
+// Manager's): in every capture, Atrium's backdrop too, so the glass over it
+// shows what it draws as it shows the windows themselves.
+void IncludeInCapture(HWND hwnd);
 
 // Remote-control mode (setting remoteVisible): remote-control apps capture the
 // screen with Desktop Duplication, which must then see Atrium too.

@@ -37,7 +37,7 @@ constexpr wchar_t kInputClass[] = L"AtriumBarInput";
 std::map<HWINEVENTHOOK, Bar*> g_guards; // each display has its own stacking guard
 std::atomic<uint64_t> g_nextDropBarId{1};
 struct CaptureWindows {
-    HWND visual, input, genieOverlay;
+    HWND visual, input;
     bool visible;
 };
 std::map<Bar*, CaptureWindows> g_capturePolicies; // UI-thread only
@@ -49,8 +49,6 @@ void ApplyCapturePolicies()
     for (const auto& [bar, windows] : g_capturePolicies) {
         SetCaptureExclusion(windows.visual, visible);
         SetCaptureExclusion(windows.input, visible);
-        if (windows.genieOverlay)
-            SetCaptureExclusion(windows.genieOverlay, visible);
     }
     Surface::SetCaptureVisible(visible);
 }
@@ -80,8 +78,6 @@ void Bar::ReapplyOwnCaptureExclusion()
     const bool visible = std::ranges::all_of(g_capturePolicies, [](const auto& entry) { return entry.second.visible; });
     SetCaptureExclusion(visual_, visible);
     SetCaptureExclusion(input_, visible);
-    if (genieOverlay_)
-        SetCaptureExclusion(genieOverlay_, visible);
 }
 
 // OLE drop target on the input window: files dragged over an app bring it to
@@ -190,7 +186,7 @@ Bar::Bar(HINSTANCE instance, bool debugCapturable, std::wstring display)
         Log(L"bar: --debug-capturable, Atrium shows in screenshots (with Windows.Graphics.Capture, the backdrop freezes after the first frame)");
     SetCaptureExclusion(visual_, captureVisible_);
     SetCaptureExclusion(input_, captureVisible_);
-    g_capturePolicies[this] = {visual_, input_, nullptr, debugCapturable_};
+    g_capturePolicies[this] = {visual_, input_, debugCapturable_};
     ApplyCapturePolicies();
 
     // A compact Dock-style label, using the same material and adaptive ink as
@@ -620,7 +616,8 @@ void Bar::SetPanel(const GlassPanel& panel)
 
 void Bar::SetGenieOverlay(HWND hwnd, uint64_t epoch)
 {
-    genieOverlayOnTop_ = hwnd;
+    // Under the bars, as the windows it draws (GenieMinimize::PlaceOverlay): the glass shows it as it shows them.
+    IncludeInCapture(hwnd);
     {
         std::lock_guard g(genieLock_);
         genieOverlay_ = hwnd;
@@ -629,10 +626,6 @@ void Bar::SetGenieOverlay(HWND hwnd, uint64_t epoch)
         genieScene_.epoch = epoch;
         ++genieScene_.seq;
         genieSeq_.store(genieScene_.seq, std::memory_order_release);
-    }
-    if (const auto it = g_capturePolicies.find(this); it != g_capturePolicies.end()) {
-        it->second.genieOverlay = hwnd;
-        ApplyCapturePolicies();
     }
     WakeRender();
 }

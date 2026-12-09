@@ -78,9 +78,9 @@ struct GenieSceneSnapshot {
     std::vector<GenieFlightDraw> primes;
 };
 
-// An app's icon where the bar last drew it (screen px). The genie draws it again over the picture of a
-// window going into it or coming out of it, so the icon stays in front and the window passes behind it,
-// as the Dock's icon does on macOS.
+// An app's icon where the bar last drew it (screen px): where the picture of a window going into it or
+// coming out of it ends. The layer lies under the bar, so the icon stays in front and the window passes
+// behind it, as the Dock's icon does on macOS.
 struct GenieIconDraw {
     float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;
     std::shared_ptr<const IconImage> image;
@@ -195,7 +195,7 @@ public:
     GenieRenderer(const GenieRenderer&) = delete;
     GenieRenderer& operator=(const GenieRenderer&) = delete;
 
-    // `icons`: the bar's app icons as it last drew them; a flight's own is drawn over its picture.
+    // `icons`: the bar's app icons as it last drew them; a flight ends at its own (FlightTarget).
     RenderResult Render(const GenieSceneSnapshot& scene, double nowMs, const FrameNotifyFn& onFramePresented, std::span<const RECT> extraCutouts = {},
                         std::span<const GenieIconDraw> icons = {});
     bool DrawIntoTarget(const GenieSceneSnapshot& scene, double nowMs, ID3D11RenderTargetView* targetRtv, const RECT& targetBounds, bool& deviceLost,

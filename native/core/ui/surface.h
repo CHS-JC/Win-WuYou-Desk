@@ -186,6 +186,9 @@ public:
     static void SetCaptureVisible(bool visible);
     // Never in screenshots (notification cards with their text hidden).
     void SetPrivate(bool on);
+    // A layer kept under the bars (windows in flight): in every capture, the bars' backdrop too, so their
+    // glass shows it as it shows the windows under them.
+    void SetUnderGlass(bool on);
 
     // Shows the content at `rect` (screen px), popping out of `anchor` (a
     // screen point); activatable surfaces take the foreground.
@@ -303,6 +306,7 @@ private:
     float rippleX_ = 0, rippleY_ = 0;
     double rippleMs_ = 0;
     bool private_ = false;
+    bool underGlass_ = false;
     void ApplyCaptureExclusion();
     int bufW_ = 0, bufH_ = 0;
     // One D3D11/D2D/DirectComposition device for all popups (a device per

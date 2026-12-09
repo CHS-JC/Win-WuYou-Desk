@@ -132,6 +132,7 @@ void StageHost::ConfigureStage(StageManager& stage, const StageDisplayTarget& ta
         if (onCoverSoon)
             onCoverSoon(monitor);
     };
+    stage.underBars = [this] { return underBars ? underBars() : HWND_TOPMOST; };
     stage.onStateChanged = [this] {
         if (!suppressSave_)
             SaveToDisk();
