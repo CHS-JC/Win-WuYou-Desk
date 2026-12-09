@@ -29,6 +29,7 @@
 #include "shell/update_checker.h"
 #include "shell/usb_volume.h"
 #include "shell/wechat_source.h"
+#include "shell/switch_key.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
 #include "ui/control_center.h"
@@ -43,6 +44,7 @@
 #include "ui/start_menu.h"
 #include "ui/tray_panel.h"
 #include "ui/window_preview.h"
+#include "ui/window_switcher.h"
 #include "win32_path.h"
 
 #include <shellapi.h>
@@ -541,8 +543,10 @@ void ShowOverflow(const std::vector<std::wstring>& keys, RECT anchor) { ShowOver
 
 void Reorder(const std::wstring& key, int to) { ReorderBarTask(MenuEnv(), key, to); }
 
-void HandleForegroundTaskChange(HWND)
+void HandleForegroundTaskChange(HWND window)
 {
+    if (g_app.switcher)
+        g_app.switcher->Foreground(window);
     if (WithdrawForegroundMessenger(g_app.alerts, g_app.notes.get(), &g_app.messengerBadges, g_app.wechat.get(), g_app.tray.get(), g_app.tasks.get()) &&
         g_app.host)
         PostMessageW(g_app.host, WM_BADGES, 0, 0);
@@ -655,6 +659,17 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.usb = std::make_unique<UsbVolumeMonitor>([host = g_app.host] { PostMessageW(host, WM_USB, 0, 0); });
     BindNoteAndWidgetCallbacks();
     g_app.preview = std::make_unique<WindowPreview>(instance);
+    g_app.switcher = std::make_unique<WindowSwitcher>(
+        instance,
+        [] {
+            std::vector<SwitchWindow> windows;
+            if (g_app.tasks)
+                for (const TaskItem& t : g_app.tasks->Snapshot(true))
+                    for (HWND h : t.windows)
+                        windows.push_back({h, t.key, t.name});
+            return windows;
+        },
+        [](const std::wstring& key, int px) { return g_app.tasks ? g_app.tasks->Icon(key, px) : IconImage{}; });
     g_app.ime = std::make_unique<ImeBubble>(instance);
     ConfigureBar(*g_app.bar);
     g_app.displaysReady = true;
@@ -797,7 +812,9 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
         g_app.genie->SetHardwareHost(nullptr);
         g_app.genie->SignalSnapshotStop();
     }
-    g_app.winKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
+    g_app.winKey.reset(), g_app.switchKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
+    if (g_app.switcher)
+        g_app.switcher->Stop();
     g_app.preview->Close();
     std::vector<Bar*> stopBars;
     ForBars([&](Bar& bar) { stopBars.push_back(&bar); });
@@ -813,7 +830,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.wechat.reset(), g_app.feishu.reset(), g_app.usb.reset();
     g_app.notes.reset(), g_app.widgets.reset(), g_app.calendar.reset(), g_app.control.reset();
     g_app.trayPanel.reset(), g_app.tray.reset(), g_app.start.reset();
-    g_app.menuBar.reset(), g_app.menu.reset(), g_app.preview.reset();
+    g_app.menuBar.reset(), g_app.menu.reset(), g_app.preview.reset(), g_app.switcher.reset();
     TaskModel::SetWindowSteps({}, {});
     if (g_app.tasks)
         g_app.tasks->SetMinimizeTarget({}); // Windows' own answer again while the bars go

@@ -126,23 +126,27 @@ void WindowPreview::SetWindows(const std::vector<HWND>& windows)
                 LogThumbFailure(loggedFailures_, c.window, L"DwmQueryThumbnailSourceSize", hr, source);
             }
         }
-        // The window as it looks: without the invisible resize borders around it.
-        RECT win{}, frame{};
-        GetWindowRect(c.window, &win);
-        c.sourceRect = RECT{0, 0, c.source.cx, c.source.cy};
-        if (!IsIconic(c.window) && SUCCEEDED(DwmGetWindowAttribute(c.window, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame))) && win.right > win.left &&
-            win.bottom > win.top) {
-            // The source size is in the window's own (physical) px; scale (frame - win) to match when DPI differs.
-            const double sx = double(c.source.cx) / double(win.right - win.left);
-            const double sy = double(c.source.cy) / double(win.bottom - win.top);
-            RECT r{std::clamp<LONG>(LONG(std::lround(double(frame.left - win.left) * sx)), 0, c.source.cx),
-                   std::clamp<LONG>(LONG(std::lround(double(frame.top - win.top) * sy)), 0, c.source.cy),
-                   std::clamp<LONG>(LONG(std::lround(double(frame.right - win.left) * sx)), 0, c.source.cx),
-                   std::clamp<LONG>(LONG(std::lround(double(frame.bottom - win.top) * sy)), 0, c.source.cy)};
-            if (r.right > r.left && r.bottom > r.top)
-                c.sourceRect = r;
-        }
+        c.sourceRect = ThumbnailSourceRect(c.window, c.source);
     }
+}
+
+RECT ThumbnailSourceRect(HWND window, SIZE source)
+{
+    // The window as it looks: without the invisible resize borders around it.
+    RECT win{}, frame{};
+    GetWindowRect(window, &win);
+    RECT whole{0, 0, source.cx, source.cy};
+    if (IsIconic(window) || FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame))) || win.right <= win.left ||
+        win.bottom <= win.top)
+        return whole;
+    // The source size is in the window's own (physical) px; scale (frame - win) to match when DPI differs.
+    const double sx = double(source.cx) / double(win.right - win.left);
+    const double sy = double(source.cy) / double(win.bottom - win.top);
+    RECT r{std::clamp<LONG>(LONG(std::lround(double(frame.left - win.left) * sx)), 0, source.cx),
+           std::clamp<LONG>(LONG(std::lround(double(frame.top - win.top) * sy)), 0, source.cy),
+           std::clamp<LONG>(LONG(std::lround(double(frame.right - win.left) * sx)), 0, source.cx),
+           std::clamp<LONG>(LONG(std::lround(double(frame.bottom - win.top) * sy)), 0, source.cy)};
+    return r.right > r.left && r.bottom > r.top ? r : whole;
 }
 
 void WindowPreview::Show(const std::wstring& key, const std::vector<HWND>& windows, POINT anchor, RECT bar, const IconImage& icon)

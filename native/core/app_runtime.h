@@ -48,9 +48,11 @@ class TrayModel;
 class TrayPanel;
 class UpdateChecker;
 class UsbVolumeMonitor;
+class SwitchKey;
 class WeChatSource;
 class WinKey;
 class WindowPreview;
+class WindowSwitcher;
 
 inline constexpr UINT_PTR kStatusTimer = 0x52;        // the bar's status icon
 inline constexpr UINT_PTR kTrayFocusTimer = 0x53;     // after a forwarded tray click
@@ -137,6 +139,8 @@ struct AppState {
     std::unique_ptr<StageHost> stage;
     std::unique_ptr<GenieMinimize> genie;
     std::unique_ptr<WinKey> winKey;
+    std::unique_ptr<SwitchKey> switchKey;      // Alt+Tab, while altTabSwitcher
+    std::unique_ptr<WindowSwitcher> switcher;  // its glass
     std::unique_ptr<ImeWatcher> imeWatcher; // the events that may change the input method (issue #56)
     ImeWatch imeWatch;                      // what announces (a foreground change only reseeds it)
     std::unique_ptr<ImeBubble> ime;         // the bubble that announces while the bar is hidden

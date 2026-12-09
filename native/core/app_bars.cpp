@@ -28,6 +28,7 @@
 #include "shell/tray_model.h"
 #include "shell/update_checker.h"
 #include "shell/wechat_source.h"
+#include "shell/switch_key.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
 #include "ui/control_center.h"
@@ -42,6 +43,7 @@
 #include "ui/start_menu.h"
 #include "ui/tray_panel.h"
 #include "ui/window_preview.h"
+#include "ui/window_switcher.h"
 #include "win32_path.h"
 
 #include <winrt/Windows.Data.Json.h>
@@ -122,6 +124,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     g_app.genie->SetTiming(gt.flightMs, gt.dissolveMs);
     g_app.genie->SetEnabled(s.genieMinimize && s.bar);
     g_app.preview->SetPeek(s.windowPeek);
+    g_app.switcher->SetPeek(s.windowPeek);
     g_app.control->SetStage(g_app.userSettings.stageManager, s.stageOnRight);
     g_app.control->SetModules(s.controlModules);
     g_app.widgets->SetMaterial(s.widgetMaterial == L"dusk"  ? WidgetMaterial::Dusk :
@@ -148,6 +151,12 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
         }
         g_app.winKeyStart = keyStart;
         g_app.winNumbers = keyNumbers;
+    }
+    // Alt+Tab: Atrium's switcher, or Windows' again (an open one goes, nothing switched).
+    if (const bool altTab = s.altTabSwitcher && !LowIntegrity(); altTab != bool(g_app.switchKey)) {
+        g_app.switchKey = altTab ? std::make_unique<SwitchKey>(g_app.host, WM_SWITCH_KEY) : nullptr;
+        if (!altTab)
+            g_app.switcher->Stop();
     }
     ApplyShellSettings(s);
     if (s.remoteVisible != RemoteVisible()) {

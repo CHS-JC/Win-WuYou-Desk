@@ -70,6 +70,7 @@ add_library(atrium_core_lib STATIC
     shell/app_catalog_stamp.cpp
     shell/start_pins.cpp
     shell/start_layout.cpp
+    shell/switch_key.cpp
     shell/win_key.cpp
     shell/app_registration.cpp
     shell/update_checker.cpp
@@ -151,6 +152,7 @@ add_library(atrium_core_lib STATIC
     shell/logon_task.cpp
     ui/window_peek.cpp
     ui/window_preview.cpp
+    ui/window_switcher.cpp
     ui/widget_faces.cpp
     ui/widget_weather_face.cpp
     shell/notification_listener.cpp
