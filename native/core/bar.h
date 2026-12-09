@@ -144,6 +144,7 @@ public:
     void SetPanel(const GlassPanel& panel) override;
     // Hardware Genie overlay (UI thread).
     void SetGenieOverlay(HWND hwnd, uint64_t epoch) override;
+    void SetGenieOverBars(bool over) override;
     void SubmitGenieFlights(GenieSceneSnapshot scene) override;
     void SubmitBarGenieOverlay(GenieSceneSnapshot scene);
     void ClearGenieFlights() override;
@@ -462,6 +463,11 @@ private:
     GenieSceneSnapshot genieScene_;
     std::atomic<uint64_t> genieSeq_{0};
     HWND genieOverlay_ = nullptr;
+    bool genieOverBars_ = false; // SetGenieOverBars (UI thread)
+    void ApplyGenieOverBars();
+    // The genie's layer while it is over the bars (SetGenieOverBars, the primary bar's): kept there as one rises.
+    static inline HWND genieOverlayOnTop_ = nullptr;
+    static void KeepGenieOverlayOnTop();
     uint64_t genieEpoch_ = 0;
     HANDLE wake_ = nullptr;  // snapshot changed
     HANDLE quit_ = nullptr;
