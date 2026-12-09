@@ -278,6 +278,26 @@ bool StageHost::OwnsMinimize(HWND window) const
     return std::ranges::any_of(stages_, [window](const auto& s) { return s->OwnsMinimize(window); });
 }
 
+bool StageHost::CoverMinimize(HWND window, std::function<void()> release)
+{
+    if (!Active())
+        return false;
+    for (const auto& stage : stages_)
+        if (stage->OwnsMinimize(window))
+            return stage->CoverMinimize(window, std::move(release));
+    return false;
+}
+
+bool StageHost::BringBack(HWND window)
+{
+    if (!Active())
+        return false;
+    for (const auto& stage : stages_)
+        if (stage->OwnsMinimize(window))
+            return stage->BringBack(window);
+    return false;
+}
+
 void StageHost::Update(const std::vector<TaskItem>& items)
 {
     if (!Active())

@@ -36,6 +36,10 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
     flight_.paint = [this](Canvas& c) { PaintFlights(c); };
     flight_.onPresented = [this] { FlightShown(); };
     flight_.message = [this](UINT m, WPARAM w, LPARAM, LRESULT&) {
+        if (m == kReleaseMessage) {
+            RunReleases();
+            return true;
+        }
         if (m != WM_TIMER || w != kFlightTimer)
             return false;
         KillTimer(flight_.Hwnd(), kFlightTimer);
@@ -193,7 +197,7 @@ void StageManager::SuspendStage()
     for (HWND h : ParkedInOrder())
         if (IsWindow(h) && IsIconic(h))
             ShowQuietly(h);
-    flights_.clear();
+    DropFlights([](const Flight&) { return true; });
     parked_.clear();
     recent_.clear();
     stage_.clear();
@@ -437,7 +441,7 @@ void StageManager::ReleaseWindow(HWND window)
         changed = true;
     }
     restoring_.erase(window);
-    if (std::erase_if(flights_, [window](const Flight& f) { return f.window == window; }) > 0)
+    if (DropFlights([window](const Flight& f) { return f.window == window; }) > 0)
         changed = true;
     ForgetWindowPicture(window);
     home_.erase(window);
@@ -615,6 +619,17 @@ void StageManager::Pick(const Set& picked, bool add, HWND front, const std::unor
     if (fly)
         for (const auto& [h, pose] : *fly)
             from[h] = pose;
+    // A card not out (the strip tucked away, the bar's click): from the screen's edge on the strip's side.
+    for (const auto& [h, p] : parked_)
+        if (auto pic = pictures_.find(h);
+            HasKey(keys, p.key) && !from.contains(h) && pic != pictures_.end() && pic->second.picture && pic->second.picture->ok) {
+            Pose edge = EdgePose();
+            const WindowPicture& w = *pic->second.picture;
+            const float k = std::min(kBoxW / float(std::max(1, w.width)), kBoxH / float(std::max(1, w.height)));
+            const float hw = float(w.width) * k / 2, hh = float(w.height) * k / 2;
+            edge.rect = D2D1::RectF(edge.cx - hw, edge.cy - hh, edge.cx + hw, edge.cy + hh);
+            from[h] = edge;
+        }
     pendingUntil_ += ULONGLONG(kFlightMs);
     Stage(keys, add, front, true, &from);
     Rebuild();
@@ -1172,7 +1187,7 @@ void StageManager::DropCarry(POINT screen, bool cancel)
             auto picture = PictureOf(h, parked_[h].key, key);
             if (!picture || !picture->ok || !key.starts_with(L"stage|w|"))
                 continue;
-            std::erase_if(flights_, [&](const Flight& f) { return f.window == h; });
+            DropFlights([&](const Flight& f) { return f.window == h; });
             Flight f;
             f.window = h;
             f.picture = picture;

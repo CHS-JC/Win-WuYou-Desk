@@ -584,6 +584,15 @@ void Canvas::BeginGroup(float opacity, float k, float cx, float cy, float dx, fl
     alpha_ *= std::clamp(opacity, 0.f, 1.f);
 }
 
+void Canvas::BeginLayer(float opacity)
+{
+    d2d_->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(),
+                                           std::clamp(opacity, 0.f, 1.f), nullptr, D2D1_LAYER_OPTIONS1_NONE),
+                    nullptr);
+}
+
+void Canvas::EndLayer() { d2d_->PopLayer(); }
+
 void Canvas::EndGroup()
 {
     if (groups_.empty())

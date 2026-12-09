@@ -336,7 +336,7 @@ void StageManager::PutDown(HWND window, bool fly)
         ShowWindowAsync(window, SW_SHOWMINNOACTIVE);
         return;
     }
-    std::erase_if(flights_, [&](const Flight& f) { return f.window == window; });
+    DropFlights([&](const Flight& f) { return f.window == window; });
     Flight f;
     f.window = window;
     f.picture = picture;
@@ -355,8 +355,90 @@ void StageManager::PutDown(HWND window, bool fly)
 void StageManager::GoDown(Flight& f)
 {
     f.down = false;
+    if (f.release) {
+        // The user's own minimize goes on, from the message loop: it may send to the app and wait, and a
+        // window event then would come in the middle of a pass over the flights.
+        releases_.push_back(std::exchange(f.release, nullptr));
+        if (!PostMessageW(flight_.Hwnd(), kReleaseMessage, 0, 0))
+            RunReleases();
+        return;
+    }
     if (IsWindow(f.window) && !IsIconic(f.window))
         ShowWindowAsync(f.window, SW_SHOWMINNOACTIVE);
+}
+
+bool StageManager::CoverMinimize(HWND window, std::function<void()> release)
+{
+    if (!minimizeToStrip_ || !Active() || !release || !IsWindow(window) || IsIconic(window) || !IsWindowVisible(window) ||
+        !(up_.contains(window) || InStage(window)) || parked_.contains(window) || Flying(window))
+        return false;
+    RECT frame{};
+    if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame))) && !GetWindowRect(window, &frame))
+        return false;
+    std::wstring key;
+    for (const TaskItem& t : items_)
+        if (std::ranges::find(t.windows, window) != t.windows.end())
+            key = t.key;
+    std::wstring cacheKey;
+    auto picture = key.empty() ? nullptr : PictureOf(window, key, cacheKey);
+    if (!picture || !picture->ok || picture->width <= 0 || picture->height <= 0 || !cacheKey.starts_with(L"stage|w|"))
+        return false;
+    // Of another shape (resized since it was taken): it would not cover the window.
+    const float aspect = float(frame.right - frame.left) / float(std::max<LONG>(1, frame.bottom - frame.top));
+    if (std::abs(float(picture->width) / float(picture->height) - aspect) > 0.03f * aspect) {
+        Log(L"stage: %s minimized with no picture of it as it is", key.c_str());
+        return false;
+    }
+    restoring_.erase(window); // just picked or not: it goes now
+    up_[window] = frame;      // where it comes back to
+    SetTransitions(window, false);
+    Flight f;
+    f.window = window;
+    f.picture = picture;
+    f.key = cacheKey;
+    f.toStrip = true;
+    f.place = PlacePose(frame);
+    f.hold = f.down = f.cover = true;
+    f.release = std::move(release);
+    f.since = GetTickCount64();
+    SetLarge(f);
+    flights_.push_back(std::move(f));
+    Launch();
+    Log(L"stage: %s covered for its minimize", key.c_str());
+    return true;
+}
+
+bool StageManager::BringBack(HWND window)
+{
+    const auto p = Active() ? parked_.find(window) : parked_.end();
+    if (p == parked_.end())
+        return false;
+    const std::wstring key = p->second.key;
+    const auto set = std::ranges::find_if(recent_, [&](const Set& s) { return HasKey(s, key); });
+    Log(L"stage: %s brought back by the bar", key.c_str());
+    Pick(set != recent_.end() ? Set(*set) : Set{key}, false, window);
+    return true;
+}
+
+size_t StageManager::DropFlights(const std::function<bool(const Flight&)>& which)
+{
+    for (Flight& f : flights_)
+        if (f.release && which(f))
+            GoDown(f);
+    return std::erase_if(flights_, which);
+}
+
+void StageManager::RunReleases()
+{
+    for (std::function<void()>& release : std::exchange(releases_, {}))
+        release();
+}
+
+void StageManager::PrimeLayer()
+{
+    if (flight_.Visible() || !flights_.empty())
+        return;
+    Launch(); // nothing to draw: its first paint lets clicks through again and starts its idle timer
 }
 
 void StageManager::FlightShown()
@@ -394,11 +476,18 @@ void StageManager::SyncUpTransitions(const std::unordered_map<HWND, RECT>& up)
 void StageManager::FlyAdopted(const std::vector<HWND>& flyIn)
 {
     for (HWND h : flyIn) {
+        // Covered for its minimize (CoverMinimize): the picture on its place flies on from there.
+        if (auto cover = std::ranges::find_if(flights_, [h](const Flight& f) { return f.window == h && f.cover; }); cover != flights_.end()) {
+            if (cover->release)
+                GoDown(*cover);
+            cover->cover = cover->hold = false;
+            continue;
+        }
         std::wstring key;
         auto picture = PictureOf(h, parked_[h].key, key);
         if (!picture || !picture->ok || !key.starts_with(L"stage|w|"))
             continue; // no picture yet: the card just comes
-        std::erase_if(flights_, [&](const Flight& f) { return f.window == h; });
+        DropFlights([&](const Flight& f) { return f.window == h; });
         Flight f;
         f.window = h;
         f.picture = picture;
@@ -513,6 +602,8 @@ void StageManager::KeepPicture()
     const bool hasPicture = it != pictures_.end() && it->second.picture && it->second.picture->ok;
     const int misses = it == pictures_.end() ? 0 : it->second.misses;
     const ULONGLONG age = it == pictures_.end() || it->second.taken == 0 ? ULLONG_MAX : now - it->second.taken;
+    if (titleBar && hasPicture)
+        PrimeLayer(); // its minimize covers it with no wait for the layer's slow first frame
     if (!ShouldTakeStagePicture(hasPicture, titleBar, misses, now - frontSince_, age))
         return;
     pictures_[root].taken = now; // asked for: not again meanwhile
@@ -765,6 +856,7 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
         if (f.down)
             up.insert(f.window);
     bool flying = false;
+    const unsigned batch = ++batch_;
     for (const auto& [seq, h] : mine) {
         const Pose* from = nullptr;
         if (fly)
@@ -772,14 +864,17 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
                 from = &it->second;
         std::wstring key;
         auto picture = from && !up.contains(h) ? PictureOf(h, parked_[h].key, key) : nullptr;
-        std::erase_if(flights_, [&](const Flight& f) { return f.window == h; });
+        DropFlights([&](const Flight& f) { return f.window == h; });
         if (!picture || !IsWindow(h) || !key.starts_with(L"stage|w|"))
             continue;
         Flight f{h, picture, key, {}, {}, false, *from, PlacePose(parked_[h].frame), 0, 0, false, activate && h == front};
+        f.batch = batch;
         SetLarge(f);
         flights_.push_back(std::move(f));
         flying = true;
     }
+    // The front one last: drawn over the others, as its window comes up over theirs.
+    std::ranges::stable_partition(flights_, [&](const Flight& f) { return f.batch != batch || f.window != front; });
     if (flying)
         Launch();
     const ULONGLONG now = GetTickCount64();
@@ -829,10 +924,11 @@ void StageManager::RestoreAll(bool fly)
     excludedWindows_.clear();
     higherIntegrityLogged_.clear();
     shrinkAfterFlight_ = false;
+    const unsigned batch = ++batch_;
     if (fly) {
         // Pictures on their way back fly on; those on their way to the strip are let go (a window not
-        // down yet stays up; one down comes back below).
-        std::erase_if(flights_, [](const Flight& f) { return f.toStrip; });
+        // down yet stays up; one down comes back below; a minimize held for its cover goes on).
+        DropFlights([](const Flight& f) { return f.toStrip; });
     } else {
         // Pictures on their way back: their windows come up now.
         for (Flight& f : flights_)
@@ -840,7 +936,7 @@ void StageManager::RestoreAll(bool fly)
                 SetTransitions(f.window, true);
                 ShowQuietly(f.window);
             }
-        flights_.clear();
+        DropFlights([](const Flight&) { return true; });
         flight_.Hide(false);
     }
     for (HWND h : ParkedInOrder()) {
@@ -852,6 +948,7 @@ void StageManager::RestoreAll(bool fly)
         if (picture && picture->ok && key.starts_with(L"stage|w|")) {
             // Up as its picture lands (StepFlight), without Windows' own animation, which it gets back then.
             Flight f{h, picture, key, {}, {}, false, pose->second, PlacePose(parked_[h].frame), 0, 0, false, false};
+            f.batch = batch;
             SetLarge(f);
             flights_.push_back(std::move(f));
             continue;

@@ -697,7 +697,11 @@ void GenieMinimize::Watch()
     DWORD pid = 0;
     if (root)
         GetWindowThreadProcessId(root, &pid);
-    if (pid == GetCurrentProcessId() || !Minimizable(root) || (skip_ && skip_(root)))
+    if (pid == GetCurrentProcessId() || !Minimizable(root))
+        root = nullptr;
+    // A window another animation owns: only the gate on its buttons, for its owner to cover it (HandOff).
+    const bool handed = HandedOff(root);
+    if (root && !handed && skip_ && skip_(root))
         root = nullptr;
     const ULONGLONG now = GetTickCount64();
     const bool sameFront = root == front_;
@@ -717,8 +721,8 @@ void GenieMinimize::Watch()
         pictureCache_.Erase(h);
         return true;
     });
-    KeepSmaller(root);
-    PictureBackground(root);
+    KeepSmaller(handed ? nullptr : root);
+    PictureBackground(handed ? nullptr : root);
     if (primed_ && (primed_ != root || now > primedUntil_))
         Unprime();
     WindowSnapshotKey key{};
@@ -743,6 +747,10 @@ void GenieMinimize::Watch()
     if (!SameSize(was, meta.frame))
         meta.resizedAt = now;
     const bool settled = now - frontSince_ >= kDrawnMs && now - meta.resizedAt >= kDrawnMs;
+    if (handed) {
+        HandOffGate(root, meta, settled, now);
+        return;
+    }
     // A picture of the window as it is now: a stale one of another size would pour the wrong shape.
     const WindowPictureCache::Entry* cached = pictureCache_.Find(root, key.pid, key.creationTime);
     const bool fits = cached && cached->picture && cached->picture->ok && SameSize(cached->frame, meta.frame);
@@ -790,6 +798,29 @@ void GenieMinimize::Watch()
     if (!fits)
         ++meta.tries;
     snapshots_.Request(root, 64, 64, 0, LargePictureMax(root));
+}
+
+// The gate on the caption buttons of a window another animation owns (HandedOff), its buttons hit-tested
+// as the genie's own; no pictures taken, nothing held: its owner covers it as its minimize button is released.
+void GenieMinimize::HandOffGate(HWND window, PictureMeta& meta, bool settled, ULONGLONG now)
+{
+    if (held_ == window && !HasActiveHardwareMinimize(window))
+        Release(window, false);
+    if (primed_ == window)
+        Unprime();
+    POINT pt{};
+    GetCursorPos(&pt);
+    const float s = float(GetDpiForWindow(window)) / 96.f;
+    const RECT& r = meta.frame;
+    RECT buttons{};
+    const RECT zone{r.right - LONG(200 * s), r.top, r.right, r.top + LONG(56 * s)};
+    IntersectRect(&buttons, &zone, &r);
+    const RECT band{r.right - LONG(360 * s), r.top - LONG(40 * s), r.right + LONG(40 * s), r.top + LONG(120 * s)};
+    const bool nearButtons = PtInRect(&band, pt) != FALSE;
+    if ((settled || nearButtons) && (!SameSize(meta.probed, r) || (!meta.hitButtons && nearButtons && now - meta.probedAt >= kReprobeMs)))
+        ProbeButtons(window, meta);
+    SetGate(meta.hitButtons ? window : nullptr, buttons);
+    Pace(nearButtons);
 }
 
 bool GenieMinimize::InFlight(HWND window) const
@@ -966,7 +997,7 @@ void GenieMinimize::OnPress(POINT pt)
 {
     pressPictureMs_ = 0;
     pressHit_ = enabled_ && PressedOn(gateWindow_, pt) ? CaptionHit(gateWindow_, pt) : HTNOWHERE;
-    const auto meta = pressHit_ == HTMINBUTTON ? pictureMeta_.find(gateWindow_) : pictureMeta_.end();
+    const auto meta = pressHit_ == HTMINBUTTON && !HandedOff(gateWindow_) ? pictureMeta_.find(gateWindow_) : pictureMeta_.end();
     if (meta == pictureMeta_.end())
         return;
     // Its minimize button: its layer made ready for the release, and the window as it is now, unless a
@@ -987,6 +1018,14 @@ void GenieMinimize::OnRelease(uint32_t seq, POINT pt, bool late)
 {
     const HWND window = gateWindow_;
     int pressed = std::exchange(pressHit_, HTNOWHERE);
+    if (HandedOff(window)) {
+        if (late)
+            pressed = enabled_ && PressedOn(window, pt) ? CaptionHit(window, pt) : HTNOWHERE;
+        if (enabled_ && pressed == HTMINBUTTON && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) && CaptionHit(window, pt) == HTMINBUTTON &&
+            handOff_(window, [this, seq] { OpenGate(seq); }))
+            return;
+        return OpenGate(seq);
+    }
     if (late) { // pressed before the gate was on it (OnPress did not see it): its picture kept from behind covers it
         pressed = enabled_ && PressedOn(window, pt) ? CaptionHit(window, pt) : HTNOWHERE;
         pressPictureMs_ = 0;
@@ -1117,6 +1156,11 @@ void GenieMinimize::Minimizing(HWND window)
         if (front_ == window)
             front_ = nullptr;
         TickHardwareFlights(ClockMs());
+        return;
+    }
+    if (window != held_ && skip_ && skip_(window)) {
+        if (front_ == window)
+            front_ = nullptr; // another animation's (Stage Manager's): not the genie's to note
         return;
     }
     if (window != held_) {

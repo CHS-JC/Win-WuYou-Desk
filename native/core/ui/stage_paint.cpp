@@ -23,6 +23,9 @@ constexpr UINT kFlightIdleMs = 60000, kFlightOffMs = 500;
 // and the picture waits for it at most kHoldMaxMs. Back: the picture fades kUpSettleMs after the
 // window is seen up under it, or kUpWaitMs after landing if it is not.
 constexpr double kDownWaitMs = 100, kHoldMaxMs = 220, kUpSettleMs = 120, kUpWaitMs = 600;
+// The user's minimize covered (CoverMinimize): the picture waits on the window's place for the window to go
+// down into the strip at most kCoverMaxMs (an app may ask first, or minimize slowly).
+constexpr double kCoverMaxMs = 1000;
 constexpr float kCloseR = 11; // DIP
 
 D2D1::Matrix4x4F Tilt(float cx, float cy, float ox, float oy, float angle, float depth, float z)
@@ -256,23 +259,51 @@ void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fad
     c.EndGroup();
 }
 
-bool StageManager::StepFlight(Canvas& c, Flight& f)
+// A flight's time on, one frame. Frame by frame, at most kFlightStepMs a frame: while windows go down
+// or come up the screen may not be composed for a moment; the picture waits rather than jumps. False:
+// it ends now, undrawn.
+bool StageManager::AdvanceFlight(double now, Flight& f)
 {
-    // Frame by frame, at most kFlightStepMs a frame: while windows go down or come up the screen
-    // may not be composed for a moment; the picture waits rather than jumps.
-    const double step = f.last > 0 ? std::clamp(c.now - f.last, 0.0, kFlightStepMs) : 0.0;
-    f.last = c.now;
+    const double step = f.last > 0 ? std::clamp(now - f.last, 0.0, kFlightStepMs) : 0.0;
+    f.last = now;
     if (f.hold) {
-        // On the window's place until the window is down under it (FlightShown minimizes it).
+        // On the window's place until the window is down under it (FlightShown minimizes it, or lets the
+        // user's minimize go: a cover waits for AdoptMinimized to fly it on).
         f.held += step;
         if (f.down && f.held >= kDownWaitMs)
             GoDown(f); // no frame reported shown: down anyway
-        if (!f.down && (!IsWindow(f.window) || IsIconic(f.window) || f.held >= kHoldMaxMs))
+        if (f.cover && f.held >= kCoverMaxMs) {
+            if (!IsWindow(f.window) || !IsIconic(f.window))
+                return false; // the app kept it up (it asked first): the window is still under its picture
+            f.cover = false;  // down, not taken into the strip: off to the screen's edge
+        }
+        if (!f.down && !f.cover && (!IsWindow(f.window) || IsIconic(f.window) || f.held >= kHoldMaxMs))
             f.hold = false;
     } else {
         f.elapsed += step;
     }
     f.drawn = true;
+    if (f.toStrip)
+        return true;
+    if (f.elapsed >= kRestoreAt * kFlightMs && !f.restored) {
+        f.restored = true;
+        restoring_[f.window] = GetTickCount64();
+        EnqueueAction({f.activate ? Action::Kind::Activate : Action::Kind::ShowQuietly, f.window});
+    }
+    // The picture fades once the window is up under it: an app slow to come back is not left a hole.
+    f.fadeAt = kFlightMs + kFlightHoldMs;
+    if (f.restored && IsWindow(f.window)) {
+        if (f.up < 0 && f.elapsed < kFlightMs + kUpWaitMs && !IsIconic(f.window) && IsWindowVisible(f.window))
+            f.up = f.elapsed;
+        f.fadeAt = f.up >= 0 ? std::max(f.fadeAt, f.up + kUpSettleMs) : kFlightMs + kUpWaitMs;
+    }
+    return true;
+}
+
+// The flight drawn where it is now, its picture faded from `fadeAt` (back) unless `layered` (the layer
+// it is drawn in fades). True: it has landed (and faded).
+bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
+{
     const float t = float(std::clamp(f.elapsed / kFlightMs, 0.0, 1.0)), e = EaseInOut(t);
     Pose a = f.toStrip ? f.place : f.from, b = f.toStrip ? Pose{} : f.place;
     float opacity = 1;
@@ -281,20 +312,8 @@ bool StageManager::StepFlight(Canvas& c, Flight& f)
         b = EdgePose();
         opacity = 1 - e * e;
     }
-    if (!f.toStrip && t >= kRestoreAt && !f.restored) {
-        f.restored = true;
-        restoring_[f.window] = GetTickCount64();
-        EnqueueAction({f.activate ? Action::Kind::Activate : Action::Kind::ShowQuietly, f.window});
-    }
-    // The picture fades once the window is up under it: an app slow to come back is not left a hole.
-    double fadeAt = kFlightMs + kFlightHoldMs;
-    if (!f.toStrip && f.restored && IsWindow(f.window)) {
-        if (f.up < 0 && f.elapsed < kFlightMs + kUpWaitMs && !IsIconic(f.window) && IsWindowVisible(f.window))
-            f.up = f.elapsed;
-        fadeAt = f.up >= 0 ? std::max(fadeAt, f.up + kUpSettleMs) : kFlightMs + kUpWaitMs;
-    }
     const double over = f.elapsed - fadeAt;
-    if (!f.toStrip && over > 0)
+    if (!f.toStrip && over > 0 && !layered)
         opacity = 1 - float(std::clamp(over / kFlightFadeMs, 0.0, 1.0));
     Pose p;
     p.rect = D2D1::RectF(Lerp(a.rect.left, b.rect.left, e), Lerp(a.rect.top, b.rect.top, e), Lerp(a.rect.right, b.rect.right, e),
@@ -359,8 +378,44 @@ void StageManager::PaintFlights(Canvas& c)
 {
     const bool drew = !flights_.empty();
     bool ended = false;
+    // The windows of one pick come up together, and their pictures fade as one, once the last is up: in one
+    // layer, so where one lies over another only the one in front shows, as on the screen under them (faded
+    // one by one, a picture behind showed through the window in front as a ghost).
+    std::unordered_map<unsigned, double> fadeAt;
+    std::unordered_map<unsigned, int> count;
+    for (Flight& f : flights_) {
+        f.cut = !AdvanceFlight(c.now, f);
+        if (!f.toStrip && f.batch != 0 && !f.cut) {
+            auto [at, fresh] = fadeAt.try_emplace(f.batch, f.fadeAt);
+            at->second = std::max(at->second, f.fadeAt);
+            ++count[f.batch];
+        }
+    }
+    unsigned layer = 0; // the batch whose layer is pushed
+    auto endLayer = [&] {
+        if (layer != 0)
+            c.EndLayer();
+        layer = 0;
+    };
+    for (Flight& f : flights_) {
+        if (f.cut)
+            continue;
+        const auto at = !f.toStrip && f.batch != 0 ? fadeAt.find(f.batch) : fadeAt.end();
+        const double fade = at != fadeAt.end() ? at->second : f.fadeAt;
+        const double over = f.elapsed - fade;
+        const bool layered = at != fadeAt.end() && count[f.batch] > 1 && over > 0;
+        if (layer != (layered ? f.batch : 0)) {
+            endLayer();
+            if (layered) {
+                c.BeginLayer(1 - float(std::clamp(over / kFlightFadeMs, 0.0, 1.0)));
+                layer = f.batch;
+            }
+        }
+        f.cut = DrawFlight(c, f, fade, layered);
+    }
+    endLayer();
     for (auto it = flights_.begin(); it != flights_.end();) {
-        if (!StepFlight(c, *it)) {
+        if (!it->cut) {
             ++it;
             continue;
         }

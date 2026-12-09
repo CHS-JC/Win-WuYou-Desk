@@ -96,6 +96,7 @@ public sealed partial class MainWindow : Window, IDisposable
     public MainWindow(int startPage = -1)
     {
         InitializeComponent();
+        CloakUntilDrawn();
         InitSidebarFade();
         InitMenuBarPage();
         AutomationProperties.SetAutomationId(SaveButton, "SaveButton");
