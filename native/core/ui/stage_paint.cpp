@@ -18,7 +18,11 @@ constexpr float kStackDx = 9, kStackDy = 8, kStackZ = 26;
 constexpr float kShadowDrop = 6, kShadowAlpha = 0.5f;
 constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150, kFlightStepMs = 34;
 constexpr float kRestoreAt = 0.86f;
-constexpr UINT kFlightIdleMs = 60000;
+constexpr UINT kFlightIdleMs = 60000, kFlightOffMs = 500;
+// Into the strip: a window is minimized at the latest kDownWaitMs after its picture was first drawn,
+// and the picture waits for it at most kHoldMaxMs. Back: the picture fades kUpSettleMs after the
+// window is seen up under it, or kUpWaitMs after landing if it is not.
+constexpr double kDownWaitMs = 100, kHoldMaxMs = 220, kUpSettleMs = 120, kUpWaitMs = 600;
 constexpr float kCloseR = 11; // DIP
 
 D2D1::Matrix4x4F Tilt(float cx, float cy, float ox, float oy, float angle, float depth, float z)
@@ -67,6 +71,20 @@ D2D1_POINT_2F StageManager::StripOffset() const
     const MONITORINFO mi = MonitorInfo();
     const float s = PopupScale(mi.rcWork);
     return D2D1::Point2F(float(rect_.left - mi.rcMonitor.left) / s, float(rect_.top - mi.rcMonitor.top) / s);
+}
+
+StageManager::Pose StageManager::EdgePose() const
+{
+    const MONITORINFO mi = MonitorInfo();
+    const float s = PopupScale(mi.rcWork);
+    const float width = float(mi.rcMonitor.right - mi.rcMonitor.left) / s;
+    const float x = onRight_ ? width + kBoxW / 2 : -kBoxW / 2, y = StripOffset().y + size_.height / 2;
+    Pose b;
+    b.rect = D2D1::RectF(x - kBoxW / 2, y - kBoxH / 2, x + kBoxW / 2, y + kBoxH / 2);
+    b.cx = b.ox = x;
+    b.cy = b.oy = y;
+    b.angle = (onRight_ ? -1.f : 1.f) * kTilt;
+    return b;
 }
 
 bool StageManager::StripPose(HWND window, Pose& pose)
@@ -240,24 +258,27 @@ void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fad
 
 bool StageManager::StepFlight(Canvas& c, Flight& f)
 {
-    const float dir = onRight_ ? -1.f : 1.f;
     // Frame by frame, at most kFlightStepMs a frame: while windows go down or come up the screen
     // may not be composed for a moment; the picture waits rather than jumps.
-    if (f.last > 0)
-        f.elapsed += std::clamp(c.now - f.last, 0.0, kFlightStepMs);
+    const double step = f.last > 0 ? std::clamp(c.now - f.last, 0.0, kFlightStepMs) : 0.0;
     f.last = c.now;
+    if (f.hold) {
+        // On the window's place until the window is down under it (FlightShown minimizes it).
+        f.held += step;
+        if (f.down && f.held >= kDownWaitMs)
+            GoDown(f); // no frame reported shown: down anyway
+        if (!f.down && (!IsWindow(f.window) || IsIconic(f.window) || f.held >= kHoldMaxMs))
+            f.hold = false;
+    } else {
+        f.elapsed += step;
+    }
+    f.drawn = true;
     const float t = float(std::clamp(f.elapsed / kFlightMs, 0.0, 1.0)), e = EaseInOut(t);
     Pose a = f.toStrip ? f.place : f.from, b = f.toStrip ? Pose{} : f.place;
     float opacity = 1;
     if (f.toStrip && !StripPose(f.window, b)) {
         // The strip is not out: into the screen's edge.
-        const D2D1_SIZE_F screen =
-            D2D1::SizeF(float(flight_.Rect().right - flight_.Rect().left) / c.scale, float(flight_.Rect().bottom - flight_.Rect().top) / c.scale);
-        const float x = onRight_ ? screen.width + kBoxW / 2 : -kBoxW / 2, y = StripOffset().y + size_.height / 2;
-        b.rect = D2D1::RectF(x - kBoxW / 2, y - kBoxH / 2, x + kBoxW / 2, y + kBoxH / 2);
-        b.cx = b.ox = x;
-        b.cy = b.oy = y;
-        b.angle = dir * kTilt;
+        b = EdgePose();
         opacity = 1 - e * e;
     }
     if (!f.toStrip && t >= kRestoreAt && !f.restored) {
@@ -265,7 +286,14 @@ bool StageManager::StepFlight(Canvas& c, Flight& f)
         restoring_[f.window] = GetTickCount64();
         EnqueueAction({f.activate ? Action::Kind::Activate : Action::Kind::ShowQuietly, f.window});
     }
-    const double over = f.elapsed - kFlightMs - kFlightHoldMs;
+    // The picture fades once the window is up under it: an app slow to come back is not left a hole.
+    double fadeAt = kFlightMs + kFlightHoldMs;
+    if (!f.toStrip && f.restored && IsWindow(f.window)) {
+        if (f.up < 0 && f.elapsed < kFlightMs + kUpWaitMs && !IsIconic(f.window) && IsWindowVisible(f.window))
+            f.up = f.elapsed;
+        fadeAt = f.up >= 0 ? std::max(fadeAt, f.up + kUpSettleMs) : kFlightMs + kUpWaitMs;
+    }
+    const double over = f.elapsed - fadeAt;
     if (!f.toStrip && over > 0)
         opacity = 1 - float(std::clamp(over / kFlightFadeMs, 0.0, 1.0));
     Pose p;
@@ -360,7 +388,7 @@ void StageManager::PaintFlights(Canvas& c)
         HRGN none = CreateRectRgn(0, 0, 0, 0);
         if (!SetWindowRgn(flight_.Hwnd(), none, FALSE))
             DeleteObject(none);
-        SetTimer(flight_.Hwnd(), kFlightTimer, kFlightIdleMs, nullptr);
+        SetTimer(flight_.Hwnd(), kFlightTimer, enabled_ ? kFlightIdleMs : kFlightOffMs, nullptr);
     }
 }
 

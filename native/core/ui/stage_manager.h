@@ -112,8 +112,9 @@ public:
     void SetMonitor(HMONITOR monitor, bool refresh = false);
     // The task model changed (every group, also those the bar does not show).
     void Update(const std::vector<TaskItem>& items);
-    // Everything put away comes back (on exit).
-    void RestoreAll();
+    // Everything put away comes back: at once (on exit), or with `fly` (Stage Manager turned off) their
+    // pictures flying from the cards to the windows' places, as when a card is picked.
+    void RestoreAll(bool fly = false);
     void SignalSnapshotStop() { snapshots_.SignalStop(); }
     bool WaitSnapshotStop(DWORD timeoutMs) const { return snapshots_.WaitStop(timeoutMs); }
     static std::wstring WindowKey(const std::wstring& app, HWND h);
@@ -167,6 +168,11 @@ private:
         double elapsed = 0, last = 0; // ms of the flight drawn, and when the last frame was
         bool restored = false, activate = false;
         bool back = false; // a card carried out of the strip and let go there again, falling back into it
+        // Into the strip: the picture waits on the window's place until the window is down under it, so
+        // that no frame shows neither (down: it is minimized once a frame with the picture is shown).
+        bool hold = false, down = false, drawn = false;
+        double held = 0; // ms waited so
+        double up = -1;  // back: the flight's elapsed when the window was first seen up under it
     };
     using Set = std::vector<std::wstring>; // windows (WindowKey) that come and go together
     struct Entry {
@@ -181,7 +187,7 @@ private:
 
     static constexpr UINT_PTR kWatchTimer = 0x5C01, kDownTimer = 0x5C02, kRaiseTimer = 0x5C03, kHideTimer = 0x5C04, kFlightTimer = 0x5C05;
     static constexpr UINT kWatchActiveMs = 30, kWatchIdleMs = 250, kDownMs = 700, kRaiseMs = 220;
-    static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kSettleMs = 2000;
+    static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kSettleMs = 2000, kDownLateMs = 400;
     static constexpr double kFlightMs = 400;
     static constexpr float kBoxW = 172, kBoxH = 112, kTilt = 22, kPictureScale = 1.25f, kPictureRadius = 8, kIcon = 34;
     static constexpr int kLargeOld = 1440, kLargeMax = 4096;
@@ -199,14 +205,18 @@ private:
     void StepDrag(POINT screen);
     void FinishDrag(HWND window);
     void CancelDrag();
-    // Dragged to the strip, off its cards: the window leaves the stage's set (with its app's other windows
-    // there, all at once) for its app's card, and comes back to where it was taken from.
-    Set Leaving(const std::wstring& key) const;
-    bool CanLeave(const std::wstring& key) const { return HasKey(stage_, key) && stage_.size() > Leaving(key).size(); }
+    // Dragged to the strip, off its cards: the window leaves the stage's set for a card of its own, and
+    // comes back to where it was taken from. Let go over a card: it goes into that card's set and waits
+    // there with it (JoinCard), the stage keeping its other windows.
+    bool CanLeave(const std::wstring& key) const { return HasKey(stage_, key) && stage_.size() > 1; }
     void LeaveStage(HWND window, const std::wstring& key, const RECT& startRect, const RECT& nowRect);
+    void JoinCard(HWND window, const std::wstring& key, Set card, const RECT& startRect, const RECT& nowRect);
+    void KeepHome(HWND window, const RECT& startRect, const RECT& nowRect); // moved, not resized: it comes back where it was taken from
+    // A card let go over another card in the strip: one set, where the other card was.
+    void MergeCards(const Set& from, const Set& into);
     HWND FrontOf(const Set& keys, HWND skip) const; // the highest of their windows up on the screen
     // A card carried out of the strip with the pointer: let go over the stage, its windows join it there;
-    // let go over the strip (or Esc), it falls back into its place.
+    // over another card, the two become one set; anywhere else on the strip (or Esc), it falls back.
     bool CarryInput(UINT m, WPARAM w, POINT pt);
     void BeginCarry();
     void DropCarry(POINT screen, bool cancel);
@@ -237,7 +247,6 @@ private:
     void Foresee();            // pictures of the stage's windows, ahead of a pick
     void PutDown(HWND window, bool fly); // minimizes a window put away, once; its picture flies to the strip
     Set SetOf(const std::wstring& key) const; // the set in the strip `key` belongs to, or just it
-    Set WithAppWindows(const Set& keys) const; // All at Once: with the other windows of their apps here
     std::unordered_map<HWND, Pose> CardPoses(const Set& keys, HWND skip); // where their pictures stand in the strip
     void Prune(const std::wstring& keep = {}); // keep: a window that came back from the strip keeps its place in its set
     void PruneSurfaceCaches();
@@ -252,6 +261,9 @@ private:
     void KeepPicture();        // a picture of the window in front, ready for when it is minimized
     void RequestPicture(HWND window, bool urgent = false);
     void SetLarge(Flight& f);  // the flight's large picture, if the window has one
+    void GoDown(Flight& f);    // a held flight's window is minimized, under its picture
+    void FlightShown();        // the flight layer showed a frame: held windows go down
+    Pose EdgePose() const;     // off the screen's edge on the strip's side (the strip not out), flight DIP
     bool Beside(RECT& frame) const { return Active() && avoid_ && !autoHide_ && !IsRectEmpty(&rect_) && StageBesideRect(frame, Zone(), WorkArea(), onRight_); }
     void MoveBeside(HWND window, bool allowCrossMonitor = false); // the window beside the strip (minimized: where it comes back)
     void ForgetImages(const std::wstring& key, bool large)
@@ -286,6 +298,7 @@ private:
     void SuspendStage();
     void ResumeStage();
     void ForgetWindowPicture(HWND window);
+    void ForgetPictures(bool keepFlying); // every window's picture, but those flying with keepFlying
     void CollectLiveResumeWindows(const StageDisplaySavedState& state, const std::vector<StageSavedWindow>& stStage,
                                   std::unordered_map<uintptr_t, StageLiveWindow>& liveValidByHwnd, std::unordered_set<uintptr_t>& otherDesktopHwnds);
     std::vector<Entry> BuildStripEntries() const;

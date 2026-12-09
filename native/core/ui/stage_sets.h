@@ -1,7 +1,7 @@
-// Stage Manager's sets of windows, kept as macOS keeps them (System Settings > Desktop & Dock > Show
-// windows from an application): an app's windows wait on one card, stacked, and come and go together
-// (All at Once), or the stage shows one window of each app and its other windows wait on the app's card
-// (One at a Time). Keys are StageManager::WindowKey(app, window): the app's key, '|', the window.
+// Stage Manager's sets of windows (System Settings > Desktop & Dock > Show windows from an application,
+// on macOS): All at Once, a card is the set the user made, whatever its apps, and an app's windows may
+// wait on several cards; One at a Time, the stage shows one window of each app and its other windows wait
+// on the app's card. Keys are StageManager::WindowKey(app, window): the app's key, '|', the window.
 #pragma once
 
 #include <algorithm>

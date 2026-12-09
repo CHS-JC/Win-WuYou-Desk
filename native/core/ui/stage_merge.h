@@ -83,11 +83,13 @@ inline bool StageMergeGroups(std::vector<std::wstring>& stage, std::vector<std::
 // Replaces `stage` with `nextStage` after `parkedLeft` (parked keys that belonged to `stage`,
 // ordered frontmost-first) and `parkedOthers` (parked keys from outside `stage`, ordered
 // frontmost-first) have been parked. All keys in `parkedLeft` stay together in a single strip
-// group at the front of `recent`, followed by a card for each app of `parkedOthers`; then an app
-// waits on one card (StageJoinSameApps): windows going to the strip join their app's card there.
+// group at the front of `recent`, followed by a card for each app of `parkedOthers`. With `joinApps`
+// (One at a Time) an app then waits on one card (StageJoinSameApps): windows going to the strip join
+// their app's card there; without it the cards are the sets the user made, and an app's windows may
+// wait on several.
 inline std::vector<std::vector<std::wstring>> StageApplyReplacedGroups(std::vector<std::vector<std::wstring>>& recent, std::vector<std::wstring>& stage,
                                                                        const std::vector<std::wstring>& nextStage, const std::vector<std::wstring>& parkedLeft,
-                                                                       const std::vector<std::wstring>& parkedOthers)
+                                                                       const std::vector<std::wstring>& parkedOthers, bool joinApps = true)
 {
     auto has = [](const std::vector<std::wstring>& set, const std::wstring& key) { return std::ranges::find(set, key) != set.end(); };
     auto appendUnique = [&](std::vector<std::wstring>& dst, const std::wstring& key) {
@@ -118,7 +120,8 @@ inline std::vector<std::vector<std::wstring>> StageApplyReplacedGroups(std::vect
         std::erase_if(set, placed);
     std::erase_if(recent, [](const auto& set) { return set.empty(); });
     recent.insert(recent.begin(), added.begin(), added.end());
-    StageJoinSameApps(recent);
+    if (joinApps)
+        StageJoinSameApps(recent);
     stage = std::move(next);
     return added;
 }
