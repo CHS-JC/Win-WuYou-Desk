@@ -701,6 +701,8 @@ void GenieMinimize::Watch()
         root = nullptr;
     // A window another animation owns: only the gate on its buttons, for its owner to cover it (HandOff).
     const bool handed = HandedOff(root);
+    if (!handed)
+        PrimeHanded(nullptr);
     if (root && !handed && skip_ && skip_(root))
         root = nullptr;
     const ULONGLONG now = GetTickCount64();
@@ -820,7 +822,17 @@ void GenieMinimize::HandOffGate(HWND window, PictureMeta& meta, bool settled, UL
     if ((settled || nearButtons) && (!SameSize(meta.probed, r) || (!meta.hitButtons && nearButtons && now - meta.probedAt >= kReprobeMs)))
         ProbeButtons(window, meta);
     SetGate(meta.hitButtons ? window : nullptr, buttons);
+    // Its cover drawn ahead while the pointer is near its buttons: on the release only shown.
+    PrimeHanded(nearButtons && meta.hitButtons ? window : nullptr);
     Pace(nearButtons);
+}
+
+void GenieMinimize::PrimeHanded(HWND window)
+{
+    if (!handPrime_ || (!window && !handPrimed_))
+        return;
+    handPrimed_ = window;
+    handPrime_(window); // again for the same window too: its picture or frame may have changed
 }
 
 bool GenieMinimize::InFlight(HWND window) const
@@ -997,6 +1009,8 @@ void GenieMinimize::OnPress(POINT pt)
 {
     pressPictureMs_ = 0;
     pressHit_ = enabled_ && PressedOn(gateWindow_, pt) ? CaptionHit(gateWindow_, pt) : HTNOWHERE;
+    if (pressHit_ == HTMINBUTTON && HandedOff(gateWindow_))
+        PrimeHanded(gateWindow_);
     const auto meta = pressHit_ == HTMINBUTTON && !HandedOff(gateWindow_) ? pictureMeta_.find(gateWindow_) : pictureMeta_.end();
     if (meta == pictureMeta_.end())
         return;

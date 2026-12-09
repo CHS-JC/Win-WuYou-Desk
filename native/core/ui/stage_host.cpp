@@ -288,6 +288,14 @@ bool StageHost::CoverMinimize(HWND window, std::function<void()> release)
     return false;
 }
 
+void StageHost::PrimeCover(HWND window)
+{
+    if (!Active())
+        return;
+    for (const auto& stage : stages_)
+        stage->PrimeCover(stage->OwnsMinimize(window) ? window : nullptr);
+}
+
 bool StageHost::BringBack(HWND window)
 {
     if (!Active())

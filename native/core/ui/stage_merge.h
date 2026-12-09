@@ -34,6 +34,31 @@ inline int StageEntryAt(std::span<const D2D1_RECT_F> boxes, float x, float y)
     return -1;
 }
 
+// A window let go on the stage beside the windows there (as macOS has it): where it is let go, centered on
+// `center`, at its own size, within `area` (the stage beside the strip), px. A maximized one comes back as an
+// ordinary window, so the others stay in view: at the size it comes back to, kept under about two thirds of
+// the stage (64% x 74% when it has none smaller than the stage), and of its picture's shape (`aspect`, w / h;
+// 0: none) so its picture lands on it unstretched.
+inline RECT StageDropRect(SIZE size, bool maximized, float aspect, POINT center, const RECT& area)
+{
+    const LONG aw = std::max<LONG>(1, area.right - area.left), ah = std::max<LONG>(1, area.bottom - area.top);
+    LONG w = size.cx, h = size.cy;
+    if (maximized) {
+        if (w <= 0 || h <= 0 || w * 10 >= aw * 9 || h * 10 >= ah * 9)
+            w = aw * 64 / 100, h = ah * 74 / 100;
+        w = std::min(w, aw * 72 / 100), h = std::min(h, ah * 82 / 100);
+        if (aspect > 0.1f) {
+            if (float(w) / float(h) > aspect)
+                w = std::max<LONG>(1, LONG(float(h) * aspect + 0.5f));
+            else
+                h = std::max<LONG>(1, LONG(float(w) / aspect + 0.5f));
+        }
+    }
+    w = std::clamp<LONG>(w, 1, aw), h = std::clamp<LONG>(h, 1, ah);
+    const LONG left = std::clamp<LONG>(center.x - w / 2, area.left, area.right - w), top = std::clamp<LONG>(center.y - h / 2, area.top, area.bottom - h);
+    return RECT{left, top, left + w, top + h};
+}
+
 // Always shown, the strip stays out: a window over its place moves beside it (narrower if it must).
 inline bool StageBesideRect(RECT& frame, const RECT& zone, const RECT& wa, bool onRight)
 {

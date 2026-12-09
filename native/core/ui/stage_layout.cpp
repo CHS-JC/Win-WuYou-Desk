@@ -51,14 +51,24 @@ float EaseOut3(float t) { return 1 - (1 - t) * (1 - t) * (1 - t); }
 // bottom: a topmost window over the whole monitor reads to Windows as a full-screen app
 // (SHQueryUserNotificationState busy), which holds notifications back, and the apps that go quiet
 // then (Pulse's Ctrl Ctrl, #285), for as long as the layer is up.
-void StageManager::Launch()
+void StageManager::Launch(bool shown)
 {
     const MONITORINFO mi = MonitorInfo();
     RECT layer = mi.rcMonitor;
     if (notFullscreen_)
         --layer.bottom;
     KillTimer(flight_.Hwnd(), kFlightTimer);
-    SetWindowRgn(flight_.Hwnd(), nullptr, FALSE);
+    if (shown && flight_.Visible() && flightUnseen_ && primedShown_) {
+        revealOnPresent_ = true; // another window's cover is on it: seen with the flights' first frame
+    } else if (shown) {
+        Reveal();
+    } else {
+        HRGN none = CreateRectRgn(0, 0, 0, 0);
+        if (!SetWindowRgn(flight_.Hwnd(), none, FALSE) && none)
+            DeleteObject(none);
+        flightUnseen_ = true;
+        revealOnPresent_ = false;
+    }
     if (!flight_.Visible())
         flight_.Show(layer, false, POINT{mi.rcMonitor.left, mi.rcMonitor.top}, false, false);
     else
@@ -71,6 +81,13 @@ void StageManager::Launch()
         SetWindowPos(surface_.Hwnd(), flight_.Hwnd(), 0, 0, 0, 0, kZOnly);
     flight_.Invalidate();
     SyncWatchTimer(GetTickCount64());
+}
+
+void StageManager::Reveal()
+{
+    SetWindowRgn(flight_.Hwnd(), nullptr, FALSE);
+    flightUnseen_ = revealOnPresent_ = false;
+    primedShown_ = nullptr;
 }
 
 MONITORINFO StageManager::MonitorInfo() const

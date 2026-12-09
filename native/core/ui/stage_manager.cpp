@@ -210,6 +210,8 @@ void StageManager::SuspendStage()
     for (const auto& [app, ph] : placeholders_)
         ForgetImages(L"stage|p|" + app, false);
     placeholders_.clear();
+    primed_ = primedShown_ = nullptr;
+    primedPicture_ = nullptr;
     surface_.Hide(false);
     flight_.Hide(false);
     PruneSurfaceCaches();
@@ -1145,11 +1147,77 @@ void StageManager::BeginCarry()
     const float s = PopupScale(mi.rcWork);
     const D2D1_POINT_2F at{float(carryAt_.x - mi.rcMonitor.left) / s, float(carryAt_.y - mi.rcMonitor.top) / s};
     Pose front;
-    carryGrab_ = StripPose(carryWindows_.front(), front) ? D2D1::Point2F(at.x - front.cx, at.y - front.cy) : D2D1::Point2F(0, 0);
+    const bool onCard = StripPose(carryWindows_.front(), front);
+    carryGrab_ = onCard ? D2D1::Point2F(at.x - front.cx, at.y - front.cy) : D2D1::Point2F(0, 0);
+    const float fw = std::max(1.f, front.rect.right - front.rect.left), fh = std::max(1.f, front.rect.bottom - front.rect.top);
+    carryGrabFrac_ = onCard ? D2D1::Point2F(std::clamp((at.x - (front.rect.left + front.rect.right) / 2) / fw, -0.5f, 0.5f),
+                                            std::clamp((at.y - (front.rect.top + front.rect.bottom) / 2) / fh, -0.5f, 0.5f)) :
+                              D2D1::Point2F(0, 0);
+    // Each window as it would join the stage: its own size (maximized: the one it comes back to), its place
+    // beside the front one's.
+    carryInfo_.clear();
+    RECT frontFrame{};
+    for (HWND h : carryWindows_) {
+        CarryWindow info;
+        const auto parked = parked_.find(h);
+        RECT frame = parked != parked_.end() ? parked->second.frame : RECT{};
+        WINDOWPLACEMENT wp{sizeof(wp)};
+        if (GetWindowPlacement(h, &wp) && (IsZoomed(h) || (IsIconic(h) && (wp.flags & WPF_RESTORETOMAXIMIZED)))) {
+            info.maximized = true;
+            const UINT dpi = GetDpiForWindow(h);
+            const LONG b = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            info.size = SIZE{wp.rcNormalPosition.right - wp.rcNormalPosition.left - 2 * b, wp.rcNormalPosition.bottom - wp.rcNormalPosition.top - b};
+        } else {
+            info.size = SIZE{frame.right - frame.left, frame.bottom - frame.top};
+        }
+        std::wstring key;
+        if (auto p = parked != parked_.end() ? PictureOf(h, parked->second.key, key) : nullptr; p && p->ok && p->height > 0)
+            info.aspect = float(p->width) / float(p->height);
+        if (carryInfo_.empty())
+            frontFrame = frame;
+        info.offset =
+            POINT{(frame.left + frame.right - frontFrame.left - frontFrame.right) / 2, (frame.top + frame.bottom - frontFrame.top - frontFrame.bottom) / 2};
+        carryInfo_.push_back(info);
+    }
     hover_ = closeHot_ = -1;
     Log(L"stage: %s carried out of the strip", carryKeys_.front().c_str());
     Launch();
     surface_.Invalidate();
+}
+
+RECT StageManager::StageArea() const
+{
+    RECT area = WorkArea();
+    const RECT zone = Zone();
+    if (onRight_)
+        area.right = std::max(area.left + 1, std::min(area.right, zone.left));
+    else
+        area.left = std::min(area.right - 1, std::max(area.left, zone.right));
+    return area;
+}
+
+bool StageManager::StageHasWindows() const
+{
+    return std::ranges::any_of(items_, [this](const TaskItem& t) {
+        return HasKey(stage_, t.key) &&
+               std::ranges::any_of(t.windows, [this](HWND h) { return IsWindowVisible(h) && !IsIconic(h) && !parked_.contains(h) && OnMonitor(h, monitor_); });
+    });
+}
+
+std::vector<RECT> StageManager::CarryTargets() const
+{
+    std::vector<RECT> targets;
+    if (carryInfo_.empty())
+        return targets;
+    const RECT area = StageArea();
+    const CarryWindow& front = carryInfo_.front();
+    // The pointer holds the front window where it held its card.
+    RECT first = StageDropRect(front.size, front.maximized, front.aspect, POINT{}, RECT{-1 << 20, -1 << 20, 1 << 20, 1 << 20});
+    const LONG w = first.right - first.left, h = first.bottom - first.top;
+    const POINT middle{carryAt_.x - LONG(carryGrabFrac_.x * float(w)), carryAt_.y - LONG(carryGrabFrac_.y * float(h))};
+    for (const CarryWindow& c : carryInfo_)
+        targets.push_back(StageDropRect(c.size, c.maximized, c.aspect, POINT{middle.x + c.offset.x, middle.y + c.offset.y}, area));
+    return targets;
 }
 
 void StageManager::DropCarry(POINT screen, bool cancel)
@@ -1157,6 +1225,8 @@ void StageManager::DropCarry(POINT screen, bool cancel)
     if (!carrying_)
         return;
     carryAt_ = screen;
+    const std::vector<RECT> targets = CarryTargets();
+    const std::vector<HWND> carried = carryWindows_;
     // Where its pictures are as it is let go: they fly from there, to the windows' places or back.
     std::unordered_map<HWND, Pose> at;
     for (size_t j = 0; j < carryWindows_.size(); ++j) {
@@ -1170,14 +1240,25 @@ void StageManager::DropCarry(POINT screen, bool cancel)
     const Set keys = std::move(carryKeys_);
     carryKeys_.clear();
     carryWindows_.clear();
+    carryInfo_.clear();
     carrying_ = false;
     const int onto = std::exchange(dragHover_, -1);
     const RECT zone = Zone();
     const bool waiting =
         std::ranges::any_of(keys, [&](const std::wstring& k) { return std::ranges::any_of(parked_, [&](const auto& kv) { return kv.second.key == k; }); });
     if (!cancel && Active() && waiting && !PtInRect(&zone, screen)) {
-        Log(L"stage: %s dragged onto the stage", keys.front().c_str());
-        Pick(keys, true, nullptr, &at);
+        // Beside windows on the stage, it joins them where it is let go (macOS), as an ordinary window of its own
+        // size, so both stay in view; on an empty stage it comes back where it was, as a click brings it.
+        const bool beside = StageHasWindows();
+        if (beside)
+            for (size_t j = 0; j < carried.size() && j < targets.size(); ++j)
+                if (auto p = parked_.find(carried[j]); p != parked_.end() && IsIconic(carried[j]) && !IsRectEmpty(&targets[j])) {
+                    p->second.frame = targets[j];
+                    home_.erase(carried[j]);
+                    EnqueueAction({Action::Kind::Place, carried[j], {}, {}, {}, false, targets[j]});
+                }
+        Log(L"stage: %s dragged onto the stage%s", keys.front().c_str(), beside ? L", beside its windows" : L"");
+        Pick(keys, true, carried.empty() ? nullptr : carried.front(), &at);
     } else {
         // Let go over another card: one set now, its pictures fall into that card (StripPose follows it).
         if (!cancel && Active() && onto >= 0 && size_t(onto) < entries_.size() && entries_[size_t(onto)].keys != keys)
@@ -1210,6 +1291,7 @@ void StageManager::CancelCarry()
     dragHover_ = -1;
     carryKeys_.clear();
     carryWindows_.clear();
+    carryInfo_.clear();
     if (GetCapture() == surface_.Hwnd())
         ReleaseCapture();
     flight_.Invalidate();

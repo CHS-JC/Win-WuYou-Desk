@@ -169,8 +169,13 @@ public:
     void SetStandInIcon(std::function<IconImage(HWND, int)> icon) { standInIcon_ = std::move(icon); }
     // A window `skip` names (another animation owns it) still has the gate on its caption buttons: its
     // minimize button's release waits until `handOff(window, release)` has it covered, which then runs
-    // `release` (false: it goes at once). Stage Manager covers its windows this way.
-    void SetHandOff(std::function<bool(HWND, std::function<void()>)> handOff) { handOff_ = std::move(handOff); }
+    // `release` (false: it goes at once). Stage Manager covers its windows this way. `prime(window)`: the pointer
+    // is near that window's minimize button (null: near none), for the cover to be made ready ahead.
+    void SetHandOff(std::function<bool(HWND, std::function<void()>)> handOff, std::function<void(HWND)> prime = {})
+    {
+        handOff_ = std::move(handOff);
+        handPrime_ = std::move(prime);
+    }
     bool Restore(HWND window, std::function<void()> restore);
     // The bar's click on an app whose window is open behind others: a fresh picture of it pours out of the
     // icon to where the window is, and `raise` brings it to the front as it lands (as a restore does), so it
@@ -312,7 +317,10 @@ private:
     std::function<std::optional<RECT>(HWND)> target_;
     std::function<bool(HWND)> skip_;
     std::function<bool(HWND, std::function<void()>)> handOff_;
+    std::function<void(HWND)> handPrime_;
+    HWND handPrimed_ = nullptr; // the window handPrime_ was last told of
     bool HandedOff(HWND window) const { return window && handOff_ && skip_ && skip_(window); }
+    void PrimeHanded(HWND window);
     std::function<void(HWND, double, double)> rise_;
     std::function<double(HWND)> land_;
     std::function<std::optional<GenieDirection>(HWND)> dock_;
