@@ -161,10 +161,6 @@ public:
     // A window has poured out of its icon and is about to come up: `land(window)` has a bar it will lie
     // over go now (the ms it takes; 0: none), and its picture stays over it until then.
     void SetLand(std::function<double(HWND)> land) { land_ = std::move(land); }
-    // The window the layer goes right under (the lowest of the bars) while a window comes out of its icon,
-    // so the picture passes behind the bars as its window then lies; HWND_TOPMOST: over everything. A window
-    // going into its icon is drawn over the bars, as macOS draws the genie over the Dock.
-    void SetUnder(std::function<HWND()> under) { under_ = std::move(under); }
     // The edge of the screen the bar with `window`'s icon sits on: its window pours that way, as macOS pours
     // every window down into a Dock at the bottom (GenieDirectionToward). None: guessed from where it lies.
     void SetDock(std::function<std::optional<GenieDirection>(HWND)> dock) { dock_ = std::move(dock); }
@@ -273,9 +269,7 @@ private:
     void Arm(const RECT& frame); // the layer on the flights' monitor(s), empty, for a while
     void Prime(HWND window);     // hardware: its flight's layer, swap chain and picture ready on the GPU, for a while
     void Unprime();
-    // Over the bars while a window pours into its icon (`over`), under them while one comes out (PoursIn).
-    void PlaceOverlay(const RECT& bounds, bool over);
-    bool PoursIn() const; // a hardware flight going into its icon (a minimize, or one turned back from it)
+    void PlaceOverlay(const RECT& bounds);
     void Shutdown();
     void Launch(Flight f);
     void LaunchHardwareFlight(HWND window, const CachedPictureHit& hit, const RECT& to, std::function<void()> cb, bool isRestore, bool waitForCover,
@@ -314,7 +308,6 @@ private:
     std::function<bool(HWND)> skip_;
     std::function<void(HWND, double, double)> rise_;
     std::function<double(HWND)> land_;
-    std::function<HWND()> under_;
     std::function<std::optional<GenieDirection>(HWND)> dock_;
     std::function<IconImage(HWND, int)> standInIcon_;
     bool enabled_ = false;

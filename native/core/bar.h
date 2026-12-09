@@ -144,7 +144,6 @@ public:
     void SetPanel(const GlassPanel& panel) override;
     // Hardware Genie overlay (UI thread).
     void SetGenieOverlay(HWND hwnd, uint64_t epoch) override;
-    void SetGenieOverBars(bool over) override;
     void SubmitGenieFlights(GenieSceneSnapshot scene) override;
     void SubmitBarGenieOverlay(GenieSceneSnapshot scene);
     void ClearGenieFlights() override;
@@ -377,6 +376,9 @@ private:
     bool coverPending_ = false; // a look at what covers the monitor is due (kCoverTimer)
     ULONGLONG expectCoverUntil_ = 0; // ExpectCover
     ULONGLONG giveWayUntil_ = 0;     // GiveWay: until then the pointer on the bar does not keep it up as it is covered
+    // The genie's layer (SetGenieOverlay, the primary bar's): drawn over every bar, kept there as one rises.
+    static inline HWND genieOverlayOnTop_ = nullptr;
+    static void KeepGenieOverlayOnTop();
     std::map<std::wstring, CachedIcon> icons_;
     uint64_t nextIconId_ = 1;
     BarScene scene_;
@@ -463,11 +465,6 @@ private:
     GenieSceneSnapshot genieScene_;
     std::atomic<uint64_t> genieSeq_{0};
     HWND genieOverlay_ = nullptr;
-    bool genieOverBars_ = false; // SetGenieOverBars (UI thread)
-    void ApplyGenieOverBars();
-    // The genie's layer while it is over the bars (SetGenieOverBars, the primary bar's): kept there as one rises.
-    static inline HWND genieOverlayOnTop_ = nullptr;
-    static void KeepGenieOverlayOnTop();
     uint64_t genieEpoch_ = 0;
     HANDLE wake_ = nullptr;  // snapshot changed
     HANDLE quit_ = nullptr;

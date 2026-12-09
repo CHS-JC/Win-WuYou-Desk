@@ -37,8 +37,7 @@ constexpr wchar_t kInputClass[] = L"AtriumBarInput";
 std::map<HWINEVENTHOOK, Bar*> g_guards; // each display has its own stacking guard
 std::atomic<uint64_t> g_nextDropBarId{1};
 struct CaptureWindows {
-    HWND visual, input;
-    HWND genieOverlay; // only while it is over the bars (SetGenieOverBars): under them the glass shows it
+    HWND visual, input, genieOverlay;
     bool visible;
 };
 std::map<Bar*, CaptureWindows> g_capturePolicies; // UI-thread only
@@ -81,7 +80,7 @@ void Bar::ReapplyOwnCaptureExclusion()
     const bool visible = std::ranges::all_of(g_capturePolicies, [](const auto& entry) { return entry.second.visible; });
     SetCaptureExclusion(visual_, visible);
     SetCaptureExclusion(input_, visible);
-    if (genieOverlay_ && genieOverBars_)
+    if (genieOverlay_)
         SetCaptureExclusion(genieOverlay_, visible);
 }
 
@@ -621,6 +620,7 @@ void Bar::SetPanel(const GlassPanel& panel)
 
 void Bar::SetGenieOverlay(HWND hwnd, uint64_t epoch)
 {
+    genieOverlayOnTop_ = hwnd;
     {
         std::lock_guard g(genieLock_);
         genieOverlay_ = hwnd;
@@ -630,32 +630,11 @@ void Bar::SetGenieOverlay(HWND hwnd, uint64_t epoch)
         ++genieScene_.seq;
         genieSeq_.store(genieScene_.seq, std::memory_order_release);
     }
-    ApplyGenieOverBars(); // to the new window
+    if (const auto it = g_capturePolicies.find(this); it != g_capturePolicies.end()) {
+        it->second.genieOverlay = hwnd;
+        ApplyCapturePolicies();
+    }
     WakeRender();
-}
-
-// A window pouring into its icon is drawn over the bars, as macOS draws the genie over the Dock: the layer is
-// kept over a bar that rises for it (KeepGenieOverlayOnTop) and out of the glass's backdrop, which would show
-// it again under itself. One coming out of its icon is drawn under them, as the window it becomes lies there:
-// in the backdrop, so the glass shows the picture behind it as it shows a window.
-void Bar::SetGenieOverBars(bool over)
-{
-    if (over == genieOverBars_)
-        return;
-    genieOverBars_ = over;
-    ApplyGenieOverBars();
-}
-
-void Bar::ApplyGenieOverBars()
-{
-    const HWND over = genieOverBars_ ? genieOverlay_ : nullptr;
-    genieOverlayOnTop_ = over;
-    if (const auto it = g_capturePolicies.find(this); it != g_capturePolicies.end())
-        it->second.genieOverlay = over;
-    if (over)
-        SetCaptureExclusion(over, std::ranges::all_of(g_capturePolicies, [](const auto& entry) { return entry.second.visible; }));
-    else if (genieOverlay_)
-        IncludeInCapture(genieOverlay_);
 }
 
 void Bar::SubmitGenieFlights(GenieSceneSnapshot scene)

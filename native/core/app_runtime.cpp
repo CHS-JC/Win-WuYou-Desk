@@ -128,9 +128,10 @@ void RiseForGenie(HWND window, double holdMs, double pourMs)
     }
 }
 
-// Where a layer drawing windows in flight goes (the genie's, Stage Manager's): right under the lowest of the
-// bars and the menu bar, as the windows it draws lie under them, over every other window. A picture never
-// shows in front of a bar its window then comes up under. HWND_TOPMOST with none of them up.
+// Where Stage Manager's flight layer goes: right under the lowest of the bars and the menu bar, as the windows
+// it flies lie under them, over every other window. A picture never shows in front of a bar its window then
+// comes up under. HWND_TOPMOST with none of them up. (The genie's goes over the bars, as macOS draws it over
+// the Dock.)
 HWND UnderBars()
 {
     if (!g_app.bar)
@@ -605,7 +606,6 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.stage->underBars = UnderBars;
     g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget, [](HWND window) { return g_app.stage && g_app.stage->OwnsMinimize(window); });
     g_app.genie->SetRise(RiseForGenie);
-    g_app.genie->SetUnder(UnderBars);
     g_app.genie->SetHardwareHost(g_app.bar.get());
     g_app.genie->SetLand([](HWND window) {
         double ms = 0;

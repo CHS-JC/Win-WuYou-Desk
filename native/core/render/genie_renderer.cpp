@@ -704,8 +704,6 @@ GenieRenderer::RenderResult GenieRenderer::Render(const GenieSceneSnapshot& scen
     if (!EnsureSurface(scene.overlayHwnd, width, height, surfaceLost))
         return {surfaceLost ? RenderStatus::DeviceLost : RenderStatus::Ok, false};
 
-    // Over the bars (a window pouring into its icon), the icon is drawn again over its picture; under them, the
-    // bar's own icon is in front of it.
     std::vector<bool> drewFlights(scene.flights.size(), false);
     std::vector<bool> iconOver(icons.size(), false);
     BindFramePipeline(rtv_.get(), width, height, true);
@@ -723,8 +721,7 @@ GenieRenderer::RenderResult GenieRenderer::Render(const GenieSceneSnapshot& scen
             return {deviceLost ? RenderStatus::DeviceLost : RenderStatus::Ok, !deviceLost && anyAnimating};
         }
         drewFlights[i] = drew;
-        if (scene.overBars)
-            MarkIconOver(at, drew, drawn, icons, iconOver);
+        MarkIconOver(at, drew, drawn, icons, iconOver);
     }
     if (bool deviceLost = false; !DrawIcons(icons, iconOver, scene.overlayBounds, cutouts, deviceLost)) {
         ctx->PSSetShaderResources(0, 1, &nullSrv);

@@ -76,14 +76,11 @@ struct GenieSceneSnapshot {
     // buttons). Their textures and the overlay's swap chain are made ready, nothing is drawn, so a minimize
     // from the window's own button costs one draw and one present.
     std::vector<GenieFlightDraw> primes;
-    // The layer is over the bars (a window pouring into its icon, as macOS draws the genie over the Dock): the
-    // flights' icons are drawn again over their pictures. Under them (one coming out), the bar's own are in front.
-    bool overBars = false;
 };
 
-// An app's icon where the bar last drew it (screen px): where the picture of a window going into it or
-// coming out of it ends. The icon stays in front and the window passes behind it, as the Dock's icon does on
-// macOS: drawn again over the picture while the layer is over the bar (overBars), the bar's own under it.
+// An app's icon where the bar last drew it (screen px). The genie draws it again over the picture of a
+// window going into it or coming out of it, so the icon stays in front and the window passes behind it,
+// as the Dock's icon does on macOS.
 struct GenieIconDraw {
     float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;
     std::shared_ptr<const IconImage> image;
@@ -129,8 +126,6 @@ public:
     GenieHost(GenieHost&&) = delete;
     GenieHost& operator=(GenieHost&&) = delete;
     virtual void SetGenieOverlay(HWND hwnd, uint64_t epoch) = 0;
-    // The layer goes over the bars (true) or under them: out of their glass's backdrop over them, in it under.
-    virtual void SetGenieOverBars(bool over) = 0;
     virtual void SubmitGenieFlights(GenieSceneSnapshot scene) = 0;
     virtual void ClearGenieFlights() = 0;
 };
@@ -200,8 +195,7 @@ public:
     GenieRenderer(const GenieRenderer&) = delete;
     GenieRenderer& operator=(const GenieRenderer&) = delete;
 
-    // `icons`: the bar's app icons as it last drew them; a flight ends at its own (FlightTarget), drawn over its
-    // picture when the layer is over the bars (scene.overBars).
+    // `icons`: the bar's app icons as it last drew them; a flight's own is drawn over its picture.
     RenderResult Render(const GenieSceneSnapshot& scene, double nowMs, const FrameNotifyFn& onFramePresented, std::span<const RECT> extraCutouts = {},
                         std::span<const GenieIconDraw> icons = {});
     bool DrawIntoTarget(const GenieSceneSnapshot& scene, double nowMs, ID3D11RenderTargetView* targetRtv, const RECT& targetBounds, bool& deviceLost,
