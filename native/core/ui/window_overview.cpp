@@ -31,6 +31,10 @@ constexpr motion::Spring kSpread{0.46f, 1.f};
 constexpr motion::Spring kCatch{0.1f, 1.f};
 constexpr double kAheadMs = 16;
 constexpr float kDim = 0.42f, kLift = 0.03f;
+// The ring round the chosen one comes once its window is still (in kRingInMs; on the way back it goes in
+// kRingOutMs, the others at once): DWM shows the pictures a frame ahead of what is drawn under them, and a ring
+// round a moving one showed a frame behind it, a band along the side it moves away from.
+constexpr float kRingInMs = 140, kRingOutMs = 60;
 // They come up in front once nearly back (kLandAt of the way); the layer goes kSettleMs after they are, a window
 // coming up from minimized once it is seen up (kUpSettleMs, at most kUpWaitMs). A closed window's picture fades
 // in kGoneMs, the rest glide together in kGlideMs. An app that asks before closing (a save dialog) is shown after
@@ -523,6 +527,12 @@ void WindowOverview::Paint(Canvas& c)
         }
         t.shown = r;
         t.opacity = opacity;
+        const bool travels = moving || t.gone || (t.slotAt > 0 && now - t.slotAt < kGlideMs);
+        if (!travels)
+            t.rest = std::min(1.f, t.rest + dt * 1000 / kRingInMs);
+        else
+            t.rest = phase_ == Phase::Closing && !grabbed_ ? std::max(0.f, t.rest - dt * 1000 / kRingOutMs) : 0.f;
+        busy = busy || (t.hover.value > 0.01f && (travels ? t.rest > 0 : t.rest < 1)); // its ring coming or going
     }
     // A window wholly behind another's picture (maximized ones over one another, as they start and as they end)
     // has its own picture put away, its shadow and title not drawn, until it comes out: DWM drew every one of
@@ -560,7 +570,7 @@ void WindowOverview::Paint(Canvas& c)
     const D2D1_COLOR_F ring = c.theme.accent;
     for (size_t i = 0; i < tiles_.size(); ++i) {
         Tile& t = tiles_[i];
-        const float lift = t.hover.value * t.opacity * e;
+        const float lift = t.hover.value * t.opacity * e * motion::EaseOut(t.rest);
         if (lift > 0.01f) {
             const D2D1_RECT_F o = D2D1::RectF(t.shown.left - kRing, t.shown.top - kRing, t.shown.right + kRing, t.shown.bottom + kRing);
             c.Fill(o, 10 + kRing, D2D1::ColorF(ring.r, ring.g, ring.b, 0.95f * lift));
