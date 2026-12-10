@@ -53,6 +53,11 @@ D2D1_RECT_F Scaled(const D2D1_RECT_F& r, float k)
 
 bool Inside(const D2D1_RECT_F& r, float x, float y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
 
+bool Covers(const D2D1_RECT_F& over, const D2D1_RECT_F& r)
+{
+    return over.left <= r.left + 0.5f && over.top <= r.top + 0.5f && over.right >= r.right - 0.5f && over.bottom >= r.bottom - 0.5f;
+}
+
 std::wstring TitleOf(HWND h)
 {
     wchar_t buf[256] = {};
@@ -245,8 +250,11 @@ void WindowOverview::Register()
         const auto da = depth.find(tiles_[a].window), db = depth.find(tiles_[b].window);
         return (da == depth.end() ? 0 : da->second) > (db == depth.end() ? 0 : db->second);
     });
+    int z = 0;
     for (size_t i : order) {
         Tile& t = tiles_[i];
+        t.z = z++;
+        t.opaque = (GetWindowLongPtrW(t.window, GWL_EXSTYLE) & WS_EX_LAYERED) == 0;
         SIZE source{};
         HRESULT hr = DwmRegisterThumbnail(layer_.Hwnd(), t.window, &t.thumb);
         if (SUCCEEDED(hr)) {
@@ -303,6 +311,9 @@ void WindowOverview::Back(HWND chosen, bool raise)
     hover_ = -1;
     KillTimer(layer_.Hwnd(), kRefreshTimer);
     SetTimer(layer_.Hwnd(), kFinishTimer, kFinishMs, nullptr);
+    int top = 0;
+    for (const Tile& t : tiles_)
+        top = std::max(top, t.z);
     for (Tile& t : tiles_) {
         if (t.window != chosen || t.gone)
             continue;
@@ -313,6 +324,7 @@ void WindowOverview::Back(HWND chosen, bool raise)
             PushThumb(again, t, t.shown, t.opacity);
             DwmUnregisterThumbnail(t.thumb);
             t.thumb = again;
+            t.z = top + 1;
         }
     }
     layer_.Invalidate();
@@ -422,17 +434,10 @@ void WindowOverview::Paint(Canvas& c)
     c.halo = false;
     // The layer starts as the screen itself: black under the desktop's picture, which thins as the windows spread.
     // With no picture of the desktop, the black itself comes (the windows under it show through for a moment).
-    c.Fill(D2D1::RectF(0, 0, w, h), 0, D2D1::ColorF(0, 0, 0, desktop_.empty() ? 0.86f * e : 1.f));
-    for (const Backdrop& b : desktop_) {
-        DWM_THUMBNAIL_PROPERTIES p{};
-        p.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_SOURCECLIENTAREAONLY;
-        p.rcDestination = b.dest;
-        p.rcSource = b.source;
-        p.fVisible = TRUE;
-        p.opacity = BYTE(std::lround(255 * (1 - kDim * e)));
-        p.fSourceClientAreaOnly = FALSE;
-        DwmUpdateThumbnailProperties(b.thumb, &p);
-    }
+    if (desktop_.empty())
+        c.Fill(D2D1::RectF(0, 0, w, h), 0, D2D1::ColorF(0, 0, 0, 0.86f * e));
+    else
+        c.D2D()->Clear(D2D1::ColorF(0, 0, 0, 1)); // the whole layer at once, not blended in
 
     // Where each one is now, and how much of it shows.
     bool busy = moving;
@@ -460,17 +465,39 @@ void WindowOverview::Paint(Canvas& c)
         t.shown = r;
         t.opacity = opacity;
     }
+    // A window wholly behind another's picture (maximized ones over one another, as they start and as they end)
+    // has its own picture put away, its shadow and title not drawn, until it comes out: DWM drew every one of
+    // them, the whole screen over, on every frame. The desktop too, behind one over all of it.
+    const auto hides = [&](const Tile& o, const Tile* t, const D2D1_RECT_F& r) {
+        return &o != t && o.thumb && o.opaque && !o.gone && !o.covered && o.opacity >= 0.999f && (!t || !t->thumb || o.z > t->z) && Covers(o.shown, r);
+    };
+    std::vector<size_t> front(tiles_.size());
+    for (size_t i = 0; i < front.size(); ++i)
+        front[i] = i;
+    std::ranges::sort(front, [&](size_t a, size_t b) { return tiles_[a].z > tiles_[b].z; });
+    for (size_t i : front) {
+        Tile& t = tiles_[i];
+        t.covered = false;
+        t.covered = std::ranges::any_of(tiles_, [&](const Tile& o) { return hides(o, &t, t.shown); });
+    }
+    for (const Backdrop& b : desktop_) {
+        const D2D1_RECT_F dest = D2D1::RectF(float(b.dest.left) / s, float(b.dest.top) / s, float(b.dest.right) / s, float(b.dest.bottom) / s);
+        const bool hidden = std::ranges::any_of(tiles_, [&](const Tile& o) { return hides(o, nullptr, dest); });
+        DWM_THUMBNAIL_PROPERTIES p{};
+        p.dwFlags = DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_VISIBLE | DWM_TNP_OPACITY | DWM_TNP_SOURCECLIENTAREAONLY;
+        p.rcDestination = b.dest;
+        p.rcSource = b.source;
+        p.fVisible = hidden ? FALSE : TRUE;
+        p.opacity = BYTE(std::lround(255 * (1 - kDim * e)));
+        p.fSourceClientAreaOnly = FALSE;
+        DwmUpdateThumbnailProperties(b.thumb, &p);
+    }
 
     // Under the pictures (DWM draws them over all of this): their shadows, the ring round the chosen one, a
     // picture kept for one DWM has none of, and each one's icon and title under it.
-    // Drawn unseen too (all but clear) while the layer waits to be seen: the blur's first frame costs most, and
-    // came as the windows began to spread (they stood still a moment, then jumped).
-    c.BeginBlur();
     for (const Tile& t : tiles_)
-        if (t.opacity > 0.01f && (e > 0.01f || !revealed_))
-            c.Fill(D2D1::RectF(t.shown.left + 6, t.shown.top + 10, t.shown.right - 6, t.shown.bottom + 8), 10,
-                   D2D1::ColorF(0, 0, 0, std::max(0.34f * e * t.opacity, revealed_ ? 0.f : 0.002f)));
-    c.EndBlur(14);
+        if (!t.covered)
+            DrawShadow(c, D2D1::RectF(t.shown.left + 6, t.shown.top + 10, t.shown.right - 6, t.shown.bottom + 8), 0.34f * e * t.opacity);
     const D2D1_COLOR_F ring = c.theme.accent;
     for (size_t i = 0; i < tiles_.size(); ++i) {
         Tile& t = tiles_[i];
@@ -479,6 +506,8 @@ void WindowOverview::Paint(Canvas& c)
             const D2D1_RECT_F o = D2D1::RectF(t.shown.left - kRing, t.shown.top - kRing, t.shown.right + kRing, t.shown.bottom + kRing);
             c.Fill(o, 10 + kRing, D2D1::ColorF(ring.r, ring.g, ring.b, 0.95f * lift));
         }
+        if (t.covered)
+            continue;
         if (!t.thumb) {
             if (t.still && t.still->ok) {
                 DrawStill(c, *t.still, t.shown, t.opacity);
@@ -497,7 +526,9 @@ void WindowOverview::Paint(Canvas& c)
             continue;
         const float maxW = std::max(140.f, t.shown.right - t.shown.left);
         const float closeW = (int(i) == hover_ && phase_ == Phase::Open) ? kCloseD + 8 : 0;
-        const float textW = std::min(c.TextWidth(t.title, 13, DWRITE_FONT_WEIGHT_MEDIUM), maxW - kTitleIcon - 8 - closeW);
+        if (t.titleW < 0)
+            t.titleW = c.TextWidth(t.title, 13, DWRITE_FONT_WEIGHT_MEDIUM); // once: a layout made on every frame for each
+        const float textW = std::min(t.titleW, maxW - kTitleIcon - 8 - closeW);
         const float rowW = kTitleIcon + 8 + std::max(textW, 0.f) + closeW, cx = (t.shown.left + t.shown.right) / 2;
         const float top = t.shown.bottom + kTitleGap, x0 = cx - rowW / 2;
         DrawIcon(c, t, D2D1::RectF(x0, top + (kTitleH - kTitleIcon) / 2, x0 + kTitleIcon, top + (kTitleH + kTitleIcon) / 2), a);
@@ -531,7 +562,7 @@ void WindowOverview::Paint(Canvas& c)
     // The pictures themselves.
     for (const Tile& t : tiles_)
         if (t.thumb)
-            PushThumb(t.thumb, t, t.shown, t.opacity);
+            PushThumb(t.thumb, t, t.shown, t.covered ? 0.f : t.opacity);
     readyFrame_ = true;
 
     if (phase_ == Phase::Closing) {

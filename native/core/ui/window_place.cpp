@@ -4,8 +4,11 @@
 
 #include <dwmapi.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 namespace atrium {
 
@@ -95,6 +98,74 @@ void DrawStill(Canvas& c, const WindowPicture& p, D2D1_RECT_F r, float opacity)
     const float kx = (r.right - r.left) / float(p.width), ky = (r.bottom - r.top) / float(p.height);
     const float px = float(kPicturePad) * kx, py = float(kPicturePad) * ky;
     c.Image(StillKey(p), p.image, D2D1::RectF(r.left - px, r.top - py, r.right + px, r.bottom + py), opacity);
+}
+
+const IconImage& ShadowImage()
+{
+    static const IconImage image = [] {
+        // The rectangle kShadowReach in from every side (85 across: its sides far enough apart not to darken
+        // each other's edges), its corners rounded, its coverage sampled 4 x 4 a px; then blurred, rows first.
+        const int n = 2 * kShadowPart + 1;
+        const auto at = [n](int x, int y) { return size_t(y) * size_t(n) + size_t(x); };
+        std::vector<float> a(size_t(n) * size_t(n)), b(a.size());
+        const float lo = float(kShadowReach), hi = float(n - kShadowReach), r = kShadowRadius;
+        for (int y = 0; y < n; ++y)
+            for (int x = 0; x < n; ++x) {
+                int in = 0;
+                for (int sy = 0; sy < 4; ++sy)
+                    for (int sx = 0; sx < 4; ++sx) {
+                        const float px = float(x) + (float(sx) + 0.5f) / 4, py = float(y) + (float(sy) + 0.5f) / 4;
+                        if (px < lo || px > hi || py < lo || py > hi)
+                            continue;
+                        const float cx = std::clamp(px, lo + r, hi - r), cy = std::clamp(py, lo + r, hi - r);
+                        in += (px - cx) * (px - cx) + (py - cy) * (py - cy) <= r * r ? 1 : 0;
+                    }
+                a[at(x, y)] = float(in) / 16;
+            }
+        std::array<float, 2 * kShadowReach + 1> k{};
+        float sum = 0;
+        for (int i = -kShadowReach; i <= kShadowReach; ++i)
+            sum += k[size_t(i + kShadowReach)] = std::exp(-float(i * i) / (2 * kShadowBlur * kShadowBlur));
+        for (float& w : k)
+            w /= sum;
+        for (int y = 0; y < n; ++y)
+            for (int x = 0; x < n; ++x) {
+                float v = 0;
+                for (int i = std::max(-kShadowReach, -x); i <= std::min(kShadowReach, n - 1 - x); ++i)
+                    v += k[size_t(i + kShadowReach)] * a[at(x + i, y)];
+                b[at(x, y)] = v;
+            }
+        std::vector<uint8_t> px(size_t(n) * size_t(n) * 4, 0); // black, premultiplied: its alpha only
+        for (int y = 0; y < n; ++y)
+            for (int x = 0; x < n; ++x) {
+                float v = 0;
+                for (int i = std::max(-kShadowReach, -y); i <= std::min(kShadowReach, n - 1 - y); ++i)
+                    v += k[size_t(i + kShadowReach)] * b[at(x, y + i)];
+                px[at(x, y) * 4 + 3] = uint8_t(std::lround(255 * std::clamp(v, 0.f, 1.f)));
+            }
+        return IconImage(n, n, std::move(px));
+    }();
+    return image;
+}
+
+void DrawShadow(Canvas& c, D2D1_RECT_F r, float alpha)
+{
+    if (alpha <= 0.004f || r.right <= r.left || r.bottom <= r.top)
+        return;
+    const IconImage& image = ShadowImage();
+    // Its parts' edges on whole px, so that they meet without a seam; a rectangle too small for whole
+    // corners has them squeezed.
+    const float s = c.scale, reach = float(kShadowReach), part = float(kShadowPart);
+    const float l = std::round((r.left - reach) * s), t = std::round((r.top - reach) * s);
+    const float rt = std::round((r.right + reach) * s), b = std::round((r.bottom + reach) * s);
+    const float pw = std::min(std::round(part * s), std::floor((rt - l) / 2)), ph = std::min(std::round(part * s), std::floor((b - t) / 2));
+    const std::array<float, 4> xs{l, l + pw, rt - pw, rt}, ys{t, t + ph, b - ph, b};
+    const std::array<float, 4> us{0, part, part + 1, float(image.width)}; // a corner, the middle px, a corner
+    for (size_t j = 0; j < 3; ++j)
+        for (size_t i = 0; i < 3; ++i)
+            if (xs[i + 1] > xs[i] && ys[j + 1] > ys[j])
+                c.ImagePart(L"place|shadow", image, D2D1::RectF(us[i], us[j], us[i + 1], us[j + 1]),
+                            D2D1::RectF(xs[i] / s, ys[j] / s, xs[i + 1] / s, ys[j + 1] / s), alpha);
 }
 
 } // namespace atrium

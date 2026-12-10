@@ -26,5 +26,13 @@ RECT SourceOf(HWND h, SIZE source, RECT* screen = nullptr);
 // (DIP; the image has kPicturePad px around it).
 std::wstring StillKey(const WindowPicture& p);
 void DrawStill(Canvas& c, const WindowPicture& p, D2D1_RECT_F r, float opacity);
+// The soft shadow of the rounded rectangle `r` (DIP), as a blur of it by kShadowBlur DIP would draw it, at
+// `alpha`: one image made once, drawn in nine parts. A blur effect on every frame cost the most of each frame.
+constexpr float kShadowBlur = 14, kShadowRadius = 10;
+void DrawShadow(Canvas& c, D2D1_RECT_F r, float alpha);
+// The shadow's image: black, its alpha the rectangle's blurred coverage, 1 px a DIP; kShadowPart px of
+// it from each side change, the middle px does not.
+constexpr int kShadowReach = 42, kShadowPart = 2 * kShadowReach; // 3 standard deviations; a corner part
+const IconImage& ShadowImage();
 
 } // namespace atrium

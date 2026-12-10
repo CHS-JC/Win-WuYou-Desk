@@ -360,6 +360,12 @@ void Canvas::Image(const std::wstring& key, const IconImage& image, D2D1_RECT_F 
         d2d_->DrawBitmap(b, Px(r), opacity * alpha_, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
 }
 
+void Canvas::ImagePart(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, D2D1_RECT_F r, float opacity)
+{
+    if (ID2D1Bitmap* b = Bitmap(key, image))
+        d2d_->DrawBitmap(b, Px(r), opacity * alpha_, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+}
+
 void Canvas::ImagePerspective(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, const D2D1_MATRIX_4X4_F& perspective, float opacity)
 {
     if (ID2D1Bitmap* b = Bitmap(key, image)) {

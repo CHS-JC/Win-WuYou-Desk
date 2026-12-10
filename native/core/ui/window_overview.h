@@ -64,6 +64,10 @@ private:
         double goneAt = 0;
         D2D1_RECT_F shown{}, closeRect{}; // where it was last drawn, and its ×, DIP
         float opacity = 1;
+        int z = 0;             // the order DWM draws its picture in (higher: in front)
+        bool opaque = true;    // its window shows nothing through it (not a layered one)
+        bool covered = false;  // wholly behind another's picture this frame: its own not asked for
+        float titleW = -1;     // its title's width, DIP (measured once)
     };
     struct Backdrop {
         HTHUMBNAIL thumb = nullptr;
