@@ -25,6 +25,11 @@ constexpr float kTitleGap = 10, kTitleH = 22, kTitleIcon = 18, kCloseD = 16, kRi
 // The windows spread and come back on one spring, critically damped: nothing passes its place (each one ends
 // exactly over its window). The desktop darkens by kDim as they spread; the one under the pointer lifts by kLift.
 constexpr motion::Spring kSpread{0.46f, 1.f};
+// Held by the fingers (the touchpad), the first frames seen catch up with them rather than jump to where they are.
+// They move on every refresh, not only when the pad reports: where the fingers will be as the frame is seen, from
+// where they were last and how fast they went, at most kAheadMs on.
+constexpr motion::Spring kCatch{0.1f, 1.f};
+constexpr double kAheadMs = 16;
 constexpr float kDim = 0.42f, kLift = 0.03f;
 // They come up in front once nearly back (kLandAt of the way); the layer goes kSettleMs after they are, a window
 // coming up from minimized once it is seen up (kUpSettleMs, at most kUpWaitMs). A closed window's picture fades
@@ -108,8 +113,51 @@ void WindowOverview::Toggle()
     // On its way out: Win+Tab again once it has gone.
 }
 
+bool WindowOverview::Grab()
+{
+    if (phase_ == Phase::Closing)
+        return false;
+    if (phase_ == Phase::Hidden) {
+        Show();
+        if (phase_ != Phase::Open)
+            return false;
+        selected_ = -1; // none ringed until the keys or the pointer choose (Win+Tab's first is for the keys)
+    }
+    grabbed_ = true;
+    caught_ = false;
+    grabP_ = p_;
+    grabV_ = v_ = 0;
+    grabAt_ = ClockMs();
+    layer_.Invalidate(); // its frames come on every refresh from now on, while the fingers are down
+    return true;
+}
+
+void WindowOverview::Drag(float spread, float velocity)
+{
+    if (!grabbed_ || phase_ != Phase::Open)
+        return;
+    grabP_ = std::clamp(spread, 0.f, 1.f);
+    grabV_ = velocity;
+    grabAt_ = ClockMs();
+}
+
+void WindowOverview::Release(bool open, float velocity)
+{
+    if (!grabbed_)
+        return;
+    grabbed_ = false;
+    v_ = std::clamp(velocity, -12.f, 12.f); // the spring goes on at the fingers' speed
+    if (phase_ != Phase::Open)
+        return;
+    if (open)
+        layer_.Invalidate();
+    else
+        Back(front_, true);
+}
+
 void WindowOverview::Stop()
 {
+    grabbed_ = false;
     if (phase_ == Phase::Hidden) {
         ReleaseQuietLate();
         return;
@@ -303,6 +351,7 @@ void WindowOverview::Back(HWND chosen, bool raise)
 {
     if (phase_ != Phase::Open)
         return;
+    grabbed_ = false; // a click as the fingers held it: it goes all the same
     phase_ = Phase::Closing;
     chosen_ = chosen;
     raise_ = raise;
@@ -420,12 +469,22 @@ void WindowOverview::Paint(Canvas& c)
     const double now = c.now;
     // The windows stay at their places until the layer is seen (it then looks just as the screen did): they
     // spread from the first frame on the screen, not from one drawn unseen (they had gone part of the way).
-    const float dt = revealed_ && lastMs_ > 0 ? float(std::clamp(now - lastMs_, 0.0, 50.0) / 1000.0) : 0.f;
+    const float dt = revealed_ && lastMs_ > 0 ? float(std::clamp(now - lastMs_, 0.0, FrameStepCap()) / 1000.0) : 0.f;
     lastMs_ = now;
     const float target = phase_ == Phase::Open && revealed_ ? 1.f : 0.f;
-    kSpread.Step(p_, v_, target, dt);
-    bool moving = !motion::Spring::AtRest(p_, v_, target);
-    if (!moving) {
+    // Held: where the fingers are as this frame is seen.
+    const float want = std::clamp(grabP_ + grabV_ * float(std::clamp(now - grabAt_, 0.0, kAheadMs) / 1000.0), 0.f, 1.f);
+    if (grabbed_ && !caught_ && revealed_) {
+        kCatch.Step(p_, v_, want, dt);
+        caught_ = std::fabs(p_ - want) < 0.004f;
+    }
+    if (grabbed_ && caught_)
+        p_ = want, v_ = 0; // where the fingers have it
+    else if (!grabbed_)
+        kSpread.Step(p_, v_, target, dt);
+    // Held, a frame on every refresh: the fingers may move.
+    bool moving = grabbed_ || !motion::Spring::AtRest(p_, v_, target);
+    if (!moving && !grabbed_) {
         p_ = target;
         v_ = 0;
     }

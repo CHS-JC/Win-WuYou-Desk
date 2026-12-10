@@ -55,6 +55,9 @@
                     <local:ToggleTile x:Name="WinTabSwitch" Title="See all windows with Win+Tab" SwitchName="See all windows with Win+Tab"
                                       Toggled="OnWinTabToggled"
                                       Note="Win+Tab spreads your windows out over the screen, live, and the one you click grows back into place. The Virtual desktops button above them opens Windows' Task View." />
+                    <local:ToggleTile x:Name="TouchpadSwitch" Title="Touchpad gestures like a Mac" SwitchName="Touchpad gestures like a Mac"
+                                      Toggled="OnTouchpadToggled"
+                                      Note="Three fingers up spread your windows, down shows the desktop; four fingers sideways move between virtual desktops; three fingers sideways switch windows. Each follows your fingers and goes on or back as you lift them. Windows' own three- and four-finger swipes are off meanwhile and come back when this is turned off or WuYou quits; if Windows still swipes too, sign out once." />
                     <local:ToggleTile x:Name="HideBannersSwitch" Title="Hide system banners" SwitchName="Hide system banners"
                                       Toggled="OnHideBannersToggled"
                                       Note="Turns on Windows' Do Not Disturb; notifications still appear as WuYou cards. Restored when turned off or WuYou quits." />

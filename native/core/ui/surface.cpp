@@ -806,7 +806,9 @@ void Surface::PaintFrame()
         float inset = float(InsetPx());
         d2d_->SetTransform(D2D1::Matrix3x2F::Translation(inset, inset));
         Canvas c(*this, d2d_.get(), scale_);
-        c.now = ClockMs();
+        // When this frame will be seen (in step with the screen), never before the last one.
+        c.now = std::max(FrameTime(ClockMs()), lastNow_);
+        lastNow_ = c.now;
         SetupCanvasInk(c);
         paint(c);
         d2d_->SetTransform(D2D1::Matrix3x2F::Identity());

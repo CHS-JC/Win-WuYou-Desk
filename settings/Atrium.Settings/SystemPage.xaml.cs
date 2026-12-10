@@ -50,6 +50,7 @@ public sealed partial class SystemPage : UserControl
         PeekSwitch.IsOn = s.WindowPeek;
         AltTabSwitch.IsOn = s.AltTabSwitcher;
         WinTabSwitch.IsOn = s.WinTabOverview;
+        TouchpadSwitch.IsOn = s.TouchpadGestures;
         HideBannersSwitch.IsOn = s.HideBanners;
         WinKeySwitch.IsOn = s.WinKeyStart;
         WinNumbersSwitch.IsOn = s.WinNumbers;
@@ -119,6 +120,7 @@ public sealed partial class SystemPage : UserControl
     private void OnPeekToggled(object sender, RoutedEventArgs e) => Apply(s => s.WindowPeek = PeekSwitch.IsOn);
     private void OnAltTabToggled(object sender, RoutedEventArgs e) => Apply(s => s.AltTabSwitcher = AltTabSwitch.IsOn);
     private void OnWinTabToggled(object sender, RoutedEventArgs e) => Apply(s => s.WinTabOverview = WinTabSwitch.IsOn);
+    private void OnTouchpadToggled(object sender, RoutedEventArgs e) => Apply(s => s.TouchpadGestures = TouchpadSwitch.IsOn);
     private void OnHideBannersToggled(object sender, RoutedEventArgs e) => Apply(s => s.HideBanners = HideBannersSwitch.IsOn);
     private void OnWinKeyToggled(object sender, RoutedEventArgs e) => Apply(s => s.WinKeyStart = WinKeySwitch.IsOn);
     private void OnWinNumbersToggled(object sender, RoutedEventArgs e) => Apply(s => s.WinNumbers = WinNumbersSwitch.IsOn);

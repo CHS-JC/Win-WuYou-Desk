@@ -7,7 +7,8 @@
 // up under its picture, its own animation off), and the layer goes with the windows under it exactly as it
 // showed them. Esc, Win+Tab again or a click on the desktop: all go back, nothing changed. Arrow keys, Tab and
 // Enter choose too; a middle click or the title row's × closes a window. Windows' own Task View (its virtual
-// desktops) stays a button away.
+// desktops) stays a button away. A three-finger swipe up (touchpad) opens it as far as the fingers go, and down
+// closes it so: let go past half (or with a flick), it goes on; else it goes back.
 #pragma once
 
 #include "icon_image.h"
@@ -37,6 +38,14 @@ public:
     void Toggle();       // Win+Tab: opens, or (open) all go back
     void Stop();         // given back to Windows: an open overview goes at once, nothing changed
     bool Open() const;   // shown and not on its way out
+    // A swipe (touchpad): Grab opens it, at nothing spread yet (or takes an open one where it is); Drag spreads
+    // the windows as far as the fingers went (0: at their places, 1: in their slots), `velocity` how fast they go
+    // (spread a second); Release lets it go, on to open or all back, at the fingers' speed. Grab false: on its way
+    // out, nothing to follow.
+    bool Grab();
+    void Drag(float spread, float velocity);
+    void Release(bool open, float velocity);
+    bool Grabbed() const { return grabbed_; }
     // As the switcher's (WindowSwitcher::SetPictures, SetQuiet).
     void SetPictures(std::function<std::shared_ptr<const WindowPicture>(HWND)> pictures) { pictures_ = std::move(pictures); }
     void SetQuiet(std::function<void(HWND, bool)> quiet) { quiet_ = std::move(quiet); }
@@ -113,6 +122,10 @@ private:
     HWND quietLate_ = nullptr; // a window that was not up yet as the layer went: its animations back later
     double landedAt_ = 0, upAt_ = -1;
     float p_ = 0, v_ = 0; // how far the windows have spread (0: at their places, 1: in their slots), its speed
+    bool grabbed_ = false; // the fingers have it: p_ is grabP_, no spring (once caught_ up with them)
+    bool caught_ = false;
+    float grabP_ = 0, grabV_ = 0; // where the fingers have it, how fast they go
+    double grabAt_ = 0;           // when they were last reported
     double lastMs_ = 0;
     int hover_ = -1, selected_ = -1;
     bool hoverClose_ = false, hoverTaskView_ = false, pressed_ = false;

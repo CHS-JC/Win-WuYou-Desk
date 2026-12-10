@@ -71,6 +71,7 @@ add_library(atrium_core_lib STATIC
     shell/start_pins.cpp
     shell/start_layout.cpp
     shell/switch_key.cpp
+    shell/touchpad_input.cpp
     shell/win_key.cpp
     shell/app_registration.cpp
     shell/update_checker.cpp
@@ -125,6 +126,7 @@ add_library(atrium_core_lib STATIC
     ui/control_center.cpp
     ui/control_center_paint.cpp
     ui/control_modules.cpp
+    ui/desktop_gestures.cpp
     ui/desktop_widgets.cpp
     ui/widget_input.cpp
     ui/widget_storage.cpp
@@ -185,7 +187,7 @@ endif()
 target_link_libraries(atrium_core_lib PUBLIC
     windowsapp d3d11 dxgi dxguid dcomp d2d1 dwrite shcore user32 gdi32 shell32 ole32
     dwmapi version propsys shlwapi xmllite oleaut32 uuid imm32 powrprof wlanapi windowscodecs winhttp setupapi taskschd
-    iphlpapi advapi32 comctl32 icu wbemuuid secur32 winsqlite3 bcrypt wtsapi32)
+    iphlpapi advapi32 comctl32 icu wbemuuid secur32 winsqlite3 bcrypt wtsapi32 hid)
 
 add_executable(atrium_core WIN32 main.cpp app_launch.cpp app_runtime.cpp app_bars.cpp app_handlers.cpp core.rc core.manifest)
 # build/win-x64/<Config>/Atrium.exe

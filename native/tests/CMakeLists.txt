@@ -61,6 +61,7 @@ add_executable(atrium_unit_tests
     system_search_identity.cpp
     system_settings_parser.cpp
     taskbar_audio.cpp
+    touchpad_gesture.cpp
     tray_click.cpp
     tray_host_exit.cpp
     tray_interaction.cpp
