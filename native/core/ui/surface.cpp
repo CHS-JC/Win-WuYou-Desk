@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace atrium {
@@ -605,7 +606,13 @@ void Surface::FinishHide()
     glassReady_ = false;
     ShowWindow(hwnd_, SW_HIDE);
     PublishPanel(); // not visible: the glass layer goes too
-    ResetDevice();  // the swap chain is recreated on the next Show
+    if (painting_) {
+        // Hidden from its own paint callback (an animation ending on its last frame): that frame is still
+        // being drawn with the device, which goes once it is done (PaintFrame).
+        resetAfterPaint_ = true;
+        return;
+    }
+    ResetDevice(); // the swap chain is recreated on the next Show
 }
 
 void Surface::SetInk(bool dark, const InkGrid& grid)
@@ -806,6 +813,14 @@ void Surface::PaintFrame()
     }
     HRESULT hr = d2d_->EndDraw();
     d2d_->SetTarget(nullptr);
+    if (std::exchange(resetAfterPaint_, false)) {
+        // The paint callback hid the surface: this frame goes nowhere, and the device goes now (FinishHide).
+        // Shown again meanwhile, the next frame is drawn on a fresh one.
+        ResetDevice();
+        if (visible_)
+            FramePump::Get().Want(hwnd_);
+        return;
+    }
     QueryPerformanceCounter(&t1);
     QueryPerformanceFrequency(&f);
     double ms = double(t1.QuadPart - t0.QuadPart) * 1000.0 / double(f.QuadPart);
