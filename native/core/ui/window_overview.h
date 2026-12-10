@@ -48,8 +48,8 @@ private:
     struct Tile {
         HWND window = nullptr;
         std::wstring key, title;
-        IconImage icon;
-        int iconPx = 0;
+        IconImage icon, bigIcon; // the title row's; the one standing in for a picture
+        int iconPx = 0, bigIconPx = 0;
         bool iconic = false;
         bool flies = false; // between its place and its slot (minimized: only the one chosen, back to its place)
         HTHUMBNAIL thumb = nullptr;
@@ -74,6 +74,7 @@ private:
     void Show();
     void Back(HWND chosen, bool raise); // all go back: `chosen` comes up in front (none with `raise` false)
     void Land();                        // nearly back: the chosen window comes up in front under its picture
+    void Raise();                       // Land's own part, from the message loop as the frame asks (kRaiseMessage)
     void Finish();                      // the layer goes
     void ReleaseQuietLate();
     void Register(); // the desktop's and the windows' DWM thumbnails, back to front
@@ -82,7 +83,7 @@ private:
     D2D1_RECT_F Slot(const Tile& t, double now) const;
     void PushThumb(HTHUMBNAIL thumb, const Tile& t, D2D1_RECT_F r, float opacity) const;
     void Paint(Canvas& c);
-    void DrawIcon(Canvas& c, Tile& t, D2D1_RECT_F r, float opacity);
+    void DrawIcon(Canvas& c, Tile& t, D2D1_RECT_F r, float opacity, bool big = false);
     bool Message(UINT m, WPARAM w, LPARAM l, LRESULT& r);
     void Refresh(); // windows closed meanwhile go
     int TileAt(float x, float y) const; // DIP; -1 none
@@ -103,7 +104,8 @@ private:
     HWND chosen_ = nullptr; // comes up in front as the windows land
     bool raise_ = false;    // anything comes up at all (not when another window took the front)
     bool landed_ = false, revealed_ = false, readyFrame_ = false, registered_ = false, toTaskView_ = false, quietOn_ = false;
-    bool ending_ = false; // done: the layer goes from the message loop (never inside its own frame)
+    bool ending_ = false;  // done: the layer goes from the message loop (never inside its own frame)
+    bool raising_ = false; // landed: the chosen window comes up from the message loop (kRaiseMessage)
     HWND quietLate_ = nullptr; // a window that was not up yet as the layer went: its animations back later
     double landedAt_ = 0, upAt_ = -1;
     float p_ = 0, v_ = 0; // how far the windows have spread (0: at their places, 1: in their slots), its speed

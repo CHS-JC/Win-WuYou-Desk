@@ -51,14 +51,20 @@ bool PlaceOf(HWND h, RECT& place)
     return r.right > r.left && r.bottom > r.top;
 }
 
+bool InFront(HWND h)
+{
+    const HWND fg = GetForegroundWindow();
+    return h && fg && (fg == h || GetAncestor(fg, GA_ROOTOWNER) == GetAncestor(h, GA_ROOTOWNER));
+}
+
 // The part of a window's DWM picture that is the window as it looks. Minimized, the picture is the one from
 // before (the window's whole rect), which ThumbnailSourceRect cannot measure: its invisible resize borders, at
 // its sides and bottom (maximized, all round), are known from its style and DPI.
-RECT SourceOf(HWND h, SIZE source)
+RECT SourceOf(HWND h, SIZE source, RECT* screen)
 {
     const RECT whole{0, 0, source.cx, source.cy};
     if (!IsIconic(h))
-        return ThumbnailSourceRect(h, source);
+        return ThumbnailSourceRect(h, source, screen);
     WINDOWPLACEMENT wp{sizeof(wp)};
     if (!(GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME) || !GetWindowPlacement(h, &wp))
         return whole;

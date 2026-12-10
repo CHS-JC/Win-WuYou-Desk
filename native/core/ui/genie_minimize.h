@@ -337,6 +337,7 @@ private:
     bool enabled_ = false;
     HWINEVENTHOOK hook_ = nullptr, fgHook_ = nullptr;
     HWND front_ = nullptr, held_ = nullptr; // the window in front; the one whose animations are off
+    HWND seen_ = nullptr;                   // the window last seen in front, whichever (Watch's note on it)
     ULONGLONG frontSince_ = 0;
     WindowPictureCache pictureCache_;
     std::unordered_map<HWND, PictureMeta> pictureMeta_;

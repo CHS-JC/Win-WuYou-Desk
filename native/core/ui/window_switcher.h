@@ -88,7 +88,8 @@ private:
         bool restore = false; // its window is minimized: it comes up under the picture, its animations off (quiet_)
         bool quiet = false;   // quiet_ was asked: given back as the flight ends
         bool ending = false;  // done: ends from the message loop (kEndMessage), never inside the layer's own frame
-        double start = 0, raisedAt = 0, upAt = -1; // upAt: its window seen up under it (restore)
+        bool landing = false; // Land asked of the message loop (kLandMessage)
+        double start = 0, raisedAt = 0, upAt = -1; // upAt: its window seen in front under it (restore: seen up)
         int frames = 0;
     };
 
@@ -118,6 +119,7 @@ private:
     bool StartFlight(Flight f, RECT layer);
     void PaintFlight(Canvas& c);
     void EndFlight();
+    void AskLand(Flight& f); // Land, from the message loop (never inside the layer's frame)
     void Land(Flight& f);    // the flight is over its window's place: the window comes up (to the front) under it
     void ReleaseQuietLate(); // quietLate_'s own animations back
     static void Raise(HWND window);

@@ -144,9 +144,9 @@ int LargePictureMax(HWND h)
     return std::clamp(int(side), 1600, 3840);
 }
 
-// What `window` says is at `pt` (screen px): HTMINBUTTON for its minimize button, as Windows draws it and as
-// browsers, UWP and WinUI apps draw theirs; HTCLIENT where an app draws its own. Never more than a moment.
-int CaptionHit(HWND window, POINT pt)
+bool CaptionButton(int hit) { return hit == HTMINBUTTON || hit == HTMAXBUTTON || hit == HTCLOSE; }
+
+int AskHit(HWND window, POINT pt)
 {
     DWORD_PTR hit = HTNOWHERE;
     if (!SendMessageTimeoutW(window, WM_NCHITTEST, 0, MAKELPARAM(pt.x, pt.y), SMTO_ABORTIFHUNG, 25, &hit))
@@ -154,11 +154,28 @@ int CaptionHit(HWND window, POINT pt)
     return int(static_cast<LRESULT>(hit));
 }
 
-// A press or release on the window itself: one on a window over it there (a notification card) is not its button's.
+// What `window` says is at `pt` (screen px): HTMINBUTTON for its minimize button, as Windows draws it and as
+// browsers, UWP and WinUI apps draw theirs; HTCLIENT where an app draws its own. Never more than a moment.
+// Where it names no caption button, the window of its own at the point is asked too: a title bar that is a
+// window of its own over the frame (WinUI's, as in File Explorer) answers for its buttons there.
+int CaptionHit(HWND window, POINT pt)
+{
+    const int hit = AskHit(window, pt);
+    if (CaptionButton(hit))
+        return hit;
+    const HWND under = WindowFromPoint(pt);
+    if (!under || under == window || GetAncestor(under, GA_ROOTOWNER) != window)
+        return hit;
+    const int inner = AskHit(under, pt);
+    return CaptionButton(inner) ? inner : hit;
+}
+
+// A press or release on the window itself, or on a window of its own over it (a title bar of its own): one on
+// another window over it there (a notification card) is not its button's.
 bool PressedOn(HWND window, POINT pt)
 {
     const HWND under = WindowFromPoint(pt);
-    return window && under && GetAncestor(under, GA_ROOT) == window;
+    return window && under && GetAncestor(under, GA_ROOTOWNER) == window;
 }
 
 bool SameSize(const RECT& a, const RECT& b)
@@ -715,14 +732,28 @@ void GenieMinimize::Watch()
     DWORD pid = 0;
     if (root)
         GetWindowThreadProcessId(root, &pid);
-    if (pid == GetCurrentProcessId() || !Minimizable(root))
+    // Why a window come to the front is not one the genie pours, once (core.log).
+    const HWND seen = pid == GetCurrentProcessId() ? nullptr : root;
+    const bool newSeen = seen != seen_;
+    seen_ = seen;
+    auto note = [&](const wchar_t* why) {
+        if (newSeen && seen)
+            Log(L"genie: %p in front: %s (style %08llX, ex %08llX)", seen, why, static_cast<unsigned long long>(GetWindowLongPtrW(seen, GWL_STYLE)),
+                static_cast<unsigned long long>(GetWindowLongPtrW(seen, GWL_EXSTYLE)));
+    };
+    if (pid == GetCurrentProcessId() || !Minimizable(root)) {
+        if (root && pid != GetCurrentProcessId() && IsWindowVisible(root) && !IsIconic(root))
+            note(L"not one that minimizes (no caption, a tool window, or owned)");
         root = nullptr;
+    }
     // A window another animation owns: only the gate on its buttons, for its owner to cover it (HandOff).
     const bool handed = HandedOff(root);
     if (!handed)
         PrimeHanded(nullptr);
-    if (root && !handed && skip_ && skip_(root))
+    if (root && !handed && skip_ && skip_(root)) {
+        note(L"Stage Manager's");
         root = nullptr;
+    }
     const ULONGLONG now = GetTickCount64();
     const bool sameFront = root == front_;
     if (!sameFront) {
@@ -749,8 +780,10 @@ void GenieMinimize::Watch()
     const auto known = sameFront && root ? pictureMeta_.find(root) : pictureMeta_.end();
     if (known != pictureMeta_.end() && known->second.key.pid != 0)
         key = known->second.key; // the same window in front: its process is still the one asked last time
-    else if (root && !QueryWindowSnapshotKey(root, 0, key))
+    else if (root && !QueryWindowSnapshotKey(root, 0, key)) {
+        note(L"its process cannot be asked");
         root = nullptr;
+    }
     if (!root) {
         SetGate(nullptr, RECT{});
         Pace(false);
@@ -775,6 +808,8 @@ void GenieMinimize::Watch()
     const WindowPictureCache::Entry* cached = pictureCache_.Find(root, key.pid, key.creationTime);
     const bool fits = cached && cached->picture && cached->picture->ok && SameSize(cached->frame, meta.frame);
     const bool icon = target_ && target_(root).has_value();
+    if (!icon)
+        note(L"no icon of it on a bar");
     POINT pt{};
     GetCursorPos(&pt);
     const float s = float(GetDpiForWindow(root)) / 96.f;
@@ -935,18 +970,24 @@ void GenieMinimize::Pace(bool nearButtons)
 // browsers, UWP and WinUI apps put close, maximize and minimize (46 DIP each).
 void GenieMinimize::ProbeButtons(HWND window, PictureMeta& meta)
 {
+    const bool resized = !SameSize(meta.probed, meta.frame);
     meta.probed = meta.frame;
     meta.probedAt = GetTickCount64();
     meta.hitButtons = false;
     const float s = float(GetDpiForWindow(window)) / 96.f;
     const LONG y = meta.frame.top + LONG(12 * s);
+    std::array<int, 3> hits{HTNOWHERE, HTNOWHERE, HTNOWHERE};
+    size_t i = 0;
     for (const float dx : {23.f, 69.f, 115.f}) {
-        const int hit = CaptionHit(window, POINT{meta.frame.right - LONG(dx * s), y});
-        if (hit == HTMINBUTTON || hit == HTMAXBUTTON || hit == HTCLOSE) {
+        hits[i] = CaptionHit(window, POINT{meta.frame.right - LONG(dx * s), y});
+        if (CaptionButton(hits[i++])) {
             meta.hitButtons = true;
             break;
         }
     }
+    // Once for each size it takes: an app whose buttons the gate cannot tell is covered only where it is held.
+    if (!meta.hitButtons && resized)
+        Log(L"genie: %p's caption buttons do not answer (%d %d %d): held at them instead", window, hits[0], hits[1], hits[2]);
 }
 
 void GenieMinimize::SetGate(HWND window, const RECT& zone)

@@ -27,16 +27,21 @@ constexpr UINT_PTR kShowTimer = 0x5D01, kAltTimer = 0x5D02, kPeekTimer = 0x5D03,
 // The flight is done: it ends from the message loop, never inside the layer's own frame (hiding the layer
 // there would take the device from under the frame being drawn).
 constexpr UINT kEndMessage = WM_APP + 0x30;
+// The picture has come: its window comes to the front from the message loop too, not inside the frame (an app
+// slow to answer would hold the frame, and the picture with it, until it had).
+constexpr UINT kLandMessage = WM_APP + 0x32;
 // The glass waits a moment (a quick Alt+Tab needs none); Alt is looked at now and then in case its release
 // went by unseen; a choice rests a while before its window is peeked at.
 constexpr UINT kShowMs = 120, kAltMs = 50, kPeekMs = 650, kRefreshMs = 250, kFlightMaxMs = 2000;
 constexpr int kThumbTries = 4;
 // The pictures come one after another; the flight to the window's place, then its picture goes once the
-// window is in front under it (a moment for that to be on the screen); a quick switch's fade.
+// window is seen in front under it (a moment for that to be on the screen), at most kUpWaitMs after landing;
+// a quick switch's fade.
 constexpr double kReadyLateMs = 150, kAppearMs = 170, kStaggerMs = 14, kFlyMs = 340, kSettleMs = 50, kFadeMs = 130, kFadeOverMs = 200;
-// A minimized window comes up under its picture: the picture stays kUpSettleMs after it is seen up (a frame of
-// it drawn), at most kUpWaitMs after landing. A quick switch to one grows it into its place from kComeFrom.
-constexpr double kUpSettleMs = 90, kUpWaitMs = 600, kComeMs = 260;
+// A minimized window comes up under its picture: the picture stays kUpSettleMs after it is seen up (its app
+// draws it a moment after that: File Explorer's frame came empty for a few frames), at most kUpWaitMs after
+// landing. A quick switch to one grows it into its place from kComeFrom.
+constexpr double kUpSettleMs = 180, kUpWaitMs = 600, kComeMs = 260;
 // A flight cut short before its window came up: that window's own animation stays off this much longer.
 constexpr UINT kQuietLateMs = 800;
 constexpr float kComeFrom = 0.9f;
@@ -56,6 +61,8 @@ D2D1_RECT_F Between(const D2D1_RECT_F& a, const D2D1_RECT_F& b, float t)
 }
 
 D2D1_RECT_F ToF(const RECT& r) { return D2D1::RectF(float(r.left), float(r.top), float(r.right), float(r.bottom)); }
+
+bool Same(const D2D1_RECT_F& a, const D2D1_RECT_F& b) { return a.left == b.left && a.top == b.top && a.right == b.right && a.bottom == b.bottom; }
 
 std::wstring TitleOf(HWND h)
 {
@@ -95,6 +102,11 @@ WindowSwitcher::WindowSwitcher(HINSTANCE instance, std::function<std::vector<Swi
         if (m == kEndMessage) {
             if (flight_.ending) // not a newer flight's (one ended early by a new Alt+Tab)
                 EndFlight();
+            return true;
+        }
+        if (m == kLandMessage) {
+            if (flight_.landing && !flight_.raised)
+                Land(flight_);
             return true;
         }
         if (m != WM_TIMER || (w != kFlightTimer && w != kQuietTimer))
@@ -679,6 +691,11 @@ void WindowSwitcher::FlyFromCard(size_t index)
     f.grow = true;
     f.restore = iconic;
     f.still = card.thumb ? nullptr : card.still;
+    // Minimized: the picture kept of it, not its live one, which turns into whatever the window shows as it
+    // comes up (nothing, for a moment) and showed what lay behind it.
+    if (iconic && pictures_)
+        if (std::shared_ptr<const WindowPicture> kept = pictures_(target); kept && kept->ok)
+            f.still = std::move(kept);
     f.to = ToF(to);
     f.from = peeking && !iconic ? f.to : ToF(card.shown); // peeked at: its picture is already in its place
     RECT layer = MonitorRect(to), other = MonitorRect(card.shown);
@@ -745,9 +762,9 @@ bool WindowSwitcher::StartFlight(Flight f, RECT layer)
         layer_.Show(layer, false, POINT{layer.left, layer.top}, false);
     else
         layer_.Move(layer);
-    // The window live (DWM; minimized, as it last looked), else the picture kept of it.
+    // The window live (DWM), else the picture kept of it; one coming up from minimized, the one kept first.
     SIZE source{};
-    HRESULT hr = DwmRegisterThumbnail(layer_.Hwnd(), f.picture, &f.thumb);
+    HRESULT hr = f.restore && f.still && f.still->ok ? E_ABORT : DwmRegisterThumbnail(layer_.Hwnd(), f.picture, &f.thumb);
     if (SUCCEEDED(hr)) {
         hr = DwmQueryThumbnailSourceSize(f.thumb, &source);
         if (!ValidThumbnailSource(hr, source)) {
@@ -767,7 +784,16 @@ bool WindowSwitcher::StartFlight(Flight f, RECT layer)
         }
     } else {
         f.still = nullptr;
-        f.source = SourceOf(f.picture, source);
+        // Where its picture lies over the window exactly: the flight ends there (or fades there).
+        RECT shows{};
+        f.source = SourceOf(f.picture, source, &shows);
+        if (!IsRectEmpty(&shows)) {
+            if (Same(f.from, f.to))
+                f.from = ToF(shows);
+            f.to = ToF(shows);
+        }
+        if (RECT win{}; !IsIconic(f.picture) && GetWindowRect(f.picture, &win) && (source.cx != win.right - win.left || source.cy != win.bottom - win.top))
+            Log(L"switcher: %p's picture %ldx%ld, its window %ldx%ld", f.picture, source.cx, source.cy, win.right - win.left, win.bottom - win.top);
     }
     f.start = ClockMs();
     flight_ = std::move(f);
@@ -788,30 +814,29 @@ void WindowSwitcher::PaintFlight(Canvas& c)
     if (f.grow) {
         const float e = motion::EaseOut(float(t / flyMs));
         r = Between(f.from, f.to, e);
-        lift = e;
+        lift = 4 * e * (1 - e); // its shadow while in the air; none as it lands (the window's own comes then)
         if (f.fadeIn)
             opacity = motion::EaseOut(float(std::clamp(t / (flyMs * 0.6), 0.0, 1.0)));
         // One coming up from minimized lands a little early (the picture all but at its size): its app has a
         // moment more to draw it before the picture goes.
-        if (t >= flyMs * (f.restore ? 0.86 : 1.0) && !f.raised)
-            Land(f);
-    } else if (!f.raised && f.frames >= 2) {
+        if (t >= flyMs * (f.restore ? 0.86 : 1.0))
+            AskLand(f);
+    } else if (f.frames >= 2) {
         // The picture is on the screen (a frame shown): the window comes to the front under it.
-        Land(f);
+        AskLand(f);
     }
     if (hidePeek_ && f.frames >= 2) {
         peek_.Hide(); // the picture covers the window's place now
         hidePeek_ = false;
     }
     if (f.raised) {
-        // A moment for the window to be in front under its picture, then the picture goes. One coming up from
-        // minimized: once a frame of it has been drawn (an app may take a moment), at most kUpWaitMs.
-        double settle = f.grow ? kSettleMs : 0.0;
-        if (f.restore) {
-            if (f.upAt < 0 && IsWindow(f.raise) && !IsIconic(f.raise) && IsWindowVisible(f.raise))
-                f.upAt = c.now;
-            settle = f.upAt >= 0 ? f.upAt - f.raisedAt + kUpSettleMs : kUpWaitMs;
-        }
+        // Once the window is seen in front under its picture (one coming up from minimized: seen up), a moment
+        // for that to be on the screen, then the picture goes; at most kUpWaitMs after landing. Gone before, it
+        // showed the window that was in front, or a window still on its way.
+        if (f.upAt < 0 && (f.restore ? IsWindow(f.raise) && !IsIconic(f.raise) && IsWindowVisible(f.raise) : InFront(f.raise)))
+            f.upAt = c.now;
+        const double after = f.restore ? kUpSettleMs : f.grow ? kSettleMs : 0.0;
+        const double settle = f.upAt >= 0 ? std::max(0.0, f.upAt - f.raisedAt) + after : kUpWaitMs;
         const double since = c.now - f.raisedAt - settle, fade = f.grow ? kFadeMs : kFadeOverMs;
         if (since >= fade) {
             // Gone from this frame on; the layer itself goes from the message loop (kEndMessage).
@@ -834,7 +859,7 @@ void WindowSwitcher::PaintFlight(Canvas& c)
     const float s = c.scale;
     const D2D1_RECT_F d = D2D1::RectF((r.left - float(layerRect_.left)) / s, (r.top - float(layerRect_.top)) / s, (r.right - float(layerRect_.left)) / s,
                                       (r.bottom - float(layerRect_.top)) / s);
-    if (f.grow && lift * opacity > 0.01f) {
+    if (f.grow && !f.raised && lift * opacity > 0.01f) {
         c.BeginBlur();
         c.Fill(D2D1::RectF(d.left + 6, d.top + 12, d.right - 6, d.bottom + 8), 10, D2D1::ColorF(0, 0, 0, 0.28f * lift * opacity));
         c.EndBlur(16);
@@ -860,8 +885,18 @@ void WindowSwitcher::PaintFlight(Canvas& c)
 // Over the window's place: it comes to the front under its picture. Minimized, it comes up there at once, its
 // own animation off (quiet_) so that it neither zooms out of the bar nor pours out of the Dock (the genie's way
 // of bringing one back, which TaskModel::ActivateWindow would take).
+void WindowSwitcher::AskLand(Flight& f)
+{
+    if (f.raised || f.landing)
+        return;
+    f.landing = true;
+    if (!PostMessageW(layer_.Hwnd(), kLandMessage, 0, 0))
+        Land(f);
+}
+
 void WindowSwitcher::Land(Flight& f)
 {
+    f.landing = false;
     f.raised = true;
     f.raisedAt = ClockMs();
     if (f.restore && IsWindow(f.raise) && IsIconic(f.raise)) {

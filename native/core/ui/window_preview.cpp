@@ -6,6 +6,7 @@
 #include "log.h"
 #include "win32_path.h"
 
+#include <shellscalingapi.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -22,6 +23,17 @@ constexpr UINT_PTR kLeaveTimer = 0x5B01, kFadeTimer = 0x5B02, kPeekTimer = 0x5B0
 constexpr UINT kLeaveMs = 320, kFadeMs = 140, kPeekMs = 300; // the pointer rests a moment before a peek
 
 D2D1_COLOR_F Alpha(D2D1_COLOR_F c, float a) { return D2D1::ColorF(c.r, c.g, c.b, c.a * a); }
+
+// Whether DWM scales the window to its screen's DPI (an app aware of no DPI, or of the system's only).
+bool DpiScaled(HWND window)
+{
+    if (GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(window)) == DPI_AWARENESS_PER_MONITOR_AWARE)
+        return false;
+    UINT dpiX = 0, dpiY = 0;
+    if (FAILED(GetDpiForMonitor(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &dpiX, &dpiY)))
+        return true;
+    return GetDpiForWindow(window) != dpiX;
+}
 
 std::wstring TitleOf(HWND h)
 {
@@ -130,7 +142,7 @@ void WindowPreview::SetWindows(const std::vector<HWND>& windows)
     }
 }
 
-RECT ThumbnailSourceRect(HWND window, SIZE source)
+RECT ThumbnailSourceRect(HWND window, SIZE source, RECT* screen)
 {
     // The window as it looks: without the invisible resize borders around it.
     RECT win{}, frame{};
@@ -139,14 +151,22 @@ RECT ThumbnailSourceRect(HWND window, SIZE source)
     if (IsIconic(window) || FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame))) || win.right <= win.left ||
         win.bottom <= win.top)
         return whole;
-    // The source size is in the window's own (physical) px; scale (frame - win) to match when DPI differs.
-    const double sx = double(source.cx) / double(win.right - win.left);
-    const double sy = double(source.cy) / double(win.bottom - win.top);
+    // An app DWM scales (not aware of its screen's DPI) has its picture in its own px: (frame - win) scaled to
+    // match. Any other's picture is the screen's px from the window's corner, one for one, even where DWM gives
+    // its size as less than the window's (seen with a maximized window): scaled there, the picture came out
+    // larger than the window, and its title ghosted as Alt+Tab's picture landed on it.
+    const bool scaled = DpiScaled(window);
+    const double sx = scaled ? double(source.cx) / double(win.right - win.left) : 1.0;
+    const double sy = scaled ? double(source.cy) / double(win.bottom - win.top) : 1.0;
     RECT r{std::clamp<LONG>(LONG(std::lround(double(frame.left - win.left) * sx)), 0, source.cx),
            std::clamp<LONG>(LONG(std::lround(double(frame.top - win.top) * sy)), 0, source.cy),
            std::clamp<LONG>(LONG(std::lround(double(frame.right - win.left) * sx)), 0, source.cx),
            std::clamp<LONG>(LONG(std::lround(double(frame.bottom - win.top) * sy)), 0, source.cy)};
-    return r.right > r.left && r.bottom > r.top ? r : whole;
+    if (r.right <= r.left || r.bottom <= r.top)
+        return whole;
+    if (screen)
+        *screen = scaled ? frame : RECT{win.left + r.left, win.top + r.top, win.left + r.right, win.top + r.bottom};
+    return r;
 }
 
 void WindowPreview::Show(const std::wstring& key, const std::vector<HWND>& windows, POINT anchor, RECT bar, const IconImage& icon)

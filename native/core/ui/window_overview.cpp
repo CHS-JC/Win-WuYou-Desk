@@ -31,12 +31,14 @@ constexpr float kDim = 0.42f, kLift = 0.03f;
 // in kGoneMs, the rest glide together in kGlideMs. An app that asks before closing (a save dialog) is shown after
 // kAskMs.
 constexpr float kLandAt = 0.14f;
-constexpr double kSettleMs = 60, kUpSettleMs = 90, kUpWaitMs = 600, kGoneMs = 180, kGlideMs = 320, kAskMs = 700;
+constexpr double kSettleMs = 60, kUpSettleMs = 180, kUpWaitMs = 600, kGoneMs = 180, kGlideMs = 320, kAskMs = 700;
 constexpr UINT_PTR kRefreshTimer = 0x5E01, kFinishTimer = 0x5E02, kQuietTimer = 0x5E03;
 constexpr UINT kRefreshMs = 250, kFinishMs = 2000, kQuietLateMs = 800;
 // Done: the layer goes from the message loop, never inside its own frame (hiding it there would take the
 // device from under the frame being drawn).
 constexpr UINT kEndMessage = WM_APP + 0x31;
+// Nearly back: the chosen window comes up from the message loop too (an app slow to answer held the frame).
+constexpr UINT kRaiseMessage = WM_APP + 0x33;
 
 D2D1_RECT_F Between(const D2D1_RECT_F& a, const D2D1_RECT_F& b, float t)
 {
@@ -109,6 +111,8 @@ void WindowOverview::Stop()
     }
     if (!landed_ && phase_ == Phase::Closing)
         Land();
+    else if (raising_)
+        Raise();
     toTaskView_ = false;
     Finish();
     ReleaseQuietLate();
@@ -148,7 +152,7 @@ void WindowOverview::Show()
     phase_ = Phase::Open;
     p_ = v_ = 0;
     lastMs_ = 0;
-    landed_ = revealed_ = readyFrame_ = registered_ = toTaskView_ = pressed_ = ending_ = false;
+    landed_ = revealed_ = readyFrame_ = registered_ = toTaskView_ = pressed_ = ending_ = raising_ = false;
     hover_ = -1;
     selected_ = tiles_.empty() ? -1 : 0;
     chosen_ = nullptr;
@@ -162,8 +166,8 @@ void WindowOverview::Show()
     }
     constexpr UINT kZOnly = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
     SetWindowPos(layer_.Hwnd(), underBars ? underBars() : HWND_TOPMOST, 0, 0, 0, 0, kZOnly);
+    Register(); // first: where each picture lies over its window exactly is where it spreads from
     Spread();
-    Register();
     SetTimer(layer_.Hwnd(), kRefreshTimer, kRefreshMs, nullptr);
     Log(L"overview: %zu window(s), %s", tiles_.size(), desktop_.empty() ? L"no picture of the desktop" : L"over the desktop");
     layer_.Invalidate();
@@ -259,7 +263,10 @@ void WindowOverview::Register()
             Log(L"overview: no live picture of %p (0x%08X)%s", t.window, unsigned(hr), t.still ? L", the one kept" : L"");
             continue;
         }
-        t.source = SourceOf(t.window, source);
+        RECT shows{};
+        t.source = SourceOf(t.window, source, &shows);
+        if (!t.iconic && !IsRectEmpty(&shows))
+            t.place = shows; // back there, the picture is the window to the px as the layer goes
     }
     registered_ = true;
 }
@@ -274,6 +281,8 @@ void WindowOverview::Unregister()
             layer_.ForgetImage(StillKey(*t.still));
         if (!t.icon.Empty())
             layer_.ForgetImage(L"overview|" + t.key + L"|" + std::to_wstring(t.iconPx));
+        if (!t.bigIcon.Empty())
+            layer_.ForgetImage(L"overview|" + t.key + L"|" + std::to_wstring(t.bigIconPx));
     }
     for (const Backdrop& b : desktop_)
         DwmUnregisterThumbnail(b.thumb);
@@ -314,6 +323,12 @@ void WindowOverview::Back(HWND chosen, bool raise)
 void WindowOverview::Land()
 {
     landed_ = true;
+    Raise();
+}
+
+void WindowOverview::Raise()
+{
+    raising_ = false;
     landedAt_ = ClockMs();
     if (!raise_ || !chosen_ || !IsWindow(chosen_))
         return;
@@ -330,12 +345,14 @@ void WindowOverview::Finish()
 {
     KillTimer(layer_.Hwnd(), kRefreshTimer);
     KillTimer(layer_.Hwnd(), kFinishTimer);
-    ending_ = false;
-    Unregister();
-    tiles_.clear();
+    ending_ = raising_ = false;
     phase_ = Phase::Hidden;
+    // The layer first, its pictures after: the other way round, the screen went black for a few frames between
+    // (the layer's own black under them) as Windows took a moment to hide it.
     if (layer_.Visible())
         layer_.Hide(false);
+    Unregister();
+    tiles_.clear();
     if (quietOn_ && chosen_ && quiet_) {
         quietOn_ = false;
         if (IsWindow(chosen_) && IsIconic(chosen_)) {
@@ -389,9 +406,11 @@ void WindowOverview::Paint(Canvas& c)
     if (phase_ == Phase::Hidden || !registered_)
         return;
     const double now = c.now;
-    const float dt = lastMs_ > 0 ? float(std::clamp(now - lastMs_, 0.0, 64.0) / 1000.0) : 0.f;
+    // The windows stay at their places until the layer is seen (it then looks just as the screen did): they
+    // spread from the first frame on the screen, not from one drawn unseen (they had gone part of the way).
+    const float dt = revealed_ && lastMs_ > 0 ? float(std::clamp(now - lastMs_, 0.0, 50.0) / 1000.0) : 0.f;
     lastMs_ = now;
-    const float target = phase_ == Phase::Open ? 1.f : 0.f;
+    const float target = phase_ == Phase::Open && revealed_ ? 1.f : 0.f;
     kSpread.Step(p_, v_, target, dt);
     bool moving = !motion::Spring::AtRest(p_, v_, target);
     if (!moving) {
@@ -444,10 +463,13 @@ void WindowOverview::Paint(Canvas& c)
 
     // Under the pictures (DWM draws them over all of this): their shadows, the ring round the chosen one, a
     // picture kept for one DWM has none of, and each one's icon and title under it.
+    // Drawn unseen too (all but clear) while the layer waits to be seen: the blur's first frame costs most, and
+    // came as the windows began to spread (they stood still a moment, then jumped).
     c.BeginBlur();
     for (const Tile& t : tiles_)
-        if (t.opacity > 0.01f && e > 0.01f)
-            c.Fill(D2D1::RectF(t.shown.left + 6, t.shown.top + 10, t.shown.right - 6, t.shown.bottom + 8), 10, D2D1::ColorF(0, 0, 0, 0.34f * e * t.opacity));
+        if (t.opacity > 0.01f && (e > 0.01f || !revealed_))
+            c.Fill(D2D1::RectF(t.shown.left + 6, t.shown.top + 10, t.shown.right - 6, t.shown.bottom + 8), 10,
+                   D2D1::ColorF(0, 0, 0, std::max(0.34f * e * t.opacity, revealed_ ? 0.f : 0.002f)));
     c.EndBlur(14);
     const D2D1_COLOR_F ring = c.theme.accent;
     for (size_t i = 0; i < tiles_.size(); ++i) {
@@ -465,12 +487,13 @@ void WindowOverview::Paint(Canvas& c)
                 DrawIcon(c, t,
                          D2D1::RectF((t.shown.left + t.shown.right) / 2 - 24, (t.shown.top + t.shown.bottom) / 2 - 24, (t.shown.left + t.shown.right) / 2 + 24,
                                      (t.shown.top + t.shown.bottom) / 2 + 24),
-                         t.opacity);
+                         t.opacity, true);
             }
         }
         // The title row: its app's icon, its title (the ×, to close it, as the pointer is on it).
-        const float a = t.opacity * e * e;
-        if (a < 0.01f)
+        // Unseen, all but clear: its icon and text made ready, not on the first frames the windows move.
+        const float a = revealed_ ? t.opacity * e * e : 0.002f;
+        if (revealed_ && a < 0.01f)
             continue;
         const float maxW = std::max(140.f, t.shown.right - t.shown.left);
         const float closeW = (int(i) == hover_ && phase_ == Phase::Open) ? kCloseD + 8 : 0;
@@ -513,16 +536,20 @@ void WindowOverview::Paint(Canvas& c)
 
     if (phase_ == Phase::Closing) {
         busy = true;
-        if (!landed_ && e <= kLandAt)
-            Land();
-        if (landed_ && !moving) {
-            // Back and in front: a moment for that to be on the screen under the pictures, then the layer goes. One
-            // coming up from minimized: once it is seen up (its app may take a moment), at most kUpWaitMs.
+        if (!landed_ && e <= kLandAt) {
+            landed_ = raising_ = true;
+            if (!PostMessageW(layer_.Hwnd(), kRaiseMessage, 0, 0))
+                Raise();
+        }
+        if (landed_ && !raising_ && !moving) {
+            // Back, and the chosen one seen in front (one coming up from minimized: seen up, its app may take a
+            // moment): a moment for that to be on the screen under the pictures, then the layer goes; at most
+            // kUpWaitMs after landing.
             double wait = kSettleMs;
-            if (quietOn_ && chosen_) {
-                if (upAt_ < 0 && IsWindow(chosen_) && !IsIconic(chosen_) && IsWindowVisible(chosen_))
+            if (raise_ && chosen_ && IsWindow(chosen_)) {
+                if (upAt_ < 0 && (quietOn_ ? !IsIconic(chosen_) && IsWindowVisible(chosen_) : InFront(chosen_)))
                     upAt_ = now;
-                wait = upAt_ >= 0 ? upAt_ - landedAt_ + kUpSettleMs : kUpWaitMs;
+                wait = upAt_ >= 0 ? std::max(0.0, upAt_ - landedAt_) + (quietOn_ ? kUpSettleMs : kSettleMs) : kUpWaitMs;
             }
             if (now - landedAt_ >= wait) {
                 if (!ending_) {
@@ -538,17 +565,21 @@ void WindowOverview::Paint(Canvas& c)
         c.Continue();
 }
 
-void WindowOverview::DrawIcon(Canvas& c, Tile& t, D2D1_RECT_F r, float opacity)
+// Each size its own (the title row's, the one standing in for a picture): drawn in turn from one, both were
+// fetched and made again on every frame.
+void WindowOverview::DrawIcon(Canvas& c, Tile& t, D2D1_RECT_F r, float opacity, bool big)
 {
+    IconImage& icon = big ? t.bigIcon : t.icon;
+    int& at = big ? t.bigIconPx : t.iconPx;
     const int px = int(std::lround((r.right - r.left) * c.scale));
-    if (px != t.iconPx && icon_) {
-        if (!t.icon.Empty())
-            layer_.ForgetImage(L"overview|" + t.key + L"|" + std::to_wstring(t.iconPx));
-        t.icon = icon_(t.key, std::max(px, int(std::lround(kTitleIcon * c.scale))));
-        t.iconPx = px;
+    if (px != at && icon_) {
+        if (!icon.Empty())
+            layer_.ForgetImage(L"overview|" + t.key + L"|" + std::to_wstring(at));
+        icon = icon_(t.key, std::max(px, int(std::lround(kTitleIcon * c.scale))));
+        at = px;
     }
-    if (!t.icon.Empty())
-        c.Image(L"overview|" + t.key + L"|" + std::to_wstring(t.iconPx), t.icon, r, opacity);
+    if (!icon.Empty())
+        c.Image(L"overview|" + t.key + L"|" + std::to_wstring(at), icon, r, opacity);
 }
 
 int WindowOverview::TileAt(float x, float y) const
@@ -645,6 +676,10 @@ bool WindowOverview::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
         if (ending_ && phase_ == Phase::Closing) // not a later opening's
             Finish();
         return true;
+    case kRaiseMessage:
+        if (raising_ && phase_ == Phase::Closing)
+            Raise();
+        return true;
     case WM_TIMER:
         if (w == kRefreshTimer) {
             Refresh();
@@ -654,6 +689,8 @@ bool WindowOverview::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
             // Its frames stopped coming: the windows are where they were all the same.
             if (!landed_)
                 Land();
+            else if (raising_)
+                Raise();
             Finish();
             return true;
         }
