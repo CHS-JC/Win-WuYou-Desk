@@ -859,11 +859,8 @@ void WindowSwitcher::PaintFlight(Canvas& c)
     const float s = c.scale;
     const D2D1_RECT_F d = D2D1::RectF((r.left - float(layerRect_.left)) / s, (r.top - float(layerRect_.top)) / s, (r.right - float(layerRect_.left)) / s,
                                       (r.bottom - float(layerRect_.top)) / s);
-    if (f.grow && !f.raised && lift * opacity > 0.01f) {
-        c.BeginBlur();
-        c.Fill(D2D1::RectF(d.left + 6, d.top + 12, d.right - 6, d.bottom + 8), 10, D2D1::ColorF(0, 0, 0, 0.28f * lift * opacity));
-        c.EndBlur(16);
-    }
+    if (f.grow && !f.raised)
+        DrawShadow(c, D2D1::RectF(d.left + 6, d.top + 12, d.right - 6, d.bottom + 8), 0.28f * lift * opacity);
     if (f.still) {
         DrawStill(c, *f.still, d, std::clamp(opacity, 0.f, 1.f));
         c.Continue();

@@ -125,6 +125,8 @@ public:
     // An icon by a stable cache key; `image` is only read the first time.
     void Image(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, float opacity = 1);
     void ImageCircle(const std::wstring& key, const IconImage& image, D2D1_RECT_F r);
+    // Part of an image (`source`, px of the image) stretched over `r` (DIP), cached as Image caches it.
+    void ImagePart(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, D2D1_RECT_F r, float opacity = 1);
     // Part of an image (`source`, px of the image) drawn onto the quadrilateral `quad` (DIP: its corners
     // for the source's top left, top right, bottom right, bottom left), cached as Image caches it.
     void ImageQuad(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, const std::array<D2D1_POINT_2F, 4>& quad, float opacity = 1);
