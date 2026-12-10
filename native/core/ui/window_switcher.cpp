@@ -156,8 +156,40 @@ void WindowSwitcher::Foreground(HWND window)
         recent_.resize(64);
 }
 
+void WindowSwitcher::GestureBegin(bool back)
+{
+    if (active_)
+        return;
+    held_ = true;
+    Begin(back);
+    if (!active_) {
+        held_ = false;
+        return;
+    }
+    KillTimer(glass_.Hwnd(), kShowTimer);
+    ShowGlass(); // the fingers are on: no wait
+}
+
+void WindowSwitcher::GestureStep(int by)
+{
+    if (held_ && active_ && by != 0)
+        Step(by);
+}
+
+void WindowSwitcher::GestureEnd(bool commit)
+{
+    if (!held_)
+        return;
+    held_ = false;
+    if (commit)
+        Commit();
+    else
+        Cancel();
+}
+
 void WindowSwitcher::Stop()
 {
+    held_ = false;
     if (active_)
         Cancel();
     EndFlight();
@@ -420,7 +452,7 @@ void WindowSwitcher::Refresh()
 void WindowSwitcher::Paint(Canvas& c)
 {
     const Theme& t = c.theme;
-    const float dt = lastPaint_ > 0 ? float(std::clamp(c.now - lastPaint_, 0.0, 50.0) / 1000.0) : 0.f;
+    const float dt = lastPaint_ > 0 ? float(std::clamp(c.now - lastPaint_, 0.0, FrameStepCap()) / 1000.0) : 0.f;
     lastPaint_ = c.now;
     if (c.panel)
         c.Fill(D2D1::RectF(0, 0, size_.width, size_.height), kRadius, t.panel);
@@ -571,7 +603,7 @@ bool WindowSwitcher::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
             ShowGlass();
             return true;
         case kAltTimer:
-            if (active_ && (GetAsyncKeyState(VK_MENU) & 0x8000) == 0) {
+            if (active_ && !held_ && (GetAsyncKeyState(VK_MENU) & 0x8000) == 0) {
                 Log(L"switcher: Alt went up unseen");
                 Commit();
             }
@@ -608,6 +640,7 @@ bool WindowSwitcher::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
 
 void WindowSwitcher::Commit()
 {
+    held_ = false;
     if (!active_)
         return;
     active_ = false;
@@ -630,6 +663,7 @@ void WindowSwitcher::Commit()
 
 void WindowSwitcher::Cancel()
 {
+    held_ = false;
     if (!active_ && !shown_)
         return;
     active_ = false;

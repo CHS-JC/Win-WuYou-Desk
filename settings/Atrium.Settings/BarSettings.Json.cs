@@ -127,6 +127,7 @@ internal sealed partial class BarSettings
             ["windowPeek"] = WindowPeek,
             ["altTabSwitcher"] = AltTabSwitcher,
             ["winTabOverview"] = WinTabOverview,
+            ["touchpadGestures"] = TouchpadGestures,
             ["hideBanners"] = HideBanners,
             ["remoteVisible"] = RemoteVisible,
             ["pauseDuringGames"] = PauseDuringGames,
@@ -296,6 +297,7 @@ internal sealed partial class BarSettings
         s.WindowPeek = Flag("windowPeek", f.WindowPeek);
         s.AltTabSwitcher = Flag("altTabSwitcher", f.AltTabSwitcher);
         s.WinTabOverview = Flag("winTabOverview", f.WinTabOverview);
+        s.TouchpadGestures = Flag("touchpadGestures", f.TouchpadGestures);
         s.HideBanners = Flag("hideBanners", f.HideBanners);
         s.RemoteVisible = Flag("remoteVisible", f.RemoteVisible);
         s.PauseDuringGames = Flag("pauseDuringGames", f.PauseDuringGames);

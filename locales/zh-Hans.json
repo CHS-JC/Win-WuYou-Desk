@@ -984,6 +984,8 @@
   "Alt+Tab shows WuYou's switcher: your windows live, side by side, and the one you choose flies into place. Apps running as administrator and full-screen games keep Windows' own switcher.": "按 Alt+Tab 打开 WuYou 的窗口切换器：各个窗口的实时画面并排显示，选中的窗口从画面飞回原位。以管理员身份运行的应用和全屏游戏仍使用 Windows 自己的切换器。",
   "See all windows with Win+Tab": "用 Win+Tab 查看所有窗口",
   "Win+Tab spreads your windows out over the screen, live, and the one you click grows back into place. The Virtual desktops button above them opens Windows' Task View.": "按 Win+Tab，所有窗口从原位散开，以实时画面平铺在屏幕上；点一个，它放大回原位并来到最前。上方的“虚拟桌面”按钮打开 Windows 自己的任务视图。",
+  "Touchpad gestures like a Mac": "像 Mac 一样的触控板手势",
+  "Three fingers up spread your windows, down shows the desktop; four fingers sideways move between virtual desktops; three fingers sideways switch windows. Each follows your fingers and goes on or back as you lift them. Windows' own three- and four-finger swipes are off meanwhile and come back when this is turned off or WuYou quits; if Windows still swipes too, sign out once.": "三指上滑铺开所有窗口，下滑显示桌面；四指左右滑动切换虚拟桌面；三指左右滑动切换窗口。画面全程跟着手指走，抬起手指时按位置和速度决定继续完成还是退回。开启期间 Windows 自己的三指、四指滑动会被关闭，关掉此项或退出 WuYou 时恢复；如果 Windows 的滑动仍然同时出现，请注销一次。",
   "Virtual desktops": "虚拟桌面",
   "No open windows": "没有打开的窗口",
   "As on macOS, a window being minimized pours into its icon on the WuYou bar.": "和 macOS 一样，窗口最小化时像被吸进瓶子一样流入它在 WuYou 任务栏上的图标。",

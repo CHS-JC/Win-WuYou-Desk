@@ -26,8 +26,10 @@
 #include "shell/usb_volume.h"
 #include "shell/wechat_source.h"
 #include "shell/switch_key.h"
+#include "shell/touchpad_input.h"
 #include "shell/win_key.h"
 #include "ui/control_center.h"
+#include "ui/desktop_gestures.h"
 #include "ui/desktop_widgets.h"
 #include "ui/ime_bubble.h"
 #include "ui/menu_bar.h"
@@ -202,6 +204,204 @@ void HandleWinKeyMessage(WPARAM w)
         g_app.notes->PanelsChanged();
         if (GetForegroundWindow() != g_app.start->Hwnd())
             Log(L"winkey: the start menu did not get the focus");
+    }
+}
+
+// Three and four fingers on the touchpad (touchpadGestures), moved as macOS moves them, each to what Windows does
+// with them:
+//  - up: the windows spread (Win+Tab's overview; Windows' Task View, the overview turned off); after Show Desktop,
+//    the windows come back;
+//  - down: an open overview closes; else Show Desktop, the windows going off the screen;
+//  - four sideways: the virtual desktops, side by side;
+//  - three sideways: Alt+Tab's switcher, one window further on each step of the fingers; lifted, to that one.
+// Each follows the fingers and, lifted, goes on or back (PadCommits). Over a full-screen game or an app run as
+// administrator (KeepsSystemSwitcher), no layer: Windows' own, once lifted past half.
+enum class PadTarget { None, Overview, ShowDesktop, Desktops, Switcher, Plain };
+
+struct PadSwipe {
+    PadTarget target = PadTarget::None;
+    int fingers = 0;
+    PadAxis axis = PadAxis::None;
+    bool up = false;     // up and down: the way it began
+    bool closing = false; // the overview: an open one, closed
+    int steps = 0;       // the switcher: windows on from the first chosen
+} g_pad;
+
+const wchar_t* PadTargetName(PadTarget t)
+{
+    switch (t) {
+    case PadTarget::Overview: return L"the overview";
+    case PadTarget::ShowDesktop: return L"show desktop";
+    case PadTarget::Desktops: return L"the desktops";
+    case PadTarget::Switcher: return L"the switcher";
+    case PadTarget::Plain: return L"Windows' own, on lifting";
+    default: return L"nothing";
+    }
+}
+
+// How far up and down went (1: all the way, the way it began) and how fast.
+float PadVertical(const PadGesture& g, float& velocity)
+{
+    const float travel = PadTravel::Vertical(g), sign = g_pad.up ? -1.f : 1.f;
+    velocity = sign * g.vy / travel;
+    return sign * g.dy / travel;
+}
+
+void PadBegin(const PadGesture& g)
+{
+    g_pad = PadSwipe{};
+    g_pad.fingers = g.fingers;
+    g_pad.axis = g.axis;
+    g_pad.up = g.dy < 0;
+    const HWND fg = GetForegroundWindow();
+    const bool layers = !(fg && KeepsSystemSwitcher(fg)) || (g_app.overview && g_app.overview->Open());
+    if (!layers) {
+        g_pad.target = PadTarget::Plain;
+    } else if (g.axis == PadAxis::Vertical) {
+        if (g_pad.up) {
+            if (DesktopGestures::DesktopShown() && g_app.desktopSwipe && g_app.desktopSwipe->BeginShowDesktop(false))
+                g_pad.target = PadTarget::ShowDesktop;
+            else if (g_app.overview && g_app.overview->Open())
+                g_pad.target = PadTarget::None; // spread already
+            else if (g_app.winTab && g_app.overview && g_app.overview->Grab())
+                g_pad.target = PadTarget::Overview;
+            else
+                g_pad.target = PadTarget::Plain; // Windows' Task View
+        } else if (g_app.overview && g_app.overview->Open()) {
+            g_pad.closing = true;
+            g_pad.target = g_app.overview->Grab() ? PadTarget::Overview : PadTarget::None;
+        } else if (g_app.desktopSwipe && g_app.desktopSwipe->BeginShowDesktop(true)) {
+            g_pad.target = PadTarget::ShowDesktop;
+        }
+    } else if (g.fingers >= 4) {
+        g_pad.target = g_app.desktopSwipe && g_app.desktopSwipe->BeginDesktops() ? PadTarget::Desktops : PadTarget::Plain;
+    } else if (g_app.switchKey && g_app.switcher) {
+        g_app.switcher->GestureBegin(g.dx < 0);
+        g_pad.target = PadTarget::Switcher;
+    } else {
+        g_pad.target = PadTarget::Plain; // Windows' Alt+Tab
+    }
+    Log(L"touchpad: %d fingers %s: %s", g.fingers, g.axis == PadAxis::Horizontal ? (g.dx < 0 ? L"left" : L"right") : (g_pad.up ? L"up" : L"down"),
+        PadTargetName(g_pad.target));
+}
+
+void PadMove(const PadGesture& g)
+{
+    float velocity = 0;
+    switch (g_pad.target) {
+    case PadTarget::Overview:
+        if (g_app.overview) {
+            const float p = PadVertical(g, velocity);
+            // Spread: opening, as far as the fingers went; closing, less by that.
+            g_app.overview->Drag(g_pad.closing ? 1 - p : p, g_pad.closing ? -velocity : velocity);
+        }
+        break;
+    case PadTarget::ShowDesktop:
+        if (g_app.desktopSwipe) {
+            const float p = PadVertical(g, velocity);
+            g_app.desktopSwipe->Move(p, velocity);
+        }
+        break;
+    case PadTarget::Desktops:
+        if (g_app.desktopSwipe) {
+            const float travel = PadTravel::Horizontal(g);
+            g_app.desktopSwipe->Move(-g.dx / travel, -g.vx / travel); // the screen goes the fingers' way
+        }
+        break;
+    case PadTarget::Switcher:
+        if (g_app.switcher) {
+            // One window further on each step of the fingers past the first, back as they come back.
+            const float step = PadTravel::Step(g), along = g.dx < 0 ? -g.dx : g.dx;
+            const int sign = g.dx < 0 ? -1 : 1, want = int(along / step) * sign;
+            while (g_pad.steps != want) {
+                const int by = want > g_pad.steps ? 1 : -1;
+                g_app.switcher->GestureStep(by);
+                g_pad.steps += by;
+            }
+        }
+        break;
+    default: break;
+    }
+}
+
+void PadEnd(const PadGesture& g)
+{
+    float velocity = 0;
+    bool commit = false;
+    switch (g_pad.target) {
+    case PadTarget::Overview:
+        if (g_app.overview) {
+            const float p = PadVertical(g, velocity);
+            commit = PadCommits(p, velocity);
+            // Closing: on to closed, or open again.
+            g_app.overview->Release(g_pad.closing ? !commit : commit, g_pad.closing ? -velocity : velocity);
+        }
+        break;
+    case PadTarget::ShowDesktop:
+        if (g_app.desktopSwipe) {
+            const float p = PadVertical(g, velocity);
+            commit = PadCommits(p, velocity);
+            g_app.desktopSwipe->Release(commit, velocity);
+        }
+        break;
+    case PadTarget::Desktops:
+        if (g_app.desktopSwipe) {
+            const float travel = PadTravel::Horizontal(g), p = -g.dx / travel;
+            velocity = -g.vx / travel;
+            const float way = p != 0 ? (p < 0 ? -1.f : 1.f) : (velocity < 0 ? -1.f : 1.f);
+            commit = PadCommits(p * way, velocity * way);
+            g_app.desktopSwipe->Release(commit, velocity);
+        }
+        break;
+    case PadTarget::Switcher:
+        commit = true;
+        if (g_app.switcher)
+            g_app.switcher->GestureEnd(true);
+        break;
+    case PadTarget::Plain:
+        if (g_pad.axis == PadAxis::Vertical) {
+            const float p = PadVertical(g, velocity);
+            commit = PadCommits(p, velocity);
+            if (commit && g_pad.up)
+                OpenSystemTaskView();
+            else if (commit)
+                SendShortcut({VK_LWIN, WORD('D')});
+        } else {
+            const float travel = g_pad.fingers >= 4 ? PadTravel::Horizontal(g) : PadTravel::Step(g);
+            const float p = (g.dx < 0 ? -g.dx : g.dx) / travel, v = (g.dx < 0 ? -g.vx : g.vx) / travel;
+            commit = PadCommits(p, v);
+            if (commit && g_pad.fingers >= 4)
+                SendShortcut({VK_LCONTROL, VK_LWIN, WORD(g.dx < 0 ? VK_RIGHT : VK_LEFT)});
+            else if (commit)
+                SendShortcut({VK_LMENU, VK_TAB});
+        }
+        break;
+    default: break;
+    }
+    Log(L"touchpad: lifted (%.0f, %.0f mm, %.0f, %.0f mm/s): %s, %s", double(g.dx), double(g.dy), double(g.vx), double(g.vy), PadTargetName(g_pad.target),
+        commit ? L"on" : L"back");
+    g_pad = PadSwipe{};
+}
+
+void HandleTouchpadMessage()
+{
+    if (!g_app.touchpad)
+        return;
+    for (const PadGesture& g : g_app.touchpad->Take()) {
+        switch (g.kind) {
+        case PadGesture::Kind::Begin:
+            if (g_pad.target != PadTarget::None)
+                CancelTouchpadGesture();
+            PadBegin(g);
+            PadMove(g);
+            break;
+        case PadGesture::Kind::Move: PadMove(g); break;
+        case PadGesture::Kind::End:
+            PadMove(g);
+            PadEnd(g);
+            break;
+        default: break;
+        }
     }
 }
 
@@ -674,6 +874,7 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
         if (g_app.switcher && g_app.switchKey)
             g_app.switcher->Command(SwitchCommand(w));
         return true;
+    case WM_TOUCHPAD: HandleTouchpadMessage(); return true;
     default: return false;
     }
 }
@@ -706,6 +907,29 @@ bool HandleSystemAndLifecycleMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT
     case WM_DESTROY: HandleDestroyMessage(); return true;
     default: return false;
     }
+}
+
+void CancelTouchpadGesture()
+{
+    switch (g_pad.target) {
+    case PadTarget::Overview:
+        if (g_app.overview)
+            g_app.overview->Release(g_pad.closing, 0); // as it was: open, or not
+        break;
+    case PadTarget::ShowDesktop:
+    case PadTarget::Desktops:
+        if (g_app.desktopSwipe)
+            g_app.desktopSwipe->Release(false, 0);
+        break;
+    case PadTarget::Switcher:
+        if (g_app.switcher)
+            g_app.switcher->GestureEnd(false);
+        break;
+    default: break;
+    }
+    if (g_pad.target != PadTarget::None)
+        Log(L"touchpad: the swipe under way went back (%s)", PadTargetName(g_pad.target));
+    g_pad = PadSwipe{};
 }
 
 } // namespace atrium

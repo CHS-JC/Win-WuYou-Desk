@@ -142,6 +142,7 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"windowPeek", s.windowPeek);
     flag(L"altTabSwitcher", s.altTabSwitcher);
     flag(L"winTabOverview", s.winTabOverview);
+    flag(L"touchpadGestures", s.touchpadGestures);
     flag(L"barDodge", s.barDodge);
     flag(L"barReserve", s.barReserve);
     flag(L"barFullscreenHide", s.barFullscreenHide);
@@ -460,6 +461,7 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"windowPeek", s.windowPeek);
     flag(L"altTabSwitcher", s.altTabSwitcher);
     flag(L"winTabOverview", s.winTabOverview);
+    flag(L"touchpadGestures", s.touchpadGestures);
     flag(L"barDodge", s.barDodge);
     flag(L"barReserve", s.barReserve);
     flag(L"barFullscreenHide", s.barFullscreenHide);

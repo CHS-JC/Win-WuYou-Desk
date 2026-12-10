@@ -30,9 +30,11 @@
 #include "shell/usb_volume.h"
 #include "shell/wechat_source.h"
 #include "shell/switch_key.h"
+#include "shell/touchpad_input.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
 #include "ui/control_center.h"
+#include "ui/desktop_gestures.h"
 #include "ui/desktop_widgets.h"
 #include "ui/genie_minimize.h"
 #include "ui/glass_menu.h"
@@ -735,6 +737,9 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.overview->underBars = UnderBars;
     g_app.overview->area = OverviewArea;
     g_app.overview->taskView = OpenSystemTaskView;
+    // Four fingers sideways, three down (touchpadGestures): the desktops, Show Desktop, following the fingers.
+    g_app.desktopSwipe = std::make_unique<DesktopGestures>(instance);
+    g_app.desktopSwipe->underBars = UnderBars;
     g_app.ime = std::make_unique<ImeBubble>(instance);
     ConfigureBar(*g_app.bar);
     g_app.displaysReady = true;
@@ -878,10 +883,13 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
         g_app.genie->SignalSnapshotStop();
     }
     g_app.winKey.reset(), g_app.switchKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
+    g_app.touchpad.reset(); // Windows' own swipes as they were
     if (g_app.switcher)
         g_app.switcher->Stop();
     if (g_app.overview)
         g_app.overview->Stop();
+    if (g_app.desktopSwipe)
+        g_app.desktopSwipe->Stop();
     g_app.preview->Close();
     std::vector<Bar*> stopBars;
     ForBars([&](Bar& bar) { stopBars.push_back(&bar); });
@@ -898,6 +906,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.notes.reset(), g_app.widgets.reset(), g_app.calendar.reset(), g_app.control.reset();
     g_app.trayPanel.reset(), g_app.tray.reset(), g_app.start.reset();
     g_app.menuBar.reset(), g_app.menu.reset(), g_app.preview.reset(), g_app.overview.reset(), g_app.switcher.reset();
+    g_app.desktopSwipe.reset();
     TaskModel::SetWindowSteps({}, {});
     if (g_app.tasks)
         g_app.tasks->SetMinimizeTarget({}); // Windows' own answer again while the bars go

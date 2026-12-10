@@ -1,6 +1,7 @@
 #include "ui/popup_theme.h"
 
 #include "bar_edge.h"
+#include "clock.h"
 #include "log.h"
 #include "render/glass_panel.h"
 
@@ -8,6 +9,7 @@
 #include <shellscalingapi.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <utility>
@@ -47,6 +49,11 @@ bool g_boostLogged = false;
 // The boost is let go this long after the last frame wanted (a new animation soon after keeps it).
 constexpr auto kBoostLingerMs = std::chrono::milliseconds(400);
 
+// The compositor's clock as the frame pump sees it: its last tick (ClockMs) and its period (ms, read again every
+// kPeriodEveryMs). FrameTime counts on from that tick for at most kTickFreshMs.
+std::atomic<double> g_tickMs{0}, g_periodMs{0};
+constexpr double kPeriodEveryMs = 500, kTickFreshMs = 250;
+
 } // namespace
 
 void HoldCompositorBoost(bool hold)
@@ -64,6 +71,20 @@ void HoldCompositorBoost(bool hold)
         g_boostLogged = true;
         Log(L"frames: compositor clock boost %s (0x%08X), compositor at %.0f Hz", g_boostHolds > 0 ? L"on" : L"off", unsigned(hr), CompositorRate());
     }
+}
+
+double FrameTime(double nowMs)
+{
+    const double tick = g_tickMs.load(std::memory_order_relaxed), period = g_periodMs.load(std::memory_order_relaxed);
+    if (tick <= 0 || period < 2 || period > 60 || nowMs < tick - 1 || nowMs - tick > kTickFreshMs)
+        return nowMs;
+    return tick + (std::floor(std::max(nowMs - tick, 0.0) / period) + 1) * period;
+}
+
+double FrameStepCap()
+{
+    const double period = g_periodMs.load(std::memory_order_relaxed);
+    return period >= 2 && period <= 60 ? std::max(2.5 * period, 20.0) : 50.0;
 }
 
 double CompositorRate()
@@ -177,6 +198,7 @@ void FramePump::Shutdown()
 void FramePump::Run()
 {
     std::vector<HWND> due;
+    double periodAt = -kPeriodEveryMs;
     const WaitClockFn waitClock = WaitClock();
     const auto wanted = [&] { return stop_ || !wanting_.empty(); };
     for (;;) {
@@ -200,8 +222,19 @@ void FramePump::Run()
         // off) the next composition, and failing that a short wait.
         DWORD w = waitClock ? waitClock(0, nullptr, 100) : WAIT_FAILED;
         bool ticked = w == WAIT_OBJECT_0 || w == WAIT_TIMEOUT;
+        bool composed = w == WAIT_OBJECT_0;
         if (!ticked)
-            ticked = SUCCEEDED(DwmFlush());
+            ticked = composed = SUCCEEDED(DwmFlush());
+        if (composed) {
+            // A tick of the compositor's clock, now: what FrameTime counts on from.
+            const double at = ClockMs();
+            if (at - periodAt >= kPeriodEveryMs) {
+                const double rate = CompositorRate();
+                g_periodMs.store(rate > 0 ? 1000.0 / rate : 0.0, std::memory_order_relaxed);
+                periodAt = at;
+            }
+            g_tickMs.store(at, std::memory_order_relaxed);
+        }
         {
             std::unique_lock g(mutex_);
             if ((!ticked && cv_.wait_for(g, std::chrono::milliseconds(8), [&] { return stop_; })) || stop_)

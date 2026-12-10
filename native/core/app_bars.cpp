@@ -1,5 +1,6 @@
 #include "app_runtime.h"
 
+#include "app_handlers.h"
 #include "app_launch.h"
 #include "bar.h"
 #include "bar_edge.h"
@@ -29,6 +30,7 @@
 #include "shell/update_checker.h"
 #include "shell/wechat_source.h"
 #include "shell/switch_key.h"
+#include "shell/touchpad_input.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
 #include "ui/control_center.h"
@@ -165,6 +167,18 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
         if (!altTab)
             g_app.switcher->Stop();
     }
+    // Three and four fingers on the touchpad: WuYou's, following them; or Windows' own again (a swipe under way
+    // goes back, Windows' swipes as they were, also those kept from a run that ended unasked).
+    if (const bool pad = s.touchpadGestures && !LowIntegrity(); pad != bool(g_app.touchpad)) {
+        if (pad) {
+            g_app.touchpad = std::make_unique<TouchpadInput>(g_app.host, WM_TOUCHPAD);
+        } else {
+            CancelTouchpadGesture();
+            g_app.touchpad.reset();
+        }
+    }
+    if (!g_app.touchpad)
+        TakeWindowsSwipes(false);
     ApplyShellSettings(s);
     if (s.remoteVisible != RemoteVisible()) {
         SetRemoteVisible(s.remoteVisible);

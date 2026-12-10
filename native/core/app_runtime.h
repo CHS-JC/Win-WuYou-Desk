@@ -29,6 +29,7 @@ class Bar;
 class CalendarPanel;
 class ControlCenter;
 class DesktopAgentClient;
+class DesktopGestures;
 class DesktopWidgets;
 class ExtrasHost;
 class FeishuSource;
@@ -49,6 +50,7 @@ class TrayPanel;
 class UpdateChecker;
 class UsbVolumeMonitor;
 class SwitchKey;
+class TouchpadInput;
 class WeChatSource;
 class WinKey;
 class WindowPreview;
@@ -143,6 +145,8 @@ struct AppState {
     std::unique_ptr<SwitchKey> switchKey;      // Alt+Tab, while altTabSwitcher
     std::unique_ptr<WindowSwitcher> switcher;  // its glass
     std::unique_ptr<WindowOverview> overview;  // Win+Tab, while winTabOverview
+    std::unique_ptr<TouchpadInput> touchpad;   // three and four fingers, while touchpadGestures
+    std::unique_ptr<DesktopGestures> desktopSwipe; // the desktops side by side, Show Desktop, following them
     std::unique_ptr<ImeWatcher> imeWatcher; // the events that may change the input method (issue #56)
     ImeWatch imeWatch;                      // what announces (a foreground change only reseeds it)
     std::unique_ptr<ImeBubble> ime;         // the bubble that announces while the bar is hidden

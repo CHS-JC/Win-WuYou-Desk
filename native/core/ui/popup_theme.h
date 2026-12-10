@@ -48,6 +48,14 @@ constexpr UINT WM_SURFACE_FRAME = WM_APP + 0x42;
 void HoldCompositorBoost(bool hold);
 // The display's refresh rate as the compositor runs now (frames a second; 0 if not known).
 double CompositorRate();
+// When the frame drawn now will be on the screen (ClockMs's clock): the compositor's next tick after `nowMs`, as
+// the frame pump last saw it tick; `nowMs` itself if it has not lately. Animations take their time from it: each
+// frame then moves them on by whole refresh periods, however soon after the tick the UI thread came to draw it
+// (taken as the moment it was drawn, the steps went uneven, a few ms either way at 240 Hz: visible as judder).
+double FrameTime(double nowMs);
+// How far one frame may move an animation on (ms). A frame later than that (the UI thread held up) moves it only
+// that far: the motion waits rather than jumps.
+double FrameStepCap();
 
 // Frames for the popups' animations, in step with the compositor: a thread
 // waits for each tick of its clock (DCompositionWaitForCompositorClock; before

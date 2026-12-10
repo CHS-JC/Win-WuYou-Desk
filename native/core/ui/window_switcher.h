@@ -43,6 +43,12 @@ public:
     void Command(SwitchCommand command); // SwitchKey's, UI thread
     void Foreground(HWND window);        // a window came to the front: first in the order
     void Stop(); // Alt+Tab given back to Windows: an open switcher goes, nothing switched
+    // A three-finger swipe sideways (touchpad), as Windows' own: switching begins with the glass at once and
+    // stays on with no Alt held (`back`: from the last window); each step of the fingers chooses the next one
+    // (or the one before); lifting them switches to the one chosen (`commit` false: nothing switched).
+    void GestureBegin(bool back);
+    void GestureStep(int by);
+    void GestureEnd(bool commit);
     // The windows as Alt+Tab lists them, the one in front first, then those most recently in front (Win+Tab's
     // overview shows them in this order); `name` is each one's title.
     std::vector<SwitchWindow> Ordered();
@@ -134,6 +140,7 @@ private:
     size_t chosen_ = 0;
     HWND front_ = nullptr; // in front as switching began
     bool active_ = false, shown_ = false;
+    bool held_ = false; // by the fingers (GestureBegin): Alt is not watched
     double readyAt_ = 0; // the glass is out: the pictures come
     double shownAt_ = 0; // the glass was shown (the pictures come a moment after, should onReady not come)
     struct Plate {
