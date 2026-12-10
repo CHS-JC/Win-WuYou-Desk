@@ -24,6 +24,9 @@ namespace {
 constexpr float kRadius = 26, kPad = 14, kCardPad = 10, kTitleH = 26, kGap = 6, kCardR = kRadius - kPad, kIcon = 18;
 constexpr float kThumbMaxH = 150, kThumbMinH = 72, kMinAspect = 0.62f, kMaxAspect = 1.9f;
 constexpr UINT_PTR kShowTimer = 0x5D01, kAltTimer = 0x5D02, kPeekTimer = 0x5D03, kRefreshTimer = 0x5D04, kFlightTimer = 0x5D05, kQuietTimer = 0x5D06;
+// The flight is done: it ends from the message loop, never inside the layer's own frame (hiding the layer
+// there would take the device from under the frame being drawn).
+constexpr UINT kEndMessage = WM_APP + 0x30;
 // The glass waits a moment (a quick Alt+Tab needs none); Alt is looked at now and then in case its release
 // went by unseen; a choice rests a while before its window is peeked at.
 constexpr UINT kShowMs = 120, kAltMs = 50, kPeekMs = 650, kRefreshMs = 250, kFlightMaxMs = 2000;
@@ -89,6 +92,11 @@ WindowSwitcher::WindowSwitcher(HINSTANCE instance, std::function<std::vector<Swi
     layer_.SetGlassless(true);
     layer_.paint = [this](Canvas& c) { PaintFlight(c); };
     layer_.message = [this](UINT m, WPARAM w, LPARAM, LRESULT&) {
+        if (m == kEndMessage) {
+            if (flight_.ending) // not a newer flight's (one ended early by a new Alt+Tab)
+                EndFlight();
+            return true;
+        }
         if (m != WM_TIMER || (w != kFlightTimer && w != kQuietTimer))
             return false;
         if (w == kQuietTimer)
@@ -806,7 +814,18 @@ void WindowSwitcher::PaintFlight(Canvas& c)
         }
         const double since = c.now - f.raisedAt - settle, fade = f.grow ? kFadeMs : kFadeOverMs;
         if (since >= fade) {
-            EndFlight();
+            // Gone from this frame on; the layer itself goes from the message loop (kEndMessage).
+            if (f.thumb) {
+                DWM_THUMBNAIL_PROPERTIES p{};
+                p.dwFlags = DWM_TNP_VISIBLE;
+                p.fVisible = FALSE;
+                DwmUpdateThumbnailProperties(f.thumb, &p);
+            }
+            if (!f.ending) {
+                f.ending = true;
+                if (!PostMessageW(layer_.Hwnd(), kEndMessage, 0, 0))
+                    SetTimer(layer_.Hwnd(), kFlightTimer, USER_TIMER_MINIMUM, nullptr);
+            }
             return;
         }
         opacity = since <= 0 ? 1.f : 1 - motion::EaseOut(float(since / fade));

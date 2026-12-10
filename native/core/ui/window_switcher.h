@@ -87,6 +87,7 @@ private:
         bool fadeIn = false;  // comes out of nothing at its place (a quick switch to a minimized window)
         bool restore = false; // its window is minimized: it comes up under the picture, its animations off (quiet_)
         bool quiet = false;   // quiet_ was asked: given back as the flight ends
+        bool ending = false;  // done: ends from the message loop (kEndMessage), never inside the layer's own frame
         double start = 0, raisedAt = 0, upAt = -1; // upAt: its window seen up under it (restore)
         int frames = 0;
     };

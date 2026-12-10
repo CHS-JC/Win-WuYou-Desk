@@ -34,6 +34,9 @@ constexpr float kLandAt = 0.14f;
 constexpr double kSettleMs = 60, kUpSettleMs = 90, kUpWaitMs = 600, kGoneMs = 180, kGlideMs = 320, kAskMs = 700;
 constexpr UINT_PTR kRefreshTimer = 0x5E01, kFinishTimer = 0x5E02, kQuietTimer = 0x5E03;
 constexpr UINT kRefreshMs = 250, kFinishMs = 2000, kQuietLateMs = 800;
+// Done: the layer goes from the message loop, never inside its own frame (hiding it there would take the
+// device from under the frame being drawn).
+constexpr UINT kEndMessage = WM_APP + 0x31;
 
 D2D1_RECT_F Between(const D2D1_RECT_F& a, const D2D1_RECT_F& b, float t)
 {
@@ -145,7 +148,7 @@ void WindowOverview::Show()
     phase_ = Phase::Open;
     p_ = v_ = 0;
     lastMs_ = 0;
-    landed_ = revealed_ = readyFrame_ = registered_ = toTaskView_ = pressed_ = false;
+    landed_ = revealed_ = readyFrame_ = registered_ = toTaskView_ = pressed_ = ending_ = false;
     hover_ = -1;
     selected_ = tiles_.empty() ? -1 : 0;
     chosen_ = nullptr;
@@ -327,6 +330,7 @@ void WindowOverview::Finish()
 {
     KillTimer(layer_.Hwnd(), kRefreshTimer);
     KillTimer(layer_.Hwnd(), kFinishTimer);
+    ending_ = false;
     Unregister();
     tiles_.clear();
     phase_ = Phase::Hidden;
@@ -521,7 +525,11 @@ void WindowOverview::Paint(Canvas& c)
                 wait = upAt_ >= 0 ? upAt_ - landedAt_ + kUpSettleMs : kUpWaitMs;
             }
             if (now - landedAt_ >= wait) {
-                Finish();
+                if (!ending_) {
+                    ending_ = true;
+                    if (!PostMessageW(layer_.Hwnd(), kEndMessage, 0, 0))
+                        SetTimer(layer_.Hwnd(), kFinishTimer, USER_TIMER_MINIMUM, nullptr);
+                }
                 return;
             }
         }
@@ -633,6 +641,10 @@ bool WindowOverview::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
     (void)result;
     const float s = layer_.Scale(), x = float(GET_X_LPARAM(l)) / s, y = float(GET_Y_LPARAM(l)) / s;
     switch (m) {
+    case kEndMessage:
+        if (ending_ && phase_ == Phase::Closing) // not a later opening's
+            Finish();
+        return true;
     case WM_TIMER:
         if (w == kRefreshTimer) {
             Refresh();

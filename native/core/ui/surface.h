@@ -277,6 +277,7 @@ private:
     bool glassPending_ = false; // published since the last content frame
     bool presentPending_ = false; // one content buffer awaiting its glass; input stays responsive
     bool painting_ = false;       // inside PaintFrame: a paint callback's message may ask for another
+    bool resetAfterPaint_ = false; // hidden by its own paint callback: the device goes once that frame is done
     bool applyingPlacement_ = false; // guard against synchronous WM_DPICHANGED re-entrancy inside SetWindowPos
     std::optional<RECT> nextResize_;
     bool releaseResize_ = false;

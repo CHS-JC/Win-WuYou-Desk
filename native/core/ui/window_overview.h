@@ -103,6 +103,7 @@ private:
     HWND chosen_ = nullptr; // comes up in front as the windows land
     bool raise_ = false;    // anything comes up at all (not when another window took the front)
     bool landed_ = false, revealed_ = false, readyFrame_ = false, registered_ = false, toTaskView_ = false, quietOn_ = false;
+    bool ending_ = false; // done: the layer goes from the message loop (never inside its own frame)
     HWND quietLate_ = nullptr; // a window that was not up yet as the layer went: its animations back later
     double landedAt_ = 0, upAt_ = -1;
     float p_ = 0, v_ = 0; // how far the windows have spread (0: at their places, 1: in their slots), its speed
