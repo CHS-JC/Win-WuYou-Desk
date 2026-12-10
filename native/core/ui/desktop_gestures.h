@@ -58,6 +58,7 @@ private:
         D2D1_POINT_2F away{}; // show desktop: how far it goes to be off the screen, DIP
         D2D1_RECT_F shown{};  // where it is drawn now
         int side = 0;         // desktops: -1 the one to the left, 0 this one, 1 the one to the right
+        bool here = false;    // desktops: written down as on this one (Windows hides it as it switches away)
         bool opaque = true;   // nothing shows through it (not a layered window)
         bool covered = false; // wholly behind another's picture: its own put away
     };
@@ -70,14 +71,14 @@ private:
 
     bool Open(Mode mode);
     void Register();
-    void AddTile(HWND window, int side, size_t index);
-    int SideOf(HWND window) const; // desktops: which one it is on (-2: none of the three)
+    void AddTile(HWND window, int side, bool here, size_t index);
+    int SideOf(HWND window, bool& here) const; // desktops: which one it is on (-2: none of the three)
     float Shown() const;           // desktops: how far the screen has gone, the fingers' way past the ends
     void Paint(Canvas& c);
     bool Message(UINT m, WPARAM w, LPARAM l, LRESULT& result);
     bool Done(double now, bool moving); // released: whether the layer can go
     void Send();                        // Windows asked to do it (unless it already has)
-    bool Switched() const;              // desktops: Windows shows the desktop switched to
+    bool Switched(bool whole) const;    // desktops: Windows shows the desktop switched to
     void Finish();
     void Unregister();
 

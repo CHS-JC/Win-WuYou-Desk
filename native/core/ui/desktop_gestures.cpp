@@ -34,10 +34,11 @@ constexpr float kRubber = 0.1f, kGap = 18, kEdge = 40;
 // second time.
 constexpr float kSendNear = 0.04f;
 constexpr double kSendLateMs = 360;
-// The layer goes once Windows shows the desktop switched to (kSettleMs after it does, not before kSwitchMinMs
-// after it was asked; at most kSwitchMaxMs), or kDesktopMs after Win+D. A swipe again within kRecentMs goes from
+// The layer goes once Windows shows the desktop switched to, its own slide between the two over (kSettleMs after
+// it does, not before kSwitchMinMs after it was asked; at most kSwitchMaxMs), or once the desktop is in front
+// after Win+D (or behind again: kShownMs after, at most kShownMaxMs). A swipe again within kRecentMs goes from
 // the desktop switched to (Windows may not have written it down yet).
-constexpr double kSettleMs = 120, kSwitchMinMs = 260, kSwitchMaxMs = 1500, kDesktopMs = 200, kRecentMs = 1500;
+constexpr double kSettleMs = 120, kSwitchMinMs = 260, kSwitchMaxMs = 1500, kShownMs = 50, kShownMaxMs = 1000, kRecentMs = 1500;
 // kSafetyTimer: no fingers for kSafetyMs (the input stopped), no end kReleasedMs after they lifted: it goes all
 // the same. kWaitTimer: at rest, waiting for Windows, a look every kWaitMs instead of a frame on every refresh.
 constexpr UINT_PTR kSafetyTimer = 0x5F01, kWaitTimer = 0x5F02;
@@ -345,22 +346,23 @@ void DesktopGestures::Register()
     size_t index = 0;
     for (auto it = stack.rbegin(); it != stack.rend(); ++it) {
         const HWND h = *it;
-        int side = 0;
-        if (!Slides(h)) {
+        if (!Slides(h))
             continue;
-        } else if (mode_ == Mode::Desktops) {
-            side = SideOf(h);
+        int side = 0;
+        bool here = false;
+        if (mode_ == Mode::Desktops) {
+            side = SideOf(h, here);
             if (side == -2)
                 continue;
         } else if (CloakOf(h) != 0) {
             continue;
         }
-        AddTile(h, side, index++);
+        AddTile(h, side, here, index++);
     }
     registered_ = true;
 }
 
-void DesktopGestures::AddTile(HWND window, int side, size_t index)
+void DesktopGestures::AddTile(HWND window, int side, bool here, size_t index)
 {
     RECT place{}, on{};
     if (!PlaceOf(window, place) || !IntersectRect(&on, &place, &screen_))
@@ -368,6 +370,7 @@ void DesktopGestures::AddTile(HWND window, int side, size_t index)
     Tile t;
     t.window = window;
     t.side = side;
+    t.here = here;
     SIZE source{};
     HRESULT hr = DwmRegisterThumbnail(layer_.Hwnd(), window, &t.thumb);
     if (SUCCEEDED(hr)) {
@@ -398,15 +401,19 @@ void DesktopGestures::AddTile(HWND window, int side, size_t index)
 }
 
 // The desktop a window is on: shown now (0), or hidden by Windows (cloaked by the shell) on the one beside.
-int DesktopGestures::SideOf(HWND window) const
+// `here`: written down as on this one (not on every one): Windows hides it as it switches away.
+int DesktopGestures::SideOf(HWND window, bool& here) const
 {
+    here = false;
     const DWORD cloak = CloakOf(window);
     if (cloak != 0 && cloak != DWM_CLOAKED_SHELL)
         return -2; // hidden by its app (a suspended one), or with its owner
     GUID id{};
     if (desktops_ && SUCCEEDED(desktops_->GetWindowDesktopId(window, &id)) && id != GUID{}) {
-        if (id == current_ && current_ != GUID{})
+        if (id == current_ && current_ != GUID{}) {
+            here = cloak == 0;
             return cloak ? -2 : 0;
+        }
         if (hasLeft_ && id == left_)
             return -1;
         if (hasRight_ && id == right_)
@@ -595,11 +602,18 @@ bool DesktopGestures::Done(double now, bool moving)
         }
         return false;
     }
-    if (mode_ == Mode::ShowDesktop)
-        return !moving && now - sentAt_ >= kDesktopMs;
-    if (switchedAt_ < 0 && Switched())
+    // Not before Windows shows it done (the desktop in front or behind again, the desktop switched to): under the
+    // layer's last frame, the screen would change once it has gone.
+    const bool desktops = mode_ == Mode::Desktops;
+    if (switchedAt_ < 0 && (desktops ? Switched(true) : DesktopRaised() == showing_)) {
         switchedAt_ = now;
-    return !moving && ((switchedAt_ >= 0 && now - switchedAt_ >= kSettleMs && now - sentAt_ >= kSwitchMinMs) || now - sentAt_ >= kSwitchMaxMs);
+        Log(L"desktops: Windows has it %.0f ms after asked", now - sentAt_);
+    }
+    const bool settled = switchedAt_ >= 0 && (desktops ? now - switchedAt_ >= kSettleMs && now - sentAt_ >= kSwitchMinMs : now - switchedAt_ >= kShownMs);
+    const bool late = now - sentAt_ >= (desktops ? kSwitchMaxMs : kShownMaxMs);
+    if (!moving && late && !settled)
+        Log(L"desktops: not seen done in %.0f ms: the layer goes all the same", now - sentAt_);
+    return !moving && (settled || late);
 }
 
 void DesktopGestures::Send()
@@ -610,28 +624,43 @@ void DesktopGestures::Send()
     sentAt_ = ClockMs();
     if (mode_ == Mode::Desktops) {
         toAt_ = sentAt_;
-        if (Switched()) {
-            switchedAt_ = sentAt_;
+        if (Switched(false)) {
             Log(L"desktops: Windows had switched by itself (its own four-finger swipe still on: sign out once)");
         } else {
             SendShortcut({VK_LCONTROL, VK_LWIN, WORD(target_ > 0 ? VK_RIGHT : VK_LEFT)});
         }
     } else {
-        if (DesktopRaised() == showing_)
+        if (DesktopRaised() == showing_) {
+            switchedAt_ = sentAt_;
             Log(L"desktops: the desktop was %s by itself (Windows' own three-finger swipe still on: sign out once)", showing_ ? L"shown" : L"put back");
-        else
+        } else {
             SendShortcut({VK_LWIN, WORD('D')});
+        }
     }
     layer_.Invalidate();
 }
 
-// The windows of the desktop switched to are shown, or those of this one hidden; with none to see, Windows' word.
-bool DesktopGestures::Switched() const
+// Windows has switched: the windows of the desktop switched to are shown, or those of this one hidden. `whole`:
+// both, where there are such windows (its own slide from one to the other is over: under the layer, they show
+// in between). With none to see, Windows' word.
+bool DesktopGestures::Switched(bool whole) const
 {
     const int side = target_ > 0 ? 1 : -1;
-    for (const Tile& t : tiles_)
-        if ((t.side == side && CloakOf(t.window) == 0 && IsWindowVisible(t.window)) || (t.side == 0 && (CloakOf(t.window) & DWM_CLOAKED_SHELL) != 0))
-            return true;
+    bool comes = false, came = false, goes = false, gone = false;
+    for (const Tile& t : tiles_) {
+        if (t.side == side) {
+            comes = true;
+            came = came || !IsWindow(t.window) || (CloakOf(t.window) == 0 && IsWindowVisible(t.window));
+        } else if (t.side == 0) {
+            const bool hidden = (CloakOf(t.window) & DWM_CLOAKED_SHELL) != 0;
+            gone = gone || hidden;
+            goes = goes || (t.here && IsWindow(t.window));
+        }
+    }
+    if (whole && (comes || goes))
+        return (!comes || came) && (!goes || gone);
+    if (came || gone)
+        return true;
     GUID id{};
     return CurrentDesktopId(id) && id == to_;
 }
