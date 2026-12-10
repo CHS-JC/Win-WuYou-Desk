@@ -77,6 +77,7 @@ private:
         bool opaque = true;    // its window shows nothing through it (not a layered one)
         bool covered = false;  // wholly behind another's picture this frame: its own not asked for
         float titleW = -1;     // its title's width, DIP (measured once)
+        float rest = 0;        // how far its ring has come in: none while it moves (kRingInMs)
     };
     struct Backdrop {
         HTHUMBNAIL thumb = nullptr;
