@@ -292,8 +292,10 @@ bool DesktopGestures::Open(Mode mode)
     MONITORINFO mi{sizeof(mi)};
     if (!GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mi))
         return false;
+    // The whole screen, to its last row: a pixel short, that row showed the screen under the layer, a line along
+    // its edge. Windows takes it for a full-screen app the while (it holds its notifications back): it is up for
+    // moments only, not as Stage Manager's layer is (stage_layout.cpp); WuYou's bars do not count their own.
     screen_ = mi.rcMonitor;
-    --screen_.bottom; // not the whole screen: Windows would take it for a full-screen app (stage_layout.cpp)
     mode_ = mode;
     following_ = true;
     caught_ = registered_ = revealed_ = readyFrame_ = ending_ = sendPosted_ = false;

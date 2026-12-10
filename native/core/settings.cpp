@@ -143,6 +143,10 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"altTabSwitcher", s.altTabSwitcher);
     flag(L"winTabOverview", s.winTabOverview);
     flag(L"touchpadGestures", s.touchpadGestures);
+    if (o.HasKey(L"switcherSpeed") && o.GetNamedValue(L"switcherSpeed").ValueType() == json::JsonValueType::String)
+        s.switcherSpeed = std::wstring(o.GetNamedString(L"switcherSpeed"));
+    if (o.HasKey(L"overviewSpeed") && o.GetNamedValue(L"overviewSpeed").ValueType() == json::JsonValueType::String)
+        s.overviewSpeed = std::wstring(o.GetNamedString(L"overviewSpeed"));
     flag(L"barDodge", s.barDodge);
     flag(L"barReserve", s.barReserve);
     flag(L"barFullscreenHide", s.barFullscreenHide);
@@ -461,6 +465,8 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"windowPeek", s.windowPeek);
     flag(L"altTabSwitcher", s.altTabSwitcher);
     flag(L"winTabOverview", s.winTabOverview);
+    str(L"switcherSpeed", s.switcherSpeed);
+    str(L"overviewSpeed", s.overviewSpeed);
     flag(L"touchpadGestures", s.touchpadGestures);
     flag(L"barDodge", s.barDodge);
     flag(L"barReserve", s.barReserve);
@@ -567,6 +573,9 @@ void Settings::Clamp()
     NormalizeWidgetSettings(*this);
     if (genieSpeed != L"fastest" && genieSpeed != L"fast" && genieSpeed != L"slow")
         genieSpeed = L"normal";
+    for (std::wstring* speed : {&switcherSpeed, &overviewSpeed})
+        if (*speed != L"fastest" && *speed != L"fast" && *speed != L"slow")
+            *speed = L"normal";
     if (genieQuality != L"efficient" && genieQuality != L"sharp")
         genieQuality = L"auto";
     if (nowPlayingMotion != L"off" && nowPlayingMotion != L"subtle" && nowPlayingMotion != L"vivid")

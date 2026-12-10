@@ -1149,6 +1149,8 @@
   "Desktop PC": "台式机",
   "Laptop: pictures of the windows in the background are kept smaller, for less memory. Desktop PC: they are kept at full resolution, sharper on a 4K screen, for a little more memory. Auto picks Desktop PC on a computer without a battery.": "笔记本：后台窗口的画面缩小保存，占用内存更少。台式机：按原始分辨率保存，在 4K 屏幕上更清晰，内存占用稍多。自动：没有电池的电脑按台式机处理。",
   "Genie speed": "神奇效果速度",
+  "Alt+Tab speed": "Alt+Tab 速度",
+  "Win+Tab speed": "Win+Tab 速度",
   "Fastest": "极速",
   "Fast": "快速",
   "Normal": "标准",

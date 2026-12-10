@@ -129,6 +129,8 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     const bool battery = !GetSystemPowerStatus(&power) || (power.BatteryFlag != 128 && power.BatteryFlag != 255); // 128: none, 255: unknown
     g_app.genie->SetSharp(GenieSharpFor(s.genieQuality, battery));
     g_app.genie->SetEnabled(s.genieMinimize && s.bar);
+    g_app.switcher->SetSpeed(motion::SpeedPace(s.switcherSpeed)); // Alt+Tab's and Win+Tab's motion, as the genie's
+    g_app.overview->SetSpeed(motion::SpeedPace(s.overviewSpeed));
     g_app.preview->SetPeek(s.windowPeek);
     g_app.control->SetStage(g_app.userSettings.stageManager, s.stageOnRight);
     g_app.control->SetModules(s.controlModules);

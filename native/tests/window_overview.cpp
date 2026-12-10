@@ -1,3 +1,4 @@
+#include "motion.h"
 #include "ui/overview_layout.h"
 
 #include <gtest/gtest.h>
@@ -80,4 +81,23 @@ TEST(WindowOverviewTest, ArrowsGoToTheNearestThatWay)
     EXPECT_EQ(SpreadToward(places, 4, 0, -1), 1u);
     EXPECT_EQ(SpreadToward(places, 3, 1, 0), 4u);
     EXPECT_EQ(SpreadToward(places, 9, 1, 0), 9u) << "out of range: as is";
+}
+
+TEST(WindowOverviewTest, SpeedsAsTheGenies)
+{
+    // overviewSpeed and switcherSpeed: the faster, the shorter; an unknown value is normal.
+    EXPECT_LT(motion::SpeedPace(L"fastest"), motion::SpeedPace(L"fast"));
+    EXPECT_LT(motion::SpeedPace(L"fast"), motion::SpeedPace(L"normal"));
+    EXPECT_LT(motion::SpeedPace(L"normal"), motion::SpeedPace(L"slow"));
+    EXPECT_FLOAT_EQ(motion::SpeedPace(L"normal"), 1.f);
+    for (const wchar_t* unknown : {L"", L"turbo", L"NORMAL", L"Slow"})
+        EXPECT_FLOAT_EQ(motion::SpeedPace(unknown), 1.f) << "unknown: normal";
+
+    // A spring given pace times the response takes pace times as long to get as far.
+    const float pace = motion::SpeedPace(L"slow");
+    const motion::Spring usual{0.46f, 1.f}, slow{0.46f * pace, 1.f};
+    float x1 = 0, v1 = 0, x2 = 0, v2 = 0;
+    usual.Step(x1, v1, 1, 0.2f);
+    slow.Step(x2, v2, 1, 0.2f * pace);
+    EXPECT_NEAR(x1, x2, 1e-4f);
 }

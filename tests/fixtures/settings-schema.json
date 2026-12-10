@@ -124,6 +124,8 @@
     "windowPeek": {"type": "bool", "default": true},
     "altTabSwitcher": {"type": "bool", "default": true},
     "winTabOverview": {"type": "bool", "default": true},
+    "switcherSpeed": {"type": "enum", "default": "normal", "values": ["fastest", "fast", "normal", "slow"], "fallback": "normal"},
+    "overviewSpeed": {"type": "enum", "default": "normal", "values": ["fastest", "fast", "normal", "slow"], "fallback": "normal"},
     "touchpadGestures": {"type": "bool", "default": true},
     "barDodge": {"type": "bool", "default": false},
     "barReserve": {"type": "bool", "default": true},

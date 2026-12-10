@@ -46,6 +46,8 @@ public:
     void Drag(float spread, float velocity);
     void Release(bool open, float velocity);
     bool Grabbed() const { return grabbed_; }
+    // overviewSpeed: how long the windows take to spread and to go back, against the usual (motion::SpeedPace).
+    void SetSpeed(float pace) { pace_ = std::clamp(pace, 0.25f, 4.f); }
     // As the switcher's (WindowSwitcher::SetPictures, SetQuiet).
     void SetPictures(std::function<std::shared_ptr<const WindowPicture>(HWND)> pictures) { pictures_ = std::move(pictures); }
     void SetQuiet(std::function<void(HWND, bool)> quiet) { quiet_ = std::move(quiet); }
@@ -122,6 +124,7 @@ private:
     bool raising_ = false; // landed: the chosen window comes up from the message loop (kRaiseMessage)
     HWND quietLate_ = nullptr; // a window that was not up yet as the layer went: its animations back later
     double landedAt_ = 0, upAt_ = -1;
+    float pace_ = 1;      // SetSpeed
     float p_ = 0, v_ = 0; // how far the windows have spread (0: at their places, 1: in their slots), its speed
     bool grabbed_ = false; // the fingers have it: p_ is grabP_, no spring (once caught_ up with them)
     bool caught_ = false;

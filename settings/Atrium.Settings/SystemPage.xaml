@@ -52,9 +52,39 @@
                     <local:ToggleTile x:Name="AltTabSwitch" Title="Switch windows with Alt+Tab" SwitchName="Switch windows with Alt+Tab"
                                       Toggled="OnAltTabToggled"
                                       Note="Alt+Tab shows WuYou's switcher: your windows live, side by side, and the one you choose flies into place. Apps running as administrator and full-screen games keep Windows' own switcher." />
+                    <Border x:Name="AltTabSpeedTile" Style="{StaticResource TileStyle}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Alt+Tab speed" Style="{StaticResource RowTitleStyle}" />
+                            <local:SegmentTrack>
+                                <RadioButton x:Name="AltTabSpeedFastest" GroupName="alttabspeed" Content="Fastest" Tag="fastest"
+                                             Style="{StaticResource SegmentStyle}" Checked="OnAltTabSpeedChecked" />
+                                <RadioButton x:Name="AltTabSpeedFast" GroupName="alttabspeed" Content="Fast" Tag="fast"
+                                             Style="{StaticResource SegmentStyle}" Checked="OnAltTabSpeedChecked" />
+                                <RadioButton x:Name="AltTabSpeedNormal" GroupName="alttabspeed" Content="Normal" Tag="normal"
+                                             Style="{StaticResource SegmentStyle}" Checked="OnAltTabSpeedChecked" />
+                                <RadioButton x:Name="AltTabSpeedSlow" GroupName="alttabspeed" Content="Slow" Tag="slow"
+                                             Style="{StaticResource SegmentStyle}" Checked="OnAltTabSpeedChecked" />
+                            </local:SegmentTrack>
+                        </StackPanel>
+                    </Border>
                     <local:ToggleTile x:Name="WinTabSwitch" Title="See all windows with Win+Tab" SwitchName="See all windows with Win+Tab"
                                       Toggled="OnWinTabToggled"
                                       Note="Win+Tab spreads your windows out over the screen, live, and the one you click grows back into place. The Virtual desktops button above them opens Windows' Task View." />
+                    <Border x:Name="WinTabSpeedTile" Style="{StaticResource TileStyle}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Win+Tab speed" Style="{StaticResource RowTitleStyle}" />
+                            <local:SegmentTrack>
+                                <RadioButton x:Name="WinTabSpeedFastest" GroupName="wintabspeed" Content="Fastest" Tag="fastest"
+                                             Style="{StaticResource SegmentStyle}" Checked="OnWinTabSpeedChecked" />
+                                <RadioButton x:Name="WinTabSpeedFast" GroupName="wintabspeed" Content="Fast" Tag="fast"
+                                             Style="{StaticResource SegmentStyle}" Checked="OnWinTabSpeedChecked" />
+                                <RadioButton x:Name="WinTabSpeedNormal" GroupName="wintabspeed" Content="Normal" Tag="normal"
+                                             Style="{StaticResource SegmentStyle}" Checked="OnWinTabSpeedChecked" />
+                                <RadioButton x:Name="WinTabSpeedSlow" GroupName="wintabspeed" Content="Slow" Tag="slow"
+                                             Style="{StaticResource SegmentStyle}" Checked="OnWinTabSpeedChecked" />
+                            </local:SegmentTrack>
+                        </StackPanel>
+                    </Border>
                     <local:ToggleTile x:Name="TouchpadSwitch" Title="Touchpad gestures like a Mac" SwitchName="Touchpad gestures like a Mac"
                                       Toggled="OnTouchpadToggled"
                                       Note="Three fingers up spread your windows, down shows the desktop; four fingers sideways move between virtual desktops; three fingers sideways switch windows. Each follows your fingers and goes on or back as you lift them. Windows' own three- and four-finger swipes are off meanwhile and come back when this is turned off or WuYou quits; if Windows still swipes too, sign out once." />
