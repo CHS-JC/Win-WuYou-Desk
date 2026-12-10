@@ -123,9 +123,11 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     g_app.widgets->SetStageSide(g_app.stage->StageSideOnMonitor(desktop));
     const GenieTiming gt = GenieTimingForSpeed(s.genieSpeed);
     g_app.genie->SetTiming(gt.flightMs, gt.dissolveMs);
+    SYSTEM_POWER_STATUS power{};
+    const bool battery = !GetSystemPowerStatus(&power) || (power.BatteryFlag != 128 && power.BatteryFlag != 255); // 128: none, 255: unknown
+    g_app.genie->SetSharp(GenieSharpFor(s.genieQuality, battery));
     g_app.genie->SetEnabled(s.genieMinimize && s.bar);
     g_app.preview->SetPeek(s.windowPeek);
-    g_app.switcher->SetPeek(s.windowPeek);
     g_app.control->SetStage(g_app.userSettings.stageManager, s.stageOnRight);
     g_app.control->SetModules(s.controlModules);
     g_app.widgets->SetMaterial(s.widgetMaterial == L"dusk"  ? WidgetMaterial::Dusk :

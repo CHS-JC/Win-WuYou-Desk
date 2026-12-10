@@ -144,6 +144,11 @@ public:
     void SetHardwareHost(GenieHost* host);
     void SetEnabled(bool on);
     void SetTiming(double flightMs, double dissolveMs);
+    // genieQuality. Sharp (a desktop's): the pictures of windows not in front, the minimized ones among them,
+    // kept whole, at the screen's resolution (a 4K window's came back out of its icon from a 2560 px picture,
+    // soft for a moment), in a larger budget, and a sharper stand-in. Otherwise (a laptop's) smaller ones, in
+    // less memory.
+    void SetSharp(bool sharp);
     void Minimizing(HWND window); // EVENT_SYSTEM_MINIMIZESTART
     void CameUp(HWND window);     // EVENT_SYSTEM_MINIMIZEEND: one not poured out of its icon is noted in the log
     void Foreground() // EVENT_SYSTEM_FOREGROUND: the new front window held at once, not on the next watch
@@ -335,6 +340,8 @@ private:
     std::function<std::optional<GenieDirection>(HWND)> dock_;
     std::function<IconImage(HWND, int)> standInIcon_;
     bool enabled_ = false;
+    bool sharp_ = false; // SetSharp
+    int LargeMax(HWND h) const; // a picture of `h` at most this many px either way
     HWINEVENTHOOK hook_ = nullptr, fgHook_ = nullptr;
     HWND front_ = nullptr, held_ = nullptr; // the window in front; the one whose animations are off
     HWND seen_ = nullptr;                   // the window last seen in front, whichever (Watch's note on it)

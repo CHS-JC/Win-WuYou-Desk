@@ -8,7 +8,7 @@
     dist/Atrium/Atrium.exe
     dist/Atrium/Settings/Fonts/ (MiSans, D40; the core reads it from there)
     dist/Atrium/Settings/Atrium.Settings.exe (+ runtime)
-  -Zip also writes dist/Atrium-<version>-win-x64.zip; -Tests also builds the native tests (ctest).
+  -Zip also writes dist/WuYou-<version>-win-x64.zip; -Tests also builds the native tests (ctest).
   -Ninja builds the native core with Ninja (exporting compile_commands.json).
   -NoPackage builds only the native targets and skips settings publish and dist/ packaging.
 #>
@@ -129,8 +129,8 @@ try {
     [IO.File]::WriteAllText((Join-Path $distFull 'package-manifest.json'), $manifestJson + "`n", (New-Object System.Text.UTF8Encoding $false))
 
     if ($Zip) {
-        $zipPath = if ($Development) { Join-Path $root "dist/Development/Atrium-$version-development-win-x64.zip" }
-                   else { Join-Path $root "dist/Atrium-$version-win-x64.zip" }
+        $zipPath = if ($Development) { Join-Path $root "dist/Development/WuYou-$version-development-win-x64.zip" }
+                   else { Join-Path $root "dist/WuYou-$version-win-x64.zip" }
         if (Test-Path $zipPath) { Remove-Item $zipPath }
         Compress-Archive -Path $dist -DestinationPath $zipPath
         Write-Host "wrote $zipPath"

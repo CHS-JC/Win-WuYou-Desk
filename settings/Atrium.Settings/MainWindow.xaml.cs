@@ -400,8 +400,11 @@ public sealed partial class MainWindow : Window, IDisposable
         GenieSwitch.IsOn = CurrentSettings.GenieMinimize;
         LoadMenuBarPage();
         GenieSpeedRow.Visibility = CurrentSettings.GenieMinimize ? Visibility.Visible : Visibility.Collapsed;
+        GenieQualityRow.Visibility = GenieSpeedRow.Visibility;
         (CurrentSettings.GenieSpeed switch
         { "fastest" => GenieSpeedFastest, "fast" => GenieSpeedFast, "slow" => GenieSpeedSlow, _ => GenieSpeedNormal }).IsChecked = true;
+        (CurrentSettings.GenieQuality switch
+        { "efficient" => GenieQualityEfficient, "sharp" => GenieQualitySharp, _ => GenieQualityAuto }).IsChecked = true;
         HideBodySwitch.IsOn = CurrentSettings.NotifyHideBody;
         NotifyFullscreenSwitch.IsOn = CurrentSettings.NotifyFullscreen;
         ImeStatusSwitch.IsOn = CurrentSettings.ImeStatus;
@@ -599,8 +602,10 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         x.GenieMinimize = GenieSwitch.IsOn;
         GenieSpeedRow.Visibility = GenieSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        GenieQualityRow.Visibility = GenieSpeedRow.Visibility;
     });
     private void OnGenieSpeedChecked(object s, RoutedEventArgs e) { if (s is RadioButton { Tag: string t }) Set(x => x.GenieSpeed = t); }
+    private void OnGenieQualityChecked(object s, RoutedEventArgs e) { if (s is RadioButton { Tag: string t }) Set(x => x.GenieQuality = t); }
     private void OnImeBubbleToggled(object s, RoutedEventArgs e) => Set(x => x.ImeBubble = ImeBubbleSwitch.IsOn);
     private void OnBarDodgeToggled(object s, RoutedEventArgs e) => Set(x => x.BarDodge = BarDodgeSwitch.IsOn);
     private void OnBarReserveToggled(object s, RoutedEventArgs e) => Set(x => x.BarReserve = BarReserveSwitch.IsOn);

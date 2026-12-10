@@ -23,7 +23,7 @@ namespace {
 // DIP. The glass, the cards in it (title row over the picture), the pictures' height range.
 constexpr float kRadius = 26, kPad = 14, kCardPad = 10, kTitleH = 26, kGap = 6, kCardR = kRadius - kPad, kIcon = 18;
 constexpr float kThumbMaxH = 150, kThumbMinH = 72, kMinAspect = 0.62f, kMaxAspect = 1.9f;
-constexpr UINT_PTR kShowTimer = 0x5D01, kAltTimer = 0x5D02, kPeekTimer = 0x5D03, kRefreshTimer = 0x5D04, kFlightTimer = 0x5D05, kQuietTimer = 0x5D06;
+constexpr UINT_PTR kShowTimer = 0x5D01, kAltTimer = 0x5D02, kRefreshTimer = 0x5D04, kFlightTimer = 0x5D05, kQuietTimer = 0x5D06;
 // The flight is done: it ends from the message loop, never inside the layer's own frame (hiding the layer
 // there would take the device from under the frame being drawn).
 constexpr UINT kEndMessage = WM_APP + 0x30;
@@ -31,8 +31,8 @@ constexpr UINT kEndMessage = WM_APP + 0x30;
 // slow to answer would hold the frame, and the picture with it, until it had).
 constexpr UINT kLandMessage = WM_APP + 0x32;
 // The glass waits a moment (a quick Alt+Tab needs none); Alt is looked at now and then in case its release
-// went by unseen; a choice rests a while before its window is peeked at.
-constexpr UINT kShowMs = 120, kAltMs = 50, kPeekMs = 650, kRefreshMs = 250, kFlightMaxMs = 2000;
+// went by unseen. Nothing comes of resting on a choice: only letting Alt go switches.
+constexpr UINT kShowMs = 120, kAltMs = 50, kRefreshMs = 250, kFlightMaxMs = 2000;
 constexpr int kThumbTries = 4;
 // The pictures come one after another; the flight to the window's place, then its picture goes once the
 // window is seen in front under it (a moment for that to be on the screen), at most kUpWaitMs after landing;
@@ -83,7 +83,6 @@ bool Cloaked(HWND h)
 WindowSwitcher::WindowSwitcher(HINSTANCE instance, std::function<std::vector<SwitchWindow>()> windows, std::function<IconImage(const std::wstring&, int)> icon)
     : glass_(instance, L"Atrium Switcher", false),
       layer_(instance, L"Atrium Switch", false, 0, false, true),
-      peek_(instance),
       windows_(std::move(windows)),
       icon_(std::move(icon))
 {
@@ -125,7 +124,6 @@ WindowSwitcher::~WindowSwitcher()
     flight_.raise = nullptr;
     EndFlight();
     CloseGlass();
-    peek_.Hide();
 }
 
 void WindowSwitcher::Command(SwitchCommand command)
@@ -156,15 +154,6 @@ void WindowSwitcher::Foreground(HWND window)
     recent_.insert(recent_.begin(), root);
     if (recent_.size() > 64)
         recent_.resize(64);
-}
-
-void WindowSwitcher::SetPeek(bool on)
-{
-    peekOn_ = on;
-    if (!on) {
-        KillTimer(glass_.Hwnd(), kPeekTimer);
-        peek_.Hide();
-    }
 }
 
 void WindowSwitcher::Stop()
@@ -285,9 +274,6 @@ void WindowSwitcher::Choose(size_t index)
     if (!shown_)
         return;
     glass_.Invalidate();
-    KillTimer(glass_.Hwnd(), kPeekTimer);
-    if (peekOn_)
-        SetTimer(glass_.Hwnd(), kPeekTimer, peek_.Window() ? 0 : kPeekMs, nullptr); // peeking: the next one at once
 }
 
 void WindowSwitcher::Layout()
@@ -340,8 +326,6 @@ void WindowSwitcher::ShowGlass()
     glass_.Show(r, false, POINT{(r.left + r.right) / 2, (r.top + r.bottom) / 2});
     AttachPictures(); // on the glass now on the screen
     SetTimer(glass_.Hwnd(), kRefreshTimer, kRefreshMs, nullptr);
-    if (peekOn_)
-        SetTimer(glass_.Hwnd(), kPeekTimer, kPeekMs, nullptr);
     Log(L"switcher: %zu window(s)", cards_.size());
 }
 
@@ -381,7 +365,7 @@ void WindowSwitcher::AttachPictures()
 
 void WindowSwitcher::CloseGlass()
 {
-    for (UINT_PTR id : {kShowTimer, kPeekTimer, kRefreshTimer})
+    for (UINT_PTR id : {kShowTimer, kRefreshTimer})
         KillTimer(glass_.Hwnd(), id);
     for (Card& c : cards_) {
         if (c.thumb) {
@@ -594,11 +578,6 @@ bool WindowSwitcher::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
             if (!active_)
                 KillTimer(glass_.Hwnd(), kAltTimer);
             return true;
-        case kPeekTimer:
-            KillTimer(glass_.Hwnd(), kPeekTimer);
-            if (active_ && shown_ && peekOn_ && chosen_ < cards_.size())
-                peek_.Show(cards_[chosen_].window);
-            return true;
         case kRefreshTimer: Refresh(); return true;
         default: return false;
         }
@@ -635,7 +614,6 @@ void WindowSwitcher::Commit()
     KillTimer(glass_.Hwnd(), kAltTimer);
     const HWND target = chosen_ < cards_.size() ? cards_[chosen_].window : nullptr;
     if (!target || !IsWindow(target) || (target == front_ && !IsIconic(target))) {
-        peek_.Hide();
         CloseGlass();
         return;
     }
@@ -656,7 +634,6 @@ void WindowSwitcher::Cancel()
         return;
     active_ = false;
     KillTimer(glass_.Hwnd(), kAltTimer);
-    peek_.Hide();
     CloseGlass();
 }
 
@@ -677,11 +654,9 @@ void WindowSwitcher::FlyFromCard(size_t index)
 {
     const Card& card = cards_[index];
     const HWND target = card.window;
-    const bool peeking = peek_.Window() == target;
     const bool iconic = IsIconic(target) != FALSE;
     RECT to{};
     if (IsRectEmpty(&card.shown) || !PlaceOf(target, to)) {
-        peek_.Hide();
         CloseGlass();
         Raise(target);
         return;
@@ -697,18 +672,14 @@ void WindowSwitcher::FlyFromCard(size_t index)
         if (std::shared_ptr<const WindowPicture> kept = pictures_(target); kept && kept->ok)
             f.still = std::move(kept);
     f.to = ToF(to);
-    f.from = peeking && !iconic ? f.to : ToF(card.shown); // peeked at: its picture is already in its place
+    f.from = ToF(card.shown);
     RECT layer = MonitorRect(to), other = MonitorRect(card.shown);
     UnionRect(&layer, &layer, &other);
     --layer.bottom; // not the whole screen: Windows would take it for a full-screen app (stage_layout.cpp)
     const bool flying = StartFlight(f, layer);
     CloseGlass(); // the card's own picture goes as the flight's takes its place
-    if (!flying) {
-        peek_.Hide();
+    if (!flying)
         Raise(target);
-        return;
-    }
-    hidePeek_ = peek_.Window() != nullptr;
 }
 
 // A quick Alt+Tab: the window comes to the front at once, and the one that was in front fades over it instead
@@ -825,10 +796,6 @@ void WindowSwitcher::PaintFlight(Canvas& c)
         // The picture is on the screen (a frame shown): the window comes to the front under it.
         AskLand(f);
     }
-    if (hidePeek_ && f.frames >= 2) {
-        peek_.Hide(); // the picture covers the window's place now
-        hidePeek_ = false;
-    }
     if (f.raised) {
         // Once the window is seen in front under its picture (one coming up from minimized: seen up), a moment
         // for that to be on the screen, then the picture goes; at most kUpWaitMs after landing. Gone before, it
@@ -920,10 +887,6 @@ void WindowSwitcher::EndFlight()
         Land(flight_); // never a switch lost
     const HWND quiet = flight_.quiet ? flight_.raise : nullptr;
     flight_ = {};
-    if (hidePeek_) {
-        peek_.Hide();
-        hidePeek_ = false;
-    }
     if (layer_.Visible())
         layer_.Hide(false);
     if (!quiet || !quiet_)

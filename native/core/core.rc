@@ -13,13 +13,13 @@ BEGIN
     BEGIN
         BLOCK "080404b0"
         BEGIN
-            VALUE "CompanyName", "Atrium contributors"
-            VALUE "FileDescription", "Atrium"
+            VALUE "CompanyName", "WuYou contributors"
+            VALUE "FileDescription", "WuYou"
             VALUE "FileVersion", "3.2.0"
             VALUE "InternalName", "Atrium"
             VALUE "LegalCopyright", "MIT License"
             VALUE "OriginalFilename", "Atrium.exe"
-            VALUE "ProductName", "Atrium"
+            VALUE "ProductName", "WuYou"
             VALUE "ProductVersion", "3.2.0"
         END
     END

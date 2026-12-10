@@ -85,20 +85,20 @@ jobs:
       - name: Download package artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: Atrium-win-x64
+          name: WuYou-win-x64
           path: release-assets
       - name: Download symbols artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: Atrium-symbols-win-x64
+          name: WuYou-symbols-win-x64
           path: symbols-tmp
       - name: Package symbols and compute checksums
         env:
           VERSION: ${{ needs.validate-tag.outputs.version }}
         run: |
           set -euo pipefail
-          pkg="Atrium-${VERSION}-win-x64.zip"
-          sym="Atrium-${VERSION}-symbols-win-x64.zip"
+          pkg="WuYou-${VERSION}-win-x64.zip"
+          sym="WuYou-${VERSION}-symbols-win-x64.zip"
           test -f "release-assets/${pkg}"
           test -f "symbols-tmp/Atrium.pdb"
           zip -j "release-assets/${sym}" "symbols-tmp/Atrium.pdb"
@@ -106,7 +106,7 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: release-assets/Atrium-${{ needs.validate-tag.outputs.version }}-win-x64.zip
+          subject-path: release-assets/WuYou-${{ needs.validate-tag.outputs.version }}-win-x64.zip
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -118,8 +118,8 @@ jobs:
           gh release create "$TAG" \
             --draft \
             --verify-tag \
-            --title "Atrium Desktop $TAG" \
+            --title "WuYou $TAG" \
             --generate-notes \
-            "release-assets/Atrium-${VERSION}-win-x64.zip" \
-            "release-assets/Atrium-${VERSION}-symbols-win-x64.zip" \
+            "release-assets/WuYou-${VERSION}-win-x64.zip" \
+            "release-assets/WuYou-${VERSION}-symbols-win-x64.zip" \
             "release-assets/SHA256SUMS.txt"

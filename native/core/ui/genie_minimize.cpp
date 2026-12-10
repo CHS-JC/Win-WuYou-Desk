@@ -40,11 +40,12 @@ constexpr double kDrawnProbeMs = 40; // a restored window still blank is looked 
 constexpr double kPourSettleMs = 100; // the icon stays raised this long past the flight (a covered window waits for its app first)
 constexpr double kHoldMs = 90;
 constexpr int kRows = 64, kBoundsPadPx = 8;
-constexpr float kStandInPx = 960; // a stand-in picture is drawn at most this many px across
-constexpr size_t kPictureBudget = 128ULL * 1024 * 1024; // pictures of windows not in front stay, for their caption-button minimize
+constexpr float kStandInPx = 960, kSharpStandInPx = 2560; // a stand-in picture is drawn at most this many px across
+// Pictures of windows not in front stay, for their caption-button minimize (and their way back out of the icon).
+constexpr size_t kPictureBudget = 128ULL * 1024 * 1024, kSharpPictureBudget = 384ULL * 1024 * 1024;
 // A picture stays of every open window, not only of the one in front: any of them can go down or come back
 // without being in front (its minimize button clicked from behind, Win+M, the keyboard, the app itself).
-// Those not in front are kept at most this many px either way (the one in front, at the screen's).
+// Those not in front are kept at most this many px either way (the one in front, at the screen's); sharp, whole.
 constexpr int kBackPictureMax = 2560;
 constexpr ULONGLONG kBackScanMs = 2000; // open windows with no picture of them are looked for this often, one picture each time
 constexpr wchar_t kOverlayClass[] = L"AtriumGenieOverlay";
@@ -134,14 +135,15 @@ template<class FlightRange> RECT CollectFlightBounds(const FlightRange& flights,
     return IsRectEmpty(&tight) ? MonitorRect(rects.front()) : tight;
 }
 
-// The large picture at the window's monitor resolution (1:1 for a 4K window), never below the old 1600 px.
-int LargePictureMax(HWND h)
+// The large picture at the window's monitor resolution (1:1 for a 4K window), never below the old 1600 px;
+// sharp, 1:1 up to an 8K screen.
+int LargePictureMax(HWND h, bool sharp)
 {
     MONITORINFO mi{sizeof(mi)};
     if (!GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi))
         return 1600;
     const LONG side = std::max(mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top);
-    return std::clamp(int(side), 1600, 3840);
+    return std::clamp(int(side), 1600, sharp ? 7680 : 3840);
 }
 
 bool CaptionButton(int hit) { return hit == HTMINBUTTON || hit == HTMAXBUTTON || hit == HTCLOSE; }
@@ -387,8 +389,9 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
             for (WindowSnapshots::Result& r : snapshots_.Take()) {
                 if (r.shrinkGen != 0) { // a picture of a window not in front, made smaller (KeepSmaller)
                     const auto meta = pictureMeta_.find(r.window);
-                    if (meta == pictureMeta_.end() || meta->second.shrinkGen != r.shrinkGen || meta->second.shrunkFrom != meta->second.pictureId || !r.large.ok)
-                        continue;
+                    if (sharp_ || meta == pictureMeta_.end() || meta->second.shrinkGen != r.shrinkGen || meta->second.shrunkFrom != meta->second.pictureId ||
+                        !r.large.ok)
+                        continue; // sharp since it was asked for: kept whole
                     if (r.window == front_ || InFlight(r.window)) { // in front again, or on its way: whole; looked at again later
                         meta->second.shrunkFrom = 0;
                         continue;
@@ -666,7 +669,7 @@ std::optional<GenieMinimize::CachedPictureHit> GenieMinimize::StandIn(HWND windo
     if (fw < 16 || fh < 16)
         return std::nullopt;
     const float s = float(GetDpiForWindow(window)) / 96.f;
-    const float g = std::min(1.f, kStandInPx / float(std::max(fw, fh)));
+    const float g = std::min(1.f, (sharp_ ? kSharpStandInPx : kStandInPx) / float(std::max(fw, fh)));
     // Its icon about 96 DIP across on screen.
     IconImage icon;
     if (standInIcon_)
@@ -852,7 +855,7 @@ void GenieMinimize::Watch()
     meta.taken = now;
     if (!fits)
         ++meta.tries;
-    snapshots_.Request(root, 64, 64, 0, LargePictureMax(root));
+    snapshots_.Request(root, 64, 64, 0, LargeMax(root));
 }
 
 // The gate on the caption buttons of a window another animation owns (HandedOff), its buttons hit-tested
@@ -898,6 +901,8 @@ bool GenieMinimize::InFlight(HWND window) const
 // on the snapshot worker (the result replaces it, WM_GENIE_PICTURE), so many windows' pictures fit the budget.
 void GenieMinimize::KeepSmaller(HWND front)
 {
+    if (sharp_)
+        return; // kept whole
     for (auto& [h, meta] : pictureMeta_) {
         if (h == front || h == pending_ || h == forward_ || meta.pictureId == 0 || meta.shrunkFrom == meta.pictureId || InFlight(h))
             continue;
@@ -939,7 +944,8 @@ void GenieMinimize::PictureBackground(HWND front)
         // Only into room the budget has: pictures from behind never push out others (nor each other, round
         // and round); one that will not come is given up on here, and tried again only once it is in front.
         const LONG w = frame.right - frame.left, hh = frame.bottom - frame.top;
-        const double scale = std::min(1.0, double(kBackPictureMax) / double(std::max<LONG>(1, std::max(w, hh))));
+        const int largeMax = sharp_ ? LargeMax(h) : std::min(LargeMax(h), kBackPictureMax);
+        const double scale = std::min(1.0, double(largeMax) / double(std::max<LONG>(1, std::max(w, hh))));
         const size_t bytes = size_t(double(w) * scale) * size_t(double(hh) * scale) * 4;
         if (w <= 0 || hh <= 0 || pictureCache_.TotalBytes() + bytes > pictureCache_.MaxBytes())
             continue;
@@ -952,7 +958,7 @@ void GenieMinimize::PictureBackground(HWND front)
         meta.taken = now;
         ++meta.tries;
         meta.frame = frame;
-        snapshots_.Request(h, 64, 64, 0, std::min(LargePictureMax(h), kBackPictureMax));
+        snapshots_.Request(h, 64, 64, 0, largeMax);
         return; // one at a time
     }
 }
@@ -1061,7 +1067,27 @@ bool GenieMinimize::PictureFits(HWND window)
 {
     const auto meta = pictureMeta_.find(window);
     const WindowPictureCache::Entry* e = meta != pictureMeta_.end() ? pictureCache_.Find(window, meta->second.key.pid, meta->second.key.creationTime) : nullptr;
-    return e && e->picture && e->picture->ok && SameSize(e->frame, Frame(window));
+    if (!e || !e->picture || !e->picture->ok || !SameSize(e->frame, Frame(window)))
+        return false;
+    if (!sharp_)
+        return true;
+    // Sharp: a picture made smaller (before it was sharp) is taken again whole.
+    const LONG side = std::max(e->frame.right - e->frame.left, e->frame.bottom - e->frame.top);
+    return std::max(e->picture->width, e->picture->height) + 2 >= std::min<LONG>(side, LargeMax(window));
+}
+
+int GenieMinimize::LargeMax(HWND h) const { return LargePictureMax(h, sharp_); }
+
+void GenieMinimize::SetSharp(bool sharp)
+{
+    if (sharp == sharp_)
+        return;
+    sharp_ = sharp;
+    pictureCache_.SetMaxBytes(sharp ? kSharpPictureBudget : kPictureBudget);
+    if (!sharp)
+        for (auto& [h, meta] : pictureMeta_)
+            meta.shrunkFrom = 0; // each looked at again, made smaller (KeepSmaller)
+    Log(L"genie: pictures %s", sharp ? L"sharp: whole, at the screen's resolution" : L"efficient: smaller ones of windows not in front");
 }
 
 void GenieMinimize::OnPress(POINT pt)
@@ -1082,7 +1108,7 @@ void GenieMinimize::OnPress(POINT pt)
         return;
     meta->second.taken = GetTickCount64();
     pressPictureMs_ = ClockMs();
-    snapshots_.Request(gateWindow_, 64, 64, 0, LargePictureMax(gateWindow_), true);
+    snapshots_.Request(gateWindow_, 64, 64, 0, LargeMax(gateWindow_), true);
 }
 
 // The minimize button released (it was pressed too): the window's picture over it first, then the release
@@ -1109,7 +1135,7 @@ void GenieMinimize::OnRelease(uint32_t seq, POINT pt, bool late)
             if (!PictureFits(window) && QueryWindowSnapshotKey(window, 0, key)) {
                 EnsureProcessMeta(window, key).taken = GetTickCount64();
                 pressPictureMs_ = ClockMs();
-                snapshots_.Request(window, 64, 64, 0, LargePictureMax(window), true);
+                snapshots_.Request(window, 64, 64, 0, LargeMax(window), true);
             }
         }
     }
@@ -1299,7 +1325,7 @@ bool GenieMinimize::Minimize(HWND window, std::function<void()> minimize)
     // The overlay made ready over it (its swap chain, the picture there is) while the fresh one is taken:
     // the flight's first frame is then one draw and one present, over the window before it goes.
     Prime(window);
-    snapshots_.Request(window, 64, 64, 0, LargePictureMax(window), true);
+    snapshots_.Request(window, 64, 64, 0, LargeMax(window), true);
     SetTimer(surface_.Hwnd(), kFreshTimer, kFreshMs, nullptr);
     return true;
 }
@@ -1367,7 +1393,7 @@ bool GenieMinimize::Forward(HWND window, std::function<void()> raise)
         return true;
     }
     meta.taken = GetTickCount64();
-    snapshots_.Request(window, 64, 64, 0, LargePictureMax(window), true);
+    snapshots_.Request(window, 64, 64, 0, LargeMax(window), true);
     SetTimer(surface_.Hwnd(), kForwardTimer, kFreshMs, nullptr);
     return true;
 }

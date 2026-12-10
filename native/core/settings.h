@@ -174,6 +174,9 @@ struct Settings {
     bool hideTaskbarKeepWindow = false; // hidden by an empty window region, the window kept visible (floating tools, #153)
     bool genieMinimize = false;      // windows minimize into their bar icon with the genie effect
     std::wstring genieSpeed = L"normal"; // fastest | fast | normal | slow
+    // The genie's pictures of windows: auto (sharp on a PC with no battery, efficient on one with) | efficient
+    // (those of windows not in front made smaller, less memory) | sharp (whole, at the screen's resolution)
+    std::wstring genieQuality = L"auto";
     bool windowPeek = true;          // resting on a window's picture in the bar's preview shows that window, the others veiled
     bool altTabSwitcher = true;      // Alt+Tab opens Atrium's switcher (ui/window_switcher.h) instead of Windows'
     bool winTabOverview = true;      // Win+Tab opens Atrium's overview (ui/window_overview.h) instead of Windows' Task View

@@ -24,7 +24,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\assets\atrium.ico</ApplicationIcon>
     <Version>3.2.0</Version>
-    <Product>Atrium Desktop</Product>
+    <Product>WuYou</Product>
+    <AssemblyTitle>WuYou Settings</AssemblyTitle>
+    <Company>WuYou contributors</Company>
     <Copyright>MIT License</Copyright>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
   </PropertyGroup>

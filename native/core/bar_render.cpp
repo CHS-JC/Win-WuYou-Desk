@@ -6,6 +6,7 @@
 #include "render/glass_renderer.h"
 #include "render/panel_glass_host.h"
 #include "screen_state.h"
+#include "ui/popup_theme.h"
 
 #include <psapi.h>
 
@@ -179,6 +180,17 @@ bool HasVisibleScreenPanelOnMonitor(const std::vector<GlassPanel>& panels, HMONI
 
 struct BarRender {
     explicit BarRender(Bar& owner) : bar(owner) { QueryPerformanceFrequency(&freq); }
+    ~BarRender() { Boost(false); }
+    BarRender(const BarRender&) = delete;
+    BarRender& operator=(const BarRender&) = delete;
+
+    // The display at its highest rate while the bar, a popup's glass or a genie moves (HoldCompositorBoost); not
+    // for the music bars alone: they dance as long as music plays, and would keep a laptop's display fast as long.
+    void Boost(bool on)
+    {
+        if (on != boosted)
+            HoldCompositorBoost(boosted = on);
+    }
 
     Bar::SessionEnd CaptureSyncStop() const { return WaitForSingleObject(bar.quit_, 0) != WAIT_TIMEOUT ? Bar::SessionEnd::Exit : Bar::SessionEnd::Retry; }
 
@@ -512,6 +524,7 @@ struct BarRender {
         anim.body |= painter.UpdateDotInk(snap.scene, dotBackdrop, snap.settings, nowMs);
         anim.body |= clockInk.Moving(nowMs) || appsInk.Moving(nowMs);
         animating = anim.Any();
+        musicOnly = anim.MusicOnly();
         const Ink inks{clockInk.Value(nowMs), appsInk.Value(nowMs)};
         const ULONGLONG now = GetTickCount64();
         const bool backdropDirty = forceGlass || changed || pendingBackdropDirty;
@@ -806,6 +819,7 @@ struct BarRender {
         // published meanwhile is drawn once; the host wakes this thread as the screen comes back, and a
         // look every couple of seconds finds input that came first (screen_state.h).
         if (ScreenAsleep()) {
+            Boost(false);
             bar.renderBeat_.store(0, std::memory_order_relaxed); // resting: not stuck
             const DWORD w = WaitForMultipleObjects(hc, handles, FALSE, 2000);
             bar.renderBeat_.store(GetTickCount64(), std::memory_order_relaxed);
@@ -814,6 +828,7 @@ struct BarRender {
         }
         const bool owed = barOwed || owedBody || owedMusic || panelHost.AnyOwed();
         const bool paced = animating || panelsMoving || owed || genieActive;
+        Boost(genieActive || panelsMoving || (animating && !musicOnly));
         if (paced && kWaitForCompositorClock) {
             DWORD w = kWaitForCompositorClock(hc, handles, 100);
             if (w == WAIT_OBJECT_0 + hc || w == WAIT_TIMEOUT)
@@ -889,6 +904,8 @@ struct BarRender {
     float backdropBrightest = 1; // the brightest cell of the last backdrop read back
     std::wstring drawnText;
     bool darkClock = false, darkApps = false, drawnDark = false, drawnDarkIcons = false, animating = false;
+    bool musicOnly = false; // the bar's only animation is its music bars
+    bool boosted = false;   // HoldCompositorBoost held by this bar's thread
     InkFade clockInk, appsInk; // the inks fade to a new colour, not switch
     Readback dotBackdrop;      // newest completed luminance grid, reused while the desktop is still
     ULONGLONG lastPresent = 0;

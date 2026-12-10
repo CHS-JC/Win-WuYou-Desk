@@ -159,6 +159,7 @@ internal sealed partial class BarSettings
     public bool HideTaskbarKeepWindow { get; set; }    // hidden by an empty window region, the window kept visible
     public bool GenieMinimize { get; set; }            // windows minimize into their bar icon with the genie effect
     public string GenieSpeed { get; set; } = "normal"; // fastest | fast | normal | slow
+    public string GenieQuality { get; set; } = "auto"; // auto | efficient (a laptop's) | sharp (a desktop's)
     public bool WindowPeek { get; set; } = true;       // resting on a window's picture in the bar's preview shows that window, the others veiled
     public bool AltTabSwitcher { get; set; } = true;   // Alt+Tab opens Atrium's switcher instead of Windows'
     public bool WinTabOverview { get; set; } = true;   // Win+Tab opens Atrium's overview instead of Windows' Task View
@@ -219,7 +220,14 @@ internal sealed partial class BarSettings
     public static string NormalizeGenieSpeed(string? speed) =>
         speed is "fastest" or "fast" or "normal" or "slow" ? speed : "normal";
 
-    public void Clamp() => GenieSpeed = NormalizeGenieSpeed(GenieSpeed);
+    public static string NormalizeGenieQuality(string? quality) =>
+        quality is "efficient" or "sharp" ? quality : "auto";
+
+    public void Clamp()
+    {
+        GenieSpeed = NormalizeGenieSpeed(GenieSpeed);
+        GenieQuality = NormalizeGenieQuality(GenieQuality);
+    }
 
     public bool SameAs(BarSettings o) =>
         SameMaterial(o) && Preset == o.Preset && CornerRadius == o.CornerRadius && Width == o.Width && Height == o.Height &&
@@ -263,6 +271,7 @@ internal sealed partial class BarSettings
         WidgetLocationRegion == o.WidgetLocationRegion && WidgetLocationCity == o.WidgetLocationCity &&
         WidgetLocationCoords == o.WidgetLocationCoords && WidgetLocationTimezone == o.WidgetLocationTimezone &&
         HideTaskbar == o.HideTaskbar && HideTaskbarKeepWindow == o.HideTaskbarKeepWindow && GenieMinimize == o.GenieMinimize && GenieSpeed == o.GenieSpeed &&
+        GenieQuality == o.GenieQuality &&
         WindowPeek == o.WindowPeek && AltTabSwitcher == o.AltTabSwitcher && WinTabOverview == o.WinTabOverview && HideBanners == o.HideBanners &&
         RemoteVisible == o.RemoteVisible && PauseDuringGames == o.PauseDuringGames &&
         WinKeyStart == o.WinKeyStart && WinNumbers == o.WinNumbers &&
@@ -384,7 +393,7 @@ internal static class SettingsPersistence
                         {
                             throw new IOException(Format(
                                 formatError,
-                                "Could not save {0}: settings file uses a newer format version (v{1} > v{2}). Update Atrium before saving.",
+                                "Could not save {0}: settings file uses a newer format version (v{1} > v{2}). Update WuYou before saving.",
                                 path, ver, BarSettings.CurrentVersion));
                         }
                         startupChanged = StartupDiffers(BarSettings.FromJson(obj, new()), s);

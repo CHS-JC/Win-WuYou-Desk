@@ -40,9 +40,21 @@ POINT PopupOrigin(RECT bar, RECT popup, RECT anchor);
 
 constexpr UINT WM_SURFACE_FRAME = WM_APP + 0x42;
 
+// The compositor at the display's highest refresh rate while anything moves (DCompositionBoostCompositorClock,
+// Windows 11): a display that lowers its rate while little changes (Dynamic Refresh Rate: most 120 Hz and faster
+// laptops, some desktop monitors) showed every animation at 60 frames a second. Each holder (the frame pump, the
+// render thread of each bar) holds it while its frames come, each hold let go once; it ends as the last one
+// lets go. Nothing before build 22000.
+void HoldCompositorBoost(bool hold);
+// The display's refresh rate as the compositor runs now (frames a second; 0 if not known).
+double CompositorRate();
+
 // Frames for the popups' animations, in step with the compositor: a thread
-// waits for each composition (DwmFlush) and tells the windows that want a
-// frame. (A 10 ms timer really fires every 16-31 ms and stutters.)
+// waits for each tick of its clock (DCompositionWaitForCompositorClock; before
+// Windows 11, DwmFlush) and tells the windows that want a frame. (A 10 ms timer
+// really fires every 16-31 ms and stutters.) The boost is held while frames are
+// wanted and a moment after (kBoostLingerMs), so that one animation following
+// another does not drop the display's rate in between.
 class FramePump {
 public:
     FramePump(const FramePump&) = delete;
@@ -59,7 +71,7 @@ private:
     std::mutex mutex_;
     std::condition_variable cv_;
     std::vector<HWND> wanting_;
-    bool stop_ = false;
+    bool stop_ = false, boosted_ = false;
     std::thread thread_;
 };
 
