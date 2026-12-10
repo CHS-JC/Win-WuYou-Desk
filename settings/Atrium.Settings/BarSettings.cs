@@ -163,6 +163,8 @@ internal sealed partial class BarSettings
     public bool WindowPeek { get; set; } = true;       // resting on a window's picture in the bar's preview shows that window, the others veiled
     public bool AltTabSwitcher { get; set; } = true;   // Alt+Tab opens Atrium's switcher instead of Windows'
     public bool WinTabOverview { get; set; } = true;   // Win+Tab opens Atrium's overview instead of Windows' Task View
+    public string SwitcherSpeed { get; set; } = "normal"; // Alt+Tab's motion: fastest | fast | normal | slow (as GenieSpeed)
+    public string OverviewSpeed { get; set; } = "normal"; // Win+Tab's motion, the same
     public bool TouchpadGestures { get; set; } = true; // three and four fingers on the touchpad move as on a Mac
     public bool HideBanners { get; set; } = true;      // Do Not Disturb: no system banners, notifications still become cards
     public bool RemoteVisible { get; set; }            // remote-control apps see Atrium; the glass shows the wallpaper
@@ -227,6 +229,8 @@ internal sealed partial class BarSettings
     public void Clamp()
     {
         GenieSpeed = NormalizeGenieSpeed(GenieSpeed);
+        SwitcherSpeed = NormalizeGenieSpeed(SwitcherSpeed);
+        OverviewSpeed = NormalizeGenieSpeed(OverviewSpeed);
         GenieQuality = NormalizeGenieQuality(GenieQuality);
     }
 
@@ -274,6 +278,7 @@ internal sealed partial class BarSettings
         HideTaskbar == o.HideTaskbar && HideTaskbarKeepWindow == o.HideTaskbarKeepWindow && GenieMinimize == o.GenieMinimize && GenieSpeed == o.GenieSpeed &&
         GenieQuality == o.GenieQuality &&
         WindowPeek == o.WindowPeek && AltTabSwitcher == o.AltTabSwitcher && WinTabOverview == o.WinTabOverview && TouchpadGestures == o.TouchpadGestures &&
+        SwitcherSpeed == o.SwitcherSpeed && OverviewSpeed == o.OverviewSpeed &&
         HideBanners == o.HideBanners &&
         RemoteVisible == o.RemoteVisible && PauseDuringGames == o.PauseDuringGames &&
         WinKeyStart == o.WinKeyStart && WinNumbers == o.WinNumbers &&

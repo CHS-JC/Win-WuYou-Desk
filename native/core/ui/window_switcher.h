@@ -58,6 +58,9 @@ public:
     // `quiet(window, true)`: Windows' own animations off for a window this brings back from minimized (its picture
     // grows to its place, then the window comes up under it at once); `false`: back as they were.
     void SetQuiet(std::function<void(HWND, bool)> quiet) { quiet_ = std::move(quiet); }
+    // switcherSpeed: how long the cards, the choice and the flight to the window take, against the usual
+    // (motion::SpeedPace).
+    void SetSpeed(float pace) { pace_ = std::clamp(pace, 0.25f, 4.f); }
 
 private:
     struct Card {
@@ -148,6 +151,7 @@ private:
         bool set = false;
     } plate_; // the choice, gliding from card to card
     double lastPaint_ = 0;
+    float pace_ = 1; // SetSpeed
     POINT firstMouse_{};      // the pointer over the glass as it came: only a move away from it chooses
     bool mouseSeen_ = false, mouseMoved_ = false;
     D2D1_SIZE_F size_{};      // the glass, DIP

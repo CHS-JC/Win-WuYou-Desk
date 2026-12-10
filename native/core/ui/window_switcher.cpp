@@ -45,6 +45,8 @@ constexpr double kUpSettleMs = 180, kUpWaitMs = 600, kComeMs = 260;
 // A flight cut short before its window came up: that window's own animation stays off this much longer.
 constexpr UINT kQuietLateMs = 800;
 constexpr float kComeFrom = 0.9f;
+// Nearly at the window's place, the flight goes the rest of the way at once (PaintFlight).
+constexpr float kSnapPx = 2.5f;
 constexpr motion::Spring kGlide{0.32f, 0.86f};  // cards closing up as one goes
 constexpr motion::Spring kChoice{0.26f, 0.84f}; // the plate from card to card
 
@@ -457,9 +459,11 @@ void WindowSwitcher::Paint(Canvas& c)
     if (c.panel)
         c.Fill(D2D1::RectF(0, 0, size_.width, size_.height), kRadius, t.panel);
     bool moving = false;
+    // switcherSpeed: the springs take pace_ times as long, their damping as it is.
+    const motion::Spring glide{kGlide.response * pace_, kGlide.damping}, choice{kChoice.response * pace_, kChoice.damping};
     for (Card& card : cards_) {
-        kGlide.Step(card.x, card.vx, card.rect.left, dt);
-        kGlide.Step(card.y, card.vy, card.rect.top, dt);
+        glide.Step(card.x, card.vx, card.rect.left, dt);
+        glide.Step(card.y, card.vy, card.rect.top, dt);
         if (motion::Spring::AtRest(card.x, card.vx, card.rect.left, 0.05f) && motion::Spring::AtRest(card.y, card.vy, card.rect.top, 0.05f))
             card.x = card.rect.left, card.y = card.rect.top, card.vx = card.vy = 0;
         else
@@ -471,10 +475,10 @@ void WindowSwitcher::Paint(Canvas& c)
         const float w = k.rect.right - k.rect.left, h = k.rect.bottom - k.rect.top;
         if (!plate_.set)
             plate_ = Plate{k.x, k.y, 0, 0, w, h, true};
-        kChoice.Step(plate_.x, plate_.vx, k.x, dt);
-        kChoice.Step(plate_.y, plate_.vy, k.y, dt);
-        plate_.w = motion::Approach(plate_.w, w, double(dt) * 1000, 26);
-        plate_.h = motion::Approach(plate_.h, h, double(dt) * 1000, 26);
+        choice.Step(plate_.x, plate_.vx, k.x, dt);
+        choice.Step(plate_.y, plate_.vy, k.y, dt);
+        plate_.w = motion::Approach(plate_.w, w, double(dt) * 1000, 26 / pace_);
+        plate_.h = motion::Approach(plate_.h, h, double(dt) * 1000, 26 / pace_);
         if (!motion::Spring::AtRest(plate_.x, plate_.vx, k.x, 0.05f) || !motion::Spring::AtRest(plate_.y, plate_.vy, k.y, 0.05f) ||
             std::fabs(plate_.w - w) > 0.1f || std::fabs(plate_.h - h) > 0.1f)
             moving = true;
@@ -534,7 +538,7 @@ float WindowSwitcher::Appear(size_t index, double now) const
     const double start = readyAt_ > 0 ? readyAt_ : (shownAt_ > 0 ? shownAt_ + kReadyLateMs : 0);
     if (start <= 0)
         return 0.f;
-    return motion::EaseOut(float(std::clamp((now - start - double(index) * kStaggerMs) / kAppearMs, 0.0, 1.0)));
+    return motion::EaseOut(float(std::clamp((now - start - double(index) * kStaggerMs * pace_) / (kAppearMs * pace_), 0.0, 1.0)));
 }
 
 D2D1_RECT_F WindowSwitcher::PictureRect(const Card& card, float k) const
@@ -813,18 +817,24 @@ void WindowSwitcher::PaintFlight(Canvas& c)
     if (!f.thumb && !f.still)
         return;
     ++f.frames;
-    const double t = c.now - f.start, flyMs = f.fadeIn ? kComeMs : kFlyMs;
+    const double t = c.now - f.start, flyMs = (f.fadeIn ? kComeMs : kFlyMs) * pace_;
     D2D1_RECT_F r = f.to;
     float opacity = 1, lift = 0;
     if (f.grow) {
         const float e = motion::EaseOut(float(t / flyMs));
         r = Between(f.from, f.to, e);
+        // The last px of the way at once: all but at its size, the picture is drawn scaled (its text soft) for
+        // the curve's long tail, and the window came up after a blur. At its place to the px, it is the window.
+        const bool there = std::max({std::fabs(r.left - f.to.left), std::fabs(r.top - f.to.top), std::fabs(r.right - f.to.right),
+                                     std::fabs(r.bottom - f.to.bottom)}) < kSnapPx;
+        if (there)
+            r = f.to;
         lift = 4 * e * (1 - e); // its shadow while in the air; none as it lands (the window's own comes then)
         if (f.fadeIn)
             opacity = motion::EaseOut(float(std::clamp(t / (flyMs * 0.6), 0.0, 1.0)));
         // One coming up from minimized lands a little early (the picture all but at its size): its app has a
         // moment more to draw it before the picture goes.
-        if (t >= flyMs * (f.restore ? 0.86 : 1.0))
+        if (t >= flyMs * (f.restore ? 0.86 : 1.0) || (there && !f.restore))
             AskLand(f);
     } else if (f.frames >= 2) {
         // The picture is on the screen (a frame shown): the window comes to the front under it.
@@ -838,7 +848,7 @@ void WindowSwitcher::PaintFlight(Canvas& c)
             f.upAt = c.now;
         const double after = f.restore ? kUpSettleMs : f.grow ? kSettleMs : 0.0;
         const double settle = f.upAt >= 0 ? std::max(0.0, f.upAt - f.raisedAt) + after : kUpWaitMs;
-        const double since = c.now - f.raisedAt - settle, fade = f.grow ? kFadeMs : kFadeOverMs;
+        const double since = c.now - f.raisedAt - settle, fade = (f.grow ? kFadeMs : kFadeOverMs) * pace_;
         if (since >= fade) {
             // Gone from this frame on; the layer itself goes from the message loop (kEndMessage).
             if (f.thumb) {

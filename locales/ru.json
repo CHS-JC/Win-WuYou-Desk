@@ -1147,6 +1147,8 @@
   "Desktop PC": "Настольный ПК",
   "Laptop: pictures of the windows in the background are kept smaller, for less memory. Desktop PC: they are kept at full resolution, sharper on a 4K screen, for a little more memory. Auto picks Desktop PC on a computer without a battery.": "Ноутбук: снимки окон в фоне хранятся уменьшенными, памяти нужно меньше. Настольный ПК: они хранятся в полном разрешении, чётче на 4K-экране, памяти нужно немного больше. «Авто» выбирает «Настольный ПК» на компьютере без батареи.",
   "Genie speed": "Скорость джинн-эффекта",
+  "Alt+Tab speed": "Скорость Alt+Tab",
+  "Win+Tab speed": "Скорость Win+Tab",
   "Fastest": "Очень быстро",
   "Fast": "Быстро",
   "Normal": "Обычно",

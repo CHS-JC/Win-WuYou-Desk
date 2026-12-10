@@ -180,6 +180,8 @@ struct Settings {
     bool windowPeek = true;          // resting on a window's picture in the bar's preview shows that window, the others veiled
     bool altTabSwitcher = true;      // Alt+Tab opens Atrium's switcher (ui/window_switcher.h) instead of Windows'
     bool winTabOverview = true;      // Win+Tab opens Atrium's overview (ui/window_overview.h) instead of Windows' Task View
+    std::wstring switcherSpeed = L"normal"; // Alt+Tab's motion, as genieSpeed: fastest | fast | normal | slow (motion::SpeedPace)
+    std::wstring overviewSpeed = L"normal"; // Win+Tab's motion, the same
     // Three and four fingers on a precision touchpad move as macOS moves them (shell/touchpad_input.h,
     // ui/desktop_gestures.h); Windows' own three- and four-finger swipes are off meanwhile.
     bool touchpadGestures = true;

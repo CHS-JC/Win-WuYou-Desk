@@ -35,6 +35,8 @@ constexpr float kDim = 0.42f, kLift = 0.03f;
 // kRingOutMs, the others at once): DWM shows the pictures a frame ahead of what is drawn under them, and a ring
 // round a moving one showed a frame behind it, a band along the side it moves away from.
 constexpr float kRingInMs = 140, kRingOutMs = 60;
+// Nearly there, the rest of the way at once (Paint): within kSnapPx, slower than kSnapPxPerSecond.
+constexpr float kSnapPx = 2.5f, kSnapPxPerSecond = 90;
 // They come up in front once nearly back (kLandAt of the way); the layer goes kSettleMs after they are, a window
 // coming up from minimized once it is seen up (kUpSettleMs, at most kUpWaitMs). A closed window's picture fades
 // in kGoneMs, the rest glide together in kGlideMs. An app that asks before closing (a save dialog) is shown after
@@ -183,8 +185,10 @@ void WindowOverview::Show()
     MONITORINFO mi{sizeof(mi)};
     if (!GetMonitorInfoW(monitor, &mi))
         return;
+    // The whole screen, to its last row: a pixel short, that row showed the screen under the layer, a line along
+    // its edge. Windows takes it for a full-screen app the while (it holds its notifications back): it is up for
+    // moments only, not as Stage Manager's layer is (stage_layout.cpp); WuYou's bars do not count their own.
     screen_ = mi.rcMonitor;
-    --screen_.bottom; // not the whole screen: Windows would take it for a full-screen app (stage_layout.cpp)
     const HWND fg = GetForegroundWindow();
     front_ = fg ? GetAncestor(fg, GA_ROOTOWNER) : nullptr;
     tiles_.clear();
@@ -449,7 +453,7 @@ D2D1_RECT_F WindowOverview::Slot(const Tile& t, double now) const
 {
     if (t.slotAt <= 0)
         return t.slot;
-    return Between(t.slotFrom, t.slot, motion::EaseOut(float((now - t.slotAt) / kGlideMs)));
+    return Between(t.slotFrom, t.slot, motion::EaseOut(float((now - t.slotAt) / (kGlideMs * pace_))));
 }
 
 void WindowOverview::PushThumb(HTHUMBNAIL thumb, const Tile& t, D2D1_RECT_F r, float opacity) const
@@ -485,9 +489,25 @@ void WindowOverview::Paint(Canvas& c)
     if (grabbed_ && caught_)
         p_ = want, v_ = 0; // where the fingers have it
     else if (!grabbed_)
-        kSpread.Step(p_, v_, target, dt);
+        motion::Spring{kSpread.response * pace_, kSpread.damping}.Step(p_, v_, target, dt); // overviewSpeed
     // Held, a frame on every refresh: the fingers may move.
     bool moving = grabbed_ || !motion::Spring::AtRest(p_, v_, target);
+    // The last px of the way at once: a picture all but at its size is drawn scaled, its text soft, for as long
+    // as the spring takes over them, and the window (to the px) came after a blur. Once the one that goes
+    // furthest is within kSnapPx of its end, the spring slow by then, all are there.
+    if (moving && !grabbed_ && revealed_) {
+        float span = 0; // DIP
+        for (const Tile& t : tiles_) {
+            if (!t.flies)
+                continue;
+            const D2D1_RECT_F slot = Slot(t, now);
+            span = std::max({span, std::fabs(t.home.left - slot.left), std::fabs(t.home.top - slot.top), std::fabs(t.home.right - slot.right),
+                             std::fabs(t.home.bottom - slot.bottom)});
+        }
+        span *= c.scale;
+        if (std::fabs(p_ - target) * span < kSnapPx && std::fabs(v_) * span < kSnapPxPerSecond)
+            moving = false;
+    }
     if (!moving && !grabbed_) {
         p_ = target;
         v_ = 0;
@@ -508,7 +528,7 @@ void WindowOverview::Paint(Canvas& c)
         Tile& t = tiles_[i];
         const float lift = t.hover.Step(phase_ == Phase::Open && int(i) == selected_ && !t.gone, now);
         t.close.Step(phase_ == Phase::Open && int(i) == hover_ && hoverClose_, now);
-        busy = busy || t.hover.moving || t.close.moving || (t.slotAt > 0 && now - t.slotAt < kGlideMs);
+        busy = busy || t.hover.moving || t.close.moving || (t.slotAt > 0 && now - t.slotAt < kGlideMs * pace_);
         const D2D1_RECT_F slot = Scaled(Slot(t, now), 1 + kLift * lift);
         float opacity = 1;
         D2D1_RECT_F r;
@@ -520,14 +540,14 @@ void WindowOverview::Paint(Canvas& c)
             opacity = e;
         }
         if (t.gone) {
-            const float f = float(std::clamp((now - t.goneAt) / kGoneMs, 0.0, 1.0));
+            const float f = float(std::clamp((now - t.goneAt) / (kGoneMs * pace_), 0.0, 1.0));
             r = Scaled(r, 1 - 0.1f * f);
             opacity *= 1 - f;
             busy = busy || f < 1;
         }
         t.shown = r;
         t.opacity = opacity;
-        const bool travels = moving || t.gone || (t.slotAt > 0 && now - t.slotAt < kGlideMs);
+        const bool travels = moving || t.gone || (t.slotAt > 0 && now - t.slotAt < kGlideMs * pace_);
         if (!travels)
             t.rest = std::min(1.f, t.rest + dt * 1000 / kRingInMs);
         else
@@ -740,7 +760,7 @@ void WindowOverview::Refresh()
     }
     // Those faded out go for good (their pictures with them).
     for (auto it = tiles_.begin(); it != tiles_.end();) {
-        if (!it->gone || now - it->goneAt < kGoneMs) {
+        if (!it->gone || now - it->goneAt < kGoneMs * pace_) {
             ++it;
             continue;
         }
