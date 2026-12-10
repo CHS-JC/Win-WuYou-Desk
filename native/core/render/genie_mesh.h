@@ -59,6 +59,17 @@ inline GenieTiming GenieTimingForSpeed(std::wstring_view speed)
     return {560.0, 160.0};
 }
 
+// genieQuality: whether the genie keeps its pictures of windows sharp (whole, at the screen's resolution).
+// "auto" is sharp on a PC with no battery (a desktop: memory to spare, a large screen) and efficient on one with.
+inline bool GenieSharpFor(std::wstring_view quality, bool hasBattery)
+{
+    if (quality == L"sharp")
+        return true;
+    if (quality == L"efficient")
+        return false;
+    return !hasBattery;
+}
+
 // Vertex layout matching shaders/genie.hlsl VSIn (32 bytes, 16-byte aligned).
 struct GenieVertex {
     float x = 0.0f;            // NDC (-1..1, screen-top = +1)

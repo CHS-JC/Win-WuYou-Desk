@@ -281,7 +281,7 @@ try {
 
     $shell = New-Object -ComObject WScript.Shell
     $programs = [Environment]::GetFolderPath('Programs')
-    foreach ($name in @('Atrium.lnk', 'Atrium.Core.lnk')) {
+    foreach ($name in @('WuYou.lnk', 'Atrium.lnk', 'Atrium.Core.lnk')) {
         $shortcut = Join-Path $programs $name
         if (Test-Path -LiteralPath $shortcut) {
             $target = $shell.CreateShortcut($shortcut).TargetPath

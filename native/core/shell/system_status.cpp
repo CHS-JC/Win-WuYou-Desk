@@ -622,7 +622,7 @@ std::optional<Notice> BuildPowerActionNotice(PowerAction action, PowerActionStat
         return std::nullopt;
     Notice notice;
     notice.source = L"atrium";
-    notice.app = L"Atrium";
+    notice.app = L"WuYou";
     notice.unread = false;
     switch (status) {
     case PowerActionStatus::Cancelled:

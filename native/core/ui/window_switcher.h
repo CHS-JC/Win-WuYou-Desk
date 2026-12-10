@@ -1,10 +1,10 @@
 // Alt+Tab, Atrium's (SwitchKey, altTabSwitcher). The open windows, most recently used first, in a piece of
 // glass in the middle of the screen: each one as it looks (a DWM thumbnail; minimized, as it last looked;
 // with none from DWM, the picture the genie or Stage Manager kept of it) under its app's icon and title. The
-// choice is a plate that glides from card to card; resting on one peeks at its window (windowPeek). Letting
-// Alt go, the chosen window's picture grows from its card to the window's place, the window comes to the
-// front under it and the picture goes; a minimized one too (it comes up under its picture, Windows' own
-// animation off), never out of the Dock. A quick Alt+Tab shows no glass: the window comes to the front at
+// choice is a plate that glides from card to card; resting on one shows nothing (no peek): only letting Alt
+// go switches. Then the chosen window's picture grows from its card to the window's place, the window comes
+// to the front under it and the picture goes; a minimized one too (it comes up under its picture, Windows'
+// own animation off), never out of the Dock. A quick Alt+Tab shows no glass: the window comes to the front at
 // once, and the one that was in front fades away over it instead of vanishing; a minimized one grows into its
 // place out of nothing.
 #pragma once
@@ -14,7 +14,6 @@
 #include "shell/switch_key.h"
 #include "ui/surface.h"
 #include "ui/switcher_layout.h"
-#include "ui/window_peek.h"
 #include "ui/window_snapshot.h"
 
 #include <dwmapi.h>
@@ -43,7 +42,6 @@ public:
 
     void Command(SwitchCommand command); // SwitchKey's, UI thread
     void Foreground(HWND window);        // a window came to the front: first in the order
-    void SetPeek(bool on);
     void Stop(); // Alt+Tab given back to Windows: an open switcher goes, nothing switched
     // The windows as Alt+Tab lists them, the one in front first, then those most recently in front (Win+Tab's
     // overview shows them in this order); `name` is each one's title.
@@ -125,7 +123,6 @@ private:
     static void Raise(HWND window);
 
     Surface glass_, layer_;
-    WindowPeek peek_;
     std::function<std::vector<SwitchWindow>()> windows_;
     std::function<IconImage(const std::wstring&, int)> icon_;
     std::function<std::shared_ptr<const WindowPicture>(HWND)> pictures_;
@@ -136,7 +133,7 @@ private:
     std::vector<Card> cards_;
     size_t chosen_ = 0;
     HWND front_ = nullptr; // in front as switching began
-    bool active_ = false, shown_ = false, peekOn_ = true;
+    bool active_ = false, shown_ = false;
     double readyAt_ = 0; // the glass is out: the pictures come
     double shownAt_ = 0; // the glass was shown (the pictures come a moment after, should onReady not come)
     struct Plate {
@@ -149,7 +146,6 @@ private:
     D2D1_SIZE_F size_{};      // the glass, DIP
     RECT glassRect_{};        // the glass, screen px
     Flight flight_;
-    bool hidePeek_ = false; // the flight's picture is over its window's place: the peek may go
     RECT layerRect_{};
 };
 

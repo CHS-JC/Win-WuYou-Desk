@@ -797,6 +797,17 @@ TEST(GenieMeshTest, GenieCutoutPack)
     EXPECT_EQ(capped.rects[3], (std::array<float, 4>{310.0f, 10.0f, 400.0f, 100.0f})) << "cutout pack must cap at kMaxGenieCutouts";
 }
 
+TEST(GenieMeshTest, GenieQualityChoices)
+{
+    for (const bool battery : {false, true}) {
+        EXPECT_TRUE(atrium::GenieSharpFor(L"sharp", battery)) << "sharp is sharp on any PC";
+        EXPECT_FALSE(atrium::GenieSharpFor(L"efficient", battery)) << "efficient is never sharp";
+    }
+    EXPECT_TRUE(atrium::GenieSharpFor(L"auto", false)) << "auto is sharp on a desktop (no battery)";
+    EXPECT_FALSE(atrium::GenieSharpFor(L"auto", true)) << "auto is efficient on a laptop";
+    EXPECT_FALSE(atrium::GenieSharpFor(L"", true)) << "an unknown value is auto";
+}
+
 TEST(GenieMeshTest, GenieSpeedPresets)
 {
     const atrium::GenieTiming fastest = atrium::GenieTimingForSpeed(L"fastest");

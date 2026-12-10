@@ -123,6 +123,7 @@ internal sealed partial class BarSettings
             ["hideTaskbarKeepWindow"] = HideTaskbarKeepWindow,
             ["genieMinimize"] = GenieMinimize,
             ["genieSpeed"] = GenieSpeed,
+            ["genieQuality"] = GenieQuality,
             ["windowPeek"] = WindowPeek,
             ["altTabSwitcher"] = AltTabSwitcher,
             ["winTabOverview"] = WinTabOverview,
@@ -291,6 +292,7 @@ internal sealed partial class BarSettings
         s.HideTaskbarKeepWindow = Flag("hideTaskbarKeepWindow", f.HideTaskbarKeepWindow);
         s.GenieMinimize = Flag("genieMinimize", f.GenieMinimize);
         s.GenieSpeed = NormalizeGenieSpeed(Str("genieSpeed", f.GenieSpeed));
+        s.GenieQuality = NormalizeGenieQuality(Str("genieQuality", f.GenieQuality));
         s.WindowPeek = Flag("windowPeek", f.WindowPeek);
         s.AltTabSwitcher = Flag("altTabSwitcher", f.AltTabSwitcher);
         s.WinTabOverview = Flag("winTabOverview", f.WinTabOverview);

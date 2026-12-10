@@ -120,6 +120,7 @@
     "hideTaskbarKeepWindow": {"type": "bool", "default": false},
     "genieMinimize": {"type": "bool", "default": false},
     "genieSpeed": {"type": "enum", "default": "normal", "values": ["fastest", "fast", "normal", "slow"], "fallback": "normal"},
+    "genieQuality": {"type": "enum", "default": "auto", "values": ["auto", "efficient", "sharp"], "fallback": "auto"},
     "windowPeek": {"type": "bool", "default": true},
     "altTabSwitcher": {"type": "bool", "default": true},
     "winTabOverview": {"type": "bool", "default": true},

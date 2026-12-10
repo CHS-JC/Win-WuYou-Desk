@@ -137,6 +137,8 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"genieMinimize", s.genieMinimize);
     if (o.HasKey(L"genieSpeed") && o.GetNamedValue(L"genieSpeed").ValueType() == json::JsonValueType::String)
         s.genieSpeed = std::wstring(o.GetNamedString(L"genieSpeed"));
+    if (o.HasKey(L"genieQuality") && o.GetNamedValue(L"genieQuality").ValueType() == json::JsonValueType::String)
+        s.genieQuality = std::wstring(o.GetNamedString(L"genieQuality"));
     flag(L"windowPeek", s.windowPeek);
     flag(L"altTabSwitcher", s.altTabSwitcher);
     flag(L"winTabOverview", s.winTabOverview);
@@ -454,6 +456,7 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"hideTaskbarKeepWindow", s.hideTaskbarKeepWindow);
     flag(L"genieMinimize", s.genieMinimize);
     str(L"genieSpeed", s.genieSpeed);
+    str(L"genieQuality", s.genieQuality);
     flag(L"windowPeek", s.windowPeek);
     flag(L"altTabSwitcher", s.altTabSwitcher);
     flag(L"winTabOverview", s.winTabOverview);
@@ -562,6 +565,8 @@ void Settings::Clamp()
     NormalizeWidgetSettings(*this);
     if (genieSpeed != L"fastest" && genieSpeed != L"fast" && genieSpeed != L"slow")
         genieSpeed = L"normal";
+    if (genieQuality != L"efficient" && genieQuality != L"sharp")
+        genieQuality = L"auto";
     if (nowPlayingMotion != L"off" && nowPlayingMotion != L"subtle" && nowPlayingMotion != L"vivid")
         nowPlayingMotion = L"normal";
     if (launchpadMaterial != L"tint")

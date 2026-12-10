@@ -614,7 +614,7 @@ void MenuBar::Layout()
         items_.push_back({std::wstring(L"#") + id, x, x + tw});
         x += tw;
     };
-    title(L"atrium", L"Atrium", true);
+    title(L"atrium", L"WuYou", true);
     title(L"settings", Tr(L"Settings"), false);
     title(L"files", Tr(L"Files"), false);
     // The entries from the right end leftwards: the reverse of kMenuBarItems' order, then the kept apps.
@@ -730,7 +730,7 @@ void MenuBar::PaintEntry(Canvas& c, const Item& it, D2D1_COLOR_F ink)
     if (it.key.starts_with(L"#app:"))
         PaintApp(c, std::stoul(it.key.substr(5)), cx, mid);
     else if (it.key == L"#atrium") // where macOS has its apple: the name, in bold
-        c.Text(L"Atrium", all, kTextPx, ink, DWRITE_FONT_WEIGHT_SEMI_BOLD, 1);
+        c.Text(L"WuYou", all, kTextPx, ink, DWRITE_FONT_WEIGHT_SEMI_BOLD, 1);
     else if (it.key == L"#settings")
         c.Text(Tr(L"Settings"), all, kTextPx, ink, DWRITE_FONT_WEIGHT_NORMAL, 1);
     else if (it.key == L"#files")

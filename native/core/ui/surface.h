@@ -27,6 +27,7 @@
 #include <span>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 namespace atrium {
@@ -154,6 +155,7 @@ public:
 private:
     ID2D1Bitmap* Bitmap(const std::wstring& key, const IconImage& image); // cached under key
     IDWriteTextFormat* Format(float px, DWRITE_FONT_WEIGHT w, bool glyph, int align, bool wrap);
+    IDWriteTextLayout* Layout(const std::wstring& s, IDWriteTextFormat* f, float width, float height); // px, kept
     D2D1_COLOR_F InkAt(D2D1_RECT_F r, D2D1_COLOR_F c, D2D1_COLOR_F& haloInk) const; // c, and its halo, for what is under r
     ID2D1SolidColorBrush* Brush(D2D1_COLOR_F c);
     Surface& s_;
@@ -287,7 +289,7 @@ private:
     double paintMs_ = 0;
     // An animation's frames, logged when it ends (smoothness checks).
     struct Burst {
-        double start = 0, last = 0, maxGap = 0, maxPaint = 0;
+        double start = 0, last = 0, maxGap = 0, maxPaint = 0, sumPaint = 0;
         int frames = 0;
     } burst_;
     double shownMs_ = 0;
@@ -338,6 +340,9 @@ private:
     D2D1_RECT_F roundedMaskRect_{};
     float roundedMaskRadius_ = 0;
     std::map<std::tuple<int, int, bool, int, bool>, winrt::com_ptr<IDWriteTextFormat>> formats_;
+    // Text laid out once (Canvas::Layout): a layout made on every frame shaped each line of an animation anew
+    // (a window's title in Chinese, through font fallback, on every frame of Win+Tab).
+    std::unordered_map<std::wstring, winrt::com_ptr<IDWriteTextLayout>> layouts_;
     std::map<std::wstring, winrt::com_ptr<ID2D1Bitmap>> bitmaps_;
 };
 

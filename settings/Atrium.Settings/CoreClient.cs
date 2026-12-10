@@ -278,7 +278,7 @@ internal sealed partial class CoreClient : IDisposable
                 if (wrongLocation)
                 {
                     _connectionLost = true;
-                    ConnectionError = Loc.T("Atrium is running from another location; the core in this folder was not connected.");
+                    ConnectionError = Loc.T("WuYou is running from another location; the core in this folder was not connected.");
                 }
                 return false;
             }
@@ -435,12 +435,12 @@ internal sealed partial class CoreClient : IDisposable
         string defaultNote = Loc.T("Manage elevated apps in Stage Manager, previews and tray. Prompts UAC; Explorer cannot drag onto an elevated taskbar.");
         bool enabled = hasCoreExe && !coreChanging;
         if (!connected)
-            return new(Loc.T("Atrium is not running"), defaultNote, Loc.T("Start as administrator"), AdminCardAction.StartAsAdmin, true, enabled);
+            return new(Loc.T("WuYou is not running"), defaultNote, Loc.T("Start as administrator"), AdminCardAction.StartAsAdmin, true, enabled);
         if (!privilege.Elevated)
             return new(Loc.T("Running as standard user"), defaultNote, Loc.T("Restart as administrator"), AdminCardAction.RestartAsAdmin, true, enabled);
         if (privilege.CanDeElevate)
             return new(Loc.T("Running as administrator"), defaultNote, Loc.T("Restart as standard user"), AdminCardAction.RestartAsStandard, true, enabled);
-        string unifiedNote = Loc.T("Your current Windows account or UAC policy runs apps elevated by default, so Atrium cannot restart as a standard user.");
+        string unifiedNote = Loc.T("Your current Windows account or UAC policy runs apps elevated by default, so WuYou cannot restart as a standard user.");
         return new(Loc.T("Running as administrator"), unifiedNote, null, AdminCardAction.None, false, false);
     }
 
@@ -515,7 +515,7 @@ internal sealed partial class CoreClient : IDisposable
                 if (!sentQuit && Connected) sentQuit = await QuitCoreAsync();
                 Disconnect();
                 if (sentQuit && !await WaitForCoreStopAsync(oldProc, oldPid, 8000, ct))
-                    return new(false, false, Loc.T("Atrium has not quit yet. Try again later."));
+                    return new(false, false, Loc.T("WuYou has not quit yet. Try again later."));
                 using var launched = Process.Start(CoreStartInfo(exe, replace: true));
             }
             else
@@ -524,7 +524,7 @@ internal sealed partial class CoreClient : IDisposable
                 if (r?["ok"] is not JsonValue okv || !okv.TryGetValue(out bool ok) || !ok)
                 {
                     return new(false, false, ParseNonEmptyString(r?["error"]) == "cannot_deelevate"
-                        ? Loc.T("Atrium cannot restart as a standard user under the current Windows account or UAC policy.")
+                        ? Loc.T("WuYou cannot restart as a standard user under the current Windows account or UAC policy.")
                         : Loc.T("Could not restart as standard user"));
                 }
                 Disconnect();
@@ -541,7 +541,7 @@ internal sealed partial class CoreClient : IDisposable
                 }
                 await Task.Delay(150, ct);
             }
-            return new(false, false, Loc.T("Atrium restarted, but the settings window could not reconnect yet. Check the status indicator."));
+            return new(false, false, Loc.T("WuYou restarted, but the settings window could not reconnect yet. Check the status indicator."));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return new(false, false); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
@@ -557,7 +557,7 @@ internal sealed partial class CoreClient : IDisposable
     public async Task<string?> AddWidgetAsync(string kind, string size)
     {
         var r = await RequestAsync(new JsonObject { ["op"] = "add-widget", ["kind"] = kind, ["size"] = size });
-        if (r == null) return Loc.T("Atrium is not running");
+        if (r == null) return Loc.T("WuYou is not running");
         return r["op"]?.GetValue<string>() == "ok" ? null : r["message"]?.GetValue<string>() ?? "error";
     }
 
@@ -682,8 +682,8 @@ internal sealed partial class CoreClient : IDisposable
 
     private static string FormatPersistenceError(string key, object?[] args) => key switch
     {
-        "Could not save {0}: settings file uses a newer format version (v{1} > v{2}). Update Atrium before saving." =>
-            Loc.F("Could not save {0}: settings file uses a newer format version (v{1} > v{2}). Update Atrium before saving.", args),
+        "Could not save {0}: settings file uses a newer format version (v{1} > v{2}). Update WuYou before saving." =>
+            Loc.F("Could not save {0}: settings file uses a newer format version (v{1} > v{2}). Update WuYou before saving.", args),
         "Could not back up corrupt settings file {0} before saving; original file was kept." =>
             Loc.F("Could not back up corrupt settings file {0} before saving; original file was kept.", args),
         _ => string.Format(System.Globalization.CultureInfo.InvariantCulture, key, args),
@@ -714,7 +714,7 @@ internal sealed partial class CoreClient : IDisposable
             else
             {
                 if (run.GetValue("Atrium") is string owner && !string.Equals(owner, command, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException(Loc.T("That startup entry belongs to Atrium in another location"));
+                    throw new IOException(Loc.T("That startup entry belongs to WuYou in another location"));
                 RemoveLogonTask(exe, strictOwner: true);
                 run.DeleteValue("Atrium", throwOnMissingValue: false);
             }
@@ -751,7 +751,7 @@ internal sealed partial class CoreClient : IDisposable
             definition = service.NewTask(0);
             registrationInfo = definition.RegistrationInfo;
             registrationInfo.Author = "Atrium";
-            registrationInfo.Description = "Start Atrium when you sign in to Windows.";
+            registrationInfo.Description = "Start WuYou when you sign in to Windows.";
             principal = definition.Principal;
             principal.UserId = sid;
             principal.LogonType = 3; // TASK_LOGON_INTERACTIVE_TOKEN
@@ -808,7 +808,7 @@ internal sealed partial class CoreClient : IDisposable
                 action = actions.Item(1);
                 string? command = (action.Path as string)?.Trim('"');
                 if (!string.Equals(command, exe, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException(Loc.T("That startup entry belongs to Atrium in another location"));
+                    throw new IOException(Loc.T("That startup entry belongs to WuYou in another location"));
             }
             folder.DeleteTask(name, 0);
         }

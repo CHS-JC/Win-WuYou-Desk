@@ -329,7 +329,7 @@ static class Stub {
     if (!$zipToExtract) {
         $cmakeText = Get-Content -LiteralPath (Join-Path $project 'native\CMakeLists.txt') -Raw
         if ($cmakeText -match 'VERSION\s+(\d+\.\d+\.\d+)') {
-            $distZip = Join-Path $project ("dist\Atrium-{0}-win-x64.zip" -f $Matches[1])
+            $distZip = Join-Path $project ("dist\WuYou-{0}-win-x64.zip" -f $Matches[1])
             if (Test-Path -LiteralPath $distZip -PathType Leaf) {
                 $za = [IO.Compression.ZipFile]::OpenRead($distZip)
                 try {

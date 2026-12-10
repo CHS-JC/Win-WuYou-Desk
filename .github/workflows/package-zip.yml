@@ -32,7 +32,7 @@ jobs:
       - name: Check the package
         shell: pwsh
         run: |
-          $zips = @(Get-ChildItem -LiteralPath dist -Filter 'Atrium-*-win-x64.zip')
+          $zips = @(Get-ChildItem -LiteralPath dist -Filter 'WuYou-*-win-x64.zip')
           if ($zips.Count -ne 1) { throw "Expected 1 package zip in dist/, found $($zips.Count)." }
           ./tools/tests/verify-package.tests.ps1 -CandidateZipPath $zips[0].FullName -RequireRealPackage
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -41,6 +41,6 @@ jobs:
       - if: always() && steps.build.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Atrium-win-x64-motion-continuity
+          name: WuYou-win-x64-motion-continuity
           path: dist/*.zip
           if-no-files-found: error

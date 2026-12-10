@@ -335,7 +335,7 @@ void UpdateChecker::NotifyPrepared(const std::function<bool(std::optional<Notice
         Notice notice;
         notice.source = L"atrium-update";
         notice.externalId = 1; // one current update card, independent of ordinary notices
-        notice.app = L"Atrium";
+        notice.app = L"WuYou";
         notice.title = Tr(L"Update ready");
         notice.body = TrFormat(L"%s has been downloaded. Restart from About to install it.", tag.c_str());
         notice.action = L"settings:updates";
