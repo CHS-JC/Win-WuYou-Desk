@@ -32,7 +32,9 @@ constexpr UINT kWatchMs = 300, kNearWatchMs = 50, kStateMs = 16, kFreshMs = 180,
 constexpr ULONGLONG kDrawnMs = 350, kNearMs = 1000, kBandMs = 4000, kReprobeMs = 2000;
 constexpr unsigned kMaxBackoff = 5; // a picture that will not come is asked for again after 350 ms, 700 ms ... 11 s
 constexpr DWORD kGateWaitMs = 150; // the longest a release waits for the cover (Windows' limit for the hook is 300 ms or more)
-constexpr double kGateGraceMs = 400; // a covered window still up this long after its flight began did not go down
+// A covered window still up this long after its flight began did not go down. An app acting on its button a
+// while after the click (one whose title bar is its own, as File Explorer's, busy) has time to.
+constexpr double kGateGraceMs = 650;
 constexpr double kDeferredCoverMs = 45; // a release waits this long for the picture asked for at its press, then the one at hand covers
 constexpr double kDeferredLateMs = 75;  // later than this, the cover would not show before the gate lets the release go
 constexpr double kRiseLingerMs = 450; // the bar stays up this long after a window has landed in it (or come out)
@@ -178,6 +180,18 @@ bool PressedOn(HWND window, POINT pt)
 {
     const HWND under = WindowFromPoint(pt);
     return window && under && GetAncestor(under, GA_ROOTOWNER) == window;
+}
+
+bool SameSize(const RECT& a, const RECT& b);
+
+// `pt` (screen px) inside `button`, a caption button given in px from the top right of `probed`, the frame it
+// was found at: the window `frame` now, of the same size (moved since: the button with it).
+bool InButton(const RECT& button, const RECT& probed, const RECT& frame, POINT pt)
+{
+    if (IsRectEmpty(&button) || !SameSize(probed, frame))
+        return false;
+    const LONG x = pt.x - frame.right, y = pt.y - frame.top;
+    return x >= button.left && x < button.right && y >= button.top && y < button.bottom;
 }
 
 bool SameSize(const RECT& a, const RECT& b)
@@ -980,20 +994,29 @@ void GenieMinimize::ProbeButtons(HWND window, PictureMeta& meta)
     meta.probed = meta.frame;
     meta.probedAt = GetTickCount64();
     meta.hitButtons = false;
+    meta.minButton = RECT{};
     const float s = float(GetDpiForWindow(window)) / 96.f;
     const LONG y = meta.frame.top + LONG(12 * s);
     std::array<int, 3> hits{HTNOWHERE, HTNOWHERE, HTNOWHERE};
-    size_t i = 0;
-    for (const float dx : {23.f, 69.f, 115.f}) {
-        hits[i] = CaptionHit(window, POINT{meta.frame.right - LONG(dx * s), y});
-        if (CaptionButton(hits[i++])) {
-            meta.hitButtons = true;
+    constexpr std::array<float, 3> kAt{23.f, 69.f, 115.f};
+    // On to the minimize button, wherever it is among them (it is remembered: OnMinButton); not past one that
+    // does not answer (a busy app, each ask a moment of this thread's).
+    for (size_t i = 0; i < kAt.size(); ++i) {
+        hits[i] = CaptionHit(window, POINT{meta.frame.right - LONG(kAt[i] * s), y});
+        if (hits[i] == HTMINBUTTON) {
+            // Its middle 40 DIP across and the top 28 DIP down: on it, however tall the app's caption is.
+            meta.minButton = RECT{-LONG((kAt[i] + 20) * s), 0, -LONG((kAt[i] - 20) * s), LONG(28 * s)};
             break;
         }
+        if (hits[i] == HTNOWHERE)
+            break;
     }
+    // The gate only where it knows the minimize button: one whose close and maximize answered, its minimize not
+    // (File Explorer's, at times), was gated and never poured; held at its buttons, it is.
+    meta.hitButtons = !IsRectEmpty(&meta.minButton);
     // Once for each size it takes: an app whose buttons the gate cannot tell is covered only where it is held.
     if (!meta.hitButtons && resized)
-        Log(L"genie: %p's caption buttons do not answer (%d %d %d): held at them instead", window, hits[0], hits[1], hits[2]);
+        Log(L"genie: %p's minimize button does not answer (%d %d %d): held at its buttons instead", window, hits[0], hits[1], hits[2]);
 }
 
 void GenieMinimize::SetGate(HWND window, const RECT& zone)
@@ -1071,12 +1094,34 @@ bool GenieMinimize::PictureFits(HWND window)
         return false;
     if (!sharp_)
         return true;
-    // Sharp: a picture made smaller (before it was sharp) is taken again whole.
+    // Sharp: a picture made smaller (before it was sharp) is taken again whole. One a few px short of the frame
+    // (as Windows.Graphics.Capture gives some windows) is whole.
     const LONG side = std::max(e->frame.right - e->frame.left, e->frame.bottom - e->frame.top);
-    return std::max(e->picture->width, e->picture->height) + 2 >= std::min<LONG>(side, LargeMax(window));
+    return float(std::max(e->picture->width, e->picture->height)) >= 0.97f * float(std::min<LONG>(side, LargeMax(window)));
 }
 
 int GenieMinimize::LargeMax(HWND h) const { return LargePictureMax(h, sharp_); }
+
+bool GenieMinimize::OnMinButton(HWND window, POINT pt, int live)
+{
+    if (live == HTMINBUTTON)
+        return true;
+    if (live == HTMAXBUTTON || live == HTCLOSE)
+        return false;
+    const auto meta = pictureMeta_.find(window);
+    if (meta == pictureMeta_.end() || !InButton(meta->second.minButton, meta->second.probed, Frame(window), pt))
+        return false;
+    Log(L"genie: %p's minimize button by where it is (it said %d)", window, live);
+    return true;
+}
+
+bool GenieMinimize::ReleasedOnMin(HWND window, POINT pt)
+{
+    const auto meta = pictureMeta_.find(window);
+    if (meta != pictureMeta_.end() && InButton(meta->second.minButton, meta->second.probed, Frame(window), pt))
+        return true;
+    return OnMinButton(window, pt, CaptionHit(window, pt));
+}
 
 void GenieMinimize::SetSharp(bool sharp)
 {
@@ -1093,7 +1138,19 @@ void GenieMinimize::SetSharp(bool sharp)
 void GenieMinimize::OnPress(POINT pt)
 {
     pressPictureMs_ = 0;
-    pressHit_ = enabled_ && PressedOn(gateWindow_, pt) ? CaptionHit(gateWindow_, pt) : HTNOWHERE;
+    const bool on = enabled_ && PressedOn(gateWindow_, pt);
+    pressHit_ = on ? CaptionHit(gateWindow_, pt) : HTNOWHERE;
+    if (on && pressHit_ != HTMINBUTTON && OnMinButton(gateWindow_, pt, pressHit_))
+        pressHit_ = HTMINBUTTON;
+    if (!on && enabled_ && gateWindow_)
+        if (const auto meta = pictureMeta_.find(gateWindow_);
+            meta != pictureMeta_.end() && InButton(meta->second.minButton, meta->second.probed, Frame(gateWindow_), pt)) {
+            const HWND under = WindowFromPoint(pt);
+            wchar_t cls[64] = {};
+            if (under)
+                GetClassNameW(under, cls, int(std::size(cls)));
+            Log(L"genie: a press on %p's minimize button went to %p (%s), another window over it", gateWindow_, under, cls[0] ? cls : L"?");
+        }
     if (pressHit_ == HTMINBUTTON && HandedOff(gateWindow_))
         PrimeHanded(gateWindow_);
     const auto meta = pressHit_ == HTMINBUTTON && !HandedOff(gateWindow_) ? pictureMeta_.find(gateWindow_) : pictureMeta_.end();
@@ -1119,14 +1176,14 @@ void GenieMinimize::OnRelease(uint32_t seq, POINT pt, bool late)
     int pressed = std::exchange(pressHit_, HTNOWHERE);
     if (HandedOff(window)) {
         if (late)
-            pressed = enabled_ && PressedOn(window, pt) ? CaptionHit(window, pt) : HTNOWHERE;
-        if (enabled_ && pressed == HTMINBUTTON && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) && CaptionHit(window, pt) == HTMINBUTTON &&
+            pressed = enabled_ && PressedOn(window, pt) && OnMinButton(window, pt, CaptionHit(window, pt)) ? HTMINBUTTON : HTNOWHERE;
+        if (enabled_ && pressed == HTMINBUTTON && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) && ReleasedOnMin(window, pt) &&
             handOff_(window, [this, seq] { OpenGate(seq); }))
             return;
         return OpenGate(seq);
     }
     if (late) { // pressed before the gate was on it (OnPress did not see it): its picture kept from behind covers it
-        pressed = enabled_ && PressedOn(window, pt) ? CaptionHit(window, pt) : HTNOWHERE;
+        pressed = enabled_ && PressedOn(window, pt) && OnMinButton(window, pt, CaptionHit(window, pt)) ? HTMINBUTTON : HTNOWHERE;
         pressPictureMs_ = 0;
         if (pressed == HTMINBUTTON) {
             Log(L"genie: %p minimize button pressed from behind", window);
@@ -1139,9 +1196,17 @@ void GenieMinimize::OnRelease(uint32_t seq, POINT pt, bool late)
             }
         }
     }
-    if (!enabled_ || !hardwareHost_ || !window || pending_ || pressed != HTMINBUTTON || !IsWindow(window) || IsIconic(window) ||
-        HasActiveHardwareMinimize(window) || !PressedOn(window, pt) || CaptionHit(window, pt) != HTMINBUTTON || !target_ || !target_(window))
+    if (pressed != HTMINBUTTON)
         return OpenGate(seq);
+    const bool up = window && IsWindow(window) && !IsIconic(window), on = up && PressedOn(window, pt) && ReleasedOnMin(window, pt);
+    const bool icon = target_ && target_(window).has_value();
+    if (!enabled_ || !hardwareHost_ || !up || pending_ || HasActiveHardwareMinimize(window) || !on || !icon) {
+        // Why a click on the minimize button is not poured (core.log).
+        if (enabled_)
+            Log(L"genie: %p minimize button released, not covered (layer %d, up %d, busy %d, on it %d, icon %d)", window, hardwareHost_ != nullptr, up,
+                pending_ != nullptr || (up && HasActiveHardwareMinimize(window)), on, icon);
+        return OpenGate(seq);
+    }
     // The picture asked for at the press is on its way: a moment for it (RunDeferredCover as it comes, or
     // kDeferTimer), then the one at hand covers the window.
     if (std::exchange(pressPictureMs_, 0.0) > ClockMs() - 400) {
@@ -1246,8 +1311,11 @@ void GenieMinimize::Minimizing(HWND window)
     // for this moment, and flies now that the window has gone.
     if (HasActiveHardwareMinimize(window)) {
         for (HardwareFlight& f : hwFlights_)
-            if (f.window == window && !f.isRestore)
+            if (f.window == window && !f.isRestore) {
+                if (f.gated && !f.confirmed)
+                    Log(L"genie: %p went down %.0f ms after its picture was put over it", window, ClockMs() - f.launchedMs);
                 f.confirmed = true;
+            }
         if (const auto meta = pictureMeta_.find(window); meta != pictureMeta_.end())
             meta->second.poured = true; // its picture stays for its restore
         stateMachine_.NotifyWindowDown(window, ClockMs());
@@ -1600,10 +1668,11 @@ void GenieMinimize::TickHardwareFlights(double nowMs)
         const bool up = IsWindow(hf.window) && IsWindowVisible(hf.window) && !IsIconic(hf.window) && !IsWindowCloaked(hf.window);
         if (!up) {
             hf.confirmed = true;
+            Log(L"genie: %p went down %.0f ms after its picture was put over it (seen down)", hf.window, nowMs - hf.launchedMs);
             stateMachine_.NotifyWindowDown(hf.window, nowMs);
         } else if (nowMs - hf.launchedMs >= kGateGraceMs) {
             hf.confirmed = true;
-            Log(L"genie: %p stayed up under its picture; the picture is taken away", hf.window);
+            Log(L"genie: %p stayed up under its picture %.0f ms; the picture is taken away", hf.window, nowMs - hf.launchedMs);
             stateMachine_.Cancel(hf.id);
         }
     }
