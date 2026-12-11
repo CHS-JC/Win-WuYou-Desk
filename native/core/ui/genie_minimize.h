@@ -207,7 +207,10 @@ private:
         bool poured = false; // went down into its icon (else it went down another way: Windows animated it)
         RECT probed{};       // the frame its caption buttons were hit-tested at (ProbeButtons)
         ULONGLONG probedAt = 0;
-        bool hitButtons = false; // its caption buttons answer WM_NCHITTEST (HTMINBUTTON...): the gate knows its minimize
+        bool hitButtons = false; // its minimize button answers WM_NCHITTEST (HTMINBUTTON): the gate knows it (minButton)
+        // Its minimize button as the probe found it, px from the frame's top right (left and right below 0):
+        // empty if none answered so. A press there counts as on it when the app is slow to say (File Explorer).
+        RECT minButton{};
         ULONGLONG resizedAt = 0; // its size last changed (a picture waits until it has settled)
         unsigned tries = 0;      // pictures asked for in a row without one of its size coming
         uint64_t shrunkFrom = 0; // the picture (pictureId) last looked at for keeping smaller (Watch)
@@ -313,6 +316,12 @@ private:
     bool CoverForRelease(HWND window, uint32_t seq); // its picture over it, the release let go once it shows
     void RunDeferredCover();                     // the picture asked for at the press came (or kDeferTimer: not in time)
     bool PictureFits(HWND window);               // a picture of `window` at hand, of its size now
+    // `pt` is on `window`'s minimize button: as it says (`live`, CaptionHit), or, where it gives no other
+    // caption button (no answer in time, or one from the wrong window of its own), where the probe found it.
+    bool OnMinButton(HWND window, POINT pt, int live);
+    // A release at `pt` after a press on the minimize button is on it too (Windows minimizes only then): where
+    // the probe found it, not asked again (the release waits on this); else as the app says.
+    bool ReleasedOnMin(HWND window, POINT pt);
     void OpenGate(uint32_t seq) const;
     void ProbeButtons(HWND window, PictureMeta& meta);
     void HandOffGate(HWND window, PictureMeta& meta, bool settled, ULONGLONG now);
