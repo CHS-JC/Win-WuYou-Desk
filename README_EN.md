@@ -58,7 +58,7 @@ The glass bends what is behind it, with a touch of highlight and dispersion at t
 - Drag pinned apps to reorder them. When the app in front goes full screen or maximised, the bar steps aside (or keep it up, or always hidden). While a game, video or anything else fills the whole screen, the pointer at the bottom edge does not bring the bar up, just like the Windows taskbar, so a full-screen game is never pushed back to the desktop. Optionally, Win + 1…9 open the bar's apps.
 - Multiple displays: dwell at the bottom edge of another monitor to summon the dock, or pin it to the primary display, a chosen display, or all displays. Under Displays in Settings, choose whether taskbar apps appear on all displays, the primary display plus the window's display, or only the window's display, and tune the cross-display dwell time.
 - Widgets and Stage Manager can each target a chosen display; if that display disconnects, they fall back to the primary display and return automatically when it reconnects.
-- Turn on the genie effect and a minimized window pours into its icon on the bar, bending as it goes, as on macOS; restored from the bar, it pours back out the same way.
+- A minimized window goes into its icon on the bar and comes back out of it: Windows' own minimize animation is pointed at Atrium's icon instead of the hidden system taskbar, at no extra GPU cost. Turn on the genie effect and it pours into the icon instead, bending as it goes, as on macOS; restored from the bar, it pours back out the same way.
 
 ### Menu bar
 

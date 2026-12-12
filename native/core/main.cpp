@@ -10,6 +10,7 @@
 #include "launch_args.h"
 #include "localization.h"
 #include "log.h"
+#include "memory_trim.h"
 #include "render/capture.h"
 #include "resource.h"
 #include "settings.h"
@@ -24,6 +25,7 @@
 #include <dbt.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <wtsapi32.h>
 
 #include <winrt/Windows.Foundation.h>
 
@@ -38,13 +40,13 @@ namespace {
 
 LRESULT CALLBACK HostProc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
-    if (g_app.tasks && g_app.tasks->HandleMessage(m, w, l))
-        return 0;
+    LRESULT result = 0;
+    if (g_app.tasks && g_app.tasks->HandleMessage(m, w, l, result))
+        return result;
     if (m == g_app.taskbarCreated && m != 0) {
         HandleTaskbarCreated();
         return 0;
     }
-    LRESULT result = 0;
     if (HandleUiAndStatusMessage(h, m, w, l, result))
         return result;
     if (HandleSystemAndLifecycleMessage(h, m, w, l, result))
@@ -91,6 +93,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     SetCurrentProcessExplicitAppUserModelID(kAppId);
     g_app.instance = instance;
     Log(L"core: starting");
+    LowerMemoryPriority();
     if (LowIntegrity())
         Log(L"core: running at low integrity (Atrium.exe has a Low label?): settings cannot be saved, the Windows key is left alone");
     RegisterApplication(ExeDir());
@@ -115,6 +118,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     AddTrayIcon();
     UpdateStatus();
     g_app.brightnessNotify = RegisterPowerSettingNotification(g_app.host, &kBrightnessSetting, DEVICE_NOTIFY_WINDOW_HANDLE);
+    // The screen off or the session locked: Atrium rests meanwhile (screen_state.h).
+    g_app.displayNotify = RegisterPowerSettingNotification(g_app.host, &kSessionDisplaySetting, DEVICE_NOTIFY_WINDOW_HANDLE);
+    g_app.sessionNotify = WTSRegisterSessionNotification(g_app.host, NOTIFY_FOR_THIS_SESSION) != FALSE;
     DEV_BROADCAST_DEVICEINTERFACE_W volumeInterface{sizeof(DEV_BROADCAST_DEVICEINTERFACE_W)};
     volumeInterface.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE;
     volumeInterface.dbcc_classguid = kVolumeInterface;

@@ -22,7 +22,7 @@ namespace atrium {
 
 namespace {
 
-TaskModel::WindowStep g_minimizing, g_restoring; // SetWindowSteps
+TaskModel::WindowStep g_minimizing, g_restoring, g_raising; // SetWindowSteps
 
 constexpr UINT_PTR kRestoreTimerId = 0xA702;
 constexpr UINT kRestorePollMs = 50, kRestoreWaitMs = 2000;
@@ -113,6 +113,13 @@ void TaskModel::Impl::BringToFront(HWND h, bool allowStep)
     if (allowStep && IsIconic(h) && g_restoring && g_restoring(h, [h] { Raise(h); }))
         return;
     Raise(h);
+}
+
+void TaskModel::Impl::FromIcon(HWND h) const
+{
+    if (IsWindowVisible(h) && !IsIconic(h) && h != ForegroundRoot() && g_raising && g_raising(h, [h] { Raise(h); }))
+        return;
+    BringToFront(h);
 }
 
 void TaskModel::Impl::DeferActivate(HWND h)
@@ -235,11 +242,22 @@ void TaskModel::Impl::Activate(const std::wstring& key, HMONITOR monitor)
         else if (inGroup && !IsIconic(w))
             Minimize(w);
         else
-            BringToFront(w);
+            FromIcon(w);
         return;
     }
-    // Windows are most-recently-active first: the last one is the next in turn.
-    BringToFront(inGroup ? windows.back() : windows.front());
+    // Several windows (two VS Code windows): one click, one window, as with one window. In front, the window
+    // in front goes into the icon and the others stay where they are (the next click sends the next).
+    // Behind other apps, the latest open one comes forward; all down, the latest comes back out of the icon.
+    // Windows are most-recently-active first.
+    if (inGroup) {
+        if (GameInFront(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST)))
+            Log(L"tasks: %p is a game in front: not minimized", fg);
+        else if (!IsIconic(fg))
+            Minimize(fg);
+        return;
+    }
+    const auto open = std::ranges::find_if(windows, [](HWND w) { return !IsIconic(w); });
+    FromIcon(open != windows.end() ? *open : windows.front());
 }
 
 std::vector<AppProcessIdentity> TaskModel::Impl::TerminationTargets(const std::wstring& key) const
@@ -353,10 +371,11 @@ void TaskModel::ActivateWindowDirect(HWND window)
         Impl::BringToFront(window, false);
 }
 
-void TaskModel::SetWindowSteps(WindowStep minimizing, WindowStep restoring)
+void TaskModel::SetWindowSteps(WindowStep minimizing, WindowStep restoring, WindowStep raising)
 {
     g_minimizing = std::move(minimizing);
     g_restoring = std::move(restoring);
+    g_raising = std::move(raising);
 }
 
 bool TaskModel::CloseWindow(HWND window)

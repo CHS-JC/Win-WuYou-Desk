@@ -133,7 +133,8 @@ TEST(GenieMeshTest, GenieMeshInvariants)
         }
     }
 
-    // Verify clipSignedPx sign flips cleanly across the Dock icon line on overlapped window.
+    // A window lying past the icon's line (a maximized one's bottom, under the Dock) is drawn whole at its
+    // start (a minimize's first frame, a restore's last), and nothing of it is cut until it slides in.
     atrium::GenieMeshInput overlap;
     overlap.fromRect = {300, 120, 900, 1070};
     overlap.toRect = {560, 1010, 620, 1060}; // icy = 1035
@@ -142,12 +143,77 @@ TEST(GenieMeshTest, GenieMeshInvariants)
     overlap.picHeight = 950;
     overlap.texWidth = 604;
     overlap.texHeight = 954;
-    overlap.t = 0.0f;
-    const atrium::GenieMeshOutput overlapMesh = atrium::BuildGenieMesh(overlap);
-    ASSERT_FALSE(overlapMesh.degenerate) << "overlapped mesh at t=0 must not be degenerate";
-    ASSERT_FALSE(overlapMesh.vertices.empty()) << "overlapped mesh must emit vertices";
-    EXPECT_GT(overlapMesh.vertices.front().clipSignedPx, 0.0f) << "top row must be >= 0 before Dock icon line";
-    EXPECT_LT(overlapMesh.vertices.back().clipSignedPx, 0.0f) << "bottom row past Dock icon line must be < 0 for SV_ClipDistance0";
+    for (int step = 0; step <= 8; ++step) {
+        overlap.t = 0.2f * static_cast<float>(step) / 8.0f;
+        const atrium::GenieMeshOutput mesh = atrium::BuildGenieMesh(overlap);
+        ASSERT_FALSE(mesh.degenerate) << "overlapped mesh must not be degenerate at t=" << overlap.t;
+        for (const atrium::GenieVertex& vtx : mesh.vertices)
+            EXPECT_GE(vtx.clipSignedPx, 0.0f) << "nothing of the picture is cut before it slides in, t=" << overlap.t;
+    }
+    // Then it pours into the icon: what has gone past its far edge is not drawn, its near edge going in last.
+    // Short of the icon nothing is squeezed flat (that left a wedge hanging in mid-air): its top is still out.
+    overlap.t = 0.9f;
+    const atrium::GenieMeshOutput late = atrium::BuildGenieMesh(overlap);
+    ASSERT_FALSE(late.degenerate);
+    EXPECT_NEAR(late.vertices.front().edgeV, 0.0f, 1e-5f) << "its near edge is still out of the icon";
+    EXPECT_LT(late.vertices.back().edgeV, 0.99f) << "its far part has gone in";
+    for (const atrium::GenieVertex& vtx : late.vertices)
+        EXPECT_LE(0.5f * (1.0f - vtx.y) * 1080.0f, 1035.0f + 0.4f * 50.0f + 0.5f) << "nothing past the icon's far edge";
+}
+
+TEST(GenieMeshTest, PoursTowardTheDockEdge)
+{
+    using atrium::GenieDirection;
+    using atrium::GenieDirectionToward;
+    const RECT icon{1700, 1376, 1756, 1424}; // in a Dock at the bottom of a 2560 x 1440 screen
+    // Snapped to the left half, or tall and narrow at the left: guessed, they poured sideways along the Dock.
+    EXPECT_EQ(atrium::InferGenieDirection(RECT{0, 0, 700, 1440}, icon), GenieDirection::Right);
+    EXPECT_EQ(GenieDirectionToward(RECT{0, 0, 700, 1440}, icon, GenieDirection::Down), GenieDirection::Down);
+    EXPECT_EQ(GenieDirectionToward(RECT{0, 0, 1280, 1440}, icon, GenieDirection::Down), GenieDirection::Down);
+    EXPECT_EQ(GenieDirectionToward(RECT{0, 0, 2560, 1440}, icon, GenieDirection::Down), GenieDirection::Down);
+    // Wholly past the icon's line (a screen set lower than the Dock's): guessed, as without a Dock edge.
+    const RECT below{2600, 1500, 3400, 2000};
+    EXPECT_EQ(GenieDirectionToward(below, icon, GenieDirection::Down), atrium::InferGenieDirection(below, icon));
+    EXPECT_EQ(GenieDirectionToward(RECT{0, 0, 700, 1440}, icon, std::nullopt), GenieDirection::Right);
+    // Docks on the other edges.
+    EXPECT_EQ(GenieDirectionToward(RECT{300, 200, 900, 800}, RECT{8, 480, 56, 528}, GenieDirection::Left), GenieDirection::Left);
+    EXPECT_EQ(GenieDirectionToward(RECT{300, 200, 900, 800}, RECT{1850, 480, 1910, 540}, GenieDirection::Right), GenieDirection::Right);
+    EXPECT_EQ(GenieDirectionToward(RECT{300, 200, 900, 800}, RECT{560, 10, 620, 60}, GenieDirection::Up), GenieDirection::Up);
+
+    // Poured down, the half-screen window narrows into the icon from above, as wide as the icon at its middle,
+    // and fills the icon, rounding off to its far edge: never cut off flat across the icon's middle.
+    atrium::GenieMeshInput in;
+    in.fromRect = {0, 0, 1280, 1440};
+    in.toRect = icon;
+    in.surfaceBounds = {0, 0, 2560, 1440};
+    in.picWidth = 1280;
+    in.picHeight = 1440;
+    in.texWidth = in.picWidth + 2 * atrium::kGenieDefaultPicturePadPx;
+    in.texHeight = in.picHeight + 2 * atrium::kGenieDefaultPicturePadPx;
+    in.direction = GenieDirectionToward(in.fromRect, icon, GenieDirection::Down);
+    in.inferDirection = false;
+    in.t = 0.95f;
+    const atrium::GenieMeshOutput mesh = atrium::BuildGenieMesh(in);
+    ASSERT_FALSE(mesh.degenerate);
+    const float tip = 1400.0f + atrium::kGenieIconShare * 48.0f; // the icon's far edge
+    float deepest = 0.0f;
+    for (const atrium::GenieVertex& vtx : mesh.vertices) {
+        EXPECT_GE(vtx.clipSignedPx, 0.0f) << "nothing drawn past the icon's far edge";
+        const float sx = 0.5f * (vtx.x + 1.0f) * 2560.0f, sy = 0.5f * (1.0f - vtx.y) * 1440.0f;
+        deepest = std::max(deepest, sy);
+        EXPECT_LE(sy, tip + 0.5f);
+        EXPECT_GE(sx, 1700.0f - 2.0f);
+        EXPECT_LE(sx, 1756.0f + 2.0f);
+        if (sy > 1400.0f + 0.5f) { // inside the icon's far half: within its round
+            const float q = std::min(1.0f, (sy - 1400.0f) / (tip - 1400.0f));
+            EXPECT_LE(std::abs(sx - 1728.0f), atrium::kGenieIconShare * 56.0f * std::sqrt(std::max(0.0f, 1.0f - q * q)) + 1.5f);
+        }
+    }
+    EXPECT_GT(deepest, tip - 0.5f) << "the picture fills the icon to its far edge";
+    const size_t stride = static_cast<size_t>(in.cols) + 1;
+    const atrium::GenieVertex& midRowLeft = mesh.vertices[mesh.vertices.size() - stride];
+    const atrium::GenieVertex& midRowRight = mesh.vertices.back();
+    EXPECT_LT(std::abs(midRowRight.x - midRowLeft.x) * 0.5f * 2560.0f, 2.0f) << "it ends round, in a point at the icon's far edge";
 }
 
 TEST(GenieMeshTest, DegenerateTailGuard)
@@ -269,6 +335,29 @@ TEST(GenieMeshTest, WindowPictureCache)
     EXPECT_FALSE(atrium::QueryWindowSnapshotKey(FakeHwnd(0xDEAD), 1, queried)) << "invalid HWND must return false";
 }
 
+TEST(GenieMeshTest, IconBoxIsWhatShows)
+{
+    // 8 x 4: alpha 255 at (2..5, 1..2), a faint shadow (alpha 20) at (0, 3), the rest clear.
+    std::vector<uint8_t> px(8 * 4 * 4, 0);
+    for (int y = 1; y <= 2; ++y)
+        for (int x = 2; x <= 5; ++x)
+            px[(static_cast<size_t>(y) * 8 + static_cast<size_t>(x)) * 4 + 3] = 255;
+    px[(3 * 8 + 0) * 4 + 3] = 20;
+    const atrium::GenieIconBox box = atrium::GenieOpaqueBox(px.data(), 8, 4);
+    EXPECT_FLOAT_EQ(box.left, 2.0f / 8.0f);
+    EXPECT_FLOAT_EQ(box.right, 6.0f / 8.0f);
+    EXPECT_FLOAT_EQ(box.top, 1.0f / 4.0f);
+    EXPECT_FLOAT_EQ(box.bottom, 3.0f / 4.0f);
+    EXPECT_EQ(atrium::GenieOpaqueBox(std::vector<uint8_t>(16, 0).data(), 2, 2), atrium::GenieIconBox{}) << "nothing shows: the whole bitmap";
+
+    // Drawn at 100.4..148.4 x 200..248 (risen, between pixels): to the nearest px.
+    const RECT r = atrium::GenieIconBoxRect(100.4f, 200.0f, 148.4f, 248.0f, {0.25f, 0.25f, 0.75f, 0.75f});
+    EXPECT_EQ(r.left, 112);
+    EXPECT_EQ(r.right, 136);
+    EXPECT_EQ(r.top, 212);
+    EXPECT_EQ(r.bottom, 236);
+}
+
 TEST(GenieMeshTest, GenieFlightStateMachine)
 {
     const HWND w1 = FakeHwnd(0x5001);
@@ -301,6 +390,22 @@ TEST(GenieMeshTest, GenieFlightStateMachine)
         for (const auto& fn : due)
             fn();
         EXPECT_EQ(minCount, 1) << "timeout minimize runs strictly once";
+    }
+
+    // 2b. The bar's click waits longer for its cover (kGenieDockCoverTimeoutMs), its own entry only.
+    {
+        atrium::GenieFlightStateMachine sm;
+        int dockCount = 0, buttonCount = 0;
+        sm.BeginMinimize(w1, 10.0, [&] { ++dockCount; }, true, true, atrium::kGenieDockCoverTimeoutMs);
+        sm.BeginMinimize(w2, 10.0, [&] { ++buttonCount; }, true, true);
+        for (const auto& fn : sm.Tick(10.0 + atrium::kGenieCoverTimeoutMs))
+            fn();
+        EXPECT_EQ(buttonCount, 1) << "the default wait is unchanged";
+        EXPECT_EQ(dockCount, 0) << "the bar's click still waits for its picture over the window";
+        EXPECT_TRUE(sm.Tick(9.0 + atrium::kGenieDockCoverTimeoutMs).empty());
+        for (const auto& fn : sm.Tick(10.0 + atrium::kGenieDockCoverTimeoutMs))
+            fn();
+        EXPECT_EQ(dockCount, 1) << "it goes down at its own timeout at the latest";
     }
 
     // 3. Restore flow: pours out, fires restore once, waits for restoreObserved or bounded max hold, dissolves.
@@ -395,6 +500,77 @@ TEST(GenieMeshTest, GenieFlightStateMachine)
             fn();
         EXPECT_EQ(resCalls, 1) << "the window comes up once, as the turned flight lands";
     }
+
+    // A minimize button's flight whose window stayed up is cancelled: gone at the next tick, nothing run.
+    {
+        atrium::GenieFlightStateMachine sm;
+        int minCount = 0;
+        const uint64_t id = sm.BeginMinimize(w1, 0.0, [&] { ++minCount; }, true);
+        const uint64_t other = sm.BeginMinimize(w2, 0.0, nullptr, false);
+        sm.Cancel(id);
+        EXPECT_TRUE(sm.Tick(10.0).empty() && minCount == 0) << "a cancelled flight runs nothing";
+        const auto left = sm.ActiveFrames();
+        ASSERT_EQ(left.size(), 1u) << "only the cancelled flight goes";
+        EXPECT_EQ(left[0].id, other) << "only the cancelled flight goes";
+    }
+
+    // A covered minimize waits under its cover for the window to go down, then flies from that moment.
+    {
+        atrium::GenieFlightStateMachine sm({.flightMs = 400.0});
+        int minCount = 0;
+        const uint64_t id = sm.BeginMinimize(w1, 0.0, [&] { ++minCount; }, true, true);
+        sm.NotifyCoverPresented(id, 20.0);
+        for (const auto& fn : sm.Tick(20.0))
+            fn();
+        EXPECT_EQ(minCount, 1) << "the minimize is let go once the cover shows";
+        sm.Tick(60.0);
+        ASSERT_EQ(sm.ActiveFrames().size(), 1u);
+        EXPECT_TRUE(sm.ActiveFrames()[0].phase == atrium::GenieFlightPhase::CoverWait && sm.ActiveFrames()[0].meshT == 0.0f)
+            << "unbent over the window while it is still up";
+        sm.NotifyWindowDown(w2, 70.0);
+        sm.Tick(75.0);
+        EXPECT_EQ(sm.ActiveFrames()[0].phase, atrium::GenieFlightPhase::CoverWait) << "another window going down does not start it";
+        sm.NotifyWindowDown(w1, 80.0);
+        sm.Tick(180.0);
+        EXPECT_TRUE(sm.ActiveFrames()[0].phase == atrium::GenieFlightPhase::Flying && std::abs(sm.ActiveFrames()[0].meshT - 0.25f) < 0.01f)
+            << "it flies from the moment the window went down";
+        EXPECT_EQ(minCount, 1) << "the minimize runs once";
+    }
+
+    // ... and flies anyway once the window has not gone down in time.
+    {
+        atrium::GenieFlightStateMachine sm({.flightMs = 400.0});
+        const uint64_t id = sm.BeginMinimize(w1, 0.0, [] {}, true, true);
+        sm.NotifyCoverPresented(id, 10.0);
+        sm.Tick(10.0);
+        sm.Tick(10.0 + atrium::kGenieDownTimeoutMs - 1.0);
+        EXPECT_EQ(sm.ActiveFrames()[0].phase, atrium::GenieFlightPhase::CoverWait) << "still waiting just before the limit";
+        sm.Tick(10.0 + atrium::kGenieDownTimeoutMs + 100.0);
+        EXPECT_TRUE(sm.ActiveFrames()[0].phase == atrium::GenieFlightPhase::Flying && std::abs(sm.ActiveFrames()[0].meshT - 0.25f) < 0.01f)
+            << "flying from the limit on";
+    }
+}
+
+TEST(GenieMeshTest, RestoreHoldCountsFromTheAsk)
+{
+    // The restore step waited on a busy app (a browser coming up): the picture holds its full time from when
+    // the window was told, and a tick that comes late still dissolves it in full, never drops it at once.
+    const HWND w = FakeHwnd(0x77);
+    atrium::GenieFlightStateMachine sm;
+    sm.BeginRestore(w, 0.0, nullptr);
+    sm.Tick(atrium::kGenieFlightMs);
+    ASSERT_FALSE(sm.ActiveFrames().empty());
+    ASSERT_EQ(sm.ActiveFrames()[0].phase, atrium::GenieFlightPhase::RestoreHolding);
+    const double asked = atrium::kGenieFlightMs + 300.0;
+    sm.RestoreAsked(w, asked);
+    sm.Tick(asked + atrium::kGenieRestoreMaxHoldMs - 1.0);
+    ASSERT_FALSE(sm.ActiveFrames().empty());
+    EXPECT_EQ(sm.ActiveFrames()[0].phase, atrium::GenieFlightPhase::RestoreHolding) << "held from when the window was told";
+    const double late = asked + atrium::kGenieRestoreMaxHoldMs + atrium::kGenieDissolveMs + 50.0;
+    sm.Tick(late);
+    ASSERT_FALSE(sm.ActiveFrames().empty()) << "a late tick still dissolves the picture";
+    EXPECT_EQ(sm.ActiveFrames()[0].phase, atrium::GenieFlightPhase::Dissolving);
+    EXPECT_TRUE(sm.Tick(late + atrium::kGenieDissolveMs).empty() && sm.Empty()) << "and then completes";
 }
 
 TEST(GenieMeshTest, GenieSceneEvaluation)
@@ -619,6 +795,17 @@ TEST(GenieMeshTest, GenieCutoutPack)
     const atrium::GenieCutoutPack capped = atrium::BuildGenieCutoutPack(many, surf);
     ASSERT_EQ(capped.count, static_cast<int>(atrium::kMaxGenieCutouts)) << "cutout pack must cap at kMaxGenieCutouts";
     EXPECT_EQ(capped.rects[3], (std::array<float, 4>{310.0f, 10.0f, 400.0f, 100.0f})) << "cutout pack must cap at kMaxGenieCutouts";
+}
+
+TEST(GenieMeshTest, GenieQualityChoices)
+{
+    for (const bool battery : {false, true}) {
+        EXPECT_TRUE(atrium::GenieSharpFor(L"sharp", battery)) << "sharp is sharp on any PC";
+        EXPECT_FALSE(atrium::GenieSharpFor(L"efficient", battery)) << "efficient is never sharp";
+    }
+    EXPECT_TRUE(atrium::GenieSharpFor(L"auto", false)) << "auto is sharp on a desktop (no battery)";
+    EXPECT_FALSE(atrium::GenieSharpFor(L"auto", true)) << "auto is efficient on a laptop";
+    EXPECT_FALSE(atrium::GenieSharpFor(L"", true)) << "an unknown value is auto";
 }
 
 TEST(GenieMeshTest, GenieSpeedPresets)

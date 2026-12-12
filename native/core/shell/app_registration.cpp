@@ -25,8 +25,8 @@ std::wstring SyncUninstallRegistry(const std::wstring& directory, const std::wst
 {
     constexpr auto kRegistration = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Atrium";
     const std::pair<const wchar_t*, std::wstring> fields[] = {
-        {L"DisplayName", L"Atrium"},
-        {L"Publisher", L"Atrium contributors"},
+        {L"DisplayName", L"WuYou"},
+        {L"Publisher", L"WuYou contributors"},
         {L"InstallLocation", directory},
         {L"DisplayIcon", L"\"" + exe + L"\",0"},
         {L"UninstallString", L"\"" + exe + L"\" --uninstall"},
@@ -66,7 +66,8 @@ std::wstring SyncUninstallRegistry(const std::wstring& directory, const std::wst
     return previousDirectory;
 }
 
-void MigrateLegacyShortcut(IShellLinkW& link, const std::wstring& legacy, const std::wstring& directory, const std::wstring& exe)
+void MigrateLegacyShortcut(IShellLinkW& link, const std::wstring& legacy, const std::wstring& directory, const std::wstring& exe,
+                           const std::wstring& previousDirectory)
 {
     // Migrate the old shortcut only when it belongs to this same distribution.
     winrt::com_ptr<IPersistFile> file;
@@ -74,7 +75,9 @@ void MigrateLegacyShortcut(IShellLinkW& link, const std::wstring& legacy, const 
         return;
     wchar_t target[MAX_PATH]{};
     link.GetPath(target, MAX_PATH, nullptr, SLGP_RAWPATH);
-    if (_wcsicmp(target, (directory + L"\\Atrium.Core.exe").c_str()) == 0 || _wcsicmp(target, exe.c_str()) == 0) {
+    const bool earlier = !previousDirectory.empty() && (_wcsicmp(target, (previousDirectory + L"\\Atrium.exe").c_str()) == 0 ||
+                                                        _wcsicmp(target, (previousDirectory + L"\\Atrium.Core.exe").c_str()) == 0);
+    if (earlier || _wcsicmp(target, (directory + L"\\Atrium.Core.exe").c_str()) == 0 || _wcsicmp(target, exe.c_str()) == 0) {
         if (DeleteFileW(legacy.c_str()))
             SHChangeNotify(SHCNE_DELETE, SHCNF_PATHW, legacy.c_str(), nullptr);
     }
@@ -84,8 +87,10 @@ void SyncStartMenuShortcut(const std::wstring& directory, const std::wstring& ex
 {
     PWSTR programs = nullptr;
     HRESULT hr = SHGetKnownFolderPath(FOLDERID_Programs, KF_FLAG_DEFAULT, nullptr, &programs);
-    std::wstring shortcut = programs ? std::wstring(programs) + L"\\Atrium.lnk" : L"";
+    // The shortcut's name is what the Start menu shows: WuYou's, the earlier ones' (Atrium, Atrium.Core) put away.
+    std::wstring shortcut = programs ? std::wstring(programs) + L"\\WuYou.lnk" : L"";
     std::wstring legacy = programs ? std::wstring(programs) + L"\\Atrium.Core.lnk" : L"";
+    std::wstring named = programs ? std::wstring(programs) + L"\\Atrium.lnk" : L"";
     CoTaskMemFree(programs);
     winrt::com_ptr<IShellLinkW> link;
     if (SUCCEEDED(hr))
@@ -129,7 +134,8 @@ void SyncStartMenuShortcut(const std::wstring& directory, const std::wstring& ex
         return;
     }
     SHChangeNotify(existing ? SHCNE_UPDATEITEM : SHCNE_CREATE, SHCNF_PATHW, shortcut.c_str(), nullptr);
-    MigrateLegacyShortcut(*link, legacy, directory, exe);
+    MigrateLegacyShortcut(*link, legacy, directory, exe, previousDirectory);
+    MigrateLegacyShortcut(*link, named, directory, exe, previousDirectory);
 }
 
 } // namespace

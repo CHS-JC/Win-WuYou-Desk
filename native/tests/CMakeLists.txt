@@ -54,12 +54,14 @@ add_executable(atrium_unit_tests
     stage_displays.cpp
     stage_excluded.cpp
     stage_scroll.cpp
+    stage_sets.cpp
     stage_watch.cpp
     start_menu_sort.cpp
     system_search.cpp
     system_search_identity.cpp
     system_settings_parser.cpp
     taskbar_audio.cpp
+    touchpad_gesture.cpp
     tray_click.cpp
     tray_host_exit.cpp
     tray_interaction.cpp
@@ -69,6 +71,8 @@ add_executable(atrium_unit_tests
     widget_refresh.cpp
     win_key.cpp
     win32_path.cpp
+    window_overview.cpp
+    window_switcher.cpp
     window_snapshot.cpp)
 target_link_libraries(atrium_unit_tests PRIVATE atrium_core_lib GTest::gtest_main)
 gtest_discover_tests(atrium_unit_tests
@@ -122,7 +126,7 @@ gtest_discover_tests(usb_volume_tests
 
 # The bubble's model is pure: no window, no device. The check builds only it
 # and the test, so it runs anywhere.
-add_executable(ime_bubble_tests ime_bubble.cpp ../core/ui/ime_bubble_model.cpp)
+add_executable(ime_bubble_tests ime_bubble.cpp)
 target_include_directories(ime_bubble_tests PRIVATE ../core)
 target_compile_definitions(ime_bubble_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(ime_bubble_tests PRIVATE GTest::gtest_main)

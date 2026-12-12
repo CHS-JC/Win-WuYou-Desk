@@ -211,7 +211,7 @@ public sealed partial class MainWindow
         MainMenuBar.MenuBarPreviewLeft.Children.Clear();
         if (CurrentSettings.MenuBarItems.Contains("atrium"))
         {
-            var atrium = Label("Atrium");
+            var atrium = Label("WuYou");
             atrium.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             MainMenuBar.MenuBarPreviewLeft.Children.Add(atrium);
         }

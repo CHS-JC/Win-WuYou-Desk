@@ -161,7 +161,36 @@ bool KeyboardHook::HasHandlers()
 bool KeyboardHook::HasMouseWatchers()
 {
     const std::lock_guard lock(mouseWatchersMutex_);
-    return !mouseWatchers_.empty();
+    return !mouseWatchers_.empty() || gate_ != nullptr;
+}
+
+void KeyboardHook::SetLeftButtonGate(LeftButtonGate gate)
+{
+    if (!gate)
+        return ClearLeftButtonGate();
+    const std::lock_guard lifecycle(lifecycleMutex_);
+    bool first = false;
+    {
+        const std::lock_guard lock(mouseWatchersMutex_);
+        first = mouseWatchers_.empty() && !gate_;
+        gate_ = std::make_shared<const LeftButtonGate>(std::move(gate));
+    }
+    ActivateHookThreadLocked(first);
+}
+
+void KeyboardHook::ClearLeftButtonGate()
+{
+    const std::lock_guard lifecycle(lifecycleMutex_);
+    bool becameEmpty = false;
+    {
+        const std::lock_guard lock(mouseWatchersMutex_);
+        if (!gate_)
+            return;
+        gate_.reset();
+        becameEmpty = mouseWatchers_.empty();
+    }
+    if (becameEmpty)
+        DeactivateOrSyncHookThreadLocked();
 }
 
 void KeyboardHook::Run()
@@ -238,17 +267,23 @@ LRESULT CALLBACK KeyboardHook::MouseHookProc(int code, WPARAM wparam, LPARAM lpa
     KeyboardHook* self = g_hook.load();
     if (code != HC_ACTION || !self)
         return CallNextHookEx(nullptr, code, wparam, lparam);
-    if (wparam != WM_LBUTTONDOWN && wparam != WM_RBUTTONDOWN && wparam != WM_MBUTTONDOWN)
+    if (wparam != WM_LBUTTONDOWN && wparam != WM_RBUTTONDOWN && wparam != WM_MBUTTONDOWN && wparam != WM_LBUTTONUP)
         return CallNextHookEx(nullptr, code, wparam, lparam);
     const auto* mouse = reinterpret_cast<const MSLLHOOKSTRUCT*>(lparam);
     if (!mouse || mouse->dwExtraInfo == kAtriumSyntheticKey)
         return CallNextHookEx(nullptr, code, wparam, lparam);
     const LPARAM packedPt = MAKELPARAM(mouse->pt.x, mouse->pt.y);
+    std::shared_ptr<const LeftButtonGate> gate;
     {
         const std::lock_guard lock(self->mouseWatchersMutex_);
-        for (const MouseWatcher& watcher : self->mouseWatchers_)
-            PostMessageW(watcher.target, watcher.msg, wparam, packedPt);
+        if (wparam != WM_LBUTTONUP)
+            for (const MouseWatcher& watcher : self->mouseWatchers_)
+                PostMessageW(watcher.target, watcher.msg, wparam, packedPt);
+        if (wparam == WM_LBUTTONDOWN || wparam == WM_LBUTTONUP)
+            gate = self->gate_;
     }
+    if (gate)
+        (*gate)(wparam == WM_LBUTTONDOWN, mouse->pt); // may wait a moment: the release reaches its window after
     return CallNextHookEx(nullptr, code, wparam, lparam);
 }
 

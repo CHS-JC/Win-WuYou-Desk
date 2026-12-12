@@ -2,6 +2,7 @@
 #include "ui/stage_manager.h"
 
 #include "clock.h"
+#include "screen_state.h"
 #include "shell/displays.h"
 
 #include <dwmapi.h>
@@ -45,25 +46,48 @@ float EaseOut3(float t) { return 1 - (1 - t) * (1 - t) * (1 - t); }
 
 } // namespace
 
-// The flight layer over the whole screen: kept up between flights (its first frame is slow), and
+// The flight layer over the whole screen, under the bars: kept up between flights (its first frame is slow), and
 // letting clicks through while nothing flies. With stageNotFullscreen a pixel short of the screen's
 // bottom: a topmost window over the whole monitor reads to Windows as a full-screen app
 // (SHQueryUserNotificationState busy), which holds notifications back, and the apps that go quiet
 // then (Pulse's Ctrl Ctrl, #285), for as long as the layer is up.
-void StageManager::Launch()
+void StageManager::Launch(bool shown)
 {
     const MONITORINFO mi = MonitorInfo();
     RECT layer = mi.rcMonitor;
     if (notFullscreen_)
         --layer.bottom;
     KillTimer(flight_.Hwnd(), kFlightTimer);
-    SetWindowRgn(flight_.Hwnd(), nullptr, FALSE);
+    if (shown && flight_.Visible() && flightUnseen_ && primedShown_) {
+        revealOnPresent_ = true; // another window's cover is on it: seen with the flights' first frame
+    } else if (shown) {
+        Reveal();
+    } else {
+        HRGN none = CreateRectRgn(0, 0, 0, 0);
+        if (!SetWindowRgn(flight_.Hwnd(), none, FALSE) && none)
+            DeleteObject(none);
+        flightUnseen_ = true;
+        revealOnPresent_ = false;
+    }
     if (!flight_.Visible())
-        flight_.Show(layer, false, POINT{mi.rcMonitor.left, mi.rcMonitor.top}, false);
+        flight_.Show(layer, false, POINT{mi.rcMonitor.left, mi.rcMonitor.top}, false, false);
     else
-        flight_.Move(layer);
+        flight_.Move(layer, true);
+    // Under the bars, as the windows it flies lie under them (the bar's glass shows it), over the strip,
+    // whose cards they fly into and out of.
+    constexpr UINT kZOnly = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    SetWindowPos(flight_.Hwnd(), underBars ? underBars() : HWND_TOPMOST, 0, 0, 0, 0, kZOnly);
+    if (surface_.Visible())
+        SetWindowPos(surface_.Hwnd(), flight_.Hwnd(), 0, 0, 0, 0, kZOnly);
     flight_.Invalidate();
     SyncWatchTimer(GetTickCount64());
+}
+
+void StageManager::Reveal()
+{
+    SetWindowRgn(flight_.Hwnd(), nullptr, FALSE);
+    flightUnseen_ = revealOnPresent_ = false;
+    primedShown_ = nullptr;
 }
 
 MONITORINFO StageManager::MonitorInfo() const
@@ -371,7 +395,7 @@ bool StageManager::NeedsAdopt(ULONGLONG now) const
 
 bool StageManager::WatchActive(ULONGLONG now) const
 {
-    if (dragWindow_ != nullptr || !flights_.empty() || !leaving_.empty() || lastStep_ != 0)
+    if (dragWindow_ != nullptr || carrying_ || !flights_.empty() || !leaving_.empty() || lastStep_ != 0)
         return true;
     if (peek_ || edgeSince_ != 0 || inside_ || pressed_ >= 0 || closePressed_ >= 0)
         return true;
@@ -379,7 +403,7 @@ bool StageManager::WatchActive(ULONGLONG now) const
         return true;
     if (!pending_.empty() || !restoring_.empty() || NeedsAdopt(now))
         return true;
-    if (std::ranges::any_of(entries_, [](const Entry& e) { return e.hover.moving || e.drop.moving; }))
+    if (outCue_.moving || std::ranges::any_of(entries_, [](const Entry& e) { return e.hover.moving || e.drop.moving; }))
         return true;
     return std::ranges::any_of(parked_, [](const auto& kv) { return !kv.second.down; });
 }
@@ -432,6 +456,16 @@ void StageManager::UpdateAutoHidePeek(POINT p, bool dragging, ULONGLONG now)
 void StageManager::Watch()
 {
     const ULONGLONG now = GetTickCount64();
+    // A picture that never showed (the flight layer not painting): its window goes down all the same.
+    for (Flight& f : flights_)
+        if (auto p = parked_.find(f.window); f.down && (f.cover ? now - f.since > kDownLateMs : p == parked_.end() || now - p->second.since > kDownLateMs))
+            GoDown(f);
+    // No one sees the screen: nothing to follow or picture until input comes (screen_state.h).
+    if (ScreenAsleep()) {
+        if (Active() && watchMs_ != kWatchIdleMs)
+            watchMs_ = kWatchIdleMs, SetTimer(surface_.Hwnd(), kWatchTimer, kWatchIdleMs, nullptr);
+        return;
+    }
     POINT p{};
     GetCursorPos(&p);
     const bool anyButtonDown = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000) != 0;
@@ -469,7 +503,8 @@ void StageManager::Watch()
         SyncWatchTimer(now);
         return;
     }
-    UpdateAutoHidePeek(p, dragging, now);
+    if (!carrying_) // a card carried: the strip stays out for it to fall back into
+        UpdateAutoHidePeek(p, dragging, now);
     StepDrag(p);
     SyncWatchTimer(now);
 }

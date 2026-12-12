@@ -24,6 +24,12 @@ namespace atrium {
 // True when DwmQueryThumbnailSourceSize succeeded and returned a non-empty source size.
 inline bool ValidThumbnailSource(HRESULT hr, SIZE source) { return SUCCEEDED(hr) && source.cx > 0 && source.cy > 0; }
 
+// The part of a DWM thumbnail of `window` that is the window as it looks, without its invisible resize
+// borders, in the thumbnail's px (`source`, DwmQueryThumbnailSourceSize); all of it for a minimized window.
+// `screen`, if given, gets where that part is on the screen, px (not for a minimized window): drawn there,
+// the picture lies exactly over the window.
+RECT ThumbnailSourceRect(HWND window, SIZE source, RECT* screen = nullptr);
+
 class WindowPreview {
 public:
     explicit WindowPreview(HINSTANCE instance);

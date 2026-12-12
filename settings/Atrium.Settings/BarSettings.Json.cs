@@ -107,6 +107,7 @@ internal sealed partial class BarSettings
             ["stageAutoHide"] = StageAutoHide,
             ["stageMinimize"] = StageMinimize,
             ["stageDragMerge"] = StageDragMerge,
+            ["stageOneAtATime"] = StageOneAtATime,
             ["stageAvoid"] = StageAvoid,
             ["stageCloseButton"] = StageCloseButton,
             ["stageScrollWrap"] = StageScrollWrap,
@@ -122,7 +123,13 @@ internal sealed partial class BarSettings
             ["hideTaskbarKeepWindow"] = HideTaskbarKeepWindow,
             ["genieMinimize"] = GenieMinimize,
             ["genieSpeed"] = GenieSpeed,
+            ["genieQuality"] = GenieQuality,
             ["windowPeek"] = WindowPeek,
+            ["altTabSwitcher"] = AltTabSwitcher,
+            ["winTabOverview"] = WinTabOverview,
+            ["switcherSpeed"] = SwitcherSpeed,
+            ["overviewSpeed"] = OverviewSpeed,
+            ["touchpadGestures"] = TouchpadGestures,
             ["hideBanners"] = HideBanners,
             ["remoteVisible"] = RemoteVisible,
             ["pauseDuringGames"] = PauseDuringGames,
@@ -269,6 +276,7 @@ internal sealed partial class BarSettings
         s.StageAutoHide = Flag("stageAutoHide", f.StageAutoHide);
         s.StageMinimize = Flag("stageMinimize", f.StageMinimize);
         s.StageDragMerge = Flag("stageDragMerge", f.StageDragMerge);
+        s.StageOneAtATime = Flag("stageOneAtATime", f.StageOneAtATime);
         s.StageAvoid = Flag("stageAvoid", f.StageAvoid);
         s.StageCloseButton = Flag("stageCloseButton", f.StageCloseButton);
         s.StageScrollWrap = Flag("stageScrollWrap", f.StageScrollWrap);
@@ -287,7 +295,13 @@ internal sealed partial class BarSettings
         s.HideTaskbarKeepWindow = Flag("hideTaskbarKeepWindow", f.HideTaskbarKeepWindow);
         s.GenieMinimize = Flag("genieMinimize", f.GenieMinimize);
         s.GenieSpeed = NormalizeGenieSpeed(Str("genieSpeed", f.GenieSpeed));
+        s.GenieQuality = NormalizeGenieQuality(Str("genieQuality", f.GenieQuality));
         s.WindowPeek = Flag("windowPeek", f.WindowPeek);
+        s.AltTabSwitcher = Flag("altTabSwitcher", f.AltTabSwitcher);
+        s.WinTabOverview = Flag("winTabOverview", f.WinTabOverview);
+        s.SwitcherSpeed = NormalizeGenieSpeed(Str("switcherSpeed", f.SwitcherSpeed));
+        s.OverviewSpeed = NormalizeGenieSpeed(Str("overviewSpeed", f.OverviewSpeed));
+        s.TouchpadGestures = Flag("touchpadGestures", f.TouchpadGestures);
         s.HideBanners = Flag("hideBanners", f.HideBanners);
         s.RemoteVisible = Flag("remoteVisible", f.RemoteVisible);
         s.PauseDuringGames = Flag("pauseDuringGames", f.PauseDuringGames);
@@ -310,6 +324,13 @@ internal sealed partial class BarSettings
         s.TaskbarAppVolumeStep = Math.Round(Math.Clamp(Num("taskbarAppVolumeStep", f.TaskbarAppVolumeStep), 1, 20), MidpointRounding.AwayFromZero);
         string placement = Str("notifyPlacement", f.NotifyPlacement);
         s.NotifyPlacement = NotifyCorners.Contains(placement) ? placement : "dock";
+        // Version 3 (as in the core): every notification at the main screen's top right, the system's own
+        // banners there too (as cards); files before it saved the old defaults with everything else.
+        if (o?["version"] is JsonValue ver3 && ver3.TryGetValue(out double vn3) && vn3 < 3)
+        {
+            if (s.NotifyPlacement == "dock") s.NotifyPlacement = "topRight";
+            s.HideBanners = true;
+        }
         string textColor = Str("textColor", f.TextColor);
         s.TextColor = textColor is "light" or "dark" ? textColor : "auto";
         string autoHide = Str("autoHide", f.AutoHide);

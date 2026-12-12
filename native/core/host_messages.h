@@ -18,7 +18,7 @@ constexpr UINT WM_ATRIUM_ADD_WIDGET = WM_APP + 9;
 constexpr UINT WM_STATUS = WM_APP + 10;       // lParam: SystemStatus*, read off the UI thread
 // Background package is validated and ready; also posted cross-process as 0x8000 + 11 by settings/Atrium.Settings/ReleaseInstaller.cs.
 constexpr UINT WM_UPDATE_READY = WM_APP + 11;
-constexpr UINT WM_WIN_KEY = WM_APP + 12;      // Windows key alone (0, winKeyStart) or Win + 1..9, 0 (1..10, winNumbers)
+constexpr UINT WM_WIN_KEY = WM_APP + 12;      // Windows key alone (0, winKeyStart), Win + 1..9, 0 (1..10, winNumbers), Win+Tab (kWinTabParam, winTabOverview)
 constexpr UINT WM_USB = WM_APP + 13;          // the device worker has queued removal notices
 constexpr UINT WM_IME_STATE = WM_APP + 20;    // the input method may have changed (ImeWatcher)
 constexpr UINT WM_BADGES = WM_APP + 21;       // an app's unread badge count changed (WeChatSource)
@@ -32,5 +32,7 @@ constexpr UINT WM_ATRIUM_PICK_APPS = WM_APP + 26;
 enum class PickPurpose { MenuBar, Stage };
 constexpr UINT WM_LISTENER_ACCESS = WM_APP + 27; // wParam 1: NotificationListener access is Allowed
 constexpr UINT WM_GAME_WATCH = WM_APP + 28;      // watched game process exited while paused/suppressed
+constexpr UINT WM_SWITCH_KEY = WM_APP + 29;      // Alt+Tab (SwitchKey): a SwitchCommand in wParam
+constexpr UINT WM_TOUCHPAD = WM_APP + 30;        // three or four fingers on the touchpad (TouchpadInput::Take)
 
 } // namespace atrium

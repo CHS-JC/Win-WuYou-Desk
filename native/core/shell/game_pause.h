@@ -132,6 +132,7 @@ inline Settings EffectiveSettingsForRuntime(const Settings& user, const GamePaus
     s.winKeyStart = false;
     s.winNumbers = false;
     s.windowPeek = false;
+    s.altTabSwitcher = false; // a game's Alt+Tab is Windows' (it minimizes the game as it goes)
     s.genieMinimize = false;
     s.imeStatus = false;
     s.imeBubble = false;

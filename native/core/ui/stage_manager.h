@@ -1,10 +1,13 @@
-// Stage Manager, after macOS's: the window in front stays on the stage, the others wait in a strip
-// at the side of the screen, each on a card of its own (two windows of one app are two cards),
-// standing at an angle in perspective, with its shadow and its app's icon, nothing behind them. A
-// click there swaps the sets; Shift and a click brings a set onto the stage beside the one there,
-// and the windows on the stage go back to the strip each on a card of its own (a window dragged onto a
-// card joins its set, and they come back together). Activating a window any other way (the bar, Alt+Tab, a
-// notification) changes the stage too.
+// Stage Manager, after macOS's: the app in front stays on the stage, the others wait in a strip at
+// the side of the screen, an app's windows stacked on one card, standing at an angle in perspective,
+// with their shadows and the app's icon, nothing behind them. All at Once (macOS's default), an app's
+// windows come and go together; One at a Time (stageOneAtATime), the stage shows one window of each
+// app, its other windows wait on the app's card, and picking that card again goes round them
+// (ui/stage_sets.h). A click on a card swaps the sets; Shift and a click, or the card dragged out onto
+// the stage, brings a set onto the stage beside the one there. A window dragged onto a card joins its
+// set (they come back together); dragged onto the strip anywhere else, it leaves the stage's set and
+// waits on its app's card. Activating a window any other way (the bar, Alt+Tab, a notification)
+// changes the stage too.
 //
 // Waiting windows are minimized without activation: Windows' own state, so nothing is lost if
 // Atrium goes away. A minimized window has no picture, so one is taken just before
@@ -82,7 +85,7 @@ public:
     void SetOnRight(bool onRight);
     void SetBarEdge(BarEdge edge);
     void SetAutoHide(bool autoHide);
-    // A window minimized on the stage goes to the strip (setting stageMinimize), on a card of its own.
+    // A window minimized on the stage goes to the strip (setting stageMinimize), onto its app's card.
     // A window whose minimize Stage Manager animates itself (into its strip).
     // A window the stage puts away itself (a pick in the strip, a click on the desktop) is its own whether
     // or not minimized windows go to the strip; the user's minimize of a stage window only when they do.
@@ -93,20 +96,47 @@ public:
     void SetMinimizeToStrip(bool on);
     // EVENT_SYSTEM_MINIMIZESTART (its hook while the option is on): at once, not when the task model next reports.
     void Minimized(HWND window);
+    // The user minimizes a window on the stage (its minimize button through the genie's gate, the bar's
+    // click), with stageMinimize: its picture covers it first and `release` then lets the minimize go, so
+    // the window goes down under its picture, never a frame before. False: not one of the stage's windows,
+    // or no picture of it as it is (the minimize goes on as it would).
+    bool CoverMinimize(HWND window, std::function<void()> release);
+    // The pointer is at `window`'s minimize button (null: at none): its cover is drawn ahead on the flight layer,
+    // unseen, so a minimize shows it at once instead of after the layer's next frame (or its slow first).
+    void PrimeCover(HWND window);
+    void Reveal(); // the flight layer seen (its region the whole layer again)
+    // The picture kept of `window` (put away, or on the stage), the large one if there is one; none if none.
+    std::shared_ptr<const WindowPicture> KeptPicture(HWND window) const
+    {
+        const auto it = pictures_.find(window);
+        if (it == pictures_.end())
+            return nullptr;
+        if (it->second.large && it->second.large->ok)
+            return it->second.large;
+        return it->second.picture && it->second.picture->ok ? it->second.picture : nullptr;
+    }
+    // The bar's click on a window waiting in the strip: its set comes back as when its card is clicked,
+    // the pictures flying out of the card. False: not one of the strip's windows.
+    bool BringBack(HWND window);
     // A window dragged onto a group in the strip joins it (stageDragMerge).
     void SetDragMerge(bool on);
     void SetAvoid(bool on) { avoid_ = on; } // stageAvoid: a window taking the stage over the strip moves beside it
+    void SetOneAtATime(bool on) { oneAtATime_ = on; } // stageOneAtATime: one window of each app on the stage
     void SetCloseButton(bool on); // stageCloseButton: a card under the pointer shows a cross that closes its windows
     void SetScrollWrap(bool on);  // stageScrollWrap: scrolling the strip wraps past the last card back to the first
     void SetNotFullscreen(bool on) { notFullscreen_ = on; } // stageNotFullscreen: the flight layer a pixel short (Launch)
     // A window coming back from the strip will fill this monitor (maximized): the bar may go at once.
     std::function<void(HMONITOR)> onCoverSoon;
+    // The window the flight layer goes right under (the lowest of the bars), so a window flying to its place
+    // passes behind the bars as it then lies; HWND_TOPMOST: over everything.
+    std::function<HWND()> underBars;
     void MoveSize(HWND window, bool start) { start ? BeginDrag(window) : FinishDrag(window); } // EVENT_SYSTEM_MOVESIZESTART/END
     void SetMonitor(HMONITOR monitor, bool refresh = false);
     // The task model changed (every group, also those the bar does not show).
     void Update(const std::vector<TaskItem>& items);
-    // Everything put away comes back (on exit).
-    void RestoreAll();
+    // Everything put away comes back: at once (on exit), or with `fly` (Stage Manager turned off) their
+    // pictures flying from the cards to the windows' places, as when a card is picked.
+    void RestoreAll(bool fly = false);
     void SignalSnapshotStop() { snapshots_.SignalStop(); }
     bool WaitSnapshotStop(DWORD timeoutMs) const { return snapshots_.WaitStop(timeoutMs); }
     static std::wstring WindowKey(const std::wstring& app, HWND h);
@@ -133,10 +163,13 @@ private:
         float scale = 0;
     };
     struct Action {
-        enum class Kind { MoveBeside, Activate, ShowQuietly } kind = Kind::MoveBeside;
+        // Shift: a window down comes back at `to` instead of `frame` (px). Place: a window down comes back as
+        // an ordinary window (not maximized) with its frame at `to` (screen px).
+        enum class Kind { MoveBeside, Activate, ShowQuietly, Shift, Place } kind = Kind::MoveBeside;
         HWND window = nullptr;
         RECT frame{}, zone{}, workArea{};
         bool onRight = false;
+        RECT to{};
     };
     // A picture in perspective: `rect` (DIP) turned `angle` degrees about the upright axis through
     // (cx, cy), `z` towards the eye, seen from in front of (ox, oy).
@@ -157,6 +190,21 @@ private:
         Pose place;       // the window's place
         double elapsed = 0, last = 0; // ms of the flight drawn, and when the last frame was
         bool restored = false, activate = false;
+        bool back = false; // a card carried out of the strip and let go there again, falling back into it
+        // Into the strip: the picture waits on the window's place until the window is down under it, so
+        // that no frame shows neither (down: it is minimized once a frame with the picture is shown).
+        bool hold = false, down = false, drawn = false;
+        int shown = 0;   // frames presented since it was first drawn (FlightShown): down after the second
+        double held = 0; // ms waited so
+        double up = -1;  // back: the flight's elapsed when the window was first seen up under it
+        // The user's minimize (CoverMinimize): it waits on the window's place until the window is down
+        // (AdoptMinimized flies it on), `release` letting the minimize go once it is on the screen.
+        bool cover = false;
+        std::function<void()> release;
+        ULONGLONG since = 0; // cover: when the minimize was held
+        unsigned batch = 0; // back: flights of one pick land and fade as one
+        double fadeAt = 0;  // back: its elapsed when its picture may fade (AdvanceFlight)
+        bool cut = false;   // PaintFlights: it ends this frame
     };
     using Set = std::vector<std::wstring>; // windows (WindowKey) that come and go together
     struct Entry {
@@ -171,7 +219,7 @@ private:
 
     static constexpr UINT_PTR kWatchTimer = 0x5C01, kDownTimer = 0x5C02, kRaiseTimer = 0x5C03, kHideTimer = 0x5C04, kFlightTimer = 0x5C05;
     static constexpr UINT kWatchActiveMs = 30, kWatchIdleMs = 250, kDownMs = 700, kRaiseMs = 220;
-    static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kSettleMs = 2000;
+    static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kSettleMs = 2000, kDownLateMs = 400;
     static constexpr double kFlightMs = 400;
     static constexpr float kBoxW = 172, kBoxH = 112, kTilt = 22, kPictureScale = 1.25f, kPictureRadius = 8, kIcon = 34;
     static constexpr int kLargeOld = 1440, kLargeMax = 4096;
@@ -189,6 +237,28 @@ private:
     void StepDrag(POINT screen);
     void FinishDrag(HWND window);
     void CancelDrag();
+    // Dragged to the strip, off its cards: the window leaves the stage's set for a card of its own, and
+    // comes back to where it was taken from. Let go over a card: it goes into that card's set and waits
+    // there with it (JoinCard), the stage keeping its other windows.
+    bool CanLeave(const std::wstring& key) const { return HasKey(stage_, key) && stage_.size() > 1; }
+    void LeaveStage(HWND window, const std::wstring& key, const RECT& startRect, const RECT& nowRect);
+    void JoinCard(HWND window, const std::wstring& key, Set card, const RECT& startRect, const RECT& nowRect);
+    void KeepHome(HWND window, const RECT& startRect, const RECT& nowRect); // moved, not resized: it comes back where it was taken from
+    // A card let go over another card in the strip: one set, where the other card was.
+    void MergeCards(const Set& from, const Set& into);
+    HWND FrontOf(const Set& keys, HWND skip) const; // the highest of their windows up on the screen
+    // A card carried out of the strip with the pointer: let go over the stage, its windows join it there;
+    // over another card, the two become one set; anywhere else on the strip (or Esc), it falls back.
+    bool CarryInput(UINT m, WPARAM w, POINT pt);
+    void BeginCarry();
+    void DropCarry(POINT screen, bool cancel);
+    void CancelCarry();
+    float CarryLift() const; // 0 over the strip, 1 well off it
+    Pose CarryPose(size_t j, const WindowPicture& p) const;
+    Pose CardCarryPose(size_t j, const WindowPicture& p) const; // its picture as on the card, under the pointer
+    static Pose Between(const Pose& a, const Pose& b, float e);
+    bool Carried(HWND window) const { return carrying_ && std::ranges::find(carryWindows_, window) != carryWindows_.end(); }
+    void PaintCarry(Canvas& c);
     // The cards' close buttons (stage_paint.cpp / stage_manager.cpp): painted at `corner` (the front picture's top right, the
     // card's own coordinates) and kept for the pointer at `at` (where it shows); the pointer's messages.
     void PaintClose(Canvas& c, Entry& e, int index, D2D1_POINT_2F corner, D2D1_POINT_2F at, float shown);
@@ -203,15 +273,16 @@ private:
     void RemoveKeysFromRecent(const Set& keys);
     void Park(HWND window, const std::wstring& key);
     void Unpark(const Set& keys, HWND front, bool activate, const std::unordered_map<HWND, Pose>* fly = nullptr, bool moveBeside = true);
-    void Pick(const Set& keys, bool add, HWND front = nullptr);
+    void Pick(const Set& keys, bool add, HWND front = nullptr, const std::unordered_map<HWND, Pose>* fly = nullptr);
     void PictureTaken();       // WM_STAGE_PICTURE
     void ApplyShrinkResult(const WindowSnapshots::Result& r);
     void ScheduleOldLargeShrinks();
-    void Launch();             // the flight layer, up for a flight
+    void Launch(bool shown = true); // the flight layer, up for a flight (not shown: drawn on unseen, PrimeCover)
     void Foresee();            // pictures of the stage's windows, ahead of a pick
     void PutDown(HWND window, bool fly); // minimizes a window put away, once; its picture flies to the strip
     Set SetOf(const std::wstring& key) const; // the set in the strip `key` belongs to, or just it
-    void Prune();
+    std::unordered_map<HWND, Pose> CardPoses(const Set& keys, HWND skip); // where their pictures stand in the strip
+    void Prune(const std::wstring& keep = {}); // keep: a window that came back from the strip keeps its place in its set
     void PruneSurfaceCaches();
     void RecordActiveIconKeys();
     bool IsHigherIntegrity(HWND window, const std::wstring& appKey);
@@ -224,6 +295,15 @@ private:
     void KeepPicture();        // a picture of the window in front, ready for when it is minimized
     void RequestPicture(HWND window, bool urgent = false);
     void SetLarge(Flight& f);  // the flight's large picture, if the window has one
+    void GoDown(Flight& f);    // a held flight's window is minimized (or its own minimize let go), under its picture
+    // The window's picture as it is, to cover it at `frame` (its frame now): none if there is none of its size.
+    std::shared_ptr<const WindowPicture> CoverPicture(HWND window, RECT& frame, std::wstring& cacheKey);
+    // Flights ended early (`which`): a minimize held for its cover goes on (GoDown).
+    size_t DropFlights(const std::function<bool(const Flight&)>& which);
+    void RunReleases(); // the minimizes GoDown let go, off any pass over flights_
+    static constexpr UINT kReleaseMessage = WM_APP + 0x5D; // to flight_: RunReleases
+    void FlightShown();        // the flight layer showed a frame: held windows go down
+    Pose EdgePose() const;     // off the screen's edge on the strip's side (the strip not out), flight DIP
     bool Beside(RECT& frame) const { return Active() && avoid_ && !autoHide_ && !IsRectEmpty(&rect_) && StageBesideRect(frame, Zone(), WorkArea(), onRight_); }
     void MoveBeside(HWND window, bool allowCrossMonitor = false); // the window beside the strip (minimized: where it comes back)
     void ForgetImages(const std::wstring& key, bool large)
@@ -246,6 +326,7 @@ private:
         actionCv_.notify_one();
     }
     static void ShowQuietly(HWND h);
+    static void PlaceDown(HWND window, const RECT& to);
     void ActionWorker();
     void NotifyStateChanged();
     void ReleaseMovedOffWindows();
@@ -258,6 +339,7 @@ private:
     void SuspendStage();
     void ResumeStage();
     void ForgetWindowPicture(HWND window);
+    void ForgetPictures(bool keepFlying); // every window's picture, but those flying with keepFlying
     void CollectLiveResumeWindows(const StageDisplaySavedState& state, const std::vector<StageSavedWindow>& stStage,
                                   std::unordered_map<uintptr_t, StageLiveWindow>& liveValidByHwnd, std::unordered_set<uintptr_t>& otherDesktopHwnds);
     std::vector<Entry> BuildStripEntries() const;
@@ -311,7 +393,8 @@ private:
             return std::ranges::find(stage_, t.key) != stage_.end() && std::ranges::find(t.windows, window) != t.windows.end();
         });
     }
-    bool StepFlight(Canvas& c, Flight& f);
+    bool AdvanceFlight(double now, Flight& f);
+    bool DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered);
     void PaintFlights(Canvas& c);
     void PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_RECT_F box, float slide, float k, float hv, int index, bool live, bool icons = true);
     void DrawPicture(Canvas& c, const WindowPicture& p, const std::wstring& key, const Pose& pose, float opacity, float shadow = 1, bool image = true,
@@ -325,7 +408,7 @@ private:
     WindowSnapshots snapshots_;
     winrt::com_ptr<IVirtualDesktopManager> desktops_; // the strip shows the current virtual desktop's windows
     bool enabled_ = false, suspended_ = false, onRight_ = false, autoHide_ = false, minimizeToStrip_ = false, dragMerge_ = true, closeButton_ = true,
-         scrollWrap_ = true, avoid_ = true, notFullscreen_ = true;
+         scrollWrap_ = true, avoid_ = true, notFullscreen_ = true, oneAtATime_ = false;
     StageDisplaySavedState suspendedState_;
     std::vector<StageSavedWindow> suspendedStage_;
     int closeHot_ = -1, closePressed_ = -1; // the card whose close button is under the pointer, pressed
@@ -335,6 +418,28 @@ private:
     HWND dragWindow_ = nullptr;
     std::wstring dragKey_;
     RECT dragStart_{};
+    bool dragOut_ = false;                // the window dragged is over the strip, off its cards: it leaves the set
+    motion::Follow outCue_;               // the strip lit for it
+    std::unordered_map<HWND, RECT> home_; // windows dragged to the strip: their places to come back to, px
+    bool carrying_ = false;               // a card carried out of the strip
+    Set carryKeys_;
+    std::vector<HWND> carryWindows_;      // front first, as on the card
+    POINT pressAt_{};                     // where the card was pressed, content px
+    POINT carryAt_{};                     // the pointer, screen px
+    D2D1_POINT_2F carryGrab_{};           // the pointer from the front picture's middle, DIP
+    // A card carried: each window as it would join the stage (StageDropRect), and where on the front picture
+    // the pointer holds it (a fraction of its size from its middle).
+    struct CarryWindow {
+        SIZE size{};          // its frame's, px (maximized: the size it comes back to)
+        bool maximized = false;
+        float aspect = 0;     // its picture's
+        POINT offset{};       // its frame's middle from the front window's, px
+    };
+    std::vector<CarryWindow> carryInfo_;
+    D2D1_POINT_2F carryGrabFrac_{};
+    std::vector<RECT> CarryTargets() const; // where each carried window goes if let go on the stage now, px
+    RECT StageArea() const;                 // the work area beside the strip, px
+    bool StageHasWindows() const;           // a window of the stage is up on this display
     HWND front_ = nullptr;    // the stage's window in front at the last look
     ULONGLONG frontSince_ = 0; // since when (its picture waits until it has drawn itself)
     bool applied_ = false;             // the settings have said once whether it is on
@@ -357,6 +462,17 @@ private:
     unsigned pictureGen_ = 0;
     UINT watchMs_ = 0;
     uint64_t seq_ = 0;
+    unsigned batch_ = 0; // Flight::batch of the last pick
+    HWND primed_ = nullptr; // PrimeCover: the window whose cover is drawn ahead
+    RECT primedFrame_{};
+    std::shared_ptr<const WindowPicture> primedPicture_;
+    std::wstring primedKey_;
+    // The flight layer is up but unseen (an empty region), and the cover its last frame drew there (none: an
+    // empty frame). Shown with another cover on it, it would show that one for a frame: it waits for the
+    // flights' own frame (revealOnPresent_).
+    bool flightUnseen_ = false, revealOnPresent_ = false, flightsPainted_ = false;
+    HWND primedShown_ = nullptr;
+    std::vector<std::function<void()>> releases_; // GoDown: minimizes to let go (RunReleases)
     Set pending_;                      // picked in the strip, not in front yet
     ULONGLONG pendingUntil_ = 0;
     StageOpenIntent openIntent_;

@@ -1,14 +1,18 @@
 #include "ui/popup_theme.h"
 
 #include "bar_edge.h"
+#include "clock.h"
+#include "log.h"
 #include "render/glass_panel.h"
 
 #include <dwmapi.h>
 #include <shellscalingapi.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
+#include <utility>
 
 namespace atrium {
 
@@ -19,7 +23,78 @@ D2D1_COLOR_F Rgba(uint32_t rgb, float a) { return D2D1::ColorF(rgb, a); }
 uint32_t g_tint = 0xFFFFFF;
 double g_transparency = 0.95;
 
+// Windows 11's compositor clock (dcomp.dll, build 22000 on), looked up at run time.
+HMODULE Dcomp()
+{
+    static const HMODULE module = LoadLibraryW(L"dcomp.dll");
+    return module;
+}
+using BoostClockFn = HRESULT(WINAPI*)(BOOL);
+using WaitClockFn = DWORD(WINAPI*)(UINT, const HANDLE*, DWORD);
+BoostClockFn BoostClock()
+{
+    static const auto fn = Dcomp() ? reinterpret_cast<BoostClockFn>(GetProcAddress(Dcomp(), "DCompositionBoostCompositorClock")) : nullptr;
+    return fn;
+}
+WaitClockFn WaitClock()
+{
+    static const auto fn = Dcomp() ? reinterpret_cast<WaitClockFn>(GetProcAddress(Dcomp(), "DCompositionWaitForCompositorClock")) : nullptr;
+    return fn;
+}
+
+std::mutex g_boostMutex;
+int g_boostHolds = 0;
+bool g_boostLogged = false;
+
+// The boost is let go this long after the last frame wanted (a new animation soon after keeps it).
+constexpr auto kBoostLingerMs = std::chrono::milliseconds(400);
+
+// The compositor's clock as the frame pump sees it: its last tick (ClockMs) and its period (ms, read again every
+// kPeriodEveryMs). FrameTime counts on from that tick for at most kTickFreshMs.
+std::atomic<double> g_tickMs{0}, g_periodMs{0};
+constexpr double kPeriodEveryMs = 500, kTickFreshMs = 250;
+
 } // namespace
+
+void HoldCompositorBoost(bool hold)
+{
+    const BoostClockFn boost = BoostClock();
+    if (!boost)
+        return;
+    std::lock_guard g(g_boostMutex);
+    const int was = g_boostHolds;
+    g_boostHolds = std::max(0, was + (hold ? 1 : -1));
+    if ((was > 0) == (g_boostHolds > 0))
+        return;
+    const HRESULT hr = boost(g_boostHolds > 0 ? TRUE : FALSE);
+    if (!g_boostLogged || FAILED(hr)) {
+        g_boostLogged = true;
+        Log(L"frames: compositor clock boost %s (0x%08X), compositor at %.0f Hz", g_boostHolds > 0 ? L"on" : L"off", unsigned(hr), CompositorRate());
+    }
+}
+
+double FrameTime(double nowMs)
+{
+    const double tick = g_tickMs.load(std::memory_order_relaxed), period = g_periodMs.load(std::memory_order_relaxed);
+    if (tick <= 0 || period < 2 || period > 60 || nowMs < tick - 1 || nowMs - tick > kTickFreshMs)
+        return nowMs;
+    return tick + (std::floor(std::max(nowMs - tick, 0.0) / period) + 1) * period;
+}
+
+double FrameStepCap()
+{
+    const double period = g_periodMs.load(std::memory_order_relaxed);
+    return period >= 2 && period <= 60 ? std::max(2.5 * period, 20.0) : 50.0;
+}
+
+double CompositorRate()
+{
+    DWM_TIMING_INFO info{};
+    info.cbSize = sizeof(info);
+    if (FAILED(DwmGetCompositionTimingInfo(nullptr, &info)) || info.rateRefresh.uiDenominator == 0)
+        return 0;
+    return double(info.rateRefresh.uiNumerator) / double(info.rateRefresh.uiDenominator);
+}
 
 float PopupScale(RECT bar)
 {
@@ -123,24 +198,55 @@ void FramePump::Shutdown()
 void FramePump::Run()
 {
     std::vector<HWND> due;
+    double periodAt = -kPeriodEveryMs;
+    const WaitClockFn waitClock = WaitClock();
+    const auto wanted = [&] { return stop_ || !wanting_.empty(); };
     for (;;) {
         {
             std::unique_lock g(mutex_);
-            cv_.wait(g, [&] { return stop_ || !wanting_.empty(); });
+            // No frame wanted: the boost goes a moment later, unless one is wanted again by then.
+            if (boosted_ && !cv_.wait_for(g, kBoostLingerMs, wanted)) {
+                boosted_ = false;
+                HoldCompositorBoost(false);
+            }
+            cv_.wait(g, wanted);
             if (stop_)
-                return;
+                break;
+            if (!boosted_) {
+                boosted_ = true;
+                HoldCompositorBoost(true);
+            }
         }
-        const bool flushed = SUCCEEDED(DwmFlush());
+        // The next tick of the compositor's clock (WAIT_OBJECT_0: no handles given, the clock is the first); none
+        // within 100 ms (nothing composed) is a frame all the same. With no clock (before Windows 11, or the display
+        // off) the next composition, and failing that a short wait.
+        DWORD w = waitClock ? waitClock(0, nullptr, 100) : WAIT_FAILED;
+        bool ticked = w == WAIT_OBJECT_0 || w == WAIT_TIMEOUT;
+        bool composed = w == WAIT_OBJECT_0;
+        if (!ticked)
+            ticked = composed = SUCCEEDED(DwmFlush());
+        if (composed) {
+            // A tick of the compositor's clock, now: what FrameTime counts on from.
+            const double at = ClockMs();
+            if (at - periodAt >= kPeriodEveryMs) {
+                const double rate = CompositorRate();
+                g_periodMs.store(rate > 0 ? 1000.0 / rate : 0.0, std::memory_order_relaxed);
+                periodAt = at;
+            }
+            g_tickMs.store(at, std::memory_order_relaxed);
+        }
         {
             std::unique_lock g(mutex_);
-            if ((!flushed && cv_.wait_for(g, std::chrono::milliseconds(8), [&] { return stop_; })) || stop_)
-                return;
+            if ((!ticked && cv_.wait_for(g, std::chrono::milliseconds(8), [&] { return stop_; })) || stop_)
+                break;
             due.swap(wanting_);
         }
         for (HWND h : due)
             PostMessageW(h, WM_SURFACE_FRAME, 0, 0);
         due.clear();
     }
+    if (std::exchange(boosted_, false))
+        HoldCompositorBoost(false);
 }
 
 void Theme::SetGlass(uint32_t tint, double transparency)

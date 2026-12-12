@@ -32,13 +32,21 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
 {
     surface_.SetGlassless(true);
     flight_.SetGlassless(true);
+    flight_.SetUnderGlass(true);
     flight_.paint = [this](Canvas& c) { PaintFlights(c); };
+    flight_.onPresented = [this] { FlightShown(); };
     flight_.message = [this](UINT m, WPARAM w, LPARAM, LRESULT&) {
+        if (m == kReleaseMessage) {
+            RunReleases();
+            return true;
+        }
         if (m != WM_TIMER || w != kFlightTimer)
             return false;
         KillTimer(flight_.Hwnd(), kFlightTimer);
         if (flights_.empty()) {
             flight_.Hide(false); // idle for a while: its buffers go
+            if (!enabled_)
+                ForgetPictures(false); // the last pictures flown back as Stage Manager was turned off
             PruneSurfaceCaches();
         }
         SyncWatchTimer(GetTickCount64());
@@ -169,6 +177,8 @@ void StageManager::SuspendStage()
     hover_ = pressed_ = closeHot_ = closePressed_ = -1;
     shrinkAfterFlight_ = false;
     CancelDrag();
+    CancelCarry();
+    home_.clear();
     openIntent_.Cancel();
     {
         std::unique_lock lk(actionLock_);
@@ -187,7 +197,7 @@ void StageManager::SuspendStage()
     for (HWND h : ParkedInOrder())
         if (IsWindow(h) && IsIconic(h))
             ShowQuietly(h);
-    flights_.clear();
+    DropFlights([](const Flight&) { return true; });
     parked_.clear();
     recent_.clear();
     stage_.clear();
@@ -200,6 +210,8 @@ void StageManager::SuspendStage()
     for (const auto& [app, ph] : placeholders_)
         ForgetImages(L"stage|p|" + app, false);
     placeholders_.clear();
+    primed_ = primedShown_ = nullptr;
+    primedPicture_ = nullptr;
     surface_.Hide(false);
     flight_.Hide(false);
     PruneSurfaceCaches();
@@ -318,6 +330,8 @@ void StageManager::SetEnabled(bool on)
     pressed_ = -1;
     if (!on && (dragWindow_ || dragHover_ >= 0))
         CancelDrag();
+    if (!on)
+        CancelCarry();
     if (on) {
         stage_.clear();
         pending_.clear();
@@ -331,12 +345,12 @@ void StageManager::SetEnabled(bool on)
         watchMs_ = 0;
         size_t n = parked_.size();
         HWND front = GetForegroundWindow();
-        RestoreAll();
-        // The windows coming back must not cover the one in front.
+        RestoreAll(true); // the pictures fly back out of the cards, as when one is picked
+        // The windows coming back must not cover the one in front (they come up as their pictures land).
         if (n && front) {
             raise_ = front;
             raiseActivate_ = false;
-            SetTimer(surface_.Hwnd(), kRaiseTimer, kRaiseMs, nullptr);
+            SetTimer(surface_.Hwnd(), kRaiseTimer, flights_.empty() ? kRaiseMs : UINT(kFlightMs) + 80, nullptr);
         }
         Log(L"stage: off, %zu window(s) back", n);
     }
@@ -429,9 +443,10 @@ void StageManager::ReleaseWindow(HWND window)
         changed = true;
     }
     restoring_.erase(window);
-    if (std::erase_if(flights_, [window](const Flight& f) { return f.window == window; }) > 0)
+    if (DropFlights([window](const Flight& f) { return f.window == window; }) > 0)
         changed = true;
     ForgetWindowPicture(window);
+    home_.erase(window);
     if (dragWindow_ == window)
         CancelDrag();
     const std::wstring suffix = WindowKey(L"", window);
@@ -494,8 +509,8 @@ void StageManager::ProcessOpenIntent()
 
 void StageManager::BuildTaskItems(const std::vector<TaskItem>& items, HWND root)
 {
-    // Window by window: each its own item, as each has its own card. Excluded apps never
-    // enter the stage model at all.
+    // Window by window: each its own item, so that an app's windows can be on the stage and on its
+    // card apart (one at a time, minimized). Excluded apps never enter the stage model at all.
     items_.clear();
     excludedWindows_.clear();
     size_t totalWindows = 0;
@@ -535,7 +550,13 @@ void StageManager::Update(const std::vector<TaskItem>& items)
     UpdateIconVersions(items);
     BuildTaskItems(items, root);
     coveredAt_ = 0; // windows moved: look again
-    Prune();
+    // A window put away that came back some other way (the bar, Alt+Tab, a notification) keeps its place
+    // in its set for a moment: in front, it brings the rest of its set back with it.
+    std::wstring cameBack;
+    if (root && !IsIconic(root))
+        if (auto it = parked_.find(root); it != parked_.end())
+            cameBack = it->second.key;
+    Prune(cameBack);
     ReleaseMovedOffWindows();
     ProcessOpenIntent();
     AdoptMinimized();
@@ -548,33 +569,69 @@ void StageManager::Update(const std::vector<TaskItem>& items)
         if (pending_.empty() || HasKey(pending_, active->key)) {
             pending_.clear();
             if (!HasKey(stage_, active->key)) {
-                // Another window of an app on the stage (a chat opened from the main window) joins
-                // it; the app's other windows stay up.
+                // A new window of an app on the stage (a chat opened from the main window): all at once
+                // it joins the stage; one at a time it takes the place of the app's window there, which
+                // goes back to the app's card. A window waiting in the strip, or of another app: its set
+                // takes the stage (an app's windows may be in different sets).
                 const std::wstring app = AppKeyOf(active->key);
-                const bool sameApp = std::ranges::any_of(stage_, [&](const std::wstring& k) { return AppKeyOf(k) == app; });
-                Stage(sameApp ? Set{active->key} : SetOf(active->key), sameApp, root, false);
+                const bool sameApp = StageHasApp(stage_, app);
+                const bool waiting = std::ranges::any_of(recent_, [&](const Set& set) { return HasKey(set, active->key); });
+                const bool join = sameApp && !oneAtATime_ && !waiting;
+                const Set keys = join ? Set{active->key} : sameApp && oneAtATime_ ? StageInPlaceOf(stage_, active->key) : SetOf(active->key);
+                // The rest of its set flies out of its card, as if the card had been clicked.
+                const std::unordered_map<HWND, Pose> from = CardPoses(keys, root);
+                Stage(keys, join, root, false, &from);
                 MoveBeside(root); // a window taking the stage over the strip moves beside it
             }
         }
     }
+    if (!cameBack.empty() && std::ranges::none_of(parked_, [&](const auto& kv) { return kv.second.key == cameBack; }))
+        RemoveKeysFromRecent(Set{cameBack}); // up on its own, not in front: no longer waiting
     AdoptMinimized(); // the stage's windows as they are now, ready to be minimized
     Rebuild();
 }
 
-void StageManager::Pick(const Set& keys, bool add, HWND front)
+// A card picked (`picked`, its windows the most recent first). All at once, its windows take the stage
+// (add: join it), the set as the user made it. One at a time, one window of each of its apps
+// (StageOnePerApp); a card whose apps are all on the stage already joins it instead of taking it over,
+// a window coming taking the place of its app's window there, so that clicking the card again and again
+// goes round the app's windows and the stage's other apps stay.
+void StageManager::Pick(const Set& picked, bool add, HWND front, const std::unordered_map<HWND, Pose>* fly)
 {
+    Set keys = oneAtATime_ ? StageOnePerApp(picked, stage_) : picked;
+    const auto appOnStage = [&](const std::wstring& k) { return StageHasApp(stage_, AppKeyOf(k)); };
+    if (oneAtATime_ && !add && !keys.empty() && std::ranges::all_of(keys, appOnStage))
+        add = true;
+    if (oneAtATime_ && add && std::ranges::any_of(keys, appOnStage)) {
+        Set inPlace = stage_;
+        for (const std::wstring& k : keys)
+            inPlace = StageInPlaceOf(inPlace, k);
+        keys = std::move(inPlace);
+        add = false; // the windows they take the place of go back to their cards
+    }
+    if (keys.empty())
+        return;
+    if (front && std::ranges::none_of(keys, [&](const std::wstring& k) { return k == WindowKey(AppKeyOf(k), front); }))
+        front = nullptr; // not one of those coming: the most recent of them goes in front
     pending_ = keys;
     pendingUntil_ = GetTickCount64() + kPendingMs;
     hover_ = pressed_ = -1;
-    // Where the card's pictures are now: they fly from there.
-    std::unordered_map<HWND, Pose> from;
-    for (const Entry& e : entries_)
-        if (e.keys == keys)
-            for (HWND h : e.windows) {
-                Pose pose;
-                if (StripPose(h, pose))
-                    from[h] = pose;
-            }
+    // Where the cards' pictures are now (in the strip, or carried out of it): they fly from there.
+    std::unordered_map<HWND, Pose> from = CardPoses(keys, nullptr);
+    if (fly)
+        for (const auto& [h, pose] : *fly)
+            from[h] = pose;
+    // A card not out (the strip tucked away, the bar's click): from the screen's edge on the strip's side.
+    for (const auto& [h, p] : parked_)
+        if (auto pic = pictures_.find(h);
+            HasKey(keys, p.key) && !from.contains(h) && pic != pictures_.end() && pic->second.picture && pic->second.picture->ok) {
+            Pose edge = EdgePose();
+            const WindowPicture& w = *pic->second.picture;
+            const float k = std::min(kBoxW / float(std::max(1, w.width)), kBoxH / float(std::max(1, w.height)));
+            const float hw = float(w.width) * k / 2, hh = float(w.height) * k / 2;
+            edge.rect = D2D1::RectF(edge.cx - hw, edge.cy - hh, edge.cx + hw, edge.cy + hh);
+            from[h] = edge;
+        }
     pendingUntil_ += ULONGLONG(kFlightMs);
     Stage(keys, add, front, true, &from);
     Rebuild();
@@ -676,6 +733,8 @@ void StageManager::LoadState(const StageDisplaySavedState& state)
     for (Set& set : recent_)
         std::erase_if(set, [&](const std::wstring& k) { return std::ranges::none_of(parked_, [&](const auto& kv) { return kv.second.key == k; }); });
     std::erase_if(recent_, [](const Set& set) { return set.empty(); });
+    if (oneAtATime_)
+        StageJoinSameApps(recent_); // an app's windows wait on its card
 }
 
 bool StageManager::OnTimerMessage(WPARAM w)
@@ -744,6 +803,10 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
         return true;
     }
     case WM_MOUSEMOVE: {
+        if (CarryInput(m, w, pt)) {
+            SyncWatchTimer(GetTickCount64());
+            return true;
+        }
         if (!tracking_) {
             TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, surface_.Hwnd(), 0};
             tracking_ = TrackMouseEvent(&tme) != FALSE;
@@ -761,6 +824,8 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
         return true;
     }
     case WM_MOUSELEAVE:
+        if (GetCapture() == surface_.Hwnd())
+            return true; // a card pressed (or carried): it is still the strip's
         tracking_ = false, inside_ = false;
         hover_ = pressed_ = closeHot_ = closePressed_ = -1;
         surface_.Invalidate();
@@ -773,14 +838,20 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
         }
         Foresee();
         pressed_ = shown_ ? EntryAt(pt) : -1;
+        if (pressed_ >= 0) {
+            pressAt_ = pt;
+            SetCapture(surface_.Hwnd()); // dragged out of the strip, the card follows the pointer
+        }
         surface_.Invalidate();
         SyncWatchTimer(GetTickCount64());
         return true;
     case WM_LBUTTONUP: {
-        if (CloseInput(m, pt)) {
+        if (CarryInput(m, w, pt) || CloseInput(m, pt)) {
             SyncWatchTimer(GetTickCount64());
             return true;
         }
+        if (GetCapture() == surface_.Hwnd())
+            ReleaseCapture();
         int i = EntryAt(pt);
         bool same = shown_ && i >= 0 && i == pressed_;
         pressed_ = -1;
@@ -793,6 +864,13 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
         SyncWatchTimer(GetTickCount64());
         return true;
     }
+    case WM_CAPTURECHANGED:
+        if (carrying_) {
+            POINT screen{};
+            GetCursorPos(&screen);
+            DropCarry(screen, true); // taken away (another window, a menu): back into the strip
+        }
+        return true;
     default: return false;
     }
 }
@@ -841,12 +919,17 @@ void StageManager::StepDrag(POINT screen)
         CancelDrag();
         return;
     }
-    const int hit = shown_ && surface_.Visible() ? EntryAt(surface_.ScreenToContent(screen)) : -1;
-    if (hit == dragHover_)
+    const bool strip = shown_ && surface_.Visible() && !entries_.empty();
+    const int hit = strip ? EntryAt(surface_.ScreenToContent(screen)) : -1;
+    // Over the strip off its cards: let go, the window leaves the set (the strip lights up for it).
+    const RECT zone = Zone();
+    const bool out = strip && hit < 0 && PtInRect(&zone, screen) && CanLeave(dragKey_);
+    if (hit == dragHover_ && out == dragOut_)
         return;
-    if (hit >= 0 && dragHover_ < 0)
-        Foresee();
+    if ((hit >= 0 && dragHover_ < 0) || (out && !dragOut_))
+        Foresee(); // its picture, ready to fly
     dragHover_ = hit;
+    dragOut_ = out;
     surface_.Invalidate();
 }
 
@@ -856,6 +939,7 @@ void StageManager::FinishDrag(HWND window)
         return;
     const std::wstring key = dragKey_;
     const RECT startRect = dragStart_;
+    const bool out = dragOut_;
     CancelDrag();
     RECT nowRect{};
     POINT pt{};
@@ -863,8 +947,19 @@ void StageManager::FinishDrag(HWND window)
         EqualRect(&nowRect, &startRect) || (GetAsyncKeyState(VK_ESCAPE) & 0x8000) || !shown_ || !surface_.Visible() || !GetCursorPos(&pt))
         return;
     const int hit = EntryAt(surface_.ScreenToContent(pt));
-    if (hit < 0 || size_t(hit) >= entries_.size())
+    if (hit < 0) {
+        const RECT zone = Zone();
+        if (out && PtInRect(&zone, pt) && CanLeave(key))
+            LeaveStage(window, key, startRect, nowRect);
         return;
+    }
+    if (size_t(hit) >= entries_.size())
+        return;
+    if (CanLeave(key)) { // the stage keeps its other windows: the window goes into the card (a copy: Stage rebuilds the cards)
+        JoinCard(window, key, entries_[size_t(hit)].keys, startRect, nowRect);
+        return;
+    }
+    // The stage's only window: it and the card's set take the stage together.
     parked_.erase(window);
     Prune();
     Set nextStage = stage_;
@@ -897,8 +992,310 @@ void StageManager::CancelDrag()
     dragWindow_ = nullptr;
     dragKey_.clear();
     coveredAt_ = 0;
-    if (std::exchange(dragHover_, -1) >= 0)
+    const bool overCard = std::exchange(dragHover_, -1) >= 0, overStrip = std::exchange(dragOut_, false);
+    if (overCard || overStrip)
         surface_.Invalidate();
+}
+
+HWND StageManager::FrontOf(const Set& keys, HWND skip) const
+{
+    for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT)) {
+        if (h == skip || !IsWindowVisible(h) || IsIconic(h))
+            continue;
+        for (const TaskItem& t : items_)
+            if (HasKey(keys, t.key) && std::ranges::find(t.windows, h) != t.windows.end())
+                return h;
+    }
+    return nullptr;
+}
+
+// The window lets go over the strip: the rest of the set stays on the stage, its window in front
+// activated; the window goes to the strip as any window replaced does, on a card of its own, its picture
+// flying from where it was let go. Moved, not resized, it comes back to where it was taken from (Unpark).
+void StageManager::LeaveStage(HWND window, const std::wstring& key, const RECT& startRect, const RECT& nowRect)
+{
+    Set rest;
+    for (const std::wstring& k : stage_)
+        if (k != key)
+            rest.push_back(k);
+    if (rest.empty())
+        return;
+    Log(L"stage: %s dragged out of its set to the strip", key.c_str());
+    pending_ = rest;
+    pendingUntil_ = GetTickCount64() + kPendingMs;
+    hover_ = pressed_ = -1;
+    Stage(rest, false, FrontOf(rest, window), true);
+    KeepHome(window, startRect, nowRect);
+    AdoptMinimized();
+    Rebuild();
+}
+
+// The window lets go over a card: it leaves the stage as in LeaveStage, but into that card's set, its
+// picture flying into the card; picked, the card brings it back with the rest of the set. The card keeps
+// its place in the strip, so it does not move away under the pointer.
+void StageManager::JoinCard(HWND window, const std::wstring& key, Set card, const RECT& startRect, const RECT& nowRect)
+{
+    Set rest;
+    for (const std::wstring& k : stage_)
+        if (k != key)
+            rest.push_back(k);
+    if (rest.empty() || card.empty())
+        return;
+    Log(L"stage: %s dragged into the set of %s", key.c_str(), card.front().c_str());
+    pending_ = rest;
+    pendingUntil_ = GetTickCount64() + kPendingMs;
+    hover_ = pressed_ = -1;
+    Stage(rest, false, FrontOf(rest, window), true);
+    // Sent to the strip on a card of its own (Stage): into the card it was let go over instead.
+    RemoveKeysFromRecent(Set{key});
+    const auto into =
+        std::ranges::find_if(recent_, [&](const Set& set) { return std::ranges::any_of(card, [&](const std::wstring& k) { return HasKey(set, k); }); });
+    if (into != recent_.end())
+        into->push_back(key);
+    else
+        recent_.insert(recent_.begin(), Set{key});
+    KeepHome(window, startRect, nowRect);
+    NotifyStateChanged();
+    AdoptMinimized();
+    Rebuild();
+}
+
+void StageManager::KeepHome(HWND window, const RECT& startRect, const RECT& nowRect)
+{
+    const bool moved = nowRect.right - nowRect.left == startRect.right - startRect.left && nowRect.bottom - nowRect.top == startRect.bottom - startRect.top;
+    if (auto p = parked_.find(window); moved && p != parked_.end()) {
+        RECT home = p->second.frame;
+        OffsetRect(&home, startRect.left - nowRect.left, startRect.top - nowRect.top);
+        home_[window] = home;
+    }
+}
+
+void StageManager::MergeCards(const Set& from, const Set& into)
+{
+    const auto holds = [](const Set& set, const Set& keys) { return std::ranges::any_of(keys, [&](const std::wstring& k) { return HasKey(set, k); }); };
+    const auto source = std::ranges::find_if(recent_, [&](const Set& set) { return holds(set, from); });
+    const auto target = std::ranges::find_if(recent_, [&](const Set& set) { return holds(set, into); });
+    if (source == recent_.end() || target == recent_.end() || source == target)
+        return;
+    Log(L"stage: the set of %s joins the set of %s", from.front().c_str(), into.front().c_str());
+    const size_t t = size_t(target - recent_.begin());
+    Set moved = std::move(*source);
+    for (std::wstring& k : moved)
+        if (!HasKey(recent_[t], k))
+            recent_[t].push_back(std::move(k));
+    recent_.erase(source);
+    NotifyStateChanged();
+    Rebuild();
+}
+
+// ---- a card carried out of the strip -------------------------------------------------------------
+
+bool StageManager::CarryInput(UINT m, WPARAM w, POINT pt)
+{
+    POINT screen{};
+    GetCursorPos(&screen);
+    const bool escape = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+    if (m == WM_MOUSEMOVE) {
+        if (!carrying_) {
+            // Pressed on a card and moved past a few DIP: it comes out of the strip with the pointer.
+            const float s = surface_.Scale();
+            if (pressed_ < 0 || !(w & MK_LBUTTON) || GetCapture() != surface_.Hwnd() || closePressed_ >= 0 ||
+                std::hypot(float(pt.x - pressAt_.x), float(pt.y - pressAt_.y)) < 8 * s)
+                return false;
+            BeginCarry();
+            if (!carrying_)
+                return false;
+        }
+        if (escape) {
+            DropCarry(screen, true);
+            ReleaseCapture();
+            return true;
+        }
+        carryAt_ = screen;
+        // Over another card: it lights up, the two become one set when let go.
+        const RECT zone = Zone();
+        int onto = PtInRect(&zone, screen) && surface_.Visible() ? EntryAt(surface_.ScreenToContent(screen)) : -1;
+        if (onto >= 0 && (size_t(onto) >= entries_.size() || entries_[size_t(onto)].keys == carryKeys_))
+            onto = -1;
+        if (onto != dragHover_) {
+            dragHover_ = onto;
+            surface_.Invalidate();
+        }
+        flight_.Invalidate();
+        return true;
+    }
+    if (m == WM_LBUTTONUP && carrying_) {
+        DropCarry(screen, escape);
+        pressed_ = -1;
+        ReleaseCapture();
+        return true;
+    }
+    return false;
+}
+
+void StageManager::BeginCarry()
+{
+    if (pressed_ < 0 || size_t(pressed_) >= entries_.size() || entries_[size_t(pressed_)].windows.empty())
+        return;
+    const Entry& e = entries_[size_t(pressed_)];
+    carrying_ = true;
+    carryKeys_ = e.keys;
+    carryWindows_ = e.windows;
+    GetCursorPos(&carryAt_);
+    // Held where it was pressed: the pointer keeps its place on the picture.
+    const MONITORINFO mi = MonitorInfo();
+    const float s = PopupScale(mi.rcWork);
+    const D2D1_POINT_2F at{float(carryAt_.x - mi.rcMonitor.left) / s, float(carryAt_.y - mi.rcMonitor.top) / s};
+    Pose front;
+    const bool onCard = StripPose(carryWindows_.front(), front);
+    carryGrab_ = onCard ? D2D1::Point2F(at.x - front.cx, at.y - front.cy) : D2D1::Point2F(0, 0);
+    const float fw = std::max(1.f, front.rect.right - front.rect.left), fh = std::max(1.f, front.rect.bottom - front.rect.top);
+    carryGrabFrac_ = onCard ? D2D1::Point2F(std::clamp((at.x - (front.rect.left + front.rect.right) / 2) / fw, -0.5f, 0.5f),
+                                            std::clamp((at.y - (front.rect.top + front.rect.bottom) / 2) / fh, -0.5f, 0.5f)) :
+                              D2D1::Point2F(0, 0);
+    // Each window as it would join the stage: its own size (maximized: the one it comes back to), its place
+    // beside the front one's.
+    carryInfo_.clear();
+    RECT frontFrame{};
+    for (HWND h : carryWindows_) {
+        CarryWindow info;
+        const auto parked = parked_.find(h);
+        RECT frame = parked != parked_.end() ? parked->second.frame : RECT{};
+        WINDOWPLACEMENT wp{sizeof(wp)};
+        if (GetWindowPlacement(h, &wp) && (IsZoomed(h) || (IsIconic(h) && (wp.flags & WPF_RESTORETOMAXIMIZED)))) {
+            info.maximized = true;
+            const UINT dpi = GetDpiForWindow(h);
+            const LONG b = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            info.size = SIZE{wp.rcNormalPosition.right - wp.rcNormalPosition.left - 2 * b, wp.rcNormalPosition.bottom - wp.rcNormalPosition.top - b};
+        } else {
+            info.size = SIZE{frame.right - frame.left, frame.bottom - frame.top};
+        }
+        std::wstring key;
+        if (auto p = parked != parked_.end() ? PictureOf(h, parked->second.key, key) : nullptr; p && p->ok && p->height > 0)
+            info.aspect = float(p->width) / float(p->height);
+        if (carryInfo_.empty())
+            frontFrame = frame;
+        info.offset =
+            POINT{(frame.left + frame.right - frontFrame.left - frontFrame.right) / 2, (frame.top + frame.bottom - frontFrame.top - frontFrame.bottom) / 2};
+        carryInfo_.push_back(info);
+    }
+    hover_ = closeHot_ = -1;
+    Log(L"stage: %s carried out of the strip", carryKeys_.front().c_str());
+    Launch();
+    surface_.Invalidate();
+}
+
+RECT StageManager::StageArea() const
+{
+    RECT area = WorkArea();
+    const RECT zone = Zone();
+    if (onRight_)
+        area.right = std::max(area.left + 1, std::min(area.right, zone.left));
+    else
+        area.left = std::min(area.right - 1, std::max(area.left, zone.right));
+    return area;
+}
+
+bool StageManager::StageHasWindows() const
+{
+    return std::ranges::any_of(items_, [this](const TaskItem& t) {
+        return HasKey(stage_, t.key) &&
+               std::ranges::any_of(t.windows, [this](HWND h) { return IsWindowVisible(h) && !IsIconic(h) && !parked_.contains(h) && OnMonitor(h, monitor_); });
+    });
+}
+
+std::vector<RECT> StageManager::CarryTargets() const
+{
+    std::vector<RECT> targets;
+    if (carryInfo_.empty())
+        return targets;
+    const RECT area = StageArea();
+    const CarryWindow& front = carryInfo_.front();
+    // The pointer holds the front window where it held its card.
+    RECT first = StageDropRect(front.size, front.maximized, front.aspect, POINT{}, RECT{-1 << 20, -1 << 20, 1 << 20, 1 << 20});
+    const LONG w = first.right - first.left, h = first.bottom - first.top;
+    const POINT middle{carryAt_.x - LONG(carryGrabFrac_.x * float(w)), carryAt_.y - LONG(carryGrabFrac_.y * float(h))};
+    for (const CarryWindow& c : carryInfo_)
+        targets.push_back(StageDropRect(c.size, c.maximized, c.aspect, POINT{middle.x + c.offset.x, middle.y + c.offset.y}, area));
+    return targets;
+}
+
+void StageManager::DropCarry(POINT screen, bool cancel)
+{
+    if (!carrying_)
+        return;
+    carryAt_ = screen;
+    const std::vector<RECT> targets = CarryTargets();
+    const std::vector<HWND> carried = carryWindows_;
+    // Where its pictures are as it is let go: they fly from there, to the windows' places or back.
+    std::unordered_map<HWND, Pose> at;
+    for (size_t j = 0; j < carryWindows_.size(); ++j) {
+        const HWND h = carryWindows_[j];
+        auto parked = parked_.find(h);
+        std::wstring key;
+        auto p = parked != parked_.end() ? PictureOf(h, parked->second.key, key) : nullptr;
+        if (p && p->ok && p->width > 0 && p->height > 0)
+            at[h] = CarryPose(j, *p);
+    }
+    const Set keys = std::move(carryKeys_);
+    carryKeys_.clear();
+    carryWindows_.clear();
+    carryInfo_.clear();
+    carrying_ = false;
+    const int onto = std::exchange(dragHover_, -1);
+    const RECT zone = Zone();
+    const bool waiting =
+        std::ranges::any_of(keys, [&](const std::wstring& k) { return std::ranges::any_of(parked_, [&](const auto& kv) { return kv.second.key == k; }); });
+    if (!cancel && Active() && waiting && !PtInRect(&zone, screen)) {
+        // Beside windows on the stage, it joins them where it is let go (macOS), as an ordinary window of its own
+        // size, so both stay in view; on an empty stage it comes back where it was, as a click brings it.
+        const bool beside = StageHasWindows();
+        if (beside)
+            for (size_t j = 0; j < carried.size() && j < targets.size(); ++j)
+                if (auto p = parked_.find(carried[j]); p != parked_.end() && IsIconic(carried[j]) && !IsRectEmpty(&targets[j])) {
+                    p->second.frame = targets[j];
+                    home_.erase(carried[j]);
+                    EnqueueAction({Action::Kind::Place, carried[j], {}, {}, {}, false, targets[j]});
+                }
+        Log(L"stage: %s dragged onto the stage%s", keys.front().c_str(), beside ? L", beside its windows" : L"");
+        Pick(keys, true, carried.empty() ? nullptr : carried.front(), &at);
+    } else {
+        // Let go over another card: one set now, its pictures fall into that card (StripPose follows it).
+        if (!cancel && Active() && onto >= 0 && size_t(onto) < entries_.size() && entries_[size_t(onto)].keys != keys)
+            MergeCards(keys, entries_[size_t(onto)].keys);
+        for (const auto& [h, pose] : at) {
+            std::wstring key;
+            auto picture = PictureOf(h, parked_[h].key, key);
+            if (!picture || !picture->ok || !key.starts_with(L"stage|w|"))
+                continue;
+            DropFlights([&](const Flight& f) { return f.window == h; });
+            Flight f;
+            f.window = h;
+            f.picture = picture;
+            f.key = key;
+            f.toStrip = true;
+            f.back = true;
+            f.place = pose;
+            flights_.push_back(std::move(f));
+        }
+    }
+    flight_.Invalidate();
+    surface_.Invalidate();
+}
+
+void StageManager::CancelCarry()
+{
+    if (!carrying_)
+        return;
+    carrying_ = false;
+    dragHover_ = -1;
+    carryKeys_.clear();
+    carryWindows_.clear();
+    carryInfo_.clear();
+    if (GetCapture() == surface_.Hwnd())
+        ReleaseCapture();
+    flight_.Invalidate();
+    surface_.Invalidate();
 }
 
 // ---- close buttons -----------------------------------------------------------------------------

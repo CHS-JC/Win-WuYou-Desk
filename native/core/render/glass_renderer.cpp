@@ -78,6 +78,15 @@ D3D11_RECT ShapeScissorRect(const GlassParams& p, int w, int h)
             LONG(std::min(float(h), std::ceil(b + m)))};
 }
 
+// Windows' "Animation effects" turned off (Settings > Accessibility > Visual effects): popups fade in
+// and out where they stand instead of growing out of their entry (Apple HIG, Accessibility: with
+// reduced motion, replace movement and scaling with fades). Asked at every pop, so a change applies at once.
+bool MotionReduced()
+{
+    BOOL animate = TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && !animate;
+}
+
 } // namespace
 
 void PopVisual(IDCompositionDevice* device, IDCompositionVisual* visual, bool open, float cx, float cy)
@@ -88,20 +97,29 @@ void PopVisual(IDCompositionDevice* device, IDCompositionVisual* visual, bool op
     if (FAILED(device->CreateScaleTransform(scale.put())) || FAILED(device->CreateAnimation(s.put())) || FAILED(device->CreateAnimation(o.put())) ||
         FAILED(device->CreateEffectGroup(fx.put())))
         return;
+    const bool still = MotionReduced();
     if (open) {
-        SpringTo(s.get(), motion::kPop, 0.92f, 1.0f, 0.6, 12); // a hint past full size, then rest
+        if (!still)
+            SpringTo(s.get(), motion::kPop, 0.92f, 1.0f, 0.6, 12); // a hint past full size, then rest
         EaseOut(o.get(), 0, 0.16, 0.0f, 1.0f);
         o->End(0.16, 1.0f);
     } else {
-        EaseOut(s.get(), 0, 0.13, 1.0f, 0.95f);
-        s->End(0.13, 0.95f);
+        if (!still) {
+            EaseOut(s.get(), 0, 0.13, 1.0f, 0.95f);
+            s->End(0.13, 0.95f);
+        }
         EaseOut(o.get(), 0, 0.12, 1.0f, 0.0f);
         o->End(0.12, 0.0f);
     }
     scale->SetCenterX(cx);
     scale->SetCenterY(cy);
-    scale->SetScaleX(s.get());
-    scale->SetScaleY(s.get());
+    if (still) {
+        scale->SetScaleX(1.0f);
+        scale->SetScaleY(1.0f);
+    } else {
+        scale->SetScaleX(s.get());
+        scale->SetScaleY(s.get());
+    }
     fx->SetOpacity(o.get());
     visual->SetTransform(scale.get());
     visual->SetEffect(fx.get());
@@ -360,17 +378,23 @@ void GlassRenderer::Commit()
         dcomp_->Commit();
 }
 
-void GlassRenderer::UpdateBackdrop(ID3D11Texture2D* frame, int x, int y)
+RECT GlassRenderer::BackdropRect(int x, int y) const
 {
-    D3D11_TEXTURE2D_DESC fd{};
-    frame->GetDesc(&fd);
     int x0 = x - kPad, y0 = y - kPad;
     if (alignedBackdrop_) {
         x0 = int(std::floor(double(x0) / 64)) * 64;
         y0 = int(std::floor(double(y0) / 64)) * 64;
     }
+    return RECT{x0, y0, x0 + int(roiW_), y0 + int(roiH_)};
+}
+
+void GlassRenderer::UpdateBackdrop(ID3D11Texture2D* frame, int x, int y)
+{
+    D3D11_TEXTURE2D_DESC fd{};
+    frame->GetDesc(&fd);
+    const RECT roi = BackdropRect(x, y);
+    const int x0 = roi.left, y0 = roi.top, x1 = roi.right, y1 = roi.bottom;
     roiOrigin_ = POINT{x - x0, y - y0};
-    int x1 = x0 + int(roiW_), y1 = y0 + int(roiH_);
     int cx0 = std::max(0, x0), cy0 = std::max(0, y0), cx1 = std::min(int(fd.Width), x1), cy1 = std::min(int(fd.Height), y1);
     if (!fd.Width || !fd.Height)
         return;

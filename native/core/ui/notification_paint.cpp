@@ -81,8 +81,10 @@ struct CardTarget {
     float y = 0, inset = 0, alpha = 1, content = 1;
 };
 
-CardTarget ComputeCardTarget(size_t i, bool stack, bool dockTop, bool column, bool bottom, bool fromTop, float listTop, float listH, float card, float scroll,
-                             float stackPos)
+// Where card `i` goes: in a list, one after another from the corner or the bar; in a stack, the
+// card in front at the list's start (fromTop) or end, the next two peeking out behind it on the far
+// side, and a card turned past lifting over those edges as it fades.
+CardTarget ComputeCardTarget(size_t i, bool stack, bool column, bool bottom, bool fromTop, float listTop, float listH, float card, float scroll, float stackPos)
 {
     if (!stack) {
         const float y = column && bottom ? listTop + listH - card - float(i) * (card + kGap) + scroll :
@@ -93,11 +95,11 @@ CardTarget ComputeCardTarget(size_t i, bool stack, bool dockTop, bool column, bo
     const float rel = float(i) - stackPos;
     if (rel >= 0) {
         const float k = std::min(rel, 2.f);
-        return {dockTop ? listTop + kPeek * k : listH - card - kPeek * k, 12.f * k, std::clamp(3.f - rel, 0.f, 1.f),
+        return {fromTop ? listTop + kPeek * k : listTop + listH - card - kPeek * k, 12.f * k, std::clamp(3.f - rel, 0.f, 1.f),
                 motion::EaseOut(std::clamp(1.f - rel * 1.6f, 0.f, 1.f))};
     }
     const float u = std::min(-rel, 1.f);
-    return {dockTop ? listTop + (2 * kPeek + kStackLift) * u : listH - card - (2 * kPeek + kStackLift) * u, 28.f * u, (1 - u) * (1 - u),
+    return {fromTop ? listTop + (2 * kPeek + kStackLift) * u : listTop + listH - card - (2 * kPeek + kStackLift) * u, 28.f * u, (1 - u) * (1 - u),
             1 - motion::EaseOut(std::clamp(u * 2.f, 0.f, 1.f))};
 }
 
@@ -174,13 +176,18 @@ void Notifications::LayoutCorner(Mode mode, View& v, size_t shownCount)
             work.bottom = std::max(work.top + 1, std::min(work.bottom, bar.top));
     }
     const float scale = PopupScale(work);
+    // New cards are a stack (Stacked), so its glass is only as tall as the stack and a card turned past
+    // lifting over it: the rest of that side of the screen stays clear however many come in.
+    const float stack = mode == Mode::Popup ? CardHeight() + 2 * kPeek + kStackLift : 0.f;
     const auto layout =
-        notification::CornerLayout(work, scale, kW, CardHeight(), kGap, kPopupGapDip, shownCount, ShowControls(mode) ? kPill + kGap : 0, left_, bottom_);
+        notification::CornerLayout(work, scale, kW, CardHeight(), kGap, kPopupGapDip, shownCount, ShowControls(mode) ? kPill + kGap : 0, left_, bottom_, stack);
     v.contentH = layout.contentHeight, v.viewH = layout.viewHeight, v.contentTop = layout.contentTop;
     v.scrollTarget = std::clamp(v.scrollTarget, 0.f, std::max(0.f, v.contentH - v.viewH));
     v.scroll = std::clamp(v.scroll, 0.f, std::max(0.f, v.contentH - v.viewH));
     const POINT at{left_ ? layout.rect.left : layout.rect.right, bottom_ ? layout.rect.bottom : layout.rect.top};
-    CommitSurfaceRect(mode, v, layout.rect, scale, at, mode == Mode::Center, false);
+    // A click on the stack opens the list there: its cards carry on from where they are (no second pop).
+    const bool handoff = mode == Mode::Center && handoffPending_;
+    CommitSurfaceRect(mode, v, layout.rect, scale, at, mode == Mode::Center && !handoff, handoff);
 }
 
 void Notifications::LayoutAnchored(Mode mode, View& v, size_t shownCount)
@@ -193,8 +200,8 @@ void Notifications::LayoutAnchored(Mode mode, View& v, size_t shownCount)
     GetMonitorInfoW(MonitorFromRect(&bar, MONITOR_DEFAULTTOPRIMARY), &mi);
     const RECT& wa = mi.rcWork;
     float content = 0;
-    if (shownCount && (mode == Mode::Popup || (!expanded_ && shownCount > 1)))
-        content = card + kPeek * float(std::min<size_t>(2, shownCount - 1));
+    if (shownCount && Stacked(mode, shownCount))
+        content = notification::StackHeight(shownCount, card, kPeek);
     else if (shownCount)
         content = float(shownCount) * card + float(shownCount - 1) * kGap;
     v.contentTop = fromTop ? pill : 0;
@@ -309,8 +316,6 @@ bool Notifications::StepStack(View& v, size_t n, float dtMs)
 void Notifications::ShiftStack(Mode mode, size_t index, int by)
 {
     View& v = ViewOf(mode);
-    if (corner_)
-        return;
     if (!v.surface->Visible())
         return;
     int front = int(std::lround(v.stackPos));
@@ -359,7 +364,7 @@ void Notifications::PaintCard(Canvas& c, const Notice& n, D2D1_RECT_F r, int ind
     if (n.unread)
         c.Circle(tx + 3, ty + 8, 3.5f, t.accent);
     float nameX = tx + (n.unread ? 12 : 0);
-    std::wstring app = n.app.empty() ? L"Atrium" : n.app;
+    std::wstring app = n.app.empty() ? L"WuYou" : n.app;
     if (n.count > 1)
         app = TrFormat(L"%s  ·  %d messages", app.c_str(), n.count);
     c.Text(app, D2D1::RectF(nameX, ty, x + w - 170, ty + 16), 12, t.subtext, DWRITE_FONT_WEIGHT_SEMI_BOLD);
@@ -391,21 +396,24 @@ struct Notifications::PaintFrame {
 
 void Notifications::StepSingleCard(View& v, Canvas& c, size_t i, const Notice& n, PaintFrame& f)
 {
-    const CardTarget ct = ComputeCardTarget(i, f.stack, f.dockTop, f.column, bottom_, f.fromTop, f.listTop, f.listH, f.card, v.scroll, v.stackPos);
+    const CardTarget ct = ComputeCardTarget(i, f.stack, f.column, bottom_, f.fromTop, f.listTop, f.listH, f.card, v.scroll, v.stackPos);
     const bool others = !v.cards.empty();
     CardAnim& a = v.cards[n.id];
     if (!a.placed) {
+        // At a corner a card slides in from the screen's edge: onto the front of the stack (the others
+        // step back under it as it comes), or into a list once the cards before it have moved aside.
         a = {ct.y + (!f.column ? (f.dockTop ? -18.f : 18.f) : 0.f), ct.inset, 0, 1, true};
         a.x = f.column ? (left_ ? -f.w : f.w) : 0;
-        if (f.column && others)
+        if (f.column && !f.stack && others)
             a.enterAt = c.now + kMakeRoomMs;
     }
     bool cardMoving = false;
     if (f.column && c.now < a.enterAt)
         cardMoving = true;
-    else if (f.stack && v.stackMoving)
+    else if (f.stack && v.stackMoving) {
         a.y = ct.y, a.inset = ct.inset, a.alpha = ct.alpha, a.content = ct.content;
-    else {
+        cardMoving = Glide(a.x, 0, f.dt, 16, 0.2f); // one sliding in as the stack turns back to it
+    } else {
         cardMoving = Glide(a.y, ct.y, f.dt, 16, 0.2f);
         cardMoving = Glide(a.inset, ct.inset, f.dt, 16, 0.1f) || cardMoving;
         cardMoving = Glide(a.alpha, ct.alpha, f.dt, 12, 0.01f) || cardMoving;
@@ -456,10 +464,12 @@ void Notifications::PaintCardLayer(View& v, Canvas& c, const std::vector<const N
 {
     c.Clip(D2D1::RectF(-1, f.listTop, f.w + 1, f.listBottom));
     uint64_t paintedUpdateId = 0;
+    float stackTop = f.listBottom, stackBottom = f.listTop; // what of the stack shows: the click's target
     for (size_t i : StackDrawOrder(shown.size(), f.stack, v.stackPos)) {
         const D2D1_RECT_F r = f.rects[i];
         if (f.alphas[i] <= 0.02f || r.bottom < f.listTop || r.top > f.listBottom)
             continue;
+        stackTop = std::min(stackTop, std::max(f.listTop, r.top)), stackBottom = std::max(stackBottom, std::min(f.listBottom, r.bottom));
         const float k = 0.96f + 0.04f * f.alphas[i], hw = (r.right - r.left) / 2 * k, hh = (r.bottom - r.top) / 2 * k;
         const float mx = (r.left + r.right) / 2, my = (r.top + r.bottom) / 2;
         const D2D1_RECT_F g = D2D1::RectF(mx - hw, std::max(f.listTop, my - hh), mx + hw, std::min(f.listBottom, my + hh));
@@ -478,8 +488,8 @@ void Notifications::PaintCardLayer(View& v, Canvas& c, const std::vector<const N
         }
     }
     c.Unclip();
-    if (f.stack && !shown.empty())
-        v.hits.push_back({D2D1::RectF(0, f.listTop, f.w, f.listBottom), shown.size() > 1 ? L"stack" : L"card:0"});
+    if (f.stack && !shown.empty() && stackBottom > stackTop)
+        v.hits.push_back({D2D1::RectF(0, stackTop, f.w, stackBottom), shown.size() > 1 ? L"stack" : L"card:0"});
     if (paintedUpdateId != 0)
         pendingPresentedUpdateGen_ = updateNoticeGen_;
 }
@@ -511,7 +521,7 @@ void Notifications::PaintControlsPill(Mode mode, View& v, Canvas& c, size_t show
     };
     if (live)
         button(L"clear", Tr(L"Clear All"));
-    if (CanCollapse(mode, f.column) && expanded_ && shownCount > 1)
+    if (CanCollapse(mode) && expanded_ && shownCount > 1)
         button(L"collapse", Tr(L"Collapse"));
 }
 
@@ -529,7 +539,7 @@ void Notifications::Paint(Mode mode, Canvas& c)
     f.listH = v.viewH, f.listTop = v.contentTop, f.listBottom = f.listTop + f.listH, f.top = f.listBottom;
     f.card = CardHeight(), f.cardR = CardRadius();
     f.column = corner_, f.dockTop = !corner_ && barEdge_ == BarEdge::Top, f.fromTop = (corner_ && !bottom_) || f.dockTop;
-    f.stack = !corner_ && (mode == Mode::Popup || (!expanded_ && shown.size() > 1));
+    f.stack = Stacked(mode, shown.size());
     f.hideBody = !shown.empty() && BodyHidden();
     StepCards(v, c, shown, f);
     PaintCardLayer(v, c, shown, f);

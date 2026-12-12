@@ -20,7 +20,7 @@ internal sealed record PinnedApp(string Name, string Path, string Args, string A
 // Mirrors native/core/settings.h (same keys, ranges and presets). Lengths in DIP.
 internal sealed partial class BarSettings
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3; // 3: notifications at the top right, the system's banners as cards there (as in the core)
 
     public string Preset { get; set; } = "liquid";
     public double Transparency { get; set; } = 0.95;
@@ -110,12 +110,12 @@ internal sealed partial class BarSettings
     public double TaskbarAppVolumeStep { get; set; } = 2;
     public double NotifyTimeout { get; set; } = 6;    // seconds a popup stays
     public bool NotifyAlways { get; set; }            // popups stay until dismissed
-    public string NotifyPlacement { get; set; } = "dock"; // dock (default) | topLeft | topRight | bottomLeft | bottomRight
+    public string NotifyPlacement { get; set; } = "topRight"; // topRight (default) | dock | topLeft | bottomLeft | bottomRight
     public static readonly string[] NotifyCorners = ["topLeft", "topRight", "bottomLeft", "bottomRight"];
     public bool NotifyHideBody { get; set; }           // privacy: no message text, excluded from capture
     public bool NotifyFullscreen { get; set; }         // popups also over full-screen apps (never games)
     public bool ImeStatus { get; set; } = true;        // the status icon shows the foreground window's input language
-    public bool ImeBubble { get; set; } = true;        // with ImeStatus: a bubble from the bottom announces a change while the bar is hidden
+    public bool ImeBubble { get; set; } = true;        // with ImeStatus: while the bar is hidden, a change shows in a small bubble at the text caret
     public bool NotifyListener { get; set; } = true;   // Windows notifications as Atrium cards
     public bool NotifyFeishu { get; set; } = true;     // Feishu messages as Atrium cards (its own popup, read only)
     public bool NotifyWeChat { get; set; } = true;     // WeChat messages as Atrium cards (its chat list, read only)
@@ -137,7 +137,8 @@ internal sealed partial class BarSettings
     public bool StageOuterEdge { get; set; }           // place each side-by-side display's strip on its outer edge
     public bool StageAutoHide { get; set; }            // the strip only comes out while the pointer rests on its edge
     public bool StageMinimize { get; set; }            // a window minimized on the stage goes to the strip (off unless chosen)
-    public bool StageDragMerge { get; set; } = true;   // a window released over a group in the strip joins it
+    public bool StageDragMerge { get; set; } = true;   // a window released over a group in the strip joins it; beside the cards, leaves its set
+    public bool StageOneAtATime { get; set; }          // one window of each app on the stage, the others on its card (macOS's One at a Time)
     public bool StageAvoid { get; set; } = true;       // always shown, a window taking the stage over the strip moves beside it
     public bool StageCloseButton { get; set; } = true; // a card in the strip shows a close button under the pointer
     public bool StageScrollWrap { get; set; } = true;  // scrolling the strip wraps past the last card back to the first
@@ -158,8 +159,14 @@ internal sealed partial class BarSettings
     public bool HideTaskbarKeepWindow { get; set; }    // hidden by an empty window region, the window kept visible
     public bool GenieMinimize { get; set; }            // windows minimize into their bar icon with the genie effect
     public string GenieSpeed { get; set; } = "normal"; // fastest | fast | normal | slow
+    public string GenieQuality { get; set; } = "auto"; // auto | efficient (a laptop's) | sharp (a desktop's)
     public bool WindowPeek { get; set; } = true;       // resting on a window's picture in the bar's preview shows that window, the others veiled
-    public bool HideBanners { get; set; }              // Do Not Disturb: no system banners, notifications still become cards
+    public bool AltTabSwitcher { get; set; } = true;   // Alt+Tab opens Atrium's switcher instead of Windows'
+    public bool WinTabOverview { get; set; } = true;   // Win+Tab opens Atrium's overview instead of Windows' Task View
+    public string SwitcherSpeed { get; set; } = "normal"; // Alt+Tab's motion: fastest | fast | normal | slow (as GenieSpeed)
+    public string OverviewSpeed { get; set; } = "normal"; // Win+Tab's motion, the same
+    public bool TouchpadGestures { get; set; } = true; // three and four fingers on the touchpad move as on a Mac
+    public bool HideBanners { get; set; } = true;      // Do Not Disturb: no system banners, notifications still become cards
     public bool RemoteVisible { get; set; }            // remote-control apps see Atrium; the glass shows the wallpaper
     public bool PauseDuringGames { get; set; }         // suspend Atrium while a game runs; resume when it exits
     public bool WinKeyStart { get; set; }              // the Windows key alone opens Atrium's start menu
@@ -216,7 +223,16 @@ internal sealed partial class BarSettings
     public static string NormalizeGenieSpeed(string? speed) =>
         speed is "fastest" or "fast" or "normal" or "slow" ? speed : "normal";
 
-    public void Clamp() => GenieSpeed = NormalizeGenieSpeed(GenieSpeed);
+    public static string NormalizeGenieQuality(string? quality) =>
+        quality is "efficient" or "sharp" ? quality : "auto";
+
+    public void Clamp()
+    {
+        GenieSpeed = NormalizeGenieSpeed(GenieSpeed);
+        SwitcherSpeed = NormalizeGenieSpeed(SwitcherSpeed);
+        OverviewSpeed = NormalizeGenieSpeed(OverviewSpeed);
+        GenieQuality = NormalizeGenieQuality(GenieQuality);
+    }
 
     public bool SameAs(BarSettings o) =>
         SameMaterial(o) && Preset == o.Preset && CornerRadius == o.CornerRadius && Width == o.Width && Height == o.Height &&
@@ -252,7 +268,7 @@ internal sealed partial class BarSettings
         WidgetsOnRight == o.WidgetsOnRight && WidgetBackdrop == o.WidgetBackdrop &&
         StageManager == o.StageManager && StageDisplayMode == o.StageDisplayMode && StageOnRight == o.StageOnRight && StageOuterEdge == o.StageOuterEdge &&
         StageAutoHide == o.StageAutoHide && StageMinimize == o.StageMinimize &&
-        StageDragMerge == o.StageDragMerge && StageCloseButton == o.StageCloseButton &&
+        StageDragMerge == o.StageDragMerge && StageOneAtATime == o.StageOneAtATime && StageCloseButton == o.StageCloseButton &&
         StageScrollWrap == o.StageScrollWrap && StageNotFullscreen == o.StageNotFullscreen &&
         StageAvoid == o.StageAvoid &&
         StageExcluded.SequenceEqual(o.StageExcluded, StringComparer.OrdinalIgnoreCase) && WidgetMaterial == o.WidgetMaterial &&
@@ -260,7 +276,10 @@ internal sealed partial class BarSettings
         WidgetLocationRegion == o.WidgetLocationRegion && WidgetLocationCity == o.WidgetLocationCity &&
         WidgetLocationCoords == o.WidgetLocationCoords && WidgetLocationTimezone == o.WidgetLocationTimezone &&
         HideTaskbar == o.HideTaskbar && HideTaskbarKeepWindow == o.HideTaskbarKeepWindow && GenieMinimize == o.GenieMinimize && GenieSpeed == o.GenieSpeed &&
-        WindowPeek == o.WindowPeek && HideBanners == o.HideBanners &&
+        GenieQuality == o.GenieQuality &&
+        WindowPeek == o.WindowPeek && AltTabSwitcher == o.AltTabSwitcher && WinTabOverview == o.WinTabOverview && TouchpadGestures == o.TouchpadGestures &&
+        SwitcherSpeed == o.SwitcherSpeed && OverviewSpeed == o.OverviewSpeed &&
+        HideBanners == o.HideBanners &&
         RemoteVisible == o.RemoteVisible && PauseDuringGames == o.PauseDuringGames &&
         WinKeyStart == o.WinKeyStart && WinNumbers == o.WinNumbers &&
         StartOnLogin == o.StartOnLogin && StartupMode == o.StartupMode && AutoUpdate == o.AutoUpdate &&
@@ -381,7 +400,7 @@ internal static class SettingsPersistence
                         {
                             throw new IOException(Format(
                                 formatError,
-                                "Could not save {0}: settings file uses a newer format version (v{1} > v{2}). Update Atrium before saving.",
+                                "Could not save {0}: settings file uses a newer format version (v{1} > v{2}). Update WuYou before saving.",
                                 path, ver, BarSettings.CurrentVersion));
                         }
                         startupChanged = StartupDiffers(BarSettings.FromJson(obj, new()), s);

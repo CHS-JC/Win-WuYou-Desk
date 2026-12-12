@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <string>
 
 namespace atrium {
 
@@ -277,6 +278,22 @@ D2D1_COLOR_F Canvas::InkAt(D2D1_RECT_F r, D2D1_COLOR_F c, D2D1_COLOR_F& haloInk)
     return D2D1::ColorF(to.r, to.g, to.b, std::min(1.f, c.a * to.a / std::max(0.01f, from.a)));
 }
 
+IDWriteTextLayout* Canvas::Layout(const std::wstring& s, IDWriteTextFormat* f, float width, float height)
+{
+    // A format lives as long as its surface (formats_): its address names it. Sizes to a quarter px (a box that
+    // moves by a fraction of one is laid out once).
+    std::wstring key = std::to_wstring(reinterpret_cast<uintptr_t>(f)) + L'|' + std::to_wstring(std::lround(width * 4)) + L'|' +
+                       std::to_wstring(std::lround(height * 4)) + L'|' + s;
+    if (const auto it = s_.layouts_.find(key); it != s_.layouts_.end())
+        return it->second.get();
+    if (s_.layouts_.size() >= 256)
+        s_.layouts_.clear(); // text that changes on every frame (a box that grows) is laid out each time, as before
+    winrt::com_ptr<IDWriteTextLayout> layout;
+    if (FAILED(UiTextLayout(s_.dwrite_.get(), s, f, std::max(width, 0.f), std::max(height, 0.f), layout.put())) || !layout)
+        return nullptr;
+    return s_.layouts_.emplace(std::move(key), std::move(layout)).first->second.get();
+}
+
 void Canvas::Text(const std::wstring& s, D2D1_RECT_F r, float size, D2D1_COLOR_F c, DWRITE_FONT_WEIGHT w, int align, bool wrap)
 {
     if (s.empty())
@@ -285,13 +302,20 @@ void Canvas::Text(const std::wstring& s, D2D1_RECT_F r, float size, D2D1_COLOR_F
     c = InkAt(r, c, haloInk);
     if (IDWriteTextFormat* f = Format(size * scale, GlassWeight(size, w), false, align, wrap)) {
         D2D1_RECT_F p = Px(r);
+        IDWriteTextLayout* layout = Layout(s, f, p.right - p.left, p.bottom - p.top);
+        const auto draw = [&](D2D1_RECT_F at, ID2D1Brush* brush) {
+            if (layout)
+                d2d_->DrawTextLayout(D2D1::Point2F(at.left, at.top), layout, brush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            else
+                DrawUiText(d2d_, s_.dwrite_.get(), s, f, at, brush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        };
         if (halo && haloInk.a > 0) { // the bar's halo: a soft copy just below the ink
             float o = std::max(1.0f, scale * 0.6f);
             D2D1_COLOR_F hc = haloInk;
             hc.a *= c.a;
-            DrawUiText(d2d_, s_.dwrite_.get(), s, f, D2D1::RectF(p.left, p.top + o, p.right, p.bottom + o), Brush(hc), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            draw(D2D1::RectF(p.left, p.top + o, p.right, p.bottom + o), Brush(hc));
         }
-        DrawUiText(d2d_, s_.dwrite_.get(), s, f, p, Brush(c), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        draw(p, Brush(c));
     }
 }
 
@@ -333,8 +357,8 @@ void Canvas::Glyph(const std::wstring& g, D2D1_RECT_F r, float size, D2D1_COLOR_
 float Canvas::TextWidth(const std::wstring& s, float size, DWRITE_FONT_WEIGHT w)
 {
     IDWriteTextFormat* f = Format(size * scale, GlassWeight(size, w), false, 0, false);
-    winrt::com_ptr<IDWriteTextLayout> layout;
-    if (!f || FAILED(UiTextLayout(s_.dwrite_.get(), s, f, 100000, 1000, layout.put())))
+    IDWriteTextLayout* layout = f ? Layout(s, f, 100000, 1000) : nullptr;
+    if (!layout)
         return 0;
     DWRITE_TEXT_METRICS m{};
     layout->GetMetrics(&m);
@@ -358,6 +382,12 @@ void Canvas::Image(const std::wstring& key, const IconImage& image, D2D1_RECT_F 
 {
     if (ID2D1Bitmap* b = Bitmap(key, image))
         d2d_->DrawBitmap(b, Px(r), opacity * alpha_, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+}
+
+void Canvas::ImagePart(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, D2D1_RECT_F r, float opacity)
+{
+    if (ID2D1Bitmap* b = Bitmap(key, image))
+        d2d_->DrawBitmap(b, Px(r), opacity * alpha_, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
 }
 
 void Canvas::ImagePerspective(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, const D2D1_MATRIX_4X4_F& perspective, float opacity)
@@ -583,6 +613,15 @@ void Canvas::BeginGroup(float opacity, float k, float cx, float cy, float dx, fl
     d2d_->SetTransform(local * current);
     alpha_ *= std::clamp(opacity, 0.f, 1.f);
 }
+
+void Canvas::BeginLayer(float opacity)
+{
+    d2d_->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(),
+                                           std::clamp(opacity, 0.f, 1.f), nullptr, D2D1_LAYER_OPTIONS1_NONE),
+                    nullptr);
+}
+
+void Canvas::EndLayer() { d2d_->PopLayer(); }
 
 void Canvas::EndGroup()
 {

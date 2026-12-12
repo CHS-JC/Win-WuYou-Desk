@@ -29,9 +29,12 @@
 #include "shell/update_checker.h"
 #include "shell/usb_volume.h"
 #include "shell/wechat_source.h"
+#include "shell/switch_key.h"
+#include "shell/touchpad_input.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
 #include "ui/control_center.h"
+#include "ui/desktop_gestures.h"
 #include "ui/desktop_widgets.h"
 #include "ui/genie_minimize.h"
 #include "ui/glass_menu.h"
@@ -42,12 +45,16 @@
 #include "ui/stage_host.h"
 #include "ui/start_menu.h"
 #include "ui/tray_panel.h"
+#include "ui/window_overview.h"
 #include "ui/window_preview.h"
+#include "ui/window_switcher.h"
 #include "win32_path.h"
 
 #include <shellapi.h>
 
 #include <algorithm>
+#include <optional>
+#include <string>
 #include <unordered_set>
 
 namespace atrium {
@@ -69,25 +76,132 @@ template<class Panel, class OpenFn> void TogglePopup(Panel& panel, OpenFn open)
     g_app.notes->PanelsChanged();
 }
 
-std::optional<RECT> GenieIconTarget(HWND window)
+// The bar a window goes down to and comes back from, and its app's entry there: the bar on the window's
+// own display first, so with a bar on every display a window goes into the icon beside it rather than
+// across the screens into another one (a minimized window counts as on the display it was restored on).
+struct IconSpot {
+    Bar* bar = nullptr;
+    std::wstring key;
+};
+
+std::optional<IconSpot> FindIconSpot(HWND window)
 {
-    std::optional<RECT> icon;
+    const HMONITOR own = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    std::optional<IconSpot> here, elsewhere;
     ForBars([&](Bar& bar) {
-        if (icon || !bar.Visible())
+        if (here || !bar.Visible())
             return;
         for (const TaskItem& item : bar.Items())
             if (std::ranges::find(item.windows, window) != item.windows.end()) {
-                if (bar.Seen()) {
-                    icon = bar.EntryRect(item.key);
-                } else {
-                    const RECT r = bar.BarRect();
-                    const LONG cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
-                    icon = RECT{cx - 1, cy - 1, cx + 1, cy + 1};
-                }
+                if (bar.Monitor() == own)
+                    here = IconSpot{&bar, item.key};
+                else if (!elsewhere)
+                    elsewhere = IconSpot{&bar, item.key};
                 return;
             }
     });
+    return here ? here : elsewhere;
+}
+
+// Where a window goes down to and comes back from: its app's icon on a bar. Auto-hidden, the bar comes up
+// for the genie (RiseForGenie) and the icon is where it will be then: the layout stays while the bar is
+// slid away. Used by the genie and, through the shell hook, by Windows' own minimize animation.
+std::optional<RECT> GenieIconTarget(HWND window)
+{
+    const std::optional<IconSpot> spot = FindIconSpot(window);
+    if (!spot)
+        return std::nullopt;
+    RECT icon = spot->bar->IconRect(spot->key); // the icon, not the plate round it: the window goes into what is drawn
+    if (IsRectEmpty(&icon))
+        icon = spot->bar->EntryRect(spot->key);
+    if (IsRectEmpty(&icon)) { // not laid out yet: the middle of the bar
+        const RECT r = spot->bar->BarRect();
+        const LONG cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+        icon = RECT{cx - 1, cy - 1, cx + 1, cy + 1};
+    }
     return icon;
+}
+
+// A window starts pouring into its icon or out of it: the bar with the icon comes up for the flight, as
+// macOS's Dock rises for a minimize, and goes again once it has landed; the icon itself rises a little
+// while the window pours, so it is plain which one it goes into or comes out of.
+void RiseForGenie(HWND window, double holdMs, double pourMs)
+{
+    if (const std::optional<IconSpot> spot = FindIconSpot(window)) {
+        spot->bar->HoldUp(UINT(std::clamp(holdMs, 100.0, 10000.0)));
+        spot->bar->Pour(spot->key, std::clamp(pourMs, 100.0, 10000.0));
+    }
+}
+
+// Where Stage Manager's flight layer goes: right under the lowest of the bars and the menu bar, as the windows
+// it flies lie under them, over every other window. A picture never shows in front of a bar its window then
+// comes up under. HWND_TOPMOST with none of them up. (The genie's goes over the bars, as macOS draws it over
+// the Dock.)
+HWND UnderBars()
+{
+    if (!g_app.bar)
+        return HWND_TOPMOST;
+    const HWND menu = g_app.menuBar ? g_app.menuBar->Hwnd() : nullptr;
+    HWND lowest = HWND_TOPMOST;
+    for (HWND w = GetTopWindow(nullptr); w && (GetWindowLongPtrW(w, GWL_EXSTYLE) & WS_EX_TOPMOST); w = GetWindow(w, GW_HWNDNEXT)) {
+        if (!IsWindowVisible(w))
+            continue;
+        bool bar = w == menu;
+        ForBars([&](Bar& b) { bar = bar || b.Holds(w); });
+        if (bar)
+            lowest = w;
+    }
+    return lowest;
+}
+
+// The part of a screen Win+Tab's overview spreads the windows in: its work area less the bars on it (the menu
+// bar, the Dock), which stay over the overview as they stay over the windows.
+RECT OverviewArea(HMONITOR monitor)
+{
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(monitor, &mi))
+        return RECT{};
+    RECT a = mi.rcWork;
+    auto cut = [&](RECT b) {
+        RECT on{};
+        if (IsRectEmpty(&b) || !IntersectRect(&on, &b, &mi.rcMonitor))
+            return;
+        if (on.right - on.left >= on.bottom - on.top) { // across the screen: at its top or its bottom
+            if (on.top + on.bottom < mi.rcMonitor.top + mi.rcMonitor.bottom)
+                a.top = std::max(a.top, on.bottom);
+            else
+                a.bottom = std::min(a.bottom, on.top);
+        } else if (on.left + on.right < mi.rcMonitor.left + mi.rcMonitor.right) {
+            a.left = std::max(a.left, on.right);
+        } else {
+            a.right = std::min(a.right, on.left);
+        }
+    };
+    ForBars([&](Bar& b) {
+        if (b.Monitor() == monitor)
+            cut(b.BarRect());
+    });
+    if (g_app.menuBar)
+        cut(g_app.menuBar->BarRect());
+    return a.right - a.left > 200 && a.bottom - a.top > 200 ? a : mi.rcWork;
+}
+
+// A window's picture as it last looked, kept by the genie or Stage Manager (Alt+Tab's cards, Win+Tab's overview,
+// when DWM gives no live one).
+std::shared_ptr<const WindowPicture> KeptPicture(HWND h)
+{
+    std::shared_ptr<const WindowPicture> p = g_app.genie ? g_app.genie->KeptPicture(h) : nullptr;
+    if (!p && g_app.stage)
+        p = g_app.stage->KeptPicture(h);
+    return p;
+}
+
+// Windows' own animations off for a window brought back from minimized under its picture (it neither zooms out
+// of the bar nor pours out of the Dock), and back.
+void QuietWindow(HWND h, bool on)
+{
+    if (g_app.genie)
+        g_app.genie->Quiet(h, on);
 }
 
 // Games seen running join Stage Manager's exclusions (stageExcluded), so the settings app lists them.
@@ -296,7 +410,7 @@ void AddTrayIcon()
     nid.uCallbackMessage = WM_TRAY;
     nid.hIcon = static_cast<HICON>(
         LoadImageW(g_app.instance, MAKEINTRESOURCEW(IDI_ATRIUM), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
-    wcscpy_s(nid.szTip, L"Atrium");
+    wcscpy_s(nid.szTip, L"WuYou");
     bool modifiedExisting = false;
     DWORD addErr = 0;
     g_app.trayAdded = TryRegisterTrayIcon(
@@ -384,6 +498,7 @@ void UpdateStatus()
 {
     if (g_app.gamePause.paused)
         return;
+    g_app.statusAskedAt = GetTickCount64();
     if (g_app.status)
         g_app.status->Refresh();
 }
@@ -481,8 +596,10 @@ void ShowOverflow(const std::vector<std::wstring>& keys, RECT anchor) { ShowOver
 
 void Reorder(const std::wstring& key, int to) { ReorderBarTask(MenuEnv(), key, to); }
 
-void HandleForegroundTaskChange(HWND)
+void HandleForegroundTaskChange(HWND window)
 {
+    if (g_app.switcher)
+        g_app.switcher->Foreground(window);
     if (WithdrawForegroundMessenger(g_app.alerts, g_app.notes.get(), &g_app.messengerBadges, g_app.wechat.get(), g_app.tray.get(), g_app.tasks.get()) &&
         g_app.host)
         PostMessageW(g_app.host, WM_BADGES, 0, 0);
@@ -543,27 +660,86 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
                 bar.ExpectCover(1200);
         });
     };
+    g_app.stage->underBars = UnderBars;
     g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget, [](HWND window) { return g_app.stage && g_app.stage->OwnsMinimize(window); });
+    g_app.genie->SetHandOff([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverMinimize(window, std::move(release)); },
+                            [](HWND window) {
+                                if (g_app.stage)
+                                    g_app.stage->PrimeCover(window);
+                            });
+    g_app.genie->SetRise(RiseForGenie);
     g_app.genie->SetHardwareHost(g_app.bar.get());
-    g_app.bar->onGenieScene = [](const GenieSceneSnapshot& scene, std::vector<RECT>& cutouts) {
-        for (const auto& sec : g_app.secondaryBars) {
-            if (!sec)
-                continue;
-            if (sec->ShownOnScreen())
-                cutouts.push_back(sec->WindowRect());
-            GenieSceneSnapshot secScene = scene;
-            secScene.overlayHwnd = nullptr;
-            secScene.cutoutRects.clear();
-            secScene.primes.clear();
-            sec->SubmitBarGenieOverlay(std::move(secScene));
+    g_app.genie->SetLand([](HWND window) {
+        double ms = 0;
+        ForBars([&](Bar& bar) {
+            if (bar.GiveWay(window))
+                ms = std::max(ms, BarPainter::kSlideOutMs + 40.0);
+        });
+        return ms;
+    });
+    g_app.genie->SetDock([](HWND window) -> std::optional<GenieDirection> {
+        const std::optional<IconSpot> spot = FindIconSpot(window);
+        if (!spot)
+            return std::nullopt;
+        switch (spot->bar->Edge()) {
+        case BarEdge::Top: return GenieDirection::Up;
+        case BarEdge::Left: return GenieDirection::Left;
+        case BarEdge::Right: return GenieDirection::Right;
+        case BarEdge::Bottom: break;
         }
-    };
-    TaskModel::SetWindowSteps([](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Minimize(w, std::move(step)); },
-                              [](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Restore(w, std::move(step)); });
+        return GenieDirection::Down;
+    });
+    g_app.genie->SetStandInIcon([](HWND window, int px) {
+        const std::optional<IconSpot> spot = FindIconSpot(window);
+        return spot && g_app.tasks ? g_app.tasks->Icon(spot->key, px) : IconImage{};
+    });
+    g_app.tasks->SetMinimizeTarget(GenieIconTarget); // Windows' own minimize goes into the icon too, genie or not
+    // A window of a stage goes to its strip and comes back out of its card, Stage Manager's way: covered
+    // before it goes, the bar's click on one waiting brings its set back.
+    TaskModel::SetWindowSteps(
+        [](HWND w, std::function<void()> step) {
+            if (g_app.stage && g_app.stage->CoverMinimize(w, step))
+                return true;
+            return g_app.genie && g_app.genie->Minimize(w, std::move(step));
+        },
+        [](HWND w, std::function<void()> step) {
+            if (g_app.stage && g_app.stage->BringBack(w))
+                return true;
+            return g_app.genie && g_app.genie->Restore(w, std::move(step));
+        },
+        [](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Forward(w, std::move(step)); });
     g_app.status = std::make_unique<SystemStatusReader>(g_app.host, WM_STATUS, WM_VOLUME);
     g_app.usb = std::make_unique<UsbVolumeMonitor>([host = g_app.host] { PostMessageW(host, WM_USB, 0, 0); });
     BindNoteAndWidgetCallbacks();
     g_app.preview = std::make_unique<WindowPreview>(instance);
+    g_app.switcher = std::make_unique<WindowSwitcher>(
+        instance,
+        [] {
+            std::vector<SwitchWindow> windows;
+            if (g_app.tasks)
+                for (const TaskItem& t : g_app.tasks->Snapshot(true))
+                    for (HWND h : t.windows)
+                        windows.push_back({h, t.key, t.name});
+            return windows;
+        },
+        [](const std::wstring& key, int px) { return g_app.tasks ? g_app.tasks->Icon(key, px) : IconImage{}; });
+    // A card with no live picture shows the one kept of its window (as it last looked); a minimized window
+    // chosen comes up under its picture with its own animation off (it neither zooms out of the bar nor pours
+    // out of the Dock).
+    g_app.switcher->SetPictures(KeptPicture);
+    g_app.switcher->SetQuiet(QuietWindow);
+    // Win+Tab: the same windows in the same order, spread over the screen.
+    g_app.overview = std::make_unique<WindowOverview>(
+        instance, [] { return g_app.switcher ? g_app.switcher->Ordered() : std::vector<SwitchWindow>{}; },
+        [](const std::wstring& key, int px) { return g_app.tasks ? g_app.tasks->Icon(key, px) : IconImage{}; });
+    g_app.overview->SetPictures(KeptPicture);
+    g_app.overview->SetQuiet(QuietWindow);
+    g_app.overview->underBars = UnderBars;
+    g_app.overview->area = OverviewArea;
+    g_app.overview->taskView = OpenSystemTaskView;
+    // Four fingers sideways, three down (touchpadGestures): the desktops, Show Desktop, following the fingers.
+    g_app.desktopSwipe = std::make_unique<DesktopGestures>(instance);
+    g_app.desktopSwipe->underBars = UnderBars;
     g_app.ime = std::make_unique<ImeBubble>(instance);
     ConfigureBar(*g_app.bar);
     g_app.displaysReady = true;
@@ -706,7 +882,14 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
         g_app.genie->SetHardwareHost(nullptr);
         g_app.genie->SignalSnapshotStop();
     }
-    g_app.winKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
+    g_app.winKey.reset(), g_app.switchKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
+    g_app.touchpad.reset(); // Windows' own swipes as they were
+    if (g_app.switcher)
+        g_app.switcher->Stop();
+    if (g_app.overview)
+        g_app.overview->Stop();
+    if (g_app.desktopSwipe)
+        g_app.desktopSwipe->Stop();
     g_app.preview->Close();
     std::vector<Bar*> stopBars;
     ForBars([&](Bar& bar) { stopBars.push_back(&bar); });
@@ -722,8 +905,11 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.wechat.reset(), g_app.feishu.reset(), g_app.usb.reset();
     g_app.notes.reset(), g_app.widgets.reset(), g_app.calendar.reset(), g_app.control.reset();
     g_app.trayPanel.reset(), g_app.tray.reset(), g_app.start.reset();
-    g_app.menuBar.reset(), g_app.menu.reset(), g_app.preview.reset();
+    g_app.menuBar.reset(), g_app.menu.reset(), g_app.preview.reset(), g_app.overview.reset(), g_app.switcher.reset();
+    g_app.desktopSwipe.reset();
     TaskModel::SetWindowSteps({}, {});
+    if (g_app.tasks)
+        g_app.tasks->SetMinimizeTarget({}); // Windows' own answer again while the bars go
     if (g_app.genie)
         g_app.genie->SetEnabled(false);
     const ULONGLONG snapshotDeadline = GetTickCount64() + 400;

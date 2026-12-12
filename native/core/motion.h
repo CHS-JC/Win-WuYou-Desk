@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace atrium::motion {
 
@@ -83,6 +84,19 @@ struct Spring {
     // Close enough to rest at target that a frame would not show the difference.
     static bool AtRest(float x, float v, float target, float eps = 0.002f) { return std::fabs(x - target) < eps && std::fabs(v) < eps * 5; }
 };
+
+// overviewSpeed and switcherSpeed (Win+Tab, Alt+Tab), as genieSpeed: how long their motion takes against its
+// usual length. Springs keep their damping and take `pace` times the response; anything else unknown is normal.
+inline float SpeedPace(std::wstring_view speed)
+{
+    if (speed == L"fastest")
+        return 0.5f;
+    if (speed == L"fast")
+        return 0.72f;
+    if (speed == L"slow")
+        return 1.4f;
+    return 1.f;
+}
 
 // The springs everything uses (DESIGN.md, Motion).
 constexpr Spring kPop{0.36f, 0.62f};    // popups opening: quick, a hint of overshoot

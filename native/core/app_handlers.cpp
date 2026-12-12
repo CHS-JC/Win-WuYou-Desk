@@ -9,8 +9,10 @@
 #include "host_messages.h"
 #include "localization.h"
 #include "log.h"
+#include "memory_trim.h"
 #include "notice_actions.h"
 #include "posted.h"
+#include "screen_state.h"
 #include "settings_server.h"
 #include "shell/displays.h"
 #include "shell/feishu_source.h"
@@ -23,36 +25,45 @@
 #include "shell/update_checker.h"
 #include "shell/usb_volume.h"
 #include "shell/wechat_source.h"
+#include "shell/switch_key.h"
+#include "shell/touchpad_input.h"
 #include "shell/win_key.h"
 #include "ui/control_center.h"
+#include "ui/desktop_gestures.h"
 #include "ui/desktop_widgets.h"
 #include "ui/ime_bubble.h"
 #include "ui/menu_bar.h"
 #include "ui/notifications.h"
+#include "ui/window_overview.h"
+#include "ui/window_switcher.h"
 #include "ui/start_menu.h"
 #include "ui/tray_panel.h"
 #include "win32_path.h"
 
 #include <dbt.h>
+#include <psapi.h>
 #include <windowsx.h>
+#include <wtsapi32.h>
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <tuple>
 
 namespace atrium {
 
 namespace {
 
-// A settled change also shows in the bottom bubble, but only while the bar on
-// that display is hidden — its input method entry already shows the glyph
-// otherwise. A fullscreen window in front (a game, a video: it covers the
+// A settled change also shows in the bubble at the caret, but only while the
+// bar on that display is hidden — its input method entry already shows the
+// glyph otherwise. A fullscreen window in front (a game, a video: it covers the
 // screen, not just its work area) keeps the bubble quiet.
-void ShowImeBubble(HWND foreground, const ImeStatus& status)
+void ShowImeBubble(HWND foreground, const ImeStatus& status, const std::optional<RECT>& caret)
 {
     if (!g_app.barOn.value_or(true) || !g_app.ime || !g_app.imeBubble)
         return; // the bar is off with Windows' taskbar back: it shows its own
-    const HMONITOR monitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
+    // The display the caret is on (a window can span two), else the window's.
+    const HMONITOR monitor = caret ? MonitorFromRect(&*caret, MONITOR_DEFAULTTONEAREST) : MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
     Bar* bar = g_app.bar && g_app.bar->Monitor() == monitor ? g_app.bar.get() : nullptr;
     if (!bar)
         for (const auto& secondary : g_app.secondaryBars)
@@ -67,8 +78,8 @@ void ShowImeBubble(HWND foreground, const ImeStatus& status)
         return;
     if (FullScreenInFront(monitor))
         return; // nothing is typed over a fullscreen window
-    g_app.ime->Show(status, info.rcWork, int(info.rcMonitor.bottom));
-    Log(L"ime: %s (layout %08lX) as the bubble", ImeGlyph(status).c_str(), status.layout);
+    g_app.ime->Show(status, caret, info.rcWork, int(info.rcMonitor.bottom));
+    Log(L"ime: %s (layout %08lX) as the bubble, %s", ImeGlyph(status).c_str(), status.layout, caret ? L"at the caret" : L"no caret: at the bottom");
 }
 
 void OnImeSample(ImeWatcher::Sample& sample)
@@ -87,7 +98,7 @@ void OnImeSample(ImeWatcher::Sample& sample)
         g_app.menuBar->SetIme(glyph);
     if (changed) {
         Log(L"ime: %s (layout %08lX)", glyph.c_str(), shown.layout);
-        ShowImeBubble(sample.foreground, shown);
+        ShowImeBubble(sample.foreground, shown, sample.caret);
     }
 }
 
@@ -152,6 +163,19 @@ void HandleTrayCallback(WPARAM w, LPARAM l)
 
 void HandleWinKeyMessage(WPARAM w)
 {
+    if (w == kWinTabParam) {
+        // Win+Tab: Atrium's overview; Windows' Task View over a full-screen game (which a picture of would not
+        // show, and which an overview would take out of full screen).
+        if (!g_app.overview)
+            return;
+        if (!g_app.overview->Open() && KeepsSystemSwitcher(GetForegroundWindow())) {
+            Log(L"winkey: Win+Tab over a full-screen app: Windows' Task View");
+            OpenSystemTaskView();
+            return;
+        }
+        g_app.overview->Toggle();
+        return;
+    }
     Bar* bar = WinKeyBar();
     if (!bar)
         return;
@@ -180,6 +204,204 @@ void HandleWinKeyMessage(WPARAM w)
         g_app.notes->PanelsChanged();
         if (GetForegroundWindow() != g_app.start->Hwnd())
             Log(L"winkey: the start menu did not get the focus");
+    }
+}
+
+// Three and four fingers on the touchpad (touchpadGestures), moved as macOS moves them, each to what Windows does
+// with them:
+//  - up: the windows spread (Win+Tab's overview; Windows' Task View, the overview turned off); after Show Desktop,
+//    the windows come back;
+//  - down: an open overview closes; else Show Desktop, the windows going off the screen;
+//  - four sideways: the virtual desktops, side by side;
+//  - three sideways: Alt+Tab's switcher, one window further on each step of the fingers; lifted, to that one.
+// Each follows the fingers and, lifted, goes on or back (PadCommits). Over a full-screen game or an app run as
+// administrator (KeepsSystemSwitcher), no layer: Windows' own, once lifted past half.
+enum class PadTarget { None, Overview, ShowDesktop, Desktops, Switcher, Plain };
+
+struct PadSwipe {
+    PadTarget target = PadTarget::None;
+    int fingers = 0;
+    PadAxis axis = PadAxis::None;
+    bool up = false;     // up and down: the way it began
+    bool closing = false; // the overview: an open one, closed
+    int steps = 0;       // the switcher: windows on from the first chosen
+} g_pad;
+
+const wchar_t* PadTargetName(PadTarget t)
+{
+    switch (t) {
+    case PadTarget::Overview: return L"the overview";
+    case PadTarget::ShowDesktop: return L"show desktop";
+    case PadTarget::Desktops: return L"the desktops";
+    case PadTarget::Switcher: return L"the switcher";
+    case PadTarget::Plain: return L"Windows' own, on lifting";
+    default: return L"nothing";
+    }
+}
+
+// How far up and down went (1: all the way, the way it began) and how fast.
+float PadVertical(const PadGesture& g, float& velocity)
+{
+    const float travel = PadTravel::Vertical(g), sign = g_pad.up ? -1.f : 1.f;
+    velocity = sign * g.vy / travel;
+    return sign * g.dy / travel;
+}
+
+void PadBegin(const PadGesture& g)
+{
+    g_pad = PadSwipe{};
+    g_pad.fingers = g.fingers;
+    g_pad.axis = g.axis;
+    g_pad.up = g.dy < 0;
+    const HWND fg = GetForegroundWindow();
+    const bool layers = !(fg && KeepsSystemSwitcher(fg)) || (g_app.overview && g_app.overview->Open());
+    if (!layers) {
+        g_pad.target = PadTarget::Plain;
+    } else if (g.axis == PadAxis::Vertical) {
+        if (g_pad.up) {
+            if (DesktopGestures::DesktopShown() && g_app.desktopSwipe && g_app.desktopSwipe->BeginShowDesktop(false))
+                g_pad.target = PadTarget::ShowDesktop;
+            else if (g_app.overview && g_app.overview->Open())
+                g_pad.target = PadTarget::None; // spread already
+            else if (g_app.winTab && g_app.overview && g_app.overview->Grab())
+                g_pad.target = PadTarget::Overview;
+            else
+                g_pad.target = PadTarget::Plain; // Windows' Task View
+        } else if (g_app.overview && g_app.overview->Open()) {
+            g_pad.closing = true;
+            g_pad.target = g_app.overview->Grab() ? PadTarget::Overview : PadTarget::None;
+        } else if (g_app.desktopSwipe && g_app.desktopSwipe->BeginShowDesktop(true)) {
+            g_pad.target = PadTarget::ShowDesktop;
+        }
+    } else if (g.fingers >= 4) {
+        g_pad.target = g_app.desktopSwipe && g_app.desktopSwipe->BeginDesktops() ? PadTarget::Desktops : PadTarget::Plain;
+    } else if (g_app.switchKey && g_app.switcher) {
+        g_app.switcher->GestureBegin(g.dx < 0);
+        g_pad.target = PadTarget::Switcher;
+    } else {
+        g_pad.target = PadTarget::Plain; // Windows' Alt+Tab
+    }
+    Log(L"touchpad: %d fingers %s: %s", g.fingers, g.axis == PadAxis::Horizontal ? (g.dx < 0 ? L"left" : L"right") : (g_pad.up ? L"up" : L"down"),
+        PadTargetName(g_pad.target));
+}
+
+void PadMove(const PadGesture& g)
+{
+    float velocity = 0;
+    switch (g_pad.target) {
+    case PadTarget::Overview:
+        if (g_app.overview) {
+            const float p = PadVertical(g, velocity);
+            // Spread: opening, as far as the fingers went; closing, less by that.
+            g_app.overview->Drag(g_pad.closing ? 1 - p : p, g_pad.closing ? -velocity : velocity);
+        }
+        break;
+    case PadTarget::ShowDesktop:
+        if (g_app.desktopSwipe) {
+            const float p = PadVertical(g, velocity);
+            g_app.desktopSwipe->Move(p, velocity);
+        }
+        break;
+    case PadTarget::Desktops:
+        if (g_app.desktopSwipe) {
+            const float travel = PadTravel::Horizontal(g);
+            g_app.desktopSwipe->Move(-g.dx / travel, -g.vx / travel); // the screen goes the fingers' way
+        }
+        break;
+    case PadTarget::Switcher:
+        if (g_app.switcher) {
+            // One window further on each step of the fingers past the first, back as they come back.
+            const float step = PadTravel::Step(g), along = g.dx < 0 ? -g.dx : g.dx;
+            const int sign = g.dx < 0 ? -1 : 1, want = int(along / step) * sign;
+            while (g_pad.steps != want) {
+                const int by = want > g_pad.steps ? 1 : -1;
+                g_app.switcher->GestureStep(by);
+                g_pad.steps += by;
+            }
+        }
+        break;
+    default: break;
+    }
+}
+
+void PadEnd(const PadGesture& g)
+{
+    float velocity = 0;
+    bool commit = false;
+    switch (g_pad.target) {
+    case PadTarget::Overview:
+        if (g_app.overview) {
+            const float p = PadVertical(g, velocity);
+            commit = PadCommits(p, velocity);
+            // Closing: on to closed, or open again.
+            g_app.overview->Release(g_pad.closing ? !commit : commit, g_pad.closing ? -velocity : velocity);
+        }
+        break;
+    case PadTarget::ShowDesktop:
+        if (g_app.desktopSwipe) {
+            const float p = PadVertical(g, velocity);
+            commit = PadCommits(p, velocity);
+            g_app.desktopSwipe->Release(commit, velocity);
+        }
+        break;
+    case PadTarget::Desktops:
+        if (g_app.desktopSwipe) {
+            const float travel = PadTravel::Horizontal(g), p = -g.dx / travel;
+            velocity = -g.vx / travel;
+            const float way = p != 0 ? (p < 0 ? -1.f : 1.f) : (velocity < 0 ? -1.f : 1.f);
+            commit = PadCommits(p * way, velocity * way);
+            g_app.desktopSwipe->Release(commit, velocity);
+        }
+        break;
+    case PadTarget::Switcher:
+        commit = true;
+        if (g_app.switcher)
+            g_app.switcher->GestureEnd(true);
+        break;
+    case PadTarget::Plain:
+        if (g_pad.axis == PadAxis::Vertical) {
+            const float p = PadVertical(g, velocity);
+            commit = PadCommits(p, velocity);
+            if (commit && g_pad.up)
+                OpenSystemTaskView();
+            else if (commit)
+                SendShortcut({VK_LWIN, WORD('D')});
+        } else {
+            const float travel = g_pad.fingers >= 4 ? PadTravel::Horizontal(g) : PadTravel::Step(g);
+            const float p = (g.dx < 0 ? -g.dx : g.dx) / travel, v = (g.dx < 0 ? -g.vx : g.vx) / travel;
+            commit = PadCommits(p, v);
+            if (commit && g_pad.fingers >= 4)
+                SendShortcut({VK_LCONTROL, VK_LWIN, WORD(g.dx < 0 ? VK_RIGHT : VK_LEFT)});
+            else if (commit)
+                SendShortcut({VK_LMENU, VK_TAB});
+        }
+        break;
+    default: break;
+    }
+    Log(L"touchpad: lifted (%.0f, %.0f mm, %.0f, %.0f mm/s): %s, %s", double(g.dx), double(g.dy), double(g.vx), double(g.vy), PadTargetName(g_pad.target),
+        commit ? L"on" : L"back");
+    g_pad = PadSwipe{};
+}
+
+void HandleTouchpadMessage()
+{
+    if (!g_app.touchpad)
+        return;
+    for (const PadGesture& g : g_app.touchpad->Take()) {
+        switch (g.kind) {
+        case PadGesture::Kind::Begin:
+            if (g_pad.target != PadTarget::None)
+                CancelTouchpadGesture();
+            PadBegin(g);
+            PadMove(g);
+            break;
+        case PadGesture::Kind::Move: PadMove(g); break;
+        case PadGesture::Kind::End:
+            PadMove(g);
+            PadEnd(g);
+            break;
+        default: break;
+        }
     }
 }
 
@@ -228,12 +450,25 @@ void HandleUpdateReadyMessage()
         });
 }
 
+// The status as far as a change of it keeps it read often for a while (kStatusLivelyMs): not the battery's
+// minutes nor the Wi-Fi's signal, which move all the time.
+SystemStatus Settled(SystemStatus s)
+{
+    s.batteryMinutes = -1;
+    s.signal = 0;
+    for (NetworkLink& link : s.links)
+        link.signal = -1;
+    return s;
+}
+
 void HandleStatusMessage(LPARAM l)
 {
     auto status = TakePosted<SystemStatus>(l);
     if (!status)
         return;
     status->brightness = g_app.brightness;
+    if (!(Settled(*status) == Settled(g_app.lastStatus)))
+        g_app.statusChangedAt = GetTickCount64();
     g_app.lastStatus = *status;
     if (g_app.gamePause.paused)
         return;
@@ -285,7 +520,7 @@ void HandleTrayIconsMessage(HWND h, WPARAM w)
             lastTrayNotice = now;
             Notice notice;
             notice.source = L"atrium";
-            notice.app = L"Atrium";
+            notice.app = L"WuYou";
             notice.title = Tr(w == 2 ? L"Use the Windows notification area" : L"Windows notification area is unavailable");
             notice.body = Tr(w == 2 ? L"Select the icon in the Windows hidden icons panel." :
                                       L"Temporarily turn off Hide system taskbar, open the hidden icons panel, and try again.");
@@ -376,7 +611,7 @@ void HandleUsbMessage()
     }
     Notice notice;
     notice.source = L"usb";
-    notice.app = L"Atrium";
+    notice.app = L"WuYou";
     const std::wstring list = JoinNames(names);
     if (ejected) {
         notice.title = Tr(L"Safe to remove hardware");
@@ -400,8 +635,18 @@ bool HandleHostTimer(HWND h, WPARAM w)
             Log(L"guard: it went away; started again");
             EnsureGuard(g_app.guard);
         }
-        if (!g_app.gamePause.paused)
+        const ULONGLONG now = GetTickCount64();
+        const ULONGLONG every = now - g_app.statusChangedAt < kStatusLivelyMs ? kStatusMs : kStatusRestMs;
+        if (!g_app.gamePause.paused && !ScreenAsleep() && now - g_app.statusAskedAt + 500 >= every)
             UpdateStatus();
+        if (RestedForTrim(g_app.trimmedInput)) {
+            PROCESS_MEMORY_COUNTERS before{sizeof(before)}, after{sizeof(after)};
+            GetProcessMemoryInfo(GetCurrentProcess(), &before, sizeof(before));
+            TrimWorkingSet();
+            GetProcessMemoryInfo(GetCurrentProcess(), &after, sizeof(after));
+            Log(L"memory: input rested %us: working set %zu -> %zu MB", unsigned(kTrimIdleMs / 1000), size_t(before.WorkingSetSize >> 20),
+                size_t(after.WorkingSetSize >> 20));
+        }
         if (ShouldRetryTrayStopNow(g_app.trayStopHandoff, GetTickCount64()))
             ApplyShellSettings(g_app.displaySettings);
         if (g_app.chrome)
@@ -446,16 +691,35 @@ bool HandleHostTimer(HWND h, WPARAM w)
     return false;
 }
 
+// The screen went off or came back, the session locked or unlocked: the render threads and the watches
+// rest or go on (screen_state.h). Back, the status may be old: read again.
+void NoteScreen(std::atomic<bool>& flag, bool asleep, const wchar_t* what)
+{
+    if (flag.load(std::memory_order_relaxed) == asleep)
+        return;
+    NoteScreenSleep(flag, asleep);
+    Log(L"core: %s; Atrium %s", what, ScreenAsleep() ? L"rests" : L"goes on");
+    if (!asleep) {
+        ForBars([](Bar& bar) { bar.WakeRender(); });
+        UpdateStatus();
+    }
+}
+
 void HandlePowerBroadcast(WPARAM w, LPARAM l)
 {
-    if ((w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND) && g_app.updates)
+    const auto* s = w == PBT_POWERSETTINGCHANGE ? reinterpret_cast<const POWERBROADCAST_SETTING*>(l) : nullptr;
+    if ((w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND) && g_app.updates) {
         g_app.updates->OnPowerResume();
-    else if (const auto* s = w == PBT_POWERSETTINGCHANGE ? reinterpret_cast<const POWERBROADCAST_SETTING*>(l) : nullptr;
-             s && s->PowerSetting == kBrightnessSetting && s->DataLength == sizeof(DWORD)) {
+    } else if (w == PBT_APMPOWERSTATUSCHANGE) {
+        UpdateStatus(); // plugged in or out, the battery's level: shown at once, not at the next look
+    } else if (s && s->PowerSetting == kBrightnessSetting && s->DataLength == sizeof(DWORD)) {
         g_app.brightness = int(std::min<DWORD>(*reinterpret_cast<const DWORD*>(s->Data), 100));
         g_app.lastStatus.brightness = g_app.brightness;
         g_app.control->BrightnessChanged(g_app.brightness);
         UpdateStatus();
+    } else if (s && s->PowerSetting == kSessionDisplaySetting && s->DataLength == sizeof(DWORD)) {
+        const bool off = *reinterpret_cast<const DWORD*>(s->Data) == 0;
+        NoteScreen(g_displayOff, off, off ? L"the screen is off" : L"the screen is on");
     }
 }
 
@@ -508,6 +772,10 @@ void HandleDestroyMessage()
 {
     if (g_app.brightnessNotify)
         UnregisterPowerSettingNotification(g_app.brightnessNotify);
+    if (g_app.displayNotify)
+        UnregisterPowerSettingNotification(g_app.displayNotify);
+    if (g_app.sessionNotify)
+        WTSUnRegisterSessionNotification(g_app.host);
     if (g_app.usbNotify)
         UnregisterDeviceNotification(g_app.usbNotify);
     RemoveTrayIcon(), PostQuitMessage(0);
@@ -558,6 +826,8 @@ void ShellIsReady(const wchar_t* why)
 void HandleTaskbarCreated()
 {
     ShellIsReady(L"its taskbar is up");
+    if (g_app.tasks)
+        g_app.tasks->RenewShellHook(); // our answer to where a window minimizes to comes after the new taskbar's
     g_app.trayAdded = false;
     AddTrayIcon();
     if (g_app.tray)
@@ -600,6 +870,11 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
     case WM_ATRIUM_AGENT_DROP_FILES: HandleAgentDropFilesMessage(l); return true;
     case WM_LISTENER_ACCESS: ApplyShellSettings(g_app.displaySettings); return true;
     case WM_GAME_WATCH: SyncGamePause(); return true;
+    case WM_SWITCH_KEY:
+        if (g_app.switcher && g_app.switchKey)
+            g_app.switcher->Command(SwitchCommand(w));
+        return true;
+    case WM_TOUCHPAD: HandleTouchpadMessage(); return true;
     default: return false;
     }
 }
@@ -611,6 +886,10 @@ bool HandleSystemAndLifecycleMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT
     case WM_POWERBROADCAST:
         HandlePowerBroadcast(w, l);
         result = TRUE;
+        return true;
+    case WM_WTSSESSION_CHANGE:
+        if (w == WTS_SESSION_LOCK || w == WTS_SESSION_UNLOCK)
+            NoteScreen(g_sessionLocked, w == WTS_SESSION_LOCK, w == WTS_SESSION_LOCK ? L"the session is locked" : L"the session is unlocked");
         return true;
     case WM_DEVICECHANGE:
         if (HandleDeviceBroadcast(w, l)) {
@@ -628,6 +907,29 @@ bool HandleSystemAndLifecycleMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT
     case WM_DESTROY: HandleDestroyMessage(); return true;
     default: return false;
     }
+}
+
+void CancelTouchpadGesture()
+{
+    switch (g_pad.target) {
+    case PadTarget::Overview:
+        if (g_app.overview)
+            g_app.overview->Release(g_pad.closing, 0); // as it was: open, or not
+        break;
+    case PadTarget::ShowDesktop:
+    case PadTarget::Desktops:
+        if (g_app.desktopSwipe)
+            g_app.desktopSwipe->Release(false, 0);
+        break;
+    case PadTarget::Switcher:
+        if (g_app.switcher)
+            g_app.switcher->GestureEnd(false);
+        break;
+    default: break;
+    }
+    if (g_pad.target != PadTarget::None)
+        Log(L"touchpad: the swipe under way went back (%s)", PadTargetName(g_pad.target));
+    g_pad = PadSwipe{};
 }
 
 } // namespace atrium

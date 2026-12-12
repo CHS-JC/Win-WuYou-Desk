@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace atrium {
@@ -129,7 +130,13 @@ void Surface::SetGlassHost(GlassHost* host)
         FramePump::Get().Shutdown();
 }
 void Surface::SetCapturable(bool capturable) { g_capturable = capturable; }
-void Surface::ApplyCaptureExclusion() { SetCaptureExclusion(hwnd_, (g_capturable || g_captureVisible) && !private_); }
+void Surface::ApplyCaptureExclusion()
+{
+    if (underGlass_)
+        IncludeInCapture(hwnd_);
+    else
+        SetCaptureExclusion(hwnd_, (g_capturable || g_captureVisible) && !private_);
+}
 
 void Surface::SetCaptureVisible(bool visible)
 {
@@ -143,6 +150,14 @@ void Surface::SetPrivate(bool on)
     if (on == private_)
         return;
     private_ = on;
+    ApplyCaptureExclusion();
+}
+
+void Surface::SetUnderGlass(bool on)
+{
+    if (on == underGlass_)
+        return;
+    underGlass_ = on;
     ApplyCaptureExclusion();
 }
 
@@ -591,7 +606,13 @@ void Surface::FinishHide()
     glassReady_ = false;
     ShowWindow(hwnd_, SW_HIDE);
     PublishPanel(); // not visible: the glass layer goes too
-    ResetDevice();  // the swap chain is recreated on the next Show
+    if (painting_) {
+        // Hidden from its own paint callback (an animation ending on its last frame): that frame is still
+        // being drawn with the device, which goes once it is done (PaintFrame).
+        resetAfterPaint_ = true;
+        return;
+    }
+    ResetDevice(); // the swap chain is recreated on the next Show
 }
 
 void Surface::SetInk(bool dark, const InkGrid& grid)
@@ -785,13 +806,23 @@ void Surface::PaintFrame()
         float inset = float(InsetPx());
         d2d_->SetTransform(D2D1::Matrix3x2F::Translation(inset, inset));
         Canvas c(*this, d2d_.get(), scale_);
-        c.now = ClockMs();
+        // When this frame will be seen (in step with the screen), never before the last one.
+        c.now = std::max(FrameTime(ClockMs()), lastNow_);
+        lastNow_ = c.now;
         SetupCanvasInk(c);
         paint(c);
         d2d_->SetTransform(D2D1::Matrix3x2F::Identity());
     }
     HRESULT hr = d2d_->EndDraw();
     d2d_->SetTarget(nullptr);
+    if (std::exchange(resetAfterPaint_, false)) {
+        // The paint callback hid the surface: this frame goes nowhere, and the device goes now (FinishHide).
+        // Shown again meanwhile, the next frame is drawn on a fresh one.
+        ResetDevice();
+        if (visible_)
+            FramePump::Get().Want(hwnd_);
+        return;
+    }
     QueryPerformanceCounter(&t1);
     QueryPerformanceFrequency(&f);
     double ms = double(t1.QuadPart - t0.QuadPart) * 1000.0 / double(f.QuadPart);
@@ -843,9 +874,10 @@ void Surface::Present()
     double end = ClockMs();
     if (frameWanted_) {
         if (!burst_.frames)
-            burst_ = Burst{end, end, 0, 0, 0};
+            burst_ = Burst{end, end, 0, 0, 0, 0};
         burst_.maxGap = std::max(burst_.maxGap, end - burst_.last);
         burst_.maxPaint = std::max(burst_.maxPaint, ms);
+        burst_.sumPaint += ms;
         burst_.last = end;
         ++burst_.frames;
     } else if (burst_.frames) {
@@ -853,8 +885,9 @@ void Surface::Present()
             wchar_t title[64] = {};
             GetWindowTextW(hwnd_, title, 64);
             double span = end - burst_.start;
-            Log(L"surface: %s animated %d frames in %.0f ms (%.0f fps), longest gap %.1f ms, slowest paint %.1f ms", title, burst_.frames + 1, span,
-                span > 0 ? 1000.0 * burst_.frames / span : 0.0, std::max(burst_.maxGap, end - burst_.last), std::max(burst_.maxPaint, ms));
+            Log(L"surface: %s animated %d frames in %.0f ms (%.0f fps, compositor %.0f Hz), longest gap %.1f ms, paint %.1f ms on average, slowest %.1f ms",
+                title, burst_.frames + 1, span, span > 0 ? 1000.0 * burst_.frames / span : 0.0, CompositorRate(), std::max(burst_.maxGap, end - burst_.last),
+                (burst_.sumPaint + ms) / (burst_.frames + 1), std::max(burst_.maxPaint, ms));
         }
         burst_ = Burst{};
     }

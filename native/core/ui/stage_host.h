@@ -34,6 +34,15 @@ public:
     bool Suspended() const { return suspended_; }
     bool Excluded(const std::wstring& app) const { return StageAppExcluded(excluded_, app); }
     bool OwnsMinimize(HWND window) const;
+    // The user minimizes a window of a stage (its minimize button, the bar's click): its picture over it first,
+    // then `release` lets the minimize go (StageManager::CoverMinimize). False: it goes at once.
+    bool CoverMinimize(HWND window, std::function<void()> release);
+    // The pointer near `window`'s minimize button (null: near none): its cover drawn ahead (PrimeCover).
+    void PrimeCover(HWND window);
+    // The bar's click on a window waiting in a strip: its set comes back, flying out of its card. False: not one.
+    bool BringBack(HWND window);
+    // The picture a stage keeps of `window`, if any (StageManager::KeptPicture).
+    std::shared_ptr<const WindowPicture> KeptPicture(HWND window) const;
     void Update(const std::vector<TaskItem>& items);
     void OpenInCurrentGroup(const std::wstring& app, const std::function<void()>& launch = nullptr, HMONITOR targetMonitor = nullptr);
     int StageSideOnMonitor(HMONITOR monitor) const;
@@ -45,6 +54,8 @@ public:
     void OnMoveSize(HWND window, bool start);
 
     std::function<void(HMONITOR)> onCoverSoon;
+    // The window Stage Manager's flight layer goes right under (the lowest bar): see StageManager::underBars.
+    std::function<HWND()> underBars;
 
 private:
     bool Active() const { return enabled_ && !suspended_; }
@@ -68,6 +79,7 @@ private:
     bool autoHide_ = false;
     bool minimizeToStrip_ = false;
     bool dragMerge_ = true;
+    bool oneAtATime_ = false;
     bool avoid_ = true;
     bool closeButton_ = true;
     bool scrollWrap_ = true;

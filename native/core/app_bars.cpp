@@ -1,5 +1,6 @@
 #include "app_runtime.h"
 
+#include "app_handlers.h"
 #include "app_launch.h"
 #include "bar.h"
 #include "bar_edge.h"
@@ -28,6 +29,8 @@
 #include "shell/tray_model.h"
 #include "shell/update_checker.h"
 #include "shell/wechat_source.h"
+#include "shell/switch_key.h"
+#include "shell/touchpad_input.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
 #include "ui/control_center.h"
@@ -42,6 +45,8 @@
 #include "ui/start_menu.h"
 #include "ui/tray_panel.h"
 #include "ui/window_preview.h"
+#include "ui/window_overview.h"
+#include "ui/window_switcher.h"
 #include "win32_path.h"
 
 #include <winrt/Windows.Data.Json.h>
@@ -120,7 +125,12 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     g_app.widgets->SetStageSide(g_app.stage->StageSideOnMonitor(desktop));
     const GenieTiming gt = GenieTimingForSpeed(s.genieSpeed);
     g_app.genie->SetTiming(gt.flightMs, gt.dissolveMs);
+    SYSTEM_POWER_STATUS power{};
+    const bool battery = !GetSystemPowerStatus(&power) || (power.BatteryFlag != 128 && power.BatteryFlag != 255); // 128: none, 255: unknown
+    g_app.genie->SetSharp(GenieSharpFor(s.genieQuality, battery));
     g_app.genie->SetEnabled(s.genieMinimize && s.bar);
+    g_app.switcher->SetSpeed(motion::SpeedPace(s.switcherSpeed)); // Alt+Tab's and Win+Tab's motion, as the genie's
+    g_app.overview->SetSpeed(motion::SpeedPace(s.overviewSpeed));
     g_app.preview->SetPeek(s.windowPeek);
     g_app.control->SetStage(g_app.userSettings.stageManager, s.stageOnRight);
     g_app.control->SetModules(s.controlModules);
@@ -139,16 +149,38 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     g_app.widgetsOn = s.widgets;
 
     const bool keyStart = s.bar && s.winKeyStart && !LowIntegrity(), keyNumbers = s.bar && s.winNumbers && !LowIntegrity();
-    if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || bool(g_app.winKey) != (keyStart || keyNumbers)) {
+    const bool keyTab = s.winTabOverview && !LowIntegrity();
+    if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || keyTab != g_app.winTab || bool(g_app.winKey) != (keyStart || keyNumbers || keyTab)) {
         g_app.winKey.reset();
-        if (keyStart || keyNumbers) {
-            g_app.winKey = std::make_unique<WinKey>(g_app.host, WM_WIN_KEY, keyStart, keyNumbers);
+        if (keyStart || keyNumbers || keyTab) {
+            g_app.winKey = std::make_unique<WinKey>(g_app.host, WM_WIN_KEY, keyStart, keyNumbers, keyTab);
             if (g_app.start)
                 g_app.winKey->SetStartMenuOpen(g_app.start->Visible());
         }
         g_app.winKeyStart = keyStart;
         g_app.winNumbers = keyNumbers;
+        if (!keyTab && g_app.overview)
+            g_app.overview->Stop(); // Win+Tab is Windows' again: an open overview goes, nothing changed
+        g_app.winTab = keyTab;
     }
+    // Alt+Tab: Atrium's switcher, or Windows' again (an open one goes, nothing switched).
+    if (const bool altTab = s.altTabSwitcher && !LowIntegrity(); altTab != bool(g_app.switchKey)) {
+        g_app.switchKey = altTab ? std::make_unique<SwitchKey>(g_app.host, WM_SWITCH_KEY) : nullptr;
+        if (!altTab)
+            g_app.switcher->Stop();
+    }
+    // Three and four fingers on the touchpad: WuYou's, following them; or Windows' own again (a swipe under way
+    // goes back, Windows' swipes as they were, also those kept from a run that ended unasked).
+    if (const bool pad = s.touchpadGestures && !LowIntegrity(); pad != bool(g_app.touchpad)) {
+        if (pad) {
+            g_app.touchpad = std::make_unique<TouchpadInput>(g_app.host, WM_TOUCHPAD);
+        } else {
+            CancelTouchpadGesture();
+            g_app.touchpad.reset();
+        }
+    }
+    if (!g_app.touchpad)
+        TakeWindowsSwipes(false);
     ApplyShellSettings(s);
     if (s.remoteVisible != RemoteVisible()) {
         SetRemoteVisible(s.remoteVisible);

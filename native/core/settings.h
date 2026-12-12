@@ -22,7 +22,9 @@ inline constexpr const wchar_t* kMenuBarItems[] = {L"atrium",    L"settings", L"
 inline constexpr const wchar_t* kControlModules[] = {L"stage", L"energysaver", L"darkmode", L"hotspot", L"dnd", L"airplane"};
 
 struct Settings {
-    static constexpr int kVersion = 2; // 2: Windows notifications on by default (v1 files are migrated)
+    // 2: Windows notifications on by default; 3: notifications at the top right, the system's banners as
+    // cards there (files before are migrated)
+    static constexpr int kVersion = 3;
 
     // Material (presets change only these). Liquid follows macOS Liquid Glass:
     // nearly clear centre, strong lensing over a wide rim, visible dispersion.
@@ -119,11 +121,11 @@ struct Settings {
     // Notifications (Atrium's own cards above the bell).
     double notifyTimeout = 6;        // seconds a popup stays (3..30)
     bool notifyAlways = false;       // popups stay until dismissed (ignores notifyTimeout)
-    std::wstring notifyPlacement = L"dock"; // dock (default) | topLeft | topRight | bottomLeft | bottomRight (the main screen's)
+    std::wstring notifyPlacement = L"topRight"; // topRight (default) | dock | topLeft | bottomLeft | bottomRight (the main screen's)
     bool notifyHideBody = false;     // privacy: no message text; cards excluded from screen capture
     bool notifyFullscreen = false;   // popups also over full-screen apps (never games)
     bool imeStatus = true;           // the status icon shows the foreground window's input language (issue #56)
-    bool imeBubble = true;           // with imeStatus: a change is announced by a bubble rising from the bottom while the bar is hidden
+    bool imeBubble = true;           // with imeStatus: while the bar is hidden, a change shows in a small bubble at the text caret
     bool notifyListener = true;      // Windows notifications as Atrium cards (UserNotificationListener)
     bool notifyFeishu = true;        // Feishu messages as Atrium cards (its own popup, read through UI Automation)
     bool notifyWeChat = true;        // WeChat messages as Atrium cards (its chat list, read through UI Automation)
@@ -149,7 +151,8 @@ struct Settings {
     bool stageOuterEdge = false;     // place each side-by-side display's strip on its outer screen edge
     bool stageAutoHide = false;      // the strip only comes out while the pointer rests on its edge of the screen
     bool stageMinimize = false;      // a window minimized on the stage goes to the strip
-    bool stageDragMerge = true;      // a window released over a group in the strip joins it
+    bool stageDragMerge = true;      // a window released over a group in the strip joins it; beside the cards, leaves its set
+    bool stageOneAtATime = false;    // one window of each app on the stage, its others on its card (macOS's One at a Time)
     bool stageAvoid = true;          // always shown, a window taking the stage over the strip moves beside it
     bool stageCloseButton = true;    // a card in the strip shows a close button (its top right) under the pointer
     bool stageScrollWrap = true;     // scrolling the strip wraps past the last card back to the first
@@ -171,8 +174,18 @@ struct Settings {
     bool hideTaskbarKeepWindow = false; // hidden by an empty window region, the window kept visible (floating tools, #153)
     bool genieMinimize = false;      // windows minimize into their bar icon with the genie effect
     std::wstring genieSpeed = L"normal"; // fastest | fast | normal | slow
+    // The genie's pictures of windows: auto (sharp on a PC with no battery, efficient on one with) | efficient
+    // (those of windows not in front made smaller, less memory) | sharp (whole, at the screen's resolution)
+    std::wstring genieQuality = L"auto";
     bool windowPeek = true;          // resting on a window's picture in the bar's preview shows that window, the others veiled
-    bool hideBanners = false;        // Do Not Disturb: no system banners, the notifications still become cards
+    bool altTabSwitcher = true;      // Alt+Tab opens Atrium's switcher (ui/window_switcher.h) instead of Windows'
+    bool winTabOverview = true;      // Win+Tab opens Atrium's overview (ui/window_overview.h) instead of Windows' Task View
+    std::wstring switcherSpeed = L"normal"; // Alt+Tab's motion, as genieSpeed: fastest | fast | normal | slow (motion::SpeedPace)
+    std::wstring overviewSpeed = L"normal"; // Win+Tab's motion, the same
+    // Three and four fingers on a precision touchpad move as macOS moves them (shell/touchpad_input.h,
+    // ui/desktop_gestures.h); Windows' own three- and four-finger swipes are off meanwhile.
+    bool touchpadGestures = true;
+    bool hideBanners = true;         // Do Not Disturb: no system banners, the notifications still become cards (with access to them)
     bool winKeyStart = false;        // the Windows key alone opens Atrium's start menu instead of Windows'
     bool winNumbers = false;         // Win + 1..9, 0 open the bar's apps
     bool trayHost = true;            // Atrium receives the apps' tray icons itself (shell/tray_host.h)

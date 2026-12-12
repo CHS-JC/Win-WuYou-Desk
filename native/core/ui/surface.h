@@ -27,6 +27,7 @@
 #include <span>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 namespace atrium {
@@ -84,6 +85,10 @@ public:
     // (dx, dy); DIP. Groups nest.
     void BeginGroup(float opacity, float k, float cx, float cy, float dx = 0, float dy = 0, float turn = 0);
     void EndGroup();
+    // Draws what follows as one, then faded as a whole: where one part lies over another only the one in
+    // front shows through (a group fades each part on its own). Until EndLayer.
+    void BeginLayer(float opacity);
+    void EndLayer();
     // What follows is one mark of several parts (an icon): its ink is chosen once, for `r` as a whole,
     // so it never turns dark in one part and light in another. Until EndInkArea; DIP.
     void BeginInkArea(D2D1_RECT_F r) { inkArea_ = r; }
@@ -121,6 +126,8 @@ public:
     // An icon by a stable cache key; `image` is only read the first time.
     void Image(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, float opacity = 1);
     void ImageCircle(const std::wstring& key, const IconImage& image, D2D1_RECT_F r);
+    // Part of an image (`source`, px of the image) stretched over `r` (DIP), cached as Image caches it.
+    void ImagePart(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, D2D1_RECT_F r, float opacity = 1);
     // Part of an image (`source`, px of the image) drawn onto the quadrilateral `quad` (DIP: its corners
     // for the source's top left, top right, bottom right, bottom left), cached as Image caches it.
     void ImageQuad(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, const std::array<D2D1_POINT_2F, 4>& quad, float opacity = 1);
@@ -148,6 +155,7 @@ public:
 private:
     ID2D1Bitmap* Bitmap(const std::wstring& key, const IconImage& image); // cached under key
     IDWriteTextFormat* Format(float px, DWRITE_FONT_WEIGHT w, bool glyph, int align, bool wrap);
+    IDWriteTextLayout* Layout(const std::wstring& s, IDWriteTextFormat* f, float width, float height); // px, kept
     D2D1_COLOR_F InkAt(D2D1_RECT_F r, D2D1_COLOR_F c, D2D1_COLOR_F& haloInk) const; // c, and its halo, for what is under r
     ID2D1SolidColorBrush* Brush(D2D1_COLOR_F c);
     Surface& s_;
@@ -186,6 +194,9 @@ public:
     static void SetCaptureVisible(bool visible);
     // Never in screenshots (notification cards with their text hidden).
     void SetPrivate(bool on);
+    // A layer kept under the bars (windows in flight): in every capture, the bars' backdrop too, so their
+    // glass shows it as it shows the windows under them.
+    void SetUnderGlass(bool on);
 
     // Shows the content at `rect` (screen px), popping out of `anchor` (a
     // screen point); activatable surfaces take the foreground.
@@ -270,14 +281,16 @@ private:
     bool glassPending_ = false; // published since the last content frame
     bool presentPending_ = false; // one content buffer awaiting its glass; input stays responsive
     bool painting_ = false;       // inside PaintFrame: a paint callback's message may ask for another
+    bool resetAfterPaint_ = false; // hidden by its own paint callback: the device goes once that frame is done
     bool applyingPlacement_ = false; // guard against synchronous WM_DPICHANGED re-entrancy inside SetWindowPos
     std::optional<RECT> nextResize_;
     bool releaseResize_ = false;
     unsigned presentGen_ = 0;
     double paintMs_ = 0;
+    double lastNow_ = 0; // the last frame's Canvas::now
     // An animation's frames, logged when it ends (smoothness checks).
     struct Burst {
-        double start = 0, last = 0, maxGap = 0, maxPaint = 0;
+        double start = 0, last = 0, maxGap = 0, maxPaint = 0, sumPaint = 0;
         int frames = 0;
     } burst_;
     double shownMs_ = 0;
@@ -303,6 +316,7 @@ private:
     float rippleX_ = 0, rippleY_ = 0;
     double rippleMs_ = 0;
     bool private_ = false;
+    bool underGlass_ = false;
     void ApplyCaptureExclusion();
     int bufW_ = 0, bufH_ = 0;
     // One D3D11/D2D/DirectComposition device for all popups (a device per
@@ -327,6 +341,9 @@ private:
     D2D1_RECT_F roundedMaskRect_{};
     float roundedMaskRadius_ = 0;
     std::map<std::tuple<int, int, bool, int, bool>, winrt::com_ptr<IDWriteTextFormat>> formats_;
+    // Text laid out once (Canvas::Layout): a layout made on every frame shaped each line of an animation anew
+    // (a window's title in Chinese, through font fallback, on every frame of Win+Tab).
+    std::unordered_map<std::wstring, winrt::com_ptr<IDWriteTextLayout>> layouts_;
     std::map<std::wstring, winrt::com_ptr<ID2D1Bitmap>> bitmaps_;
 };
 

@@ -119,13 +119,38 @@ GenieSceneSnapshot MakeSingleFlightScene(const std::shared_ptr<const IconImage>&
     return scene;
 }
 
+std::shared_ptr<const IconImage> MakeSolidImage(int size, BgraPixel p)
+{
+    std::vector<uint8_t> bgra(static_cast<size_t>(size) * static_cast<size_t>(size) * 4, 0);
+    for (size_t i = 0; i < bgra.size(); i += 4) {
+        bgra[i] = p.b;
+        bgra[i + 1] = p.g;
+        bgra[i + 2] = p.r;
+        bgra[i + 3] = p.a;
+    }
+    return std::make_shared<IconImage>(IconImage::FromBgra(size, size, std::move(bgra)));
+}
+
+// Pixels in `bounds` that are `p`, each channel within `tolerance`.
+int CountPixels(const BgraImage& img, RECT bounds, BgraPixel p, int tolerance = 2)
+{
+    int count = 0;
+    for (int y = static_cast<int>(bounds.top); y < static_cast<int>(bounds.bottom); ++y)
+        for (int x = static_cast<int>(bounds.left); x < static_cast<int>(bounds.right); ++x) {
+            const BgraPixel q = img.At(x, y);
+            if (std::abs(q.b - p.b) <= tolerance && std::abs(q.g - p.g) <= tolerance && std::abs(q.r - p.r) <= tolerance && std::abs(q.a - p.a) <= tolerance)
+                ++count;
+        }
+    return count;
+}
+
 RenderedFrame RenderGenieFrame(const Gpu& gpu, GenieRenderer& genie, const RenderTarget& target, const GenieSceneSnapshot& scene, double nowMs,
-                               std::span<const RECT> cutouts = {})
+                               std::span<const RECT> cutouts = {}, std::span<const GenieIconDraw> icons = {})
 {
     const float clear[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     gpu.context->ClearRenderTargetView(target.rtv.get(), clear);
     RenderedFrame out;
-    out.ok = genie.DrawIntoTarget(scene, nowMs, target.rtv.get(), kTargetBounds, out.deviceLost, cutouts);
+    out.ok = genie.DrawIntoTarget(scene, nowMs, target.rtv.get(), kTargetBounds, out.deviceLost, cutouts, icons);
     out.image = ReadbackBgra(gpu, target.texture.get());
     return out;
 }
@@ -298,7 +323,7 @@ TEST(GenieRenderTest, DissolvingFadeAndCompletedEmpty)
     EXPECT_EQ(MeasureAlphaRegion(completedFrame.image, kTargetBounds).nonZeroCount, 0);
 }
 
-TEST(GenieRenderTest, OverlappedWindowClipDistanceZeroesPastIconLine)
+TEST(GenieRenderTest, OverlappedWindowWholeAtStartNothingPastIconLater)
 {
     const Gpu gpu = Gpu::ForWarp();
     ASSERT_NE(gpu.device.get(), nullptr);
@@ -306,17 +331,100 @@ TEST(GenieRenderTest, OverlappedWindowClipDistanceZeroesPastIconLine)
     const RenderTarget target = MakeTargetRtv(gpu, kTargetSize, kTargetSize);
     const std::shared_ptr<const IconImage> icon = MakeQuadrantIconImage();
 
-    // toRect vertical midpoint is y=180; fromRect extends down to y=220 so SV_ClipDistance0 clips y > 180.
+    // The icon's middle is y=180 and its far edge, as far as the picture goes in, y=188 (kGenieIconShare); the
+    // window reaches down to y=220, past both (a maximized window's bottom, under the Dock). At its start it is
+    // drawn whole, that part too, never cut off; once it pours in, nothing is drawn past the icon's far edge.
     const GenieSceneSnapshot scene = MakeSingleFlightScene(icon, {48, 40, 208, 220}, {112, 170, 144, 190}, GenieDirection::Down, GenieFlightPhase::Flying);
-    const RenderedFrame frame = RenderGenieFrame(gpu, genie, target, scene, 0.0);
-    ASSERT_TRUE(frame.ok);
-    ASSERT_FALSE(frame.deviceLost);
-    EXPECT_TRUE(frame.image.AllPremultipliedValid());
+    const RenderedFrame start = RenderGenieFrame(gpu, genie, target, scene, 0.0);
+    ASSERT_TRUE(start.ok);
+    ASSERT_FALSE(start.deviceLost);
+    EXPECT_TRUE(start.image.AllPremultipliedValid());
+    EXPECT_GT(MeasureAlphaRegion(start.image, {64, 56, 192, 168}).minAlpha, 200);
+    EXPECT_GT(MeasureAlphaRegion(start.image, {64, 192, 192, 214}).minAlpha, 200) << "the part past the icon is there at the start";
 
-    const AlphaStats clippedStats = MeasureAlphaRegion(frame.image, {0, 182, kTargetSize, kTargetSize});
-    const AlphaStats unclippedStats = MeasureAlphaRegion(frame.image, {64, 56, 192, 168});
-    EXPECT_EQ(clippedStats.maxAlpha, 0);
-    EXPECT_GT(unclippedStats.minAlpha, 200);
+    const RenderedFrame late = RenderGenieFrame(gpu, genie, target, scene, 90.0);
+    ASSERT_TRUE(late.ok);
+    ASSERT_FALSE(late.deviceLost);
+    EXPECT_EQ(MeasureAlphaRegion(late.image, {0, 190, kTargetSize, kTargetSize}).maxAlpha, 0) << "nothing past the icon's far edge";
+    EXPECT_GT(MeasureAlphaRegion(late.image, {112, 160, 144, 188}).maxAlpha, 0) << "the picture is going into the icon";
+}
+
+TEST(GenieRenderTest, IconInFrontOfThePictureGoingIntoIt)
+{
+    const Gpu gpu = Gpu::ForWarp();
+    ASSERT_NE(gpu.device.get(), nullptr);
+    GenieRenderer genie(gpu);
+    const RenderTarget target = MakeTargetRtv(gpu, kTargetSize, kTargetSize);
+    const std::shared_ptr<const IconImage> picture = MakeQuadrantIconImage();
+    constexpr BgraPixel kMagenta{200, 0, 200, 255};
+    constexpr RECT kIcon{112, 200, 144, 232};
+    constexpr RECT kInside{113, 201, 143, 231};
+    const std::array<GenieIconDraw, 1> icons{{{112.0f, 200.0f, 144.0f, 232.0f, MakeSolidImage(32, kMagenta), 7, 1.0f}}};
+    const GenieSceneSnapshot scene = MakeSingleFlightScene(picture, {48, 24, 208, 150}, kIcon, GenieDirection::Down, GenieFlightPhase::Flying);
+    constexpr int kInsidePixels = (kInside.right - kInside.left) * (kInside.bottom - kInside.top);
+
+    // Going into the icon: the picture is there, and the icon over it, whole.
+    const RenderedFrame behind = RenderGenieFrame(gpu, genie, target, scene, 90.0);
+    ASSERT_TRUE(behind.ok && !behind.deviceLost);
+    EXPECT_GT(MeasureAlphaRegion(behind.image, kIcon).nonZeroCount, 0) << "the picture reaches the icon";
+    EXPECT_LT(CountPixels(behind.image, kInside, kMagenta), kInsidePixels);
+    const RenderedFrame inFront = RenderGenieFrame(gpu, genie, target, scene, 90.0, {}, icons);
+    ASSERT_TRUE(inFront.ok && !inFront.deviceLost);
+    EXPECT_TRUE(inFront.image.AllPremultipliedValid());
+    EXPECT_EQ(CountPixels(inFront.image, kInside, kMagenta), kInsidePixels) << "the icon in front of the picture";
+
+    // Still over its window, far from the icon: the bar's own icon shows, none drawn over it.
+    const RenderedFrame start = RenderGenieFrame(gpu, genie, target, scene, 0.0, {}, icons);
+    ASSERT_TRUE(start.ok && !start.deviceLost);
+    EXPECT_EQ(MeasureAlphaRegion(start.image, kIcon).maxAlpha, 0);
+}
+
+TEST(GenieRenderTest, PicturePoursIntoWhatShowsOfItsIcon)
+{
+    const Gpu gpu = Gpu::ForWarp();
+    ASSERT_NE(gpu.device.get(), nullptr);
+    GenieRenderer genie(gpu);
+    const RenderTarget target = MakeTargetRtv(gpu, kTargetSize, kTargetSize);
+    const std::shared_ptr<const IconImage> picture = MakeQuadrantIconImage();
+    // A 32 px icon whose glyph is its middle 16 px (a transparent margin round it, as many app icons have),
+    // drawn at 112..144 x 200..232: what shows of it is 120..136 x 208..224.
+    constexpr BgraPixel kMagenta{200, 0, 200, 255};
+    std::vector<uint8_t> bgra(32 * 32 * 4, 0);
+    for (int y = 8; y < 24; ++y)
+        for (int x = 8; x < 24; ++x) {
+            const size_t i = (static_cast<size_t>(y) * 32 + static_cast<size_t>(x)) * 4;
+            bgra[i] = kMagenta.b;
+            bgra[i + 1] = kMagenta.g;
+            bgra[i + 2] = kMagenta.r;
+            bgra[i + 3] = kMagenta.a;
+        }
+    const auto glyph = std::make_shared<IconImage>(IconImage::FromBgra(32, 32, std::move(bgra)));
+    const std::array<GenieIconDraw, 1> icons{{{112.0f, 200.0f, 144.0f, 232.0f, glyph, 9, 1.0f}}};
+    const GenieSceneSnapshot scene = MakeSingleFlightScene(picture, {48, 24, 208, 150}, {112, 200, 144, 232}, GenieDirection::Down, GenieFlightPhase::Flying);
+    const std::array<RECT, 4> margin{{{112, 200, 144, 208}, {112, 224, 144, 232}, {112, 208, 120, 224}, {136, 208, 144, 224}}};
+
+    const RenderedFrame fitted = RenderGenieFrame(gpu, genie, target, scene, 90.0, {}, icons);
+    ASSERT_TRUE(fitted.ok && !fitted.deviceLost);
+    for (const RECT& band : margin)
+        EXPECT_EQ(MeasureAlphaRegion(fitted.image, band).maxAlpha, 0) << "nothing of the picture in the icon's empty margin";
+    EXPECT_EQ(CountPixels(fitted.image, {121, 209, 135, 223}, kMagenta), 14 * 14) << "the glyph in front of it";
+
+    // Without the bar's icon at hand it goes into the whole square it was launched at.
+    const RenderedFrame square = RenderGenieFrame(gpu, genie, target, scene, 90.0);
+    ASSERT_TRUE(square.ok && !square.deviceLost);
+    EXPECT_GT(MeasureAlphaRegion(square.image, margin[1]).maxAlpha, 0);
+}
+
+TEST(GenieRenderTest, FlightIconIsTheNearestWithinAnIcon)
+{
+    const std::shared_ptr<const IconImage> image = MakeSolidImage(4, {0, 0, 255, 255});
+    const std::array<GenieIconDraw, 3> icons{{{100.0f, 200.0f, 132.0f, 232.0f, image, 1, 1.0f},
+                                              {140.0f, 196.0f, 172.0f, 228.0f, image, 2, 1.0f}, // risen a little since the flight began
+                                              {180.0f, 200.0f, 212.0f, 232.0f, nullptr, 3, 1.0f}}};
+    EXPECT_EQ(GenieIconFor({142, 204, 170, 230}, icons), 1);
+    EXPECT_EQ(GenieIconFor({100, 200, 132, 232}, icons), 0);
+    EXPECT_EQ(GenieIconFor({180, 200, 212, 232}, icons), -1) << "no picture of it";
+    EXPECT_EQ(GenieIconFor({0, 0, 32, 32}, icons), -1) << "not on this bar";
 }
 
 TEST(GenieRenderTest, MultiCutoutDiscardsInsideRects)

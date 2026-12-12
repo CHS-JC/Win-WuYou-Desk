@@ -9,13 +9,20 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace atrium {
 
 namespace {
 
+// The wallpaper is read again (Explorer asked, across processes) as soon as Windows changes it: its settings
+// in the registry, the picture it shows in the Themes folder (a slideshow, Spotlight). Besides, every
+// kWallpaperRestMs, and every kWallpaperPollMs for kWallpaperSettleMs after a change or once the screen's
+// size has changed (Explorer's monitor rects can lag a display change); that size is looked at every
+// kWallpaperPollMs, which costs nothing.
 constexpr DWORD kWallpaperPollMs = 3000;
+constexpr ULONGLONG kWallpaperRestMs = 30000, kWallpaperSettleMs = 10000;
 
 std::wstring TranscodedWallpaper()
 {
@@ -26,6 +33,76 @@ std::wstring TranscodedWallpaper()
     CoTaskMemFree(roaming);
     return p;
 }
+
+RECT VirtualScreen()
+{
+    const int x = GetSystemMetrics(SM_XVIRTUALSCREEN), y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    return RECT{x, y, x + GetSystemMetrics(SM_CXVIRTUALSCREEN), y + GetSystemMetrics(SM_CYVIRTUALSCREEN)};
+}
+
+// Signalled when Windows changes the wallpaper: the registry key of its settings, the Themes folder.
+struct WallpaperWatch {
+    HKEY key = nullptr;
+    HANDLE keyChanged = nullptr, folderChanged = INVALID_HANDLE_VALUE;
+
+    WallpaperWatch()
+    {
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Control Panel\\Desktop", 0, KEY_NOTIFY, &key) == ERROR_SUCCESS) {
+            keyChanged = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+            ArmKey();
+        }
+        if (const std::wstring transcoded = TranscodedWallpaper(); !transcoded.empty()) {
+            const std::wstring folder = transcoded.substr(0, transcoded.find_last_of(L'\\'));
+            folderChanged = FindFirstChangeNotificationW(folder.c_str(), TRUE, FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_FILE_NAME);
+        }
+    }
+    ~WallpaperWatch()
+    {
+        if (folderChanged != INVALID_HANDLE_VALUE)
+            FindCloseChangeNotification(folderChanged);
+        if (key)
+            RegCloseKey(key);
+        if (keyChanged)
+            CloseHandle(keyChanged);
+    }
+    WallpaperWatch(const WallpaperWatch&) = delete;
+    WallpaperWatch& operator=(const WallpaperWatch&) = delete;
+
+    void ArmKey()
+    {
+        if (key && keyChanged && RegNotifyChangeKeyValue(key, TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, keyChanged, TRUE) != ERROR_SUCCESS)
+            CloseHandle(std::exchange(keyChanged, nullptr));
+    }
+
+    // Waits up to `ms` for `stop` or a change. WAIT_OBJECT_0: stopped; WAIT_OBJECT_0 + 1: changed.
+    DWORD Wait(HANDLE stop, DWORD ms)
+    {
+        HANDLE handles[3] = {stop};
+        DWORD n = 1;
+        if (keyChanged)
+            handles[n++] = keyChanged;
+        if (folderChanged != INVALID_HANDLE_VALUE)
+            handles[n++] = folderChanged;
+        const DWORD w = WaitForMultipleObjects(n, handles, FALSE, ms);
+        if (w == WAIT_OBJECT_0 || w == WAIT_TIMEOUT)
+            return w;
+        if (w > WAIT_OBJECT_0 && w < WAIT_OBJECT_0 + n) {
+            const HANDLE fired = handles[w - WAIT_OBJECT_0];
+            if (fired == keyChanged)
+                ArmKey();
+            else if (!FindNextChangeNotification(folderChanged))
+                FindCloseChangeNotification(std::exchange(folderChanged, INVALID_HANDLE_VALUE));
+            return WAIT_OBJECT_0 + 1;
+        }
+        // A handle failed: give the watches up, the plain look every kWallpaperPollMs remains.
+        if (folderChanged != INVALID_HANDLE_VALUE)
+            FindCloseChangeNotification(std::exchange(folderChanged, INVALID_HANDLE_VALUE));
+        if (keyChanged)
+            CloseHandle(std::exchange(keyChanged, nullptr));
+        return WaitForSingleObject(stop, ms) == WAIT_OBJECT_0 ? WAIT_OBJECT_0 : WAIT_OBJECT_0 + 1;
+    }
+    bool Watching() const { return keyChanged || folderChanged != INVALID_HANDLE_VALUE; }
+};
 
 std::wstring FileStamp(const std::wstring& path)
 {
@@ -301,8 +378,13 @@ void DesktopBackdrop::WallpaperLoop(Wallpaper& work)
         return;
     std::wstring composed; // what the last picture was made of
     bool composedOnce = false;
-    do {
+    WallpaperWatch watch;
+    RECT screen = VirtualScreen();
+    ULONGLONG askedAt = 0, changedAt = GetTickCount64();
+    for (;;) {
+        askedAt = GetTickCount64();
         if (std::unique_ptr<Picture> pic = ComposeWallpaper(work, composed, composedOnce)) {
+            changedAt = askedAt;
             {
                 std::lock_guard g(work.lock);
                 work.picture = std::move(pic);
@@ -310,7 +392,30 @@ void DesktopBackdrop::WallpaperLoop(Wallpaper& work)
             if (work.wake)
                 SetEvent(work.wake);
         }
-    } while (work.stop && WaitForSingleObject(work.stop, kWallpaperPollMs) == WAIT_TIMEOUT);
+        if (!work.stop)
+            break;
+        // Until it is time to ask Explorer again.
+        DWORD w = WAIT_TIMEOUT;
+        while ((w = watch.Wait(work.stop, kWallpaperPollMs)) == WAIT_TIMEOUT) {
+            const ULONGLONG now = GetTickCount64();
+            const RECT nowScreen = VirtualScreen();
+            if (!EqualRect(&nowScreen, &screen)) {
+                screen = nowScreen;
+                changedAt = now;
+                break;
+            }
+            if (!watch.Watching() || now - changedAt < kWallpaperSettleMs || now - askedAt >= kWallpaperRestMs)
+                break;
+        }
+        if (w == WAIT_OBJECT_0)
+            break;
+        // Changed: read once Windows is done writing (the settings first, the picture after), and never more
+        // often than once a second, whatever else writes to that key.
+        if (w == WAIT_OBJECT_0 + 1 && WaitForSingleObject(work.stop, 1000) == WAIT_OBJECT_0)
+            break;
+        if (w == WAIT_OBJECT_0 + 1)
+            changedAt = GetTickCount64();
+    }
     CoUninitialize();
 }
 

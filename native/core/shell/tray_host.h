@@ -517,7 +517,7 @@ private:
     UINT taskbarCreated_ = 0, quit_ = 0, hover_ = 0;
     HANDLE ready_ = nullptr, stop_ = nullptr;
     std::atomic<HWND> window_{nullptr};
-    std::atomic_bool dirty_ = false;   // changed since the last notice (posted at most every 100 ms)
+    std::atomic_bool dirty_ = false;   // changed since the last notice (posted at the next kKeepTimer)
     std::atomic_bool yielded_ = false;
     std::atomic<TrayHostYieldReason> yieldReason_{TrayHostYieldReason::None};
     std::atomic_bool stopping_ = false; // going: no longer moves itself in front
@@ -530,6 +530,8 @@ private:
     std::wstring hoverKey_, popupKey_; // host thread: the icon under the pointer, the one asked to show its popup
     POINT hoverAt_{};
     ULONGLONG lostAt_ = 0, broadcastAt_ = 0;
+    ULONGLONG changedAt_ = 0; // host thread: a change last posted
+    UINT keepMs_ = 0;         // host thread: kKeepTimer's pace now
     TrayHostYieldPolicy yieldPolicy_;
     std::wstring loggedKeys_; // host thread: the list as last logged
     std::vector<std::wstring> flashingKeys_; // host thread: icons flashing at the last look

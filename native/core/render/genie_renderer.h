@@ -78,6 +78,41 @@ struct GenieSceneSnapshot {
     std::vector<GenieFlightDraw> primes;
 };
 
+// An app's icon where the bar last drew it (screen px). The genie draws it again over the picture of a
+// window going into it or coming out of it, so the icon stays in front and the window passes behind it,
+// as the Dock's icon does on macOS.
+struct GenieIconDraw {
+    float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;
+    std::shared_ptr<const IconImage> image;
+    uint64_t imageId = 0;
+    float opacity = 1.0f;
+    bool operator==(const GenieIconDraw& o) const
+    {
+        return left == o.left && top == o.top && right == o.right && bottom == o.bottom && imageId == o.imageId && opacity == o.opacity;
+    }
+};
+
+// The icon a flight goes into or comes out of: the one nearest the icon rect it was launched at (the icon
+// has risen a little since, or bounced), no further than an icon's size from it. -1: none on this bar.
+inline int GenieIconFor(const RECT& toRect, std::span<const GenieIconDraw> icons)
+{
+    const float cx = 0.5f * static_cast<float>(toRect.left + toRect.right), cy = 0.5f * static_cast<float>(toRect.top + toRect.bottom);
+    const float reach = static_cast<float>(std::max(toRect.right - toRect.left, toRect.bottom - toRect.top));
+    int best = -1;
+    float bestD = reach * reach;
+    for (size_t i = 0; i < icons.size(); ++i) {
+        const GenieIconDraw& icon = icons[i];
+        if (!icon.image || icon.image->Empty() || icon.right <= icon.left || icon.bottom <= icon.top || icon.opacity <= 0.002f)
+            continue;
+        const float dx = 0.5f * (icon.left + icon.right) - cx, dy = 0.5f * (icon.top + icon.bottom) - cy;
+        if (const float d = dx * dx + dy * dy; d <= bestD) {
+            bestD = d;
+            best = static_cast<int>(i);
+        }
+    }
+    return best;
+}
+
 constexpr UINT WM_GENIE_FRAME_PRESENTED = WM_APP + 0x44;
 constexpr UINT WM_GENIE_DEVICE_LOST = WM_APP + 0x45;
 
@@ -90,7 +125,6 @@ public:
     GenieHost& operator=(const GenieHost&) = delete;
     GenieHost(GenieHost&&) = delete;
     GenieHost& operator=(GenieHost&&) = delete;
-    virtual HWND OverlayAnchorHwnd() const { return nullptr; }
     virtual void SetGenieOverlay(HWND hwnd, uint64_t epoch) = 0;
     virtual void SubmitGenieFlights(GenieSceneSnapshot scene) = 0;
     virtual void ClearGenieFlights() = 0;
@@ -161,9 +195,11 @@ public:
     GenieRenderer(const GenieRenderer&) = delete;
     GenieRenderer& operator=(const GenieRenderer&) = delete;
 
-    RenderResult Render(const GenieSceneSnapshot& scene, double nowMs, const FrameNotifyFn& onFramePresented, std::span<const RECT> extraCutouts = {});
+    // `icons`: the bar's app icons as it last drew them; a flight's own is drawn over its picture.
+    RenderResult Render(const GenieSceneSnapshot& scene, double nowMs, const FrameNotifyFn& onFramePresented, std::span<const RECT> extraCutouts = {},
+                        std::span<const GenieIconDraw> icons = {});
     bool DrawIntoTarget(const GenieSceneSnapshot& scene, double nowMs, ID3D11RenderTargetView* targetRtv, const RECT& targetBounds, bool& deviceLost,
-                        std::span<const RECT> cutouts = {});
+                        std::span<const RECT> cutouts = {}, std::span<const GenieIconDraw> icons = {});
     void ReleaseSurfaceResources();
 
 private:
@@ -181,8 +217,15 @@ private:
     RenderResult RenderPrime(const GenieSceneSnapshot& scene);
     void BindFramePipeline(ID3D11RenderTargetView* rtv, int width, int height, bool clearTarget);
     bool DrawFlight(const GenieFlightDraw& f, const GenieFlightEval& ev, const RECT& overlayBounds, const GenieCutoutPack& cutouts, bool& drewFlight,
-                    bool& deviceLost);
-    void PruneUnusedTextures(const GenieSceneSnapshot& scene);
+                    bool& deviceLost, RECT* drawnBounds = nullptr, const RECT* toRect = nullptr);
+    // Where flight `f` goes into its icon: the part of the icon that shows (GenieOpaqueBox), where the bar
+    // draws it now (risen, bouncing, magnified); its launch rect when the bar has none. `iconAt`: its icon in
+    // `icons`, -1 for none.
+    RECT FlightTarget(const GenieFlightDraw& f, std::span<const GenieIconDraw> icons, int& iconAt);
+    bool DrawIcon(const GenieIconDraw& icon, const RECT& overlayBounds, const GenieCutoutPack& cutouts, bool& deviceLost);
+    bool DrawIcons(std::span<const GenieIconDraw> icons, const std::vector<bool>& iconOver, const RECT& overlayBounds, const GenieCutoutPack& cutouts,
+                   bool& deviceLost);
+    void PruneUnusedTextures(const GenieSceneSnapshot& scene, std::span<const GenieIconDraw> icons = {});
     void PruneFlightTracking(const GenieSceneSnapshot& scene);
     bool IsDeviceRemoved(HRESULT hr) const;
 
@@ -214,11 +257,13 @@ private:
     winrt::com_ptr<ID3D11RenderTargetView> rtv_;
 
     std::unordered_map<uint64_t, CachedTexture> textures_;
+    std::unordered_map<uint64_t, GenieIconBox> iconBoxes_; // by icon imageId
     std::unordered_set<uint64_t> reportedFirstFrames_;
     std::unordered_set<uint64_t> reportedPourDone_;
 
     uint64_t presentedSeq_ = 0;
     GenieCutoutPack presentedCutouts_;
+    std::vector<GenieIconDraw> presentedIcons_; // the flights' icons in the frame on screen
     bool hasPresentedNonEmpty_ = false;
     double idleSinceMs_ = 0.0;
 };

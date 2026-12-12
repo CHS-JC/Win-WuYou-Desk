@@ -42,6 +42,8 @@ struct SceneItem {
     std::wstring glyph;        // Segoe Fluent Icons glyph instead of an image (bar entries)
     int badge = 0;             // > 0: count badge on the icon (unread notifications)
     double bounceMs = 0;       // ClockMs() when a launch bounce started; 0 = none
+    int windows = 0;           // the app's open windows: from two, their layers stack up behind its icon (two at most)
+    double pourUntilMs = 0;    // ClockMs(): one of its windows pours into the icon or out of it until then, the icon raised a little
 };
 
 struct BarScene {
@@ -113,12 +115,23 @@ struct BarAnimation {
     bool MusicOnly() const { return music && !glass && !body; }
 };
 
+// An app's icon where the bar last drew it (window px, after its bounce, its lift and the bar's slide):
+// the genie draws it again over a window going into it or coming out of it, so the icon stays in front.
+struct BarDrawnIcon {
+    std::wstring key;
+    D2D1_RECT_F rect{};
+    std::shared_ptr<const IconImage> image;
+    uint64_t imageId = 0;
+    float opacity = 1;
+};
+
 class BarPainter {
 public:
     BarPainter(ID2D1DeviceContext2* d2d, IDWriteFactory3* dwrite);
-    // Auto-hide: going down eases in and out; coming up decelerates with a
-    // slight overshoot.
-    static constexpr double kSlideOutMs = 300, kSlideInMs = 420;
+    // Auto-hide: going down eases in and out, in about the time Windows takes to
+    // maximize a window (the bar goes as the window grows over it); coming up
+    // decelerates with a slight overshoot.
+    static constexpr double kSlideOutMs = 220, kSlideInMs = 420;
 
     // Advances animations to `nowMs` (ClockMs); reports which channels are still moving.
     BarAnimation Animate(const BarScene& scene, double nowMs);
@@ -130,6 +143,8 @@ public:
     // presents just composite the cached layer.
     void Draw(ID2D1DeviceContext2* d2d, const BarScene& scene, Ink ink, const std::wstring& time, const std::wstring& date, const std::wstring& contentKey,
               BarAnimation anim, bool forceBody = false);
+    // The apps' icons as the last Draw put them on the window.
+    std::vector<BarDrawnIcon> DrawnIcons() const;
 
 private:
     void DrawContent(ID2D1DeviceContext2* d2d, const BarScene& scene, Ink ink, const std::wstring& time, const std::wstring& date);
@@ -166,6 +181,8 @@ private:
         float hop = 0;       // current bounce height, px
         float dot = 0;       // 0..1, the running dot
         float alert = 0;     // 0..1, the app asks for attention (its plate lit, as the system taskbar's button)
+        float stack = 0;     // 0..2, the layers behind the icon (SceneItem::windows - 1)
+        float pour = 0;      // 0..1, raised while a window pours into the icon or out of it
         double alertSince = -1; // when it started asking (the first seconds pulse)
         bool darkDot = false;
         InkFade dotInk;
@@ -174,6 +191,7 @@ private:
     };
     D2D1_ELLIPSE RunningDot(const BarScene& scene, const SceneItem& item, const Motion& motion) const;
     void DrawItem(ID2D1DeviceContext2* d2d, const BarScene& scene, const SceneItem& it, ID2D1SolidColorBrush* brush, D2D1_COLOR_F ink, D2D1_COLOR_F wash);
+    void DrawStackLayers(ID2D1DeviceContext2* d2d, const EdgeFrame& frame, ID2D1Bitmap1* bmp, D2D1_RECT_F iconArea, float size, float s, const Motion& m);
     winrt::com_ptr<IDWriteFactory3> dwrite_;
     winrt::com_ptr<ID2D1SolidColorBrush> contentBrush_;
     winrt::com_ptr<ID2D1Effect> shadow_;
@@ -207,6 +225,8 @@ private:
     std::map<std::wstring, Motion> motion_;
     std::map<uint64_t, winrt::com_ptr<ID2D1Bitmap1>> bitmaps_;
     std::vector<uint64_t> usedBitmaps_; // scratch storage for one DrawContent
+    std::vector<BarDrawnIcon> drawnIcons_; // the apps' icons in the content (DrawContent), placed at drawnAt_ (Draw)
+    D2D1_POINT_2F drawnAt_{};
     std::map<std::tuple<int, int, std::wstring>, winrt::com_ptr<IDWriteTextFormat>> formats_;
     double lastMs_ = 0;
     BarEdge lastEdge_ = BarEdge::Bottom, layerEdge_ = BarEdge::Bottom;

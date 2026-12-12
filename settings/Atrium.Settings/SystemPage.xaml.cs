@@ -48,6 +48,14 @@ public sealed partial class SystemPage : UserControl
         HideTaskbarSwitch.IsOn = s.HideTaskbar;
         KeepTaskbarWindowSwitch.IsOn = s.HideTaskbarKeepWindow;
         PeekSwitch.IsOn = s.WindowPeek;
+        AltTabSwitch.IsOn = s.AltTabSwitcher;
+        WinTabSwitch.IsOn = s.WinTabOverview;
+        (s.SwitcherSpeed switch
+        { "fastest" => AltTabSpeedFastest, "fast" => AltTabSpeedFast, "slow" => AltTabSpeedSlow, _ => AltTabSpeedNormal }).IsChecked = true;
+        (s.OverviewSpeed switch
+        { "fastest" => WinTabSpeedFastest, "fast" => WinTabSpeedFast, "slow" => WinTabSpeedSlow, _ => WinTabSpeedNormal }).IsChecked = true;
+        ShowSpeedTiles();
+        TouchpadSwitch.IsOn = s.TouchpadGestures;
         HideBannersSwitch.IsOn = s.HideBanners;
         WinKeySwitch.IsOn = s.WinKeyStart;
         WinNumbersSwitch.IsOn = s.WinNumbers;
@@ -115,6 +123,35 @@ public sealed partial class SystemPage : UserControl
     private void OnHideTaskbarToggled(object sender, RoutedEventArgs e) => Apply(s => s.HideTaskbar = HideTaskbarSwitch.IsOn);
     private void OnKeepTaskbarWindowToggled(object sender, RoutedEventArgs e) => Apply(s => s.HideTaskbarKeepWindow = KeepTaskbarWindowSwitch.IsOn);
     private void OnPeekToggled(object sender, RoutedEventArgs e) => Apply(s => s.WindowPeek = PeekSwitch.IsOn);
+    private void OnAltTabToggled(object sender, RoutedEventArgs e)
+    {
+        ShowSpeedTiles();
+        Apply(s => s.AltTabSwitcher = AltTabSwitch.IsOn);
+    }
+
+    private void OnWinTabToggled(object sender, RoutedEventArgs e)
+    {
+        ShowSpeedTiles();
+        Apply(s => s.WinTabOverview = WinTabSwitch.IsOn);
+    }
+
+    // As the genie's speed: shown while its switch is on.
+    private void ShowSpeedTiles()
+    {
+        AltTabSpeedTile.Visibility = AltTabSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        WinTabSpeedTile.Visibility = WinTabSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnAltTabSpeedChecked(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: string t }) Apply(s => s.SwitcherSpeed = t);
+    }
+
+    private void OnWinTabSpeedChecked(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: string t }) Apply(s => s.OverviewSpeed = t);
+    }
+    private void OnTouchpadToggled(object sender, RoutedEventArgs e) => Apply(s => s.TouchpadGestures = TouchpadSwitch.IsOn);
     private void OnHideBannersToggled(object sender, RoutedEventArgs e) => Apply(s => s.HideBanners = HideBannersSwitch.IsOn);
     private void OnWinKeyToggled(object sender, RoutedEventArgs e) => Apply(s => s.WinKeyStart = WinKeySwitch.IsOn);
     private void OnWinNumbersToggled(object sender, RoutedEventArgs e) => Apply(s => s.WinNumbers = WinNumbersSwitch.IsOn);

@@ -118,6 +118,13 @@ Require(new BarSettings().StageNotFullscreen && BarSettings.FromJson([], new()).
         !BarSettings.FromJson(JsonNode.Parse("""{"stageNotFullscreen":"bad"}""")!.AsObject(), notFullscreenOff).StageNotFullscreen &&
         !new BarSettings().SameAs(notFullscreenOff),
     "Stage Manager's flight layer stays clear of full-screen detection by default, and off survives round trips, partial updates, and malformed values.");
+var oneAtATime = BarSettings.FromJson(JsonNode.Parse("""{"stageOneAtATime":true}""")!.AsObject(), new());
+Require(!new BarSettings().StageOneAtATime && !BarSettings.FromJson([], new()).StageOneAtATime &&
+        oneAtATime.StageOneAtATime && BarSettings.FromJson(oneAtATime.ToJson(), new()).StageOneAtATime &&
+        BarSettings.FromJson([], oneAtATime).StageOneAtATime &&
+        BarSettings.FromJson(JsonNode.Parse("""{"stageOneAtATime":"bad"}""")!.AsObject(), oneAtATime).StageOneAtATime &&
+        !new BarSettings().SameAs(oneAtATime),
+    "Stage Manager shows all of an app's windows at once by default; one at a time survives round trips, partial updates, and malformed values.");
 var dragMergeOff = BarSettings.FromJson(JsonNode.Parse("""{"stageDragMerge":false}""")!.AsObject(), new());
 Require(!dragMergeOff.StageDragMerge && !BarSettings.FromJson(dragMergeOff.ToJson(), new()).StageDragMerge &&
         !BarSettings.FromJson([], dragMergeOff).StageDragMerge &&
@@ -203,7 +210,14 @@ Require(BarSettings.FromJson(JsonNode.Parse("""{"taskbarRightPrimaryOnly":"bad"}
 parsed = BarSettings.FromJson(JsonNode.Parse("""{"taskbarRightPrimaryOnly":false}""")!.AsObject(), settings);
 Require(!parsed.TaskbarRightPrimaryOnly && parsed.ShowTray && parsed.ShowStatus && parsed.ShowClock && parsed.ShowNotifications,
     "Disabling primary-only visibility must retain the individual content switches.");
-Require(BarSettings.FromJson([], new()).NotifyPlacement == "dock", "Existing users must retain the default notification placement.");
+Require(BarSettings.FromJson([], new()).NotifyPlacement == "topRight" && new BarSettings().HideBanners,
+    "Notifications default to the top right, the system's banners hidden there as cards.");
+parsed = BarSettings.FromJson(JsonNode.Parse("""{"version":2,"notifyPlacement":"dock","hideBanners":false}""")!.AsObject(), new());
+Require(parsed.NotifyPlacement == "topRight" && parsed.HideBanners, "Version 2 files move the notifications to the top right once.");
+parsed = BarSettings.FromJson(JsonNode.Parse("""{"version":2,"notifyPlacement":"bottomLeft"}""")!.AsObject(), new());
+Require(parsed.NotifyPlacement == "bottomLeft", "A corner chosen before version 3 stays.");
+parsed = BarSettings.FromJson(JsonNode.Parse("""{"version":3,"notifyPlacement":"dock","hideBanners":false}""")!.AsObject(), new());
+Require(parsed.NotifyPlacement == "dock" && !parsed.HideBanners, "Version 3 files keep the placement and banners chosen.");
 Require(BarSettings.FromJson([], new()).Language == "auto", "Old files must follow the system language.");
 settings.Language = "en";
 Require(BarSettings.FromJson(settings.ToJson(), new()).Language == "en", "The interface language must survive a round trip.");
@@ -437,7 +451,8 @@ var cases = new List<(string Label, JsonObject? BaseObj, BarSettings BaseSetting
     ("keys:populated", null, new(), JsonNode.Parse("""{"startSize":"medium","startIcon":"medium","pins":[]}""")!.AsObject(), null),
     ("empty:default", null, new(), new(), null), ("empty:alt", altBase, altBaseSettings, new(), null),
     ("v1:migration", null, new(), JsonNode.Parse("""{"version":1,"notifyListener":false}""")!.AsObject(), null),
-    ("v2:no-migration", null, new(), JsonNode.Parse("""{"version":2,"notifyListener":false}""")!.AsObject(), null),
+    ("v2:migration", null, new(), JsonNode.Parse("""{"version":2,"notifyListener":false,"notifyPlacement":"dock","hideBanners":false}""")!.AsObject(), null),
+    ("v3:no-migration", null, new(), JsonNode.Parse("""{"version":3,"notifyListener":false,"notifyPlacement":"dock","hideBanners":false}""")!.AsObject(), null),
     ("malformed:json", null, new(), null, "{broken"),
 };
 foreach (var (k, node) in schemaKeys)

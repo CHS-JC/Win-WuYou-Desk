@@ -661,7 +661,7 @@ internal static class StubSettings
     $manifestJson = ([ordered]@{ schema = 1; version = $expectedVersion; files = $entries } | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
     Write-Utf8File (Join-Path $stubFull 'package-manifest.json') ($manifestJson + "`n") $false
 
-    $stubZip = Join-Path $fixtureRoot "Atrium-$expectedVersion-win-x64.zip"
+    $stubZip = Join-Path $fixtureRoot "WuYou-$expectedVersion-win-x64.zip"
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($stubDir, $stubZip, [IO.Compression.CompressionLevel]::Optimal, $true)
 

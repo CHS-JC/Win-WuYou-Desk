@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <climits>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -91,6 +92,10 @@ public:
     // A window is about to fill the screen (a maximized one flying back out of Stage Manager's strip): the
     // bar goes now, with it, rather than show again for a moment once it lands. For `ms`, then as usual.
     void ExpectCover(UINT ms);
+    // A window pours out of its icon to lie maximized over this bar's screen: the bar goes now, under the
+    // picture, even with the pointer still on it from the click, so the window comes up whole rather than
+    // with the bar over its bottom for a moment more. True: it goes (in BarPainter::kSlideOutMs).
+    bool GiveWay(HWND window);
     const std::vector<TaskItem>& Items() const { return items_; }
     void SetVisible(bool visible);
     bool Visible() const { return visible_; }
@@ -109,12 +114,19 @@ public:
     // An auto-hidden bar comes up (the Windows key's start menu, startWithBar); it goes again as
     // when the pointer brought it, once nothing keeps it shown.
     void Reveal();
+    // A window pours into its icon or out of it (the genie): an auto-hidden bar comes up for it and stays
+    // until it has landed, as macOS's Dock rises for a minimize. For `ms` (again: longer), then as usual.
+    void HoldUp(UINT ms);
+    // ... and its app's icon rises a little for `ms` (again: longer), then settles.
+    void Pour(const std::wstring& key, double ms);
     // Over a game in front (only the Windows key brings the bar there): up without taking the focus from
     // the game, a moment for the pointer to reach it, then gone again when the pointer is not on it.
     // False: it was up already.
     bool RevealOverGame();
     // Screen rectangle of an entry ("#start", "#notify", an app key); empty if not shown.
     RECT EntryRect(const std::wstring& key) const;
+    // An app's icon itself (not the plate round it), screen px, as laid out; empty when it has none here.
+    RECT IconRect(const std::wstring& key) const;
     // Screen rectangle of the glass shape.
     RECT BarRect() const;
     RECT WindowRect() const { return window_; }
@@ -127,10 +139,10 @@ public:
     // The window that had the foreground before a click on the logo activated the bar.
     HWND PreviousForeground() const { return previousForeground_; }
     bool Seen() const { return visible_ && !tucked_; } // on screen, not tucked away
+    bool Holds(HWND window) const { return window && (window == visual_ || window == input_); } // one of the bar's windows
     // Glass layers of popup windows (GlassHost).
     void SetPanel(const GlassPanel& panel) override;
     // Hardware Genie overlay (UI thread).
-    HWND OverlayAnchorHwnd() const override { return visual_; }
     void SetGenieOverlay(HWND hwnd, uint64_t epoch) override;
     void SubmitGenieFlights(GenieSceneSnapshot scene) override;
     void SubmitBarGenieOverlay(GenieSceneSnapshot scene);
@@ -201,8 +213,15 @@ private:
     static constexpr UINT_PTR kAudioFeedbackTimer = 9;
     static constexpr UINT WM_BAR_LAYOUT = WM_APP + 0x71; // defer DPI relayout until SetWindowPos returns
     static constexpr UINT_PTR kTooltipTimer = 1, kFileHoverTimer = 2, kGuardTimer = 3, kSlideTimer = 4, kPointerTimer = 5, kDisplayTimer = 6, kCoverTimer = 7,
-                              kNearTimer = 8, kRenderWatchTimer = 10;
+                              kNearTimer = 8, kRenderWatchTimer = 10, kHoldUpTimer = 11;
     static constexpr UINT kGuardMs = 1000, kPointerMs = 50, kNearMs = 16, kCoverMs = 50, kRenderWatchMs = 1000;
+    // The pointer far from where it matters (the edge a tucked bar comes up from, the band where the early
+    // hover response starts): looked at this seldom, quick again within kPointerNearDip / kNearNearDip of it.
+    static constexpr UINT kPointerFarMs = 150, kNearFarMs = 100;
+    // ... and a pointer resting where it was the last time, far from all that, this seldom: it cannot get
+    // anywhere without moving first.
+    static constexpr UINT kPointerRestMs = 250;
+    static constexpr double kPointerNearDip = 240, kNearNearDip = 160;
     static constexpr ULONGLONG kRenderHangMs = 3000; // a pass this late: the render thread is stuck (#364, #367's 5 s present)
     static constexpr UINT kTooltipDelayMs = 450, kPreviewSwapMs = 60, kFileHoverDelayMs = 600;
     static constexpr DWORD kLeaveMs = 500;
@@ -319,6 +338,7 @@ private:
     void UpdateNearWatch(); // starts or stops that watch (shown bar, hoverRise on)
     void WatchRender();    // a stuck render thread: its stacks written once to a dump beside core.log
     void WatchDisplays();  // summon the shared Dock on another display, after the hover delay
+    void FollowPointer();  // kDisplayTimer: WatchDisplays, paced by whether the pointer rests
     void WatchDisplaysIfNeeded(); // its timer, in the follow mode with several displays
     void Raise();
     struct TopWindowScan {
@@ -355,6 +375,10 @@ private:
     bool layoutPending_ = false; // coalesce window-move events
     bool coverPending_ = false; // a look at what covers the monitor is due (kCoverTimer)
     ULONGLONG expectCoverUntil_ = 0; // ExpectCover
+    ULONGLONG giveWayUntil_ = 0;     // GiveWay: until then the pointer on the bar does not keep it up as it is covered
+    // The genie's layer (SetGenieOverlay, the primary bar's): drawn over every bar, kept there as one rises.
+    static inline HWND genieOverlayOnTop_ = nullptr;
+    static void KeepGenieOverlayOnTop();
     std::map<std::wstring, CachedIcon> icons_;
     uint64_t nextIconId_ = 1;
     BarScene scene_;
@@ -395,6 +419,7 @@ private:
     int radius_ = 0;
     bool regionExtended_ = false;
     std::map<std::wstring, double> bounces_; // key -> start (ClockMs)
+    std::map<std::wstring, double> pours_;   // key -> a window pours into its icon or out of it until (ClockMs)
     std::map<HWND, GlassPanel> panels_;
     // Stacking guard.
     HWINEVENTHOOK hooks_[3]{};
@@ -403,6 +428,10 @@ private:
     // the pointer; `tucked_` slides the bar off the screen, after which its
     // windows are hidden (`slidOut_`).
     bool covered_ = false, revealed_ = false, revealedOverGame_ = false, tucked_ = false, slidOut_ = false;
+    bool heldUp_ = false; // up for a window pouring into or out of its icon (HoldUp)
+    UINT pointerMs_ = 0, nearMs_ = 0, displayMs_ = 0; // kPointerTimer's, kNearTimer's and kDisplayTimer's pace now (0: off)
+    POINT pointerSeen_{LONG_MIN, LONG_MIN}, nearSeen_{LONG_MIN, LONG_MIN}, displaySeen_{LONG_MIN, LONG_MIN}; // where each last saw the pointer
+    void PaceTimer(UINT_PTR id, UINT& now, UINT ms); // `id` at `ms` from here on, if not already
     // The pointer just above the glass: its place along the bar, and what answers it —
     // the glass rising (hoverRise and riseNear) and the icons magnifying (magnifyNear).
     float nearX_ = -1;

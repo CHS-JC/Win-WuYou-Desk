@@ -103,7 +103,7 @@ void Notifications::SetOptions(double timeoutSeconds, bool hideBody, const std::
     center_.surface->SetPrivate(hideBody);
     if (placementChanged && center_.surface->Visible()) {
         ResetView(center_);
-        expanded_ = corner_ || notices_.size() <= 1;
+        expanded_ = notices_.size() <= 1;
         Layout(Mode::Center); // an open centre follows a changed placement immediately
     }
     popup_.surface->Invalidate();
@@ -336,7 +336,7 @@ void Notifications::ToggleCenter(bool expand)
         return; // the click on the bell that just closed it
     if (!handoffPending_)
         HidePopup(L"center opened");
-    expanded_ = corner_ || expand || notices_.size() <= 1;
+    expanded_ = expand || notices_.size() <= 1;
     center_.scroll = center_.scrollTarget = 0;
     Layout(Mode::Center);
     // Opening the list marks everything as read.
@@ -635,7 +635,7 @@ void Notifications::HandleMouseWheel(Mode mode, View& v, WPARAM w)
 {
     const int delta = GET_WHEEL_DELTA_WPARAM(w);
     const size_t shownCount = Shown(mode).size();
-    if (!corner_ && (mode == Mode::Popup || (!expanded_ && shownCount > 1))) {
+    if (Stacked(mode, shownCount)) {
         // Over a stack: the wheel goes through it, staying a stack (down: older cards come to the front).
         PushStack(v, shownCount, delta);
         return;
@@ -731,7 +731,9 @@ void Notifications::OnPopupTimer()
 
 bool Notifications::ShowControls(Mode mode) const { return mode == Mode::Center || always_; }
 
-bool Notifications::CanCollapse(Mode mode, bool column) const { return mode == Mode::Center && !column; }
+bool Notifications::CanCollapse(Mode mode) const { return mode == Mode::Center; }
+
+bool Notifications::Stacked(Mode mode, size_t shownCount) const { return mode == Mode::Popup || (!expanded_ && shownCount > 1); }
 
 size_t Notifications::LiveCount(Mode mode, size_t shownCount) const
 {

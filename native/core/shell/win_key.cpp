@@ -50,14 +50,34 @@ bool IsSystemStartMenuWindow(HWND window)
     return IsSystemStartMenuProcessName(base);
 }
 
-WinKey::WinKey(HWND notify, UINT msg, bool alone, bool numbers)
+void OpenSystemTaskView()
+{
+    const bool held = ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000) != 0;
+    INPUT keys[4];
+    UINT n = 0;
+    if (!held)
+        keys[n++] = Key(VK_LWIN, 0, true);
+    keys[n++] = Key(VK_TAB, 0, false);
+    keys[n] = Key(VK_TAB, 0, false);
+    keys[n++].ki.dwFlags |= KEYEVENTF_KEYUP;
+    if (!held) {
+        keys[n] = Key(VK_LWIN, 0, true);
+        keys[n++].ki.dwFlags |= KEYEVENTF_KEYUP;
+    }
+    if (SendInput(n, keys, sizeof(INPUT)) != n)
+        Log(L"winkey: Windows' Task View could not be asked for (%lu)", GetLastError());
+}
+
+WinKey::WinKey(HWND notify, UINT msg, bool alone, bool numbers, bool tab)
     : notify_(notify),
       msg_(msg),
       alone_(alone),
       numbers_(numbers),
+      tab_(tab),
       keyToken_(KeyboardHook::Instance().Add(&WinKey::OnKey, this))
 {
-    Log(L"winkey: watching the Windows key (%s%s%s)", alone_ ? L"start menu" : L"", alone_ && numbers_ ? L", " : L"", numbers_ ? L"Win + digits" : L"");
+    Log(L"winkey: watching the Windows key (%s%s%s%s)", alone_ ? L"start menu" : L"", alone_ && numbers_ ? L", " : L"", numbers_ ? L"Win + digits" : L"",
+        tab_ ? L", Win+Tab" : L"");
 }
 
 WinKey::~WinKey() { KeyboardHook::Instance().Remove(keyToken_); }
@@ -75,9 +95,9 @@ bool WinKey::OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down
     const bool startOpen = self->startMenuOpen_.load(std::memory_order_acquire);
     const HWND fg = (freshWin && !startOpen) ? GetForegroundWindow() : nullptr;
     const bool passThrough = fg != nullptr && (WindowHasHigherIntegrity(fg) || IsSystemStartMenuWindow(fg));
-    const bool modified = (freshWin || (down && state.key && vk >= '0' && vk <= '9')) &&
+    const bool modified = (freshWin || (down && state.key && ((vk >= '0' && vk <= '9') || vk == VK_TAB))) &&
                           ((GetAsyncKeyState(VK_SHIFT) | GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU)) & 0x8000) != 0;
-    const WinKeyAction action = StepWinKey(state, vk, down, winAsync, passThrough, modified, injected, self->alone_, self->numbers_);
+    const WinKeyAction action = StepWinKey(state, vk, down, winAsync, passThrough, modified, injected, self->alone_, self->numbers_, self->tab_);
     if (action.maskRelease) {
         // Keep the placeholder and release in a single batch. If Windows blocks
         // SendInput (for example after a focus change), pass the physical release.

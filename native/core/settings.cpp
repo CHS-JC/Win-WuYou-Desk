@@ -127,6 +127,7 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"stageAutoHide", s.stageAutoHide);
     flag(L"stageMinimize", s.stageMinimize);
     flag(L"stageDragMerge", s.stageDragMerge);
+    flag(L"stageOneAtATime", s.stageOneAtATime);
     flag(L"stageAvoid", s.stageAvoid);
     flag(L"stageCloseButton", s.stageCloseButton);
     flag(L"stageScrollWrap", s.stageScrollWrap);
@@ -136,7 +137,16 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"genieMinimize", s.genieMinimize);
     if (o.HasKey(L"genieSpeed") && o.GetNamedValue(L"genieSpeed").ValueType() == json::JsonValueType::String)
         s.genieSpeed = std::wstring(o.GetNamedString(L"genieSpeed"));
+    if (o.HasKey(L"genieQuality") && o.GetNamedValue(L"genieQuality").ValueType() == json::JsonValueType::String)
+        s.genieQuality = std::wstring(o.GetNamedString(L"genieQuality"));
     flag(L"windowPeek", s.windowPeek);
+    flag(L"altTabSwitcher", s.altTabSwitcher);
+    flag(L"winTabOverview", s.winTabOverview);
+    flag(L"touchpadGestures", s.touchpadGestures);
+    if (o.HasKey(L"switcherSpeed") && o.GetNamedValue(L"switcherSpeed").ValueType() == json::JsonValueType::String)
+        s.switcherSpeed = std::wstring(o.GetNamedString(L"switcherSpeed"));
+    if (o.HasKey(L"overviewSpeed") && o.GetNamedValue(L"overviewSpeed").ValueType() == json::JsonValueType::String)
+        s.overviewSpeed = std::wstring(o.GetNamedString(L"overviewSpeed"));
     flag(L"barDodge", s.barDodge);
     flag(L"barReserve", s.barReserve);
     flag(L"barFullscreenHide", s.barFullscreenHide);
@@ -441,6 +451,7 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"stageAutoHide", s.stageAutoHide);
     flag(L"stageMinimize", s.stageMinimize);
     flag(L"stageDragMerge", s.stageDragMerge);
+    flag(L"stageOneAtATime", s.stageOneAtATime);
     flag(L"stageAvoid", s.stageAvoid);
     flag(L"stageCloseButton", s.stageCloseButton);
     flag(L"stageScrollWrap", s.stageScrollWrap);
@@ -450,7 +461,13 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"hideTaskbarKeepWindow", s.hideTaskbarKeepWindow);
     flag(L"genieMinimize", s.genieMinimize);
     str(L"genieSpeed", s.genieSpeed);
+    str(L"genieQuality", s.genieQuality);
     flag(L"windowPeek", s.windowPeek);
+    flag(L"altTabSwitcher", s.altTabSwitcher);
+    flag(L"winTabOverview", s.winTabOverview);
+    str(L"switcherSpeed", s.switcherSpeed);
+    str(L"overviewSpeed", s.overviewSpeed);
+    flag(L"touchpadGestures", s.touchpadGestures);
     flag(L"barDodge", s.barDodge);
     flag(L"barReserve", s.barReserve);
     flag(L"barFullscreenHide", s.barFullscreenHide);
@@ -556,6 +573,11 @@ void Settings::Clamp()
     NormalizeWidgetSettings(*this);
     if (genieSpeed != L"fastest" && genieSpeed != L"fast" && genieSpeed != L"slow")
         genieSpeed = L"normal";
+    for (std::wstring* speed : {&switcherSpeed, &overviewSpeed})
+        if (*speed != L"fastest" && *speed != L"fast" && *speed != L"slow")
+            *speed = L"normal";
+    if (genieQuality != L"efficient" && genieQuality != L"sharp")
+        genieQuality = L"auto";
     if (nowPlayingMotion != L"off" && nowPlayingMotion != L"subtle" && nowPlayingMotion != L"vivid")
         nowPlayingMotion = L"normal";
     if (launchpadMaterial != L"tint")
@@ -645,6 +667,13 @@ bool Settings::FromJson(const std::wstring& text, const Settings& base, Settings
     flag(L"taskbarAppVolume", s.taskbarAppVolume);
     str(L"notifyPlacement", s.notifyPlacement);
     str(L"startupMode", s.startupMode);
+    // Version 3: every notification at the main screen's top right, the system's own banners there too (as
+    // cards, hideBanners); files before it saved the old defaults with everything else.
+    if (o.HasKey(L"version") && o.GetNamedValue(L"version").ValueType() == json::JsonValueType::Number && o.GetNamedNumber(L"version") < 3) {
+        if (s.notifyPlacement != L"topLeft" && s.notifyPlacement != L"bottomLeft" && s.notifyPlacement != L"bottomRight")
+            s.notifyPlacement = L"topRight"; // the dock (or what Clamp would make the dock)
+        s.hideBanners = true;
+    }
     ReadPinsJson(o, s);
     s.Clamp();
     out = s;

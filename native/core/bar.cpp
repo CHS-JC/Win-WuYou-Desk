@@ -276,6 +276,7 @@ void Bar::DetachInput()
     if (input_) {
         for (UINT_PTR id : {kTooltipTimer, kFileHoverTimer, kGuardTimer, kSlideTimer, kPointerTimer, kDisplayTimer, kCoverTimer, kNearTimer, kRenderWatchTimer})
             KillTimer(input_, id);
+        pointerMs_ = nearMs_ = displayMs_ = 0;
         if (GetCapture() == input_)
             ReleaseCapture();
     }
@@ -432,10 +433,24 @@ void Bar::Apply(const Settings& s)
 // Watching the pointer for the follow mode only with another display to follow it to.
 void Bar::WatchDisplaysIfNeeded()
 {
-    if (visible_ && settings_.dockDisplayMode == L"follow" && displayOverride_.empty() && displays_.size() > 1)
-        SetTimer(input_, kDisplayTimer, kPointerMs, nullptr);
-    else
+    if (visible_ && settings_.dockDisplayMode == L"follow" && displayOverride_.empty() && displays_.size() > 1) {
+        if (!displayMs_)
+            PaceTimer(kDisplayTimer, displayMs_, kPointerMs); // FollowPointer slows it while the pointer rests
+    } else {
         KillTimer(input_, kDisplayTimer);
+        displayMs_ = 0;
+    }
+}
+
+void Bar::FollowPointer()
+{
+    POINT p{};
+    GetCursorPos(&p);
+    const bool resting = p.x == displaySeen_.x && p.y == displaySeen_.y;
+    displaySeen_ = p;
+    WatchDisplays();
+    if (displayMs_) // still watched (WatchDisplays may have ended it)
+        PaceTimer(kDisplayTimer, displayMs_, summonMonitor_ || !resting ? kPointerMs : kPointerRestMs);
 }
 
 void Bar::RefreshDisplays(bool workAreaOnly)
@@ -583,6 +598,17 @@ void Bar::Bounce(const std::wstring& key)
     Publish();
 }
 
+void Bar::Pour(const std::wstring& key, double ms)
+{
+    const double until = ClockMs() + ms;
+    double& known = pours_[key];
+    known = std::max(known, until);
+    for (auto& it : scene_.items)
+        if (it.key == key)
+            it.pourUntilMs = known;
+    Publish();
+}
+
 void Bar::SetPanel(const GlassPanel& panel)
 {
     if (panel.visible)
@@ -594,6 +620,7 @@ void Bar::SetPanel(const GlassPanel& panel)
 
 void Bar::SetGenieOverlay(HWND hwnd, uint64_t epoch)
 {
+    genieOverlayOnTop_ = hwnd;
     {
         std::lock_guard g(genieLock_);
         genieOverlay_ = hwnd;
@@ -694,6 +721,14 @@ void CALLBACK Bar::WinEvent(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG idO
                 PostMessageW(bar->input_, WM_BAR_LAYOUT, 0, 0);
             }
         }
+        // A window maximized on this monitor: the bar goes as it grows (Windows animates it from here), not
+        // after a pause, which left the strip under the bar showing a moment after the rest of the window.
+        if (!bar->covered_ && bar->settings_.autoHide != L"never" && IsZoomed(hwnd) && MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) == bar->hmonitor_) {
+            KillTimer(bar->input_, kCoverTimer);
+            bar->coverPending_ = false;
+            bar->UpdateCover();
+            return;
+        }
         // Windows move many times a second while dragged: the windows of the monitor are walked
         // once for each burst, not for every step.
         if ((hwnd == GetForegroundWindow() || MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) == bar->hmonitor_) && !bar->coverPending_) {
@@ -720,6 +755,24 @@ void Bar::ExpectCover(UINT ms)
     SetTimer(input_, kCoverTimer, ms + 20, nullptr); // then by what is really in front
 }
 
+bool Bar::GiveWay(HWND window)
+{
+    if (!visible_ || tucked_ || settings_.autoHide == L"never" || !IsWindow(window))
+        return false;
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    const bool maximized = IsZoomed(window) || (IsIconic(window) && GetWindowPlacement(window, &wp) && (wp.flags & WPF_RESTORETOMAXIMIZED) != 0);
+    if (!maximized || MonitorFromWindow(window, MONITOR_DEFAULTTONULL) != hmonitor_)
+        return false;
+    KillTimer(input_, kHoldUpTimer);
+    heldUp_ = false;
+    revealed_ = revealedOverGame_ = false;
+    leftAt_ = 0;
+    giveWayUntil_ = GetTickCount64() + 1200;
+    ExpectCover(1200); // covered now, not once the window's own events come
+    UpdateAutoHide();
+    return tucked_;
+}
+
 void Bar::Reveal()
 {
     if (!covered_ || revealed_ || !visible_ || BlocksEdgeReveal(hmonitor_))
@@ -727,6 +780,15 @@ void Bar::Reveal()
     revealed_ = true;
     revealedOverGame_ = false;
     leftAt_ = 0;
+    UpdateAutoHide();
+}
+
+void Bar::HoldUp(UINT ms)
+{
+    if (!visible_ || BlocksEdgeReveal(hmonitor_))
+        return;
+    heldUp_ = true;
+    SetTimer(input_, kHoldUpTimer, ms, nullptr); // again while held: from now
     UpdateAutoHide();
 }
 
@@ -745,7 +807,7 @@ bool Bar::RevealOverGame()
 
 void Bar::UpdateAutoHide()
 {
-    bool tuck = covered_ && !revealed_ && visible_;
+    bool tuck = covered_ && !revealed_ && !heldUp_ && visible_;
     if (tuck == tucked_)
         return;
     tucked_ = scene_.tucked = tuck;
@@ -835,6 +897,16 @@ RECT Bar::EntryRect(const std::wstring& key) const
     if (key == kStartKey || key == kLaunchpadKey)
         return frame.ToArea(RECT{LONG(scene_.bar.left), LONG(scene_.bar.top), LONG(scene_.bar.left) + h, LONG(scene_.bar.bottom)});
     return frame.ToArea(RECT{LONG(scene_.bar.right) - h, LONG(scene_.bar.top), LONG(scene_.bar.right), LONG(scene_.bar.bottom)});
+}
+
+RECT Bar::IconRect(const std::wstring& key) const
+{
+    const EdgeFrame frame{edge_, window_};
+    for (const auto& it : scene_.items)
+        if (it.key == key)
+            return frame.ToArea(
+                RECT{LONG(std::lround(it.icon.left)), LONG(std::lround(it.icon.top)), LONG(std::lround(it.icon.right)), LONG(std::lround(it.icon.bottom))});
+    return {};
 }
 
 RECT Bar::BarRect() const
@@ -976,6 +1048,16 @@ void Bar::RenderThread()
         } catch (const winrt::hresult_error& e) {
             const DWORD delayMs = static_cast<DWORD>(CapturePolicy::RenderRetryDelayMs(consecutiveRetries + 1));
             Log(L"render: 0x%08X %s; rebuilding in %lu ms", static_cast<unsigned>(e.code()), e.message().c_str(), delayMs);
+        }
+        if (end != SessionEnd::Exit) {
+            // The genie's layer is drawn by this session: ended, a picture on screen goes with it at once.
+            bool genieOn = false;
+            {
+                std::lock_guard g(genieLock_);
+                genieOn = !genieScene_.flights.empty();
+            }
+            if (genieOn)
+                Log(L"render: the session ends (%s) with a genie picture on screen", end == SessionEnd::Retry ? L"retry" : L"switch");
         }
         if (end == SessionEnd::Retry) {
             NotifyGenieDeviceLost();

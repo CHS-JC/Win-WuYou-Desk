@@ -1,6 +1,7 @@
 #include "guard_process.h"
 
 #include "log.h"
+#include "memory_trim.h"
 #include "settings.h"
 #include "shell/process_integrity.h"
 #include "shell/shell_taskbar.h"
@@ -295,12 +296,16 @@ int RunGuard(DWORD pid, const wchar_t* hostClass, uint64_t generation)
     DWORD activeTrayOwnerPid = pid;
     int silent = 0, traySilent = 0; // checks in a row without an answer (and Atrium's tray host)
     bool shown = false, trayBack = false;
+    DWORD trimmedInput = 0; // memory_trim.h
+    LowerMemoryPriority();
     while (WaitForSingleObject(process, 2000) == WAIT_TIMEOUT) {
         // Apps' tray calls go to the tray host first and wait for it. Not answering
         // (Atrium hung, or its host thread), Explorer's taskbar goes in front of it so
         // that they reach Explorer; the host moves back once it runs again.
         CheckGuardTrayHost(pid, activeTrayOwnerPid, traySilent, trayBack);
         CheckGuardHostWindow(pid, hostClass, host, silent, shown);
+        if (RestedForTrim(trimmedInput))
+            TrimWorkingSet();
     }
     DWORD code = 0;
     GetExitCodeProcess(process, &code);

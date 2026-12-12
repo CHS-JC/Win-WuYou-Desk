@@ -50,6 +50,8 @@ struct TaskModel::Impl {
     std::function<bool(const std::wstring&)> openExisting;
     std::function<void(HWND)> onFlash;
     std::function<void(HWND)> onForeground;
+    MinimizeTarget minimizeTarget;
+    bool minRectLogged = false; // the first answer to HSHELL_GETMINRECT is logged (it shows the route works)
     bool comOwned = false;
     UINT shellHookMsg = 0, readyMsg = 0, restoreMsg = 0;
     std::vector<HWINEVENTHOOK> hooks;
@@ -90,14 +92,19 @@ struct TaskModel::Impl {
     static BOOL CALLBACK CollectWindow(HWND h, LPARAM lp);
     static void Minimize(HWND h);
     static void BringToFront(HWND h, bool allowStep = true);
+    // The bar's click: a window open behind others comes to the front out of its app's icon (the raising
+    // step), one minimized out of it as BringToFront brings it.
+    void FromIcon(HWND h) const;
     static void Raise(HWND h);
 
     void OnEvent(DWORD event, HWND hwnd);
     void NoteForeground(HWND fg);
     void MarkDirty();
     void ArmTimer();
-    bool HandleMessage(UINT msg, WPARAM wp, LPARAM lp);
+    bool HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result);
     void OnShellHook(WPARAM code, HWND hwnd);
+    bool AnswerMinRect(SHELLHOOKINFO* info);
+    void RenewShellHook();
     void OnReady();
     void Tick();
 

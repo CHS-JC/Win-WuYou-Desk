@@ -8,7 +8,7 @@
 
 | 键 | 类型 | 范围 | 默认（液态，参照 macOS Liquid Glass） | 说明 |
 | --- | --- | --- | --- | --- |
-| `version` | number | 1–2 | 2 | 架构版本。2（v0.6）：读取版本 1 的文件时忽略其中的 `notifyListener`（版本 1 保存的是旧默认值“关”），即迁移为开启；没有 `version` 的输入（管道的部分更新）不迁移 |
+| `version` | number | 1–3 | 3 | 架构版本。2（v0.6）：读取版本 1 的文件时忽略其中的 `notifyListener`（版本 1 保存的是旧默认值“关”），即迁移为开启。3：读取更早的文件时 `notifyPlacement` 的 `dock` 改为 `topRight`、`hideBanners` 改为开启（这些文件保存的是旧默认值）；没有 `version` 的输入（管道的部分更新）不迁移 |
 | `preset` | string | `liquid` / `frosted` / `custom` | `liquid` | 仅用于界面显示 |
 | `transparency` | number | 0–1 | 0.95 | 1 = 完全不染色；着色混合 = 1 − transparency |
 | `blur` | number | 0–1 | 0.50 | 模糊强度：主要决定 mip 级别（1 + 4.5 × blur），低值时与清晰采样混合 |
@@ -84,10 +84,10 @@
 | `windowsContextMenu` | bool | | true | 图标右键菜单显示 Windows 风格的内容：程序自己的跳转列表（已固定、常用、最近使用的文件夹和工作区、任务），以及“以管理员身份运行”“属性”；关闭后恢复 Atrium 原来的菜单。旧配置没有这一项时为开启 |
 | `taskbarAppVolumeStep` | number | 1–20，四舍五入为整数 | 2 | 任务栏应用音量每格滚轮的变化幅度（百分点）；仅在 taskbarAppVolume 开启时生效。旧配置缺省为 2，非法类型保留原值，越界值限制在范围内。 |
 | `taskbarAppVolume` | bool | | false | 在应用图标上滚轮调节音量（默认每格 2 个百分点，步长由 taskbarAppVolumeStep 控制），Ctrl + 左键切换静音；中键和 Shift + 左键仍新开实例。匹配所有活动输出设备上的应用会话并显示反馈；共用浏览器音频身份的网页应用不单独控制，不支持独占模式音频。 |
-| `clickWindowPicker` | bool | | false | 点击多窗口图标直接展开窗口预览（需要打开时生效，默认关闭以保留依次切换窗口）；不拦截 `Shift + 左键` 新开实例，且开始拖动排序时自动收起预览 |
+| `clickWindowPicker` | bool | | false | 点击多窗口图标直接展开窗口预览（需要打开时生效；默认关闭：应用在最前时单击只把最前面的那个窗口收进图标，其余窗口不动，再单击收下一个；在别的应用后面时单击把最近用过的打开窗口带到最前，全部收起后单击放回最近用过的那个）；不拦截 `Shift + 左键` 新开实例，且开始拖动排序时自动收起预览 |
 | `notifyTimeout` | number | 3–30 s | 6 | 通知弹出后停留的时间（指针停在卡片上时不计时；`notifyAlways` 开启时忽略） |
 | `notifyAlways` | bool | | false | 通知弹出后一直显示，直到手动关闭或全部清除（开启后忽略 `notifyTimeout`） |
-| `notifyPlacement` | string | `dock` / `topLeft` / `topRight` / `bottomLeft` / `bottomRight` | `dock` | 默认在任务栏上方堆叠；角落模式下，弹窗和铃铛打开的通知中心均固定在系统主屏工作区的该角，最新的一条贴着角落，新通知从所在一侧的屏幕边缘淡入，已有通知平滑让位（上方的角向下、下方的角向上）；通知中心的操作区在靠角的一端（上方的角在列表上方，下方的角在列表下方），超出屏幕高度可滚动 |
+| `notifyPlacement` | string | `dock` / `topLeft` / `topRight` / `bottomLeft` / `bottomRight` | `topRight` | 默认在系统主屏的右上角（版本 3 起；之前的文件里的 `dock` 迁移一次为 `topRight`，选过的角落不变），`dock` 在任务栏上方堆叠；角落模式下，弹窗和铃铛打开的通知中心均固定在系统主屏工作区的该角；几条新通知叠成一摞（与 `dock` 相同）：最新的一张贴着角落在最前，后面最多露出两张的边（上方的角露在下面、下方的角露在上面），新通知从所在一侧的屏幕边缘滑到最前，已有的退到它后面，弹窗只有这一摞那么高，那一侧屏幕的其余地方空着；滚轮翻看这一摞，点它在原处展开成列表（通知中心）。铃铛打开的通知中心多于一条时也先是一摞，点它展开成列表，“折叠”收回；通知中心的操作区在靠角的一端（上方的角在列表上方，下方的角在列表下方），列表超出屏幕高度可滚动 |
 | `notifyHideBody` | bool | | false | 隐藏通知正文；同时把通知窗口排除在截图和屏幕共享之外 |
 | `notifyFullscreen` | bool | | false | 全屏应用在前（例如全屏视频、浏览器 F11）时也弹出通知卡片；游戏在前时不弹出 |
 | `notifyListener` | bool | | true | 通过 UserNotificationListener 把其他应用的 Windows 通知显示为 Atrium 卡片（系统横幅仍会出现，除非用户在 Windows 里关闭该应用的横幅）；微信、QQ、飞书、企业微信、钉钉的通知由各自的开关决定 |
@@ -112,26 +112,33 @@
 | `widgetLocationCity` | string | | `""` | 手动选择或输入的城市名 |
 | `widgetLocationCoords` | string | | `""` | 手动选择位置的经纬度 `"lat,lon"`（手动输入未预设坐标的城市时可为空，核心按城市名地理编码查询天气与时区偏移） |
 | `widgetLocationTimezone` | string | | `""` | 手动选择位置的 Windows 时区键名（如 `"China Standard Time"`、`"Tokyo Standard Time"`）；自定义输入城市可为空，核心优先按天气预报返回的 `utc_offset_seconds` 计算当地时间 |
-| `stageManager` | bool | | false | 台前调度：前台应用留在屏幕中间，其他应用的窗口先在后台拍下画面，再最小化（不激活），画面斜立在屏幕一侧；桌面小组件的网格在侧边那一侧让出侧边的宽度（常驻与悬停弹出都让），`widgetsOnRight` 保持用户的选择；关闭或 Core 退出时全部恢复。Core 把收起的窗口按显示器记在 `%LOCALAPPDATA%\Atrium\stage.json`（窗口句柄、应用键与分组），异常退出后再次启动时接回仍处于最小化的窗口 |
+| `stageManager` | bool | | false | 台前调度：前台应用留在屏幕中间，其他应用的窗口先在后台拍下画面，再最小化（不激活），画面斜立在屏幕一侧；桌面小组件的网格在侧边那一侧让出侧边的宽度（常驻与悬停弹出都让），`widgetsOnRight` 保持用户的选择；关闭时收起的窗口画面从卡片飞回原位、窗口随之恢复，Core 退出时立即全部恢复。Core 把收起的窗口按显示器记在 `%LOCALAPPDATA%\Atrium\stage.json`（窗口句柄、应用键与分组），异常退出后再次启动时接回仍处于最小化的窗口 |
 | `stageDisplayMode` | string | `all` / `desktop` | `desktop` | 台前调度的多显示器模式：`all`（每个已连接显示器各自独立运行台前调度，副屏断开时隐藏并还原该屏收起的窗口、重连后自动恢复独立台前调度）；`desktop`（默认，仅在 `desktopDisplay` 指定的桌面显示器上运行） |
 | `stageOnRight` | bool | | false | 台前调度的窗口放在屏幕右侧；默认左侧 |
 | `stageOuterEdge` | bool | | false | 多显示器横向拼接时，自动将每块台前调度屏幕的侧边放在不邻接其他屏幕的外侧边缘；单屏、三屏中间屏或上下布局仍遵循 `stageOnRight` |
 | `stageAutoHide` | bool | | false | 悬停弹出：台前调度平时隐藏，指针碰到那一侧的屏幕边缘时才滑出；默认常驻：压在侧边位置上的普通窗口来到前台时挪到旁边；窗口最大化、被拖到上面或应用铺满整个屏幕时让开（指针碰到屏幕边缘时滑出） |
 | `stageMinimize` | bool | | false | 窗口最小化到台前调度：前面的窗口最小化后，它的画面直接飞进一侧的卡片（不播放系统的最小化动画），点卡片换回前面；默认关闭（最小化的窗口不进台前调度） |
-| `stageDragMerge` | bool | | true | 拖动窗口到卡片上一起打开：按住标题栏拖动窗口并在侧边卡片上松开时，卡片上的窗口和它一起放到前台；收起时各自回到侧边，各占一张卡（不再叠成一组）；拖过分组时略微放大并显示强调色圆环；`stageExcluded` 中的窗口不参与合并；默认开启 |
+| `stageDragMerge` | bool | | true | 拖动窗口到侧边：按住标题栏拖动窗口并在侧边卡片上松开时，它加入那张卡片的一组，画面飞进卡片，前台的其他窗口不动；它是前台唯一的窗口时，卡片上的窗口和它一起放到前台；拖过分组时略微放大并显示强调色圆环。在侧边卡片旁边的空处松开时（整列卡片亮起强调色边框），它离开前台的这一组，单独成为一张卡片（`stageOneAtATime` 时叠到自己应用的卡片上），其余窗口留在前台；以后点它的卡片，它回到拖动前的位置。`stageExcluded` 中的窗口不参与；默认开启 |
+| `stageOneAtATime` | bool | | false | 同一应用的窗口一次一个（macOS 的“一次一个”）：前台每个应用只显示一个窗口，其余窗口叠在这个应用的卡片上；再次点按这张卡片，依次换成它的下一个窗口，前台的其他应用不动。默认关闭（macOS 默认的“一次全部”）：组由用户自由组成（Shift + 点按、把窗口拖到卡片上、把卡片拖到另一张卡片或前台），同一应用的窗口可以分在不同的组；前台某个应用的新窗口加入前台这一组 |
 | `stageAvoid` | bool | | true | 窗口避开台前调度：常驻显示时，到前面的窗口若挡住侧边卡片的位置，就水平移到卡片旁边（最大化的窗口不动）；关闭后窗口位置不变，卡片在被挡住时自动收起，指针移到屏幕边缘再滑出 |
 | `stageCloseButton` | bool | | true | 台前调度卡片的关闭按钮：指针停在侧边的一组卡片上时，右上角出现一个叉号，点它关闭这一组的所有窗口（向窗口发送关闭命令，应用自己的保存提示照常出现）；默认开启 |
 | `stageScrollWrap` | bool | | true | 台前调度卡片循环滚动：滚动侧边卡片列表到最后一张时，继续回到第一张（向上滚动到第一张之前时回到最后一张）；关闭后在列表两端停住；默认开启 |
 | `stageNotFullscreen` | bool | | true | 台前调度动画层不被当成全屏程序：切换窗口组时的动画层（一个透明、置顶、穿透点击的窗口，动画结束后还会保留约一分钟）比屏幕底边短 1 像素，Windows 与其他应用就不会把它当成全屏程序（否则这段时间里 `SHQueryUserNotificationState` 报告忙碌，通知横幅被压住，Pulse 的 Ctrl+Ctrl 这类全屏时保持安静的快捷键不响应）；关闭后动画层铺满整个屏幕；默认开启 |
 | `stageExcluded` | string[] | | Windows 截图工具 | 不参与台前调度的应用名单：这些应用的窗口永远不会被台前调度收起，任务栏菜单也不提供“添加到当前组”；每项可以是可执行文件名（如 `wechat.exe`，匹配任意安装路径）、完整应用键，或包名前缀（如 `microsoft.screensketch_`，按 AUMID 前缀匹配），以反斜杠结尾的文件夹路径匹配其中所有程序（设置中心“查找游戏”加入的 Steam、Epic 游戏即按安装文件夹；Xbox Game Bar 识别过的游戏按程序完整路径），不区分大小写。核心发现正在运行的游戏（游戏商店库目录里的程序、Game Bar 识别过的游戏；Wallpaper Engine 不算游戏）不在名单里时，会按同样的格式自动加入并保存；用户删掉的条目在该游戏下次运行时会再加回来。另外，占满整个屏幕的窗口（全屏游戏、全屏视频）无论是否在名单里都不会被收起。默认只包含 Windows 截图工具（SnippingTool / ScreenClippingHost / ScreenSketch 包），其他截图工具可在设置中心自行添加；清空名单即全部参与台前调度 |
-| `imeBubble` | bool | | true | 输入法泡泡：`imeStatus` 开启时，任务栏收起期间切换输入语言，屏幕底部升起一个液态玻璃泡泡显示新状态后破裂；连续切换合并为一个；全屏窗口在前时不弹；关闭时已在屏幕上的泡泡立即收起 |
+| `imeBubble` | bool | | true | 输入法泡泡：`imeStatus` 开启时，任务栏收起期间切换输入语言，新状态显示在文字光标下方的一个小玻璃圆泡里：它从光标处弹出（与弹出面板同一条 kPop），再次切换只在原处交叉淡变字形，最后一次切换 1 秒后收回光标；读不到系统光标的应用改为显示在屏幕底部居中、从屏幕底边弹出。全屏窗口在前时不弹；关闭时已在屏幕上的泡泡立即收起 |
 | `imeStatus` | bool | | true | 任务栏在托盘与状态之间显示前台窗口的输入：中/あ/가（拉丁输入为 a/A，A 表示 CapsLock）。点击时，开着的输入法在中文和英文之间切换，否则切到下一种输入语言。探测由事件驱动（前台切换、输入法窗口的显示/隐藏、Shift/CapsLock/Win+Space/Ctrl+Space 按键），只在事件后读取一次，不轮询 |
 | `hideTaskbar` | bool | | true | Atrium 运行时隐藏系统任务栏（并设为自动隐藏）；新安装默认开启，没有这一项的旧设置文件按关闭读取，关闭或退出时恢复（D37）。隐藏期间另有一个看护进程（`Atrium.exe --guard <pid>`）：Atrium 无论怎样结束（崩溃、被结束进程），它都立刻还原任务栏、自动隐藏设置和请勿打扰；Atrium 约 15 秒无响应时先显示任务栏 |
 | `hideTaskbarKeepWindow` | bool | | false | `hideTaskbar` 的隐藏方式：开启时不隐藏系统任务栏的窗口，而是给它设一个空的窗口区域（看不见、点不到，`IsWindowVisible` 仍为真），输入法状态栏、加速球等按系统任务栏是否可见判断全屏的悬浮小工具就不会跟着消失（#153）；关闭、恢复或看护进程还原时清掉这个区域 |
 | `windowPeek` | bool | | true | 速览窗口：指针停在任务栏窗口预览的某张画面上片刻，该窗口在原位置显示，同一显示器上的其他窗口被淡化；任务栏和预览留在上面，指针离开或点击后结束；最小化的窗口不速览 |
+| `altTabSwitcher` | bool | | true | Alt+Tab 打开 Atrium 的窗口切换器（`ui/window_switcher.h`）而不是 Windows 自己的：屏幕中间一块玻璃，各窗口按最近使用的顺序显示实时画面（DWM 缩略图）和应用图标、标题；按住 Alt 时 Tab / Shift+Tab、方向键移动选择，Esc 取消，Delete 请求关闭选中的窗口，指针移到卡片上即选中、单击即切换；选择停留多久都不会速览或切换窗口，只有松开 Alt 才切换。按住 Alt 期间按下的键不会传给前面的应用，开始切换时发送一次占位键（0xE8），Alt 的松开因此不会激活应用的菜单栏，Alt+Shift 也不会切换输入语言。前台应用以管理员身份运行或无边框铺满屏幕（游戏、视频），或同时按着 Ctrl / Windows 键时，Alt+Tab 仍交给 Windows；游戏暂停期间关闭 |
+| `winTabOverview` | bool | | true | Win+Tab 打开 Atrium 的窗口总览（`ui/window_overview.h`）而不是 Windows 的任务视图：指针所在屏幕上的窗口从各自的位置散开，按 Alt+Tab 的顺序排成几行（一样的缩放比例，尽量大），桌面在后面变暗；最小化的窗口在其中淡入。单击一个窗口，所有窗口回到原位，它来到最前（最小化的从格子里放大回原位）；Esc、再按 Win+Tab 或单击空处则全部回去、什么都不变。方向键、Tab 移动选择，Enter 切换，Delete、中键或标题行的 × 关闭窗口。上方的“虚拟桌面”按钮打开 Windows 自己的任务视图。Windows 键的松开被屏蔽，不会再打开开始菜单。前台应用以管理员身份运行时仍交给 Windows；前面是全屏游戏或视频时打开 Windows 的任务视图 |
+| `switcherSpeed` | string | `fastest` / `fast` / `normal` / `slow` | `normal` | Alt+Tab 切换器的动画速度档位，和 `genieSpeed` 一样：卡片滑动、选择框移动、画面出现和选中的窗口飞回原位所用的时间分别为正常的 0.5 倍（`fastest`）、0.72 倍（`fast`）、1 倍（`normal`，默认）、1.4 倍（`slow`）；在“系统”设置页开启 `altTabSwitcher` 后可调节 |
+| `overviewSpeed` | string | `fastest` / `fast` / `normal` / `slow` | `normal` | Win+Tab 总览的动画速度档位，倍数同 `switcherSpeed`：窗口散开、回到原位，关闭窗口后其余窗口靠拢和淡出所用的时间；触控板手指拖动时窗口仍然跟手，松手后的部分按此速度；在“系统”设置页开启 `winTabOverview` 后可调节 |
+| `touchpadGestures` | bool | | true | 精确式触控板的三指、四指滑动像 macOS 一样跟手（`shell/touchpad_input.h`、`ui/desktop_gestures.h`）：三指（或四指）上滑，窗口随手指从原位铺开（Win+Tab 的总览；关闭了总览时松手打开 Windows 的任务视图）；总览打开时下滑，窗口随手指回到原位；其余时候下滑是“显示桌面”：每个窗口从屏幕中央向外滑出屏幕，松手后发送 Win+D，之后再上滑窗口滑回来。四指左右滑动，Windows 的虚拟桌面并排跟着手指移动，最左、最右一个之后有橡皮筋回弹，松手过半（或快速一划）就在图层下面发送 Ctrl+Win+方向键，Windows 切换完成后图层离开。三指左右滑动打开 Alt+Tab 切换器，手指每移动一段选中下一个窗口，抬起即切换。抬起时按位置和速度（投影到停止点）决定继续还是退回。开启期间 Windows 自己的三指、四指滑动（`HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad` 的 `ThreeFingerSlideEnabled`、`FourFingerSlideEnabled`）设为 0，原值保存在 `HKCU\Software\Atrium\TouchpadSwipes`，关闭此项或退出时恢复（期间被用户改过的值不动）；若 Windows 要重新登录才读这两个值，在那之前它自己的滑动也会出现。前台是全屏游戏或以管理员身份运行的应用时不显示图层，抬起过半时直接执行 Windows 的对应操作 |
 | `genieMinimize` | bool | | false | 最小化的神奇效果：窗口最小化时像 macOS 一样“倒进”它在任务栏上的图标（两侧向图标弯曲、画面滑入）；开启时最前面的窗口不播放系统自己的最小化动画，恢复窗口仍是系统动画；台前调度接管的窗口不受影响 |
 | `genieSpeed` | string | `fastest` / `fast` / `normal` / `slow` | `normal` | 最小化神奇效果速度档位：`fastest`（280 ms）、`fast`（400 ms）、`normal`（560 ms，默认）、`slow`（760 ms）；在“任务栏”设置页开启 `genieMinimize` 后可调节 |
-| `hideBanners` | bool | | false | 打开“请勿打扰”（仅闹钟）去掉系统横幅，通知仍显示为 Atrium 卡片；Windows 已是“仅优先”等更宽松的勿扰模式时也改为“仅闹钟”；自动播放（AutoPlay）的 U 盘通知能穿透勿扰，另关掉它自己的横幅开关（通知仍在通知中心并成为 Atrium 卡片）；而“弹出成功”（可安全移除硬件）的系统提示在勿扰下被整体拦截（连通知中心都不进），Atrium 监听卷设备事件自己弹出拔出卡片（能确认弹出时与直接拔出的文案不同，不受本设置影响，`bar` 开着就有）。设备扫描与卷标读取在后台进行，也识别报告为固定介质的 USB 移动硬盘；失败的扫描不视作所有设备已拔出。关闭或退出时恢复原来的模式和开关（D37） |
+| `genieQuality` | string | `auto` / `efficient` / `sharp` | `auto` | 神奇效果的窗口画面清晰度：`efficient`（笔记本）后台窗口（包括已最小化的窗口）的画面缩小到最长边 2560 px 保存，画面缓存上限 128 MB；`sharp`（台式机）按屏幕原始分辨率保存（最高 8K），缓存上限 384 MB，4K 屏幕上从图标恢复窗口时不再发虚，没有画面时的替身也更清晰；`auto`（默认）在没有电池的电脑上按 `sharp`，有电池时按 `efficient`。在“任务栏”设置页开启 `genieMinimize` 后可调节 |
+| `hideBanners` | bool | | true | 默认打开（版本 3 起，之前的文件迁移一次为打开），所有通知都只在 `notifyPlacement` 的位置以卡片出现；只在 Atrium 读得到 Windows 通知（`notifyListener` 且已授权）时生效，读不到时系统横幅照常出现。打开“请勿打扰”（仅闹钟）去掉系统横幅，通知仍显示为 Atrium 卡片；Windows 已是“仅优先”等更宽松的勿扰模式时也改为“仅闹钟”；自动播放（AutoPlay）的 U 盘通知能穿透勿扰，另关掉它自己的横幅开关（通知仍在通知中心并成为 Atrium 卡片）；而“弹出成功”（可安全移除硬件）的系统提示在勿扰下被整体拦截（连通知中心都不进），Atrium 监听卷设备事件自己弹出拔出卡片（能确认弹出时与直接拔出的文案不同，不受本设置影响，`bar` 开着就有）。设备扫描与卷标读取在后台进行，也识别报告为固定介质的 USB 移动硬盘；失败的扫描不视作所有设备已拔出。关闭或退出时恢复原来的模式和开关（D37） |
 | `winKeyStart` | bool | | false | 单独按下 Win 键时打开 Atrium 的开始菜单，Windows 的开始菜单不出现。低级键盘钩子在单独的线程上先扣下 Win 键：后面跟了别的键（Win + E 等）就把两个键一起交给 Windows，单独松开则 Windows 始终没有收到它。前台是管理员权限的窗口时（补发的按键送不进去）不拦截。Win + L 由系统在钩子之前处理，不受影响。需要打开 `bar` |
 | `remoteVisible` | bool | | false | “远程控制兼容”：Atrium 的窗口不再从屏幕采集（含 DXGI 桌面复制）中排除，UU 远程、ToDesk、向日葵等远控和录屏软件能看到任务栏、开始菜单和小组件；此时玻璃映出桌面壁纸，而不是实时的屏幕内容。切换后立即生效 |
 | `pauseDuringGames` | bool | | false | “游戏期间暂停 Atrium”：检测到正在运行的已识别游戏（全屏 Direct3D 或已识别的游戏窗口）时自动挂起 Atrium 的任务栏、顶部菜单栏、Stage、小组件、正在播放监听、系统托盘接管（`trayHost`）、Windows 键接管与通知拦截并恢复 Windows 原生任务栏与横幅；在游戏进程退出（或从托盘菜单手动恢复）后自动重新启用 |

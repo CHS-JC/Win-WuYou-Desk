@@ -18,7 +18,14 @@ constexpr float kStackDx = 9, kStackDy = 8, kStackZ = 26;
 constexpr float kShadowDrop = 6, kShadowAlpha = 0.5f;
 constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150, kFlightStepMs = 34;
 constexpr float kRestoreAt = 0.86f;
-constexpr UINT kFlightIdleMs = 60000;
+constexpr UINT kFlightIdleMs = 60000, kFlightOffMs = 500;
+// Into the strip: a window is minimized at the latest kDownWaitMs after its picture was first drawn,
+// and the picture waits for it at most kHoldMaxMs. Back: the picture fades kUpSettleMs after the
+// window is seen up under it, or kUpWaitMs after landing if it is not.
+constexpr double kDownWaitMs = 320, kHoldMaxMs = 220, kUpSettleMs = 120, kUpWaitMs = 600;
+// The user's minimize covered (CoverMinimize): the picture waits on the window's place for the window to go
+// down into the strip at most kCoverMaxMs (an app may ask first, or minimize slowly).
+constexpr double kCoverMaxMs = 1000;
 constexpr float kCloseR = 11; // DIP
 
 D2D1::Matrix4x4F Tilt(float cx, float cy, float ox, float oy, float angle, float depth, float z)
@@ -67,6 +74,20 @@ D2D1_POINT_2F StageManager::StripOffset() const
     const MONITORINFO mi = MonitorInfo();
     const float s = PopupScale(mi.rcWork);
     return D2D1::Point2F(float(rect_.left - mi.rcMonitor.left) / s, float(rect_.top - mi.rcMonitor.top) / s);
+}
+
+StageManager::Pose StageManager::EdgePose() const
+{
+    const MONITORINFO mi = MonitorInfo();
+    const float s = PopupScale(mi.rcWork);
+    const float width = float(mi.rcMonitor.right - mi.rcMonitor.left) / s;
+    const float x = onRight_ ? width + kBoxW / 2 : -kBoxW / 2, y = StripOffset().y + size_.height / 2;
+    Pose b;
+    b.rect = D2D1::RectF(x - kBoxW / 2, y - kBoxH / 2, x + kBoxW / 2, y + kBoxH / 2);
+    b.cx = b.ox = x;
+    b.cy = b.oy = y;
+    b.angle = (onRight_ ? -1.f : 1.f) * kTilt;
+    return b;
 }
 
 bool StageManager::StripPose(HWND window, Pose& pose)
@@ -201,8 +222,8 @@ void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fad
         c.Continue();
     const float rv = Reveal(std::max(index, 0), c.now);
     const float opacity = e.appear * std::clamp(rv * 1.6f, 0.f, 1.f);
-    // A card whose pictures are all on their way in (or out) shows once they are there.
-    if (opacity < 0.004f || std::ranges::all_of(e.windows, [&](HWND h) { return Flying(h); }))
+    // A card whose pictures are all on their way in (or out, or carried) shows once they are there.
+    if (opacity < 0.004f || std::ranges::all_of(e.windows, [&](HWND h) { return Flying(h) || Carried(h); }))
         return;
     const D2D1_RECT_F box = Box(e);
     const float cx = (box.left + box.right) / 2, cy = (box.top + box.bottom) / 2;
@@ -221,7 +242,7 @@ void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fad
     bool hasFront = false;
     for (size_t j = e.windows.size(); j-- > 0;) {
         HWND h = e.windows[j];
-        if (Flying(h))
+        if (Flying(h) || Carried(h))
             continue;
         auto parked = parked_.find(h);
         std::wstring key;
@@ -238,41 +259,66 @@ void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fad
     c.EndGroup();
 }
 
-bool StageManager::StepFlight(Canvas& c, Flight& f)
+// A flight's time on, one frame. Frame by frame, at most kFlightStepMs a frame: while windows go down
+// or come up the screen may not be composed for a moment; the picture waits rather than jumps. False:
+// it ends now, undrawn.
+bool StageManager::AdvanceFlight(double now, Flight& f)
 {
-    const float dir = onRight_ ? -1.f : 1.f;
-    // Frame by frame, at most kFlightStepMs a frame: while windows go down or come up the screen
-    // may not be composed for a moment; the picture waits rather than jumps.
-    if (f.last > 0)
-        f.elapsed += std::clamp(c.now - f.last, 0.0, kFlightStepMs);
-    f.last = c.now;
+    const double step = f.last > 0 ? std::clamp(now - f.last, 0.0, kFlightStepMs) : 0.0;
+    f.last = now;
+    if (f.hold) {
+        // On the window's place until the window is down under it (FlightShown minimizes it, or lets the
+        // user's minimize go: a cover waits for AdoptMinimized to fly it on).
+        f.held += step;
+        if (f.down && f.held >= kDownWaitMs) {
+            if (revealOnPresent_)
+                Reveal();
+            GoDown(f); // no frame reported shown: down anyway
+        }
+        if (f.cover && f.held >= kCoverMaxMs) {
+            if (!IsWindow(f.window) || !IsIconic(f.window))
+                return false; // the app kept it up (it asked first): the window is still under its picture
+            f.cover = false;  // down, not taken into the strip: off to the screen's edge
+        }
+        if (!f.down && !f.cover && (!IsWindow(f.window) || IsIconic(f.window) || f.held >= kHoldMaxMs))
+            f.hold = false;
+    } else {
+        f.elapsed += step;
+    }
+    f.drawn = true;
+    if (f.toStrip)
+        return true;
+    if (f.elapsed >= kRestoreAt * kFlightMs && !f.restored) {
+        f.restored = true;
+        restoring_[f.window] = GetTickCount64();
+        EnqueueAction({f.activate ? Action::Kind::Activate : Action::Kind::ShowQuietly, f.window});
+    }
+    // The picture fades once the window is up under it: an app slow to come back is not left a hole.
+    f.fadeAt = kFlightMs + kFlightHoldMs;
+    if (f.restored && IsWindow(f.window)) {
+        if (f.up < 0 && f.elapsed < kFlightMs + kUpWaitMs && !IsIconic(f.window) && IsWindowVisible(f.window))
+            f.up = f.elapsed;
+        f.fadeAt = f.up >= 0 ? std::max(f.fadeAt, f.up + kUpSettleMs) : kFlightMs + kUpWaitMs;
+    }
+    return true;
+}
+
+// The flight drawn where it is now, its picture faded from `fadeAt` (back) unless `layered` (the layer
+// it is drawn in fades). True: it has landed (and faded).
+bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
+{
     const float t = float(std::clamp(f.elapsed / kFlightMs, 0.0, 1.0)), e = EaseInOut(t);
     Pose a = f.toStrip ? f.place : f.from, b = f.toStrip ? Pose{} : f.place;
     float opacity = 1;
     if (f.toStrip && !StripPose(f.window, b)) {
         // The strip is not out: into the screen's edge.
-        const D2D1_SIZE_F screen =
-            D2D1::SizeF(float(flight_.Rect().right - flight_.Rect().left) / c.scale, float(flight_.Rect().bottom - flight_.Rect().top) / c.scale);
-        const float x = onRight_ ? screen.width + kBoxW / 2 : -kBoxW / 2, y = StripOffset().y + size_.height / 2;
-        b.rect = D2D1::RectF(x - kBoxW / 2, y - kBoxH / 2, x + kBoxW / 2, y + kBoxH / 2);
-        b.cx = b.ox = x;
-        b.cy = b.oy = y;
-        b.angle = dir * kTilt;
+        b = EdgePose();
         opacity = 1 - e * e;
     }
-    if (!f.toStrip && t >= kRestoreAt && !f.restored) {
-        f.restored = true;
-        restoring_[f.window] = GetTickCount64();
-        EnqueueAction({f.activate ? Action::Kind::Activate : Action::Kind::ShowQuietly, f.window});
-    }
-    const double over = f.elapsed - kFlightMs - kFlightHoldMs;
-    if (!f.toStrip && over > 0)
+    const double over = f.elapsed - fadeAt;
+    if (!f.toStrip && over > 0 && !layered)
         opacity = 1 - float(std::clamp(over / kFlightFadeMs, 0.0, 1.0));
-    Pose p;
-    p.rect = D2D1::RectF(Lerp(a.rect.left, b.rect.left, e), Lerp(a.rect.top, b.rect.top, e), Lerp(a.rect.right, b.rect.right, e),
-                         Lerp(a.rect.bottom, b.rect.bottom, e));
-    p.cx = Lerp(a.cx, b.cx, e), p.cy = Lerp(a.cy, b.cy, e), p.ox = Lerp(a.ox, b.ox, e), p.oy = Lerp(a.oy, b.oy, e);
-    p.angle = Lerp(a.angle, b.angle, e), p.z = Lerp(a.z, b.z, e);
+    const Pose p = Between(a, b, e);
     const float toPlace = f.toStrip ? 1 - e : e;
     const float large = f.large ? SmoothStep(0.15f, 0.8f, toPlace) : 0.f;
     // Once the window is up under it (kRestoreAt), the picture's shadow fades as the window's own
@@ -285,47 +331,190 @@ bool StageManager::StepFlight(Canvas& c, Flight& f)
     return f.toStrip ? t >= 1 : over >= kFlightFadeMs;
 }
 
+float StageManager::CarryLift() const
+{
+    const RECT zone = Zone();
+    const float s = PopupScale(WorkArea());
+    const float off = float(onRight_ ? zone.left - carryAt_.x : carryAt_.x - zone.right) / s;
+    return SmoothStep(-40.f, 160.f, off);
+}
+
+// A card carried out of the strip: where window j's picture is, under the pointer (flight DIP). It
+// turns to the eye and grows a little as it leaves the strip.
+StageManager::Pose StageManager::Between(const Pose& a, const Pose& b, float e)
+{
+    Pose p;
+    p.rect = D2D1::RectF(Lerp(a.rect.left, b.rect.left, e), Lerp(a.rect.top, b.rect.top, e), Lerp(a.rect.right, b.rect.right, e),
+                         Lerp(a.rect.bottom, b.rect.bottom, e));
+    p.cx = Lerp(a.cx, b.cx, e), p.cy = Lerp(a.cy, b.cy, e), p.ox = Lerp(a.ox, b.ox, e), p.oy = Lerp(a.oy, b.oy, e);
+    p.angle = Lerp(a.angle, b.angle, e), p.z = Lerp(a.z, b.z, e);
+    return p;
+}
+
+// A card carried: off the strip, each picture grows into the window as it would join the stage if let go
+// there (CarryTargets), under the pointer where it holds it, as macOS lifts a window out of its strip.
+StageManager::Pose StageManager::CarryPose(size_t j, const WindowPicture& p) const
+{
+    const Pose card = CardCarryPose(j, p);
+    const std::vector<RECT> targets = CarryTargets();
+    if (j >= targets.size() || IsRectEmpty(&targets[j]))
+        return card;
+    return Between(card, PlacePose(targets[j]), SmoothStep(0.f, 1.f, CarryLift()));
+}
+
+StageManager::Pose StageManager::CardCarryPose(size_t j, const WindowPicture& p) const
+{
+    const MONITORINFO mi = MonitorInfo();
+    const float s = PopupScale(mi.rcWork), dir = onRight_ ? -1.f : 1.f, lift = CarryLift(), k = 1 + 0.14f * lift;
+    Pose pose;
+    pose.cx = pose.ox = float(carryAt_.x - mi.rcMonitor.left) / s - carryGrab_.x;
+    pose.cy = pose.oy = float(carryAt_.y - mi.rcMonitor.top) / s - carryGrab_.y;
+    pose.angle = dir * kTilt * (1 - lift);
+    pose.z = -kStackZ * float(j);
+    const float f = std::min(kBoxW / float(p.width), kBoxH / float(p.height)) * std::pow(0.93f, float(j)) * k;
+    const float w = float(p.width) * f, h = float(p.height) * f;
+    const float x = pose.cx - w / 2 + dir * kStackDx * k * float(j), y = pose.cy - h / 2 - kStackDy * k * float(j);
+    pose.rect = D2D1::RectF(x, y, x + w, y + h);
+    return pose;
+}
+
+void StageManager::PaintCarry(Canvas& c)
+{
+    if (!carrying_)
+        return;
+    for (size_t j = carryWindows_.size(); j-- > 0;) {
+        const HWND h = carryWindows_[j];
+        auto parked = parked_.find(h);
+        std::wstring key;
+        auto p = parked != parked_.end() ? PictureOf(h, parked->second.key, key) : nullptr;
+        if (!p || !p->ok || p->width <= 0 || p->height <= 0)
+            continue;
+        // Grown past the card, its picture near the window's size takes over (as in a flight).
+        const Pose pose = CarryPose(j, *p);
+        const auto pic = pictures_.find(h);
+        const bool hasLarge = key.starts_with(L"stage|w|") && pic != pictures_.end() && pic->second.large && pic->second.large->ok;
+        const float large = hasLarge ? SmoothStep(0.25f, 0.8f, CarryLift()) : 0.f;
+        DrawPicture(c, *p, key, pose, 1, 1 + 0.6f * CarryLift(), large < 0.999f); // lifted: a deeper shadow
+        if (large > 0)
+            DrawPicture(c, *pic->second.large, key + L"|L", pose, large, 0.f);
+    }
+}
+
 // The pictures in flight, over everything: into the strip (the card shows them once they land) or
-// back to their windows' places (the windows come up under them, then they fade).
+// back to their windows' places (the windows come up under them, then they fade); and a card carried.
 void StageManager::PaintFlights(Canvas& c)
 {
-    const bool drew = !flights_.empty();
+    const bool drew = !flights_.empty(), unseen = flightUnseen_;
     bool ended = false;
+    flightsPainted_ = drew || carrying_; // FlightShown: a frame of the layer's own to show
+    // The windows of one pick come up together, and their pictures fade as one, once the last is up: in one
+    // layer, so where one lies over another only the one in front shows, as on the screen under them (faded
+    // one by one, a picture behind showed through the window in front as a ghost).
+    std::unordered_map<unsigned, double> fadeAt;
+    std::unordered_map<unsigned, int> count;
+    for (Flight& f : flights_) {
+        f.cut = !AdvanceFlight(c.now, f);
+        if (!f.toStrip && f.batch != 0 && !f.cut) {
+            auto [at, fresh] = fadeAt.try_emplace(f.batch, f.fadeAt);
+            at->second = std::max(at->second, f.fadeAt);
+            ++count[f.batch];
+        }
+    }
+    unsigned layer = 0; // the batch whose layer is pushed
+    auto endLayer = [&] {
+        if (layer != 0)
+            c.EndLayer();
+        layer = 0;
+    };
+    // Those going into the strip first, those coming out of it over them: the set picked comes to the front,
+    // its pictures growing out of their card in front of the set it takes the place of (drawn under that one,
+    // a maximized window grew unseen behind it and was there all at once).
+    for (const bool back : {false, true})
+        for (Flight& f : flights_) {
+            if (f.cut || f.toStrip == back)
+                continue;
+            const auto at = !f.toStrip && f.batch != 0 ? fadeAt.find(f.batch) : fadeAt.end();
+            const double fade = at != fadeAt.end() ? at->second : f.fadeAt;
+            const double over = f.elapsed - fade;
+            const bool layered = at != fadeAt.end() && count[f.batch] > 1 && over > 0;
+            if (layer != (layered ? f.batch : 0)) {
+                endLayer();
+                if (layered) {
+                    c.BeginLayer(1 - float(std::clamp(over / kFlightFadeMs, 0.0, 1.0)));
+                    layer = f.batch;
+                }
+            }
+            f.cut = DrawFlight(c, f, fade, layered);
+        }
+    endLayer();
     for (auto it = flights_.begin(); it != flights_.end();) {
-        if (!StepFlight(c, *it)) {
+        if (!it->cut) {
             ++it;
             continue;
         }
-        // Up again: its own animations back, unless minimizing it on the stage sends its picture
-        // into the strip (then it stays without, and is looked at as the stage's from now).
+        // Up again: its own animations back (maximize, restore, close stay Windows' own); minimized on the
+        // stage, its picture covers it first and turns them off just then (CoverMinimize). Minimizing it there
+        // sends it into the strip: it is looked at as the stage's from now.
         if (!it->toStrip && minimizeToStrip_ && enabled_ && !IsIconic(it->window)) {
             RECT r{};
             if (FAILED(DwmGetWindowAttribute(it->window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))))
                 GetWindowRect(it->window, &r);
             up_[it->window] = r;
-        } else if (!it->toStrip) {
-            SetTransitions(it->window, true);
         }
+        if (!it->toStrip && IsWindow(it->window) && !IsIconic(it->window))
+            SetTransitions(it->window, true);
         it = flights_.erase(it);
         ended = true;
         surface_.Invalidate(); // the card shows its picture now
     }
     if (ended && flights_.empty() && shrinkAfterFlight_)
         ScheduleOldLargeShrinks();
+    // The cover of the window whose minimize button is under the pointer (PrimeCover), drawn ahead on the
+    // layer while it is unseen (in an empty region since a frame before this one): a minimize then only
+    // shows the layer, its picture on the screen from DWM's next frame, with no frame of its own to wait
+    // for (that wait let the window go a frame or two before its picture showed).
+    primedShown_ = nullptr;
+    if (!drew && !carrying_ && unseen && primed_ && primedPicture_) {
+        Flight f;
+        f.window = primed_;
+        f.picture = primedPicture_;
+        f.key = primedKey_;
+        f.place = PlacePose(primedFrame_);
+        f.toStrip = true;
+        SetLarge(f);
+        DrawFlight(c, f, 0, false);
+        primedShown_ = primed_;
+    }
+    PaintCarry(c);
     if (!flights_.empty() || drew) {
         c.Continue();
-    } else {
+    } else if (!carrying_) {
         // Clicks go through until the next flight; the layer goes if none comes for a while.
         HRGN none = CreateRectRgn(0, 0, 0, 0);
         if (!SetWindowRgn(flight_.Hwnd(), none, FALSE))
             DeleteObject(none);
-        SetTimer(flight_.Hwnd(), kFlightTimer, kFlightIdleMs, nullptr);
+        flightUnseen_ = true;
+        revealOnPresent_ = false;
+        SetTimer(flight_.Hwnd(), kFlightTimer, enabled_ ? kFlightIdleMs : kFlightOffMs, nullptr);
+        if (primed_ && !unseen)
+            c.Continue(); // drawn the next frame, once the empty region has hidden the layer
     }
 }
 
 void StageManager::Paint(Canvas& c)
 {
     const bool moving = Animate(c.now);
+    // A window of the stage held over the strip, off its cards: the strip lights up, where it will wait.
+    const float out = outCue_.Step(dragOut_ && shown_, c.now);
+    if (outCue_.moving)
+        c.Continue();
+    if (out > 0.004f && !entries_.empty()) {
+        const D2D1_RECT_F first = Box(entries_.front()), last = Box(entries_.back());
+        const D2D1_RECT_F column = D2D1::RectF(first.left - 14, std::min(first.top, last.top) - 14, first.right + 14, std::max(first.bottom, last.bottom) + 28);
+        const D2D1_COLOR_F& a = c.theme.accent;
+        c.Fill(column, 18, D2D1::ColorF(a.r, a.g, a.b, 0.10f * out));
+        c.Stroke(column, 18, D2D1::ColorF(a.r, a.g, a.b, 0.75f * out), 2.f);
+    }
     for (Entry& e : leaving_)
         PaintEntry(c, e, -1, false);
     // More sets than the strip holds (the wheel pages through them): the last card blurs more and

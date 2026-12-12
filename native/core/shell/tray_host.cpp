@@ -27,7 +27,10 @@ using tray_wire::NotifyIconData32, tray_wire::NotifyIconIdentifier32, tray_wire:
 std::atomic<TrayHost*> g_host{nullptr}; // the running host, for its event hook
 
 constexpr UINT_PTR kKeepTimer = 1;      // keep the host first among Shell_TrayWnd windows; post changes
-constexpr UINT kKeepMs = 100;
+// Every 100 ms while icons change or flash, or Explorer's taskbar has lately come first; else every 250 ms
+// (Explorer's taskbar shown or activated brings the host back at once: ShellEvent).
+constexpr UINT kKeepMs = 100, kKeepRestMs = 250;
+constexpr ULONGLONG kKeepBusyMs = 2000, kKeepLostMs = 10000;
 constexpr UINT_PTR kPruneTimer = 2;     // icons of windows that are gone without a NIM_DELETE
 constexpr UINT kPruneMs = 2000;
 constexpr UINT_PTR kPopupTimer = 3;     // the dwell before a popup request (NIN_POPUPOPEN)
@@ -202,6 +205,7 @@ void TrayHost::Run()
     HWINEVENTHOOK shown = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, nullptr, ShellEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     HWINEVENTHOOK foreground =
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, ShellEvent, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    keepMs_ = kKeepMs;
     KeepFirst(), SetTimer(w, kKeepTimer, kKeepMs, nullptr), SetTimer(w, kPruneTimer, kPruneMs, nullptr);
     if (ready_)
         SetEvent(ready_);
@@ -274,10 +278,15 @@ void TrayHost::OnTimer(HWND h, WPARAM w)
             if (flashing != flashingKeys_)
                 flashingKeys_ = std::move(flashing), dirty_ = true;
         }
+        const ULONGLONG now = GetTickCount64();
         if (dirty_.exchange(false)) {
+            changedAt_ = now;
             LogList();
             NotifyIcons();
         }
+        const bool busy = !flashingKeys_.empty() || now - changedAt_ < kKeepBusyMs || (lostAt_ && now - lostAt_ < kKeepLostMs);
+        if (const UINT want = busy ? kKeepMs : kKeepRestMs; want != keepMs_)
+            keepMs_ = want, SetTimer(h, kKeepTimer, want, nullptr);
     } else if (w == kPruneTimer) {
         Prune();
     } else if (w == kPopupTimer) {

@@ -10,6 +10,8 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -39,6 +41,14 @@ public:
     int AddMouseDownWatcher(HWND target, UINT msg);
     void RemoveMouseDownWatcher(int token);
 
+    // A gate on the left button (the genie's, one at a time): `gate(down, pt)` runs on the hook thread for
+    // each left press and release before Windows passes it on, and may hold a release back a moment by
+    // waiting, well under the system's low-level hook timeout (the window under the pointer sees it late by
+    // as much). WH_MOUSE_LL is installed while a gate is set, as while watchers are.
+    using LeftButtonGate = std::function<void(bool down, POINT pt)>;
+    void SetLeftButtonGate(LeftButtonGate gate);
+    void ClearLeftButtonGate();
+
     KeyboardHook(const KeyboardHook&) = delete;
     KeyboardHook& operator=(const KeyboardHook&) = delete;
 
@@ -62,7 +72,7 @@ private:
     void DeactivateOrSyncHookThreadLocked();
     void StopThreadLocked();
     bool HasHandlers();
-    bool HasMouseWatchers();
+    bool HasMouseWatchers(); // or a gate: either needs WH_MOUSE_LL
 
     // Recursive: a handler may send keys (WinKey replays Win + a shortcut), and
     // the hook sees those on this same thread before the handler returns.
@@ -71,6 +81,7 @@ private:
     std::mutex lifecycleMutex_; // serializes Add/Remove thread start and join; never taken in hook procs
     std::vector<Entry> handlers_;
     std::vector<MouseWatcher> mouseWatchers_;
+    std::shared_ptr<const LeftButtonGate> gate_; // under mouseWatchersMutex_; called outside it
     int nextToken_ = 1;
     int nextMouseToken_ = 1;
     std::thread thread_;

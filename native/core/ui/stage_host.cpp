@@ -118,6 +118,7 @@ void StageHost::ApplyParamsToStage(StageManager& stage, bool onRight) const
     stage.SetAutoHide(autoHide_);
     stage.SetMinimizeToStrip(minimizeToStrip_);
     stage.SetDragMerge(dragMerge_);
+    stage.SetOneAtATime(oneAtATime_);
     stage.SetExcluded(excluded_);
     stage.SetCloseButton(closeButton_);
     stage.SetScrollWrap(scrollWrap_);
@@ -131,6 +132,7 @@ void StageHost::ConfigureStage(StageManager& stage, const StageDisplayTarget& ta
         if (onCoverSoon)
             onCoverSoon(monitor);
     };
+    stage.underBars = [this] { return underBars ? underBars() : HWND_TOPMOST; };
     stage.onStateChanged = [this] {
         if (!suppressSave_)
             SaveToDisk();
@@ -180,6 +182,7 @@ void StageHost::ApplySettings(const Settings& s, const std::vector<DisplayInfo>&
     autoHide_ = s.stageAutoHide;
     minimizeToStrip_ = s.stageMinimize;
     dragMerge_ = s.stageDragMerge;
+    oneAtATime_ = s.stageOneAtATime;
     avoid_ = s.stageAvoid;
     closeButton_ = s.stageCloseButton;
     scrollWrap_ = s.stageScrollWrap;
@@ -273,6 +276,42 @@ void StageHost::SetBarEdge(BarEdge edge)
 bool StageHost::OwnsMinimize(HWND window) const
 {
     return std::ranges::any_of(stages_, [window](const auto& s) { return s->OwnsMinimize(window); });
+}
+
+bool StageHost::CoverMinimize(HWND window, std::function<void()> release)
+{
+    if (!Active())
+        return false;
+    for (const auto& stage : stages_)
+        if (stage->OwnsMinimize(window))
+            return stage->CoverMinimize(window, std::move(release));
+    return false;
+}
+
+void StageHost::PrimeCover(HWND window)
+{
+    if (!Active())
+        return;
+    for (const auto& stage : stages_)
+        stage->PrimeCover(stage->OwnsMinimize(window) ? window : nullptr);
+}
+
+std::shared_ptr<const WindowPicture> StageHost::KeptPicture(HWND window) const
+{
+    for (const auto& stage : stages_)
+        if (auto picture = stage->KeptPicture(window))
+            return picture;
+    return nullptr;
+}
+
+bool StageHost::BringBack(HWND window)
+{
+    if (!Active())
+        return false;
+    for (const auto& stage : stages_)
+        if (stage->OwnsMinimize(window))
+            return stage->BringBack(window);
+    return false;
 }
 
 void StageHost::Update(const std::vector<TaskItem>& items)

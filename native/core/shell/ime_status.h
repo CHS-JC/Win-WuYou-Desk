@@ -10,6 +10,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -106,6 +107,7 @@ public:
     struct Sample {
         HWND foreground = nullptr; // the window in front (what announces)
         ImeStatus status;
+        std::optional<RECT> caret; // its text caret, physical screen px, when the thread shows a system caret
     };
 
     ImeWatcher(HWND window, UINT message);

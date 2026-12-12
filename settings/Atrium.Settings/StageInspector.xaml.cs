@@ -30,6 +30,7 @@ public sealed partial class StageInspector : UserControl
         (s.StageAutoHide ? StageAutoHide : StageAlways).IsChecked = true;
         StageMinimizeSwitch.IsOn = s.StageMinimize;
         StageDragMergeSwitch.IsOn = s.StageDragMerge;
+        (s.StageOneAtATime ? StageOneAtATime : StageAllAtOnce).IsChecked = true;
         StageCloseButtonSwitch.IsOn = s.StageCloseButton;
         StageScrollWrapSwitch.IsOn = s.StageScrollWrap;
         StageNotFullscreenSwitch.IsOn = s.StageNotFullscreen;
@@ -63,6 +64,12 @@ public sealed partial class StageInspector : UserControl
 
     private void OnStageMinimizeToggled(object sender, RoutedEventArgs e) =>
         Apply(s => s.StageMinimize = StageMinimizeSwitch.IsOn);
+
+    private void OnStageAppWindowsChecked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton { Tag: string tag }) return;
+        Apply(s => s.StageOneAtATime = tag == "one");
+    }
 
     private void OnStageDragMergeToggled(object sender, RoutedEventArgs e) =>
         Apply(s => s.StageDragMerge = StageDragMergeSwitch.IsOn);

@@ -401,6 +401,8 @@ void Bar::BuildLayoutScene(const RelayoutTarget& target, const LayoutMetrics& m)
     const double now = ClockMs();
     for (auto it = bounces_.begin(); it != bounces_.end();)
         it = now - it->second > 480 ? bounces_.erase(it) : std::next(it);
+    for (auto it = pours_.begin(); it != pours_.end();)
+        it = now > it->second ? pours_.erase(it) : std::next(it);
 
     BarScene scene = InitLayoutScene(target, m);
     hits_.clear();
@@ -474,6 +476,9 @@ void Bar::BuildLayoutScene(const RelayoutTarget& target, const LayoutMetrics& m)
         it.badge = settings_.barBadges ? t.badge : 0;
         if (auto b = bounces_.find(t.key); b != bounces_.end())
             it.bounceMs = b->second;
+        if (auto p = pours_.find(t.key); p != pours_.end())
+            it.pourUntilMs = p->second;
+        it.windows = int(std::ranges::count_if(t.windows, [](HWND w) { return IsWindowVisible(w) != FALSE; }));
         ResolveTaskIcon(t, iconPx, keep, it);
         scene.items.push_back(std::move(it));
         int hl = appsLeft + k * m.pitch - m.gap / 2;
