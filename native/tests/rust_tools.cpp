@@ -59,6 +59,11 @@ TEST(ExplorerRestTest, AsksOnlyWhenChosenAndOnce)
         << "what the user can do something about comes first";
     EXPECT_EQ(WhyNotYet(with([](ExplorerNow& n) { n.elevated = n.inUse = true; })), ExplorerWait::Elevated);
     EXPECT_EQ(WhyNotYet(with([](ExplorerNow& n) { n.quietMs = 0; })), ExplorerWait::SignIn);
+    const auto lent = [&](auto change) { return with([&](ExplorerNow& n) { n.lent = true, n.shellAgeMs = kLentSettledMs, n.quietMs = 0, change(n); }); };
+    EXPECT_TRUE(may(lent([](ExplorerNow&) {}))) << "back for Settings only: it starts nothing, and goes with them";
+    EXPECT_FALSE(may(lent([](ExplorerNow& n) { --n.shellAgeMs; }))) << "not while it is still coming up";
+    EXPECT_FALSE(may(lent([](ExplorerNow& n) { n.inUse = true; }))) << "Settings are still open";
+    EXPECT_FALSE(may(lent([](ExplorerNow& n) { n.barUp = false; })));
     EXPECT_FALSE(MayCloseExplorer(ExplorerMode::Light, ExplorerState::In, false, good));
     EXPECT_FALSE(MayCloseExplorer(ExplorerMode::Normal, ExplorerState::In, false, good));
 }

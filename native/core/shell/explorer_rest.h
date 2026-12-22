@@ -41,6 +41,9 @@ inline ExplorerMode ExplorerModeOf(std::wstring_view name)
 // once it has been there this long and has started nothing for a while (WinRust's times).
 inline constexpr ULONGLONG kExplorerSettledMs = 90000, kExplorerQuietMs = 35000;
 inline constexpr ULONGLONG kDesktopSteadyMs = 4000;    // our desktop and the bar, before Explorer goes
+// One that WuYou brought back for Windows' Settings starts no apps, and it all stood without it before: no long waits.
+inline constexpr ULONGLONG kLentSettledMs = 1500, kLentSteadyMs = 800;
+inline constexpr UINT kSoonMs = 400; // between two looks while something is about to happen
 inline constexpr ULONGLONG kDesktopPatienceMs = 30000; // and no longer than this for them to come
 inline constexpr ULONGLONG kLookEveryMs = 3000;        // whether somebody has started Explorer
 inline constexpr ULONGLONG kReturnEveryMs = 10000;     // an Explorer that did not come back is asked for again
@@ -52,6 +55,7 @@ struct ExplorerNow {
     bool elevated = false;                 // an elevated WuYou starts apps through Explorer
     bool barUp = false;                    // without WuYou's bar there would be none
     bool inUse = false;                    // a folder, a copy or a Store app: they would close with it
+    bool lent = false;                     // here for Windows' Settings only
 };
 
 // What it waits for before it closes Explorer, or why it does not at all. The user is told from InUse on.
@@ -65,7 +69,8 @@ inline ExplorerWait WhyNotYet(const ExplorerNow& now)
         return ExplorerWait::BarOff;
     if (now.inUse)
         return ExplorerWait::InUse;
-    return now.shellAgeMs >= kExplorerSettledMs && now.quietMs >= kExplorerQuietMs ? ExplorerWait::Nothing : ExplorerWait::SignIn;
+    const bool settled = now.lent ? now.shellAgeMs >= kLentSettledMs : now.shellAgeMs >= kExplorerSettledMs && now.quietMs >= kExplorerQuietMs;
+    return settled ? ExplorerWait::Nothing : ExplorerWait::SignIn;
 }
 
 // Whether to begin now. Once for each time the setting is chosen or WuYou starts: whoever starts Explorer again wants it.
@@ -86,10 +91,17 @@ public:
     ExplorerRest& operator=(const ExplorerRest&) = delete;
 
     void SetMode(ExplorerMode mode);
-    // On the status timer. `rested`: input has rested for a while (RestedForTrim). True once a desktop of our own has
+    // On the status timer, and every kSoonMs while Soon(). `rested`: input has rested for a while (RestedForTrim). True once a desktop of our own has
     // come: windows that lie on the desktop take their places again.
     bool Tick(bool rested, bool barUp);
-    bool ReadyToClose() const { return state_ == ExplorerState::Preparing && steadySince_ && GetTickCount64() - steadySince_ >= kDesktopSteadyMs; }
+    bool ReadyToClose() const
+    {
+        return state_ == ExplorerState::Preparing && steadySince_ && GetTickCount64() - steadySince_ >= (borrowed_ ? kLentSteadyMs : kDesktopSteadyMs);
+    }
+    // Something is about to happen that the status timer would see late: our desktop coming up, Settings being closed.
+    bool Soon() const { return state_ == ExplorerState::Preparing || (state_ == ExplorerState::In && borrowed_ && !tried_ && mode_ == ExplorerMode::Off); }
+    // Explorer is there for Windows' Settings and goes again with them: what would only be changed back meanwhile stays.
+    bool Borrowed() const { return borrowed_ && mode_ == ExplorerMode::Off; }
     // `before` runs once Out() holds: it puts the taskbar back as Windows had it.
     void Close(const std::function<void()>& before);
     // The message has come. True: who keeps the strips of the screen has changed, the shell's settings apply anew.
@@ -109,7 +121,7 @@ public:
 private:
     void To(ExplorerState state);
     // Windows' Settings are wanted while Explorer is out: without it if they show, else it comes back for them, and
-    // goes again some time after they were closed.
+    // goes again as soon as they are closed.
     void OpenSettings(const LaunchRequest& request);
     void ShowOnWorker(const LaunchRequest& request);
     void LendExplorer();
@@ -133,7 +145,8 @@ private:
     std::thread settingsWorker_;
     HANDLE settingsStop_ = nullptr;
     std::optional<LaunchRequest> settings_; // wanted, and not on the screen yet
-    bool settingsBusy_ = false, settingsNeedExplorer_ = false, lent_ = false;
+    bool settingsBusy_ = false, settingsNeedExplorer_ = false;
+    bool lent_ = false, borrowed_ = false; // it comes back for Settings; it is there for them
     ShellStandIn standIn_;
     ExplorerQuestion question_;
 };

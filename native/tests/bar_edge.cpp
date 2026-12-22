@@ -356,6 +356,17 @@ TEST(BarEdgeTest, ChooseAutoBarRoomWidthHysteresis)
     EXPECT_EQ(ChooseAutoBarRoomWidth(0, 400, 1000, 0), 401);
 }
 
+TEST(BarEdgeTest, IdleCoversHoldNothing)
+{
+    constexpr std::wstring_view kLayer = L"Windows.UI.Core.CoreWindow";
+    EXPECT_TRUE(IsIdleCover(kLayer, WS_EX_TOPMOST, false)) << "Windows' input layer, uncloaked while Explorer is closed";
+    EXPECT_FALSE(IsIdleCover(kLayer, WS_EX_TOPMOST, true)) << "the start menu while it is open";
+    EXPECT_TRUE(IsIdleCover(L"Overlay", WS_EX_TOPMOST | WS_EX_NOACTIVATE, false));
+    EXPECT_FALSE(IsIdleCover(L"Overlay", WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_APPWINDOW, false)) << "an app after all";
+    EXPECT_FALSE(IsIdleCover(L"Capture", WS_EX_TOPMOST | WS_EX_TOOLWINDOW, false)) << "a screenshot being taken";
+    EXPECT_FALSE(IsIdleCover(L"Player", WS_EX_TOPMOST, false)) << "a full-screen video on the other display";
+}
+
 TEST(BarEdgeTest, MouseEdgeSummonLayers012)
 {
     // Layer 0: hidden cursor, confined cursor, or held mouse button/capture blocks edge summon.

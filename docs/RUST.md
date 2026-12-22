@@ -40,8 +40,9 @@ The order is WinRust's, and each step waits for the one before it:
    on, and no folder, copy or Store app is open. An elevated WuYou leaves it alone, for it starts apps through Explorer.
    While one of these is missing, `core.log` says which, and a card tells the user what they can do about it.
 2. Our own desktop comes up over Explorer's and has to stand for a few seconds. If it does not, nothing else happens.
-3. Windows' taskbar is put back as it was, the guard process runs, and Explorer's process is ended with exit code 1, as Task Manager
+3. The guard process runs, and Explorer's process is ended with exit code 1, as Task Manager
    does it; Windows does not start it again then. Processes that only show folder windows stay.
+   Its taskbar stays hidden as WuYou had it: shown for that moment, it would have every window laid out anew twice.
 4. What else Explorer did is done in its place, see below.
 5. The first time, and again after each Windows update, WuYou asks whether everything works. Without an answer Explorer comes back
    after 30 seconds and the setting goes to `light` (`explorer_question.h`).
@@ -57,7 +58,8 @@ down, but its process did not end (`RmShutdown` returned 351 after 30 seconds). 
 Explorer was started beside the first. That one hung, as did the two after it, until the first crashed three minutes later. Meanwhile
 the desktop and the taskbar were black and windows were lost. `native/tests/shell_handover.cpp` plays this and other bad turns.
 
-No setting of Windows is written. Two keys mark this session, both volatile, so Windows forgets them at the sign-out:
+No setting of Windows is written for it. That the taskbar hides itself (`hideTaskbar`) is put back when WuYou quits, in Explorer's own
+value (`StuckRects3`) if Explorer is not there to be told, and by the guard or the next start after a crash. Two keys mark this session, both volatile, so Windows forgets them at the sign-out:
 `SessionInfo\<session>\RunStuffHasBeenRun` and `StartupHasBeenRun`, Explorer's own notes that the apps of the sign-in have run, or they
 would start twice. A third, `WuYouExplorerOut`, tells the guard and the next WuYou that Explorer is out.
 
@@ -73,14 +75,17 @@ While it is closed, `native/core/shell/shell_stand_in.h` stands in its place:
 - **Windows' Settings** (`native/core/shell/windows_settings.h`): a Store app that keeps a sleeping process, which under another shell
   than its own swallows every start and shows nothing. It and Windows' frame around Store apps are ended whenever the shell changes and
   no Store app is open. Whatever WuYou starts of Settings is then looked for on the screen. If it does not come up within some seconds,
-  Explorer is brought back for it, with a card that says so, and closes again by itself once Settings are closed and it has been there
-  for 90 seconds. For the rest of WuYou's run it comes back at once for them then. `core.log` has a line `settings:` for each time.
+  Explorer is brought back for it, with a card that says so, and closes again by itself, within some two seconds of
+  Settings being closed. For the rest of WuYou's run it comes back at once for them then. `core.log` has a line `settings:` for each time.
 - **The edges of the screen**: Explorer keeps them free for bars otherwise. `native/core/shell/own_app_bars.h` answers WuYou's own
   bars and sets the work area, which Windows does not keep beyond the session. Bars of other programs get no place meanwhile.
 - **Windows, shortcuts and media keys** (`native/core/shell/shell_duties.h`): minimized windows go out of sight, dialogs come up on
   the screen, and Win+D, M, R, I, P, E, Win+arrows and the media keys work. A shortcut that another program has stays its own.
 - **Screenshots**: Windows' own capture does not come up without Explorer. `WuYouFiles.exe --snip region|screen|window` puts a PNG into
   Pictures\Screenshots and the picture into the clipboard: Win+Shift+S, PrtSc, Win+PrtSc, Alt+PrtSc and the control centre.
+  PrtSc lets a region be chosen or takes the whole screen, as Windows' own setting for that key says.
+- **The keyboard layouts**: Win+Space switches as ever, but the list Windows shows for it is Explorer's. `ui/layout_panel.h` shows one
+  in the middle of the display, with the layout in use highlighted.
 - **Tray icons**: WuYou collects them, whatever `trayHost` says.
 
 Missing meanwhile: Windows' notifications, its volume and network flyouts, the clipboard history (Win+V), screen recording with the

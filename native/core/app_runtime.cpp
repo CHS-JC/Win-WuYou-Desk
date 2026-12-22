@@ -45,6 +45,7 @@
 #include "ui/genie_minimize.h"
 #include "ui/glass_menu.h"
 #include "ui/ime_bubble.h"
+#include "ui/layout_panel.h"
 #include "ui/menu_bar.h"
 #include "ui/notifications.h"
 #include "shell/games.h"
@@ -766,6 +767,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.desktopSwipe = std::make_unique<DesktopGestures>(instance);
     g_app.desktopSwipe->underBars = UnderBars;
     g_app.ime = std::make_unique<ImeBubble>(instance);
+    g_app.layouts = std::make_unique<LayoutPanel>(instance);
     ConfigureBar(*g_app.bar);
     g_app.displaysReady = true;
     WaitForShell();
@@ -945,7 +947,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
         return;
     }
     g_app.genie.reset();
-    g_app.stage.reset(), g_app.ime.reset();
+    g_app.stage.reset(), g_app.ime.reset(), g_app.layouts.reset();
     Surface::SetGlassHost(nullptr);
     g_app.extras.reset(), g_app.catalog.reset();
     g_app.tasks.reset();

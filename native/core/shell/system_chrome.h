@@ -20,6 +20,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <thread>
 
@@ -84,7 +85,6 @@ struct TaskbarChromeState {
 struct TaskbarChromeOps {
     std::function<std::optional<bool>()> queryAutoHide;
     std::function<bool(bool)> setAutoHide;
-    std::function<bool()> hasShellTaskbar;
     std::function<void()> hideTaskbars;
     std::function<void()> showTaskbars;
     std::function<void()> watch;
@@ -120,6 +120,8 @@ struct UndoLeftoverOps {
     std::function<bool(const ChromeRecord&)> saveRecord;
 };
 
+// The taskbar as Explorer keeps it (StuckRects3, "Settings"), without auto-hide. False: not in the known form, left alone.
+bool WithoutAutoHide(std::span<BYTE> stored);
 [[nodiscard]] bool SaveChromeRecord(const std::wstring& path, const ChromeRecord& record);
 void ApplyTaskbarHidden(bool hidden, TaskbarChromeState& state, const ChromeRecord& bannerRecord, const TaskbarChromeOps& ops);
 void ApplyBannersHidden(bool hidden, BannerChromeState& state, const ChromeRecord& taskbarRecord, const BannerChromeOps& ops);
@@ -271,6 +273,7 @@ public:
     // Irreversible for this instance: disable every hide entry point, then
     // restore Windows before joining workers or waiting for the renderer.
     void RestoreForExit();
+    void HideAgain(); // Explorer is back with a new taskbar
     // Do Not Disturb is in the alarms-only state the setting asks for (whether
     // WuYou switched it or the user already had it): it must not hide WuYou's
     // own cards then.

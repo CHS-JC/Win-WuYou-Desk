@@ -148,7 +148,7 @@ void ExplorerRest::SetMode(ExplorerMode mode)
     if (mode == mode_)
         return;
     mode_ = mode;
-    tried_ = trimmed_ = false;
+    tried_ = trimmed_ = borrowed_ = false;
     waiting_ = ExplorerWait::Nothing;
     told_ = 0;
     if (mode == ExplorerMode::Off && IsElevatedProcess())
@@ -169,13 +169,18 @@ void ExplorerRest::SetMode(ExplorerMode mode)
 bool ExplorerRest::Tick(bool rested, bool barUp)
 {
     const ULONGLONG age = state_ == ExplorerState::In && mode_ != ExplorerMode::Normal ? ShellTaskbarAgeMs() : 0;
-    if (age >= kExplorerSettledMs) {
-        if (rested || !trimmed_)
+    if (age >= (borrowed_ ? kLentSettledMs : kExplorerSettledMs)) {
+        if (!borrowed_ && (rested || !trimmed_)) // one that goes again in a moment would only read it all back
             Trim();
-        if (mode_ == ExplorerMode::Off && !tried_ && Since(lookedAt_) >= kLookEveryMs - 500) {
+        if (mode_ == ExplorerMode::Off && !tried_ && !settingsBusy_ && Since(lookedAt_) >= (borrowed_ ? 0 : kLookEveryMs - 500)) {
             lookedAt_ = GetTickCount64();
             const DWORD pid = ExplorerPid();
-            const ExplorerNow now{age, ExplorerQuietMs(pid), IsElevatedProcess(), barUp, HasOpenWindows(pid) || OpenStoreApp()};
+            const ExplorerNow now{.shellAgeMs = age,
+                                  .quietMs = borrowed_ ? 0 : ExplorerQuietMs(pid),
+                                  .elevated = IsElevatedProcess(),
+                                  .barUp = barUp,
+                                  .inUse = HasOpenWindows(pid) || OpenStoreApp(),
+                                  .lent = borrowed_};
             if (pid && MayCloseExplorer(mode_, state_, tried_, now))
                 Prepare();
             else if (pid)
@@ -264,6 +269,8 @@ void ExplorerRest::Prepare()
     preparedAt_ = GetTickCount64();
     steadySince_ = 0;
     Log(L"explorer: to be closed; our own desktop first");
+    if (borrowed_) // our desktop knows where its icons are
+        return standIn_.ShowDesktop();
     Run([] { return NoteIcons(), ExplorerNews::IconsNoted; });
 }
 
@@ -318,6 +325,7 @@ bool ExplorerRest::OnNews(ExplorerNews news, LPARAM l)
             return true;
         }
         To(ExplorerState::Out);
+        borrowed_ = false;
         lookedAt_ = GetTickCount64();
         standIn_.TakeOver(notify_);
         Log(L"explorer: closed; WuYou brings it back when it quits");
@@ -332,7 +340,8 @@ bool ExplorerRest::OnNews(ExplorerNews news, LPARAM l)
             return false;
         To(ExplorerState::In);
         trimmed_ = false;
-        if (std::exchange(lent_, false))
+        borrowed_ = std::exchange(lent_, false);
+        if (borrowed_)
             tried_ = false;
         if (const auto wanted = std::exchange(settings_, std::nullopt))
             ShowOnWorker(*wanted);

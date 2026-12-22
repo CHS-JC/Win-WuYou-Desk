@@ -44,6 +44,7 @@
 #include "ui/glass_menu.h"
 #include "ui/menu_bar.h"
 #include "ui/ime_bubble.h"
+#include "ui/layout_panel.h"
 #include "ui/notifications.h"
 #include "ui/popup_theme.h"
 #include "ui/stage_host.h"
@@ -67,8 +68,9 @@ void ApplyImeSettings(const Settings& s)
 {
     const bool barIme = s.bar && s.imeStatus;
     const bool menuBarIme = MenuBarShowsIme(s.menuBar, s.menuBarItems);
-    g_app.imeOn = ShouldEnableImeWatcher(s.bar, s.imeStatus, s.menuBar, s.menuBarItems);
-    g_app.imeBubble = s.imeBubble;
+    const bool imeShown = ShouldEnableImeWatcher(s.bar, s.imeStatus, s.menuBar, s.menuBarItems);
+    g_app.imeOn = imeShown || (s.bar && ExplorerModeOf(s.explorerMode) == ExplorerMode::Off); // LayoutPanel
+    g_app.imeBubble = s.imeBubble && imeShown;
     if (!s.imeBubble && g_app.ime)
         g_app.ime->Cancel();
     if (g_app.imeOn && !g_app.imeWatcher) {
@@ -539,8 +541,9 @@ bool WantTrayHost(const Settings& s)
 void ApplyShellSettings(const Settings& s)
 {
     const bool wantTrayHost = WantTrayHost(s);
-    const bool explorerOut = g_app.explorer && g_app.explorer->Out(); // closing: Windows' taskbar as it had it before
-    const bool wantHideTaskbar = s.bar && s.hideTaskbar && g_app.shellReady && !explorerOut;
+    // Closing Explorer leaves its taskbar hidden: shown for that moment, every window would be laid out anew, twice.
+    const bool explorerOut = g_app.explorer && g_app.explorer->Out();
+    const bool wantHideTaskbar = s.bar && s.hideTaskbar && g_app.shellReady;
     const ShellTrayHostOrder trayOrder = PlanShellTrayHostOrder(wantTrayHost);
     // WuYou's own icon goes back to Explorer's tray once WuYou stops hosting it. A host that missed the
     // stop steps back by itself when Explorer's taskbar comes first; the status timer sends the stop again.
@@ -550,8 +553,8 @@ void ApplyShellSettings(const Settings& s)
     if (g_app.chrome) {
         g_app.chrome->SetTaskbarClear(s.hideTaskbarKeepWindow);
         g_app.chrome->SetTaskbarHidden(wantHideTaskbar);
-        const bool hideBanners =
-            s.bar && s.hideBanners && !explorerOut && (s.notifyListener || s.notifyQQ) && g_app.listener && g_app.listener->AccessAllowed();
+        const bool hideBanners = s.bar && s.hideBanners && !explorerOut && !(g_app.explorer && g_app.explorer->Borrowed()) &&
+                                 (s.notifyListener || s.notifyQQ) && g_app.listener && g_app.listener->AccessAllowed();
         g_app.chrome->SetBannersHidden(hideBanners);
         if ((s.bar && (s.hideTaskbar || hideBanners)) || s.trayHost || explorerOut)
             EnsureGuard(g_app.guard);

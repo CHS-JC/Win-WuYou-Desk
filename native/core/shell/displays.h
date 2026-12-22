@@ -140,6 +140,11 @@ inline bool EdgeDwellSatisfied(EdgeSummonVerdict verdict, EdgeDwellState& state,
     return nowMs >= state.sinceMs && (nowMs - state.sinceMs) >= dwellMs;
 }
 
+// A window that lies over a whole display without being in use there: one of Windows' own input or shell layers
+// (Windows.UI.Core.CoreWindow), or one that never takes the keyboard. Explorer keeps such layers cloaked; while it is
+// closed (explorerMode off) they lie over everything, unseen. `inFront`: it or its owner has the keyboard.
+bool IsIdleCover(std::wstring_view cls, LONG_PTR exStyle, bool inFront);
+bool IsIdleCover(HWND window);
 // True when `exePathOrStem` is in the fullscreen mouse-edge-summon allowlist (browsers + ChatGPT).
 bool IsEdgeSummonAllowlistedExe(std::wstring_view exePathOrStem);
 // True when `cls` is an interactive remote-desktop top connection bar (`BBarWindowClass`).

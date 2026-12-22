@@ -2,7 +2,8 @@
 //   minimized windows  go out of sight; without a "task manager" window Windows leaves them as small title bars
 //   dialogs            that come up half off the screen are moved onto it, as Explorer places them
 //   shortcuts          Win+D, M, R, I, P, E, the arrows, and the screenshot keys: Windows' own capture does not come up
-//                      without Explorer, WuYouFiles.exe takes the picture (rust/explorer/src/snip.rs)
+//                      without Explorer, WuYouFiles.exe takes the picture (rust/explorer/src/snip.rs). PrtSc lets a region
+//                      be chosen, or takes the whole screen, as Windows' setting for the key says
 //   media keys         volume, play, next, previous
 // All of it ends with the object. The shortcuts are plain hot keys: one that another program has stays its own.
 #pragma once

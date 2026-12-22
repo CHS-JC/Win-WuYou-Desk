@@ -121,6 +121,7 @@ add_library(wuyou_core_lib STATIC
     shell/shell_handover.cpp
     shell/own_app_bars.cpp
     shell/shell_stand_in.cpp
+    shell/keyboard_layouts.cpp
     shell/windows_settings.cpp
     shell/desktop_icons.cpp
     shell/desktop_shelf.cpp
@@ -159,6 +160,7 @@ add_library(wuyou_core_lib STATIC
     ui/menu_bar.cpp
     ui/menu_bar_paint.cpp
     ui/ime_bubble.cpp
+    ui/layout_panel.cpp
     ui/launchpad.cpp
     ui/launchpad_categories_ui.cpp
     ui/launchpad_input.cpp

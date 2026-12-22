@@ -86,6 +86,14 @@ bool IsAppWindow(HWND h)
            !(ex & WS_EX_NOACTIVATE);
 }
 
+// Windows' own setting "Use the Print screen key to open screen capture"; on until it is turned off.
+bool PrintScreenPicksRegion()
+{
+    DWORD on = 1, size = sizeof(on);
+    const LSTATUS got = RegGetValueW(HKEY_CURRENT_USER, L"Control Panel\\Keyboard", L"PrintScreenKeyForSnippingEnabled", RRF_RT_REG_DWORD, nullptr, &on, &size);
+    return got != ERROR_SUCCESS || on != 0;
+}
+
 void Open(const wchar_t* target, LaunchTargetKind kind, const wchar_t* parameters = L"")
 {
     LaunchRequest request;
@@ -263,7 +271,7 @@ void ShellDuties::OnHotKey(int id)
     case kProject: return Open(L"DisplaySwitch.exe", LaunchTargetKind::Executable);
     case kFiles: return Open(FilesProgramPath().c_str(), LaunchTargetKind::Executable);
     case kRegion: TakeScreenshot(Capture::Region); return;
-    case kScreen:
+    case kScreen: TakeScreenshot(PrintScreenPicksRegion() ? Capture::Region : Capture::Screen); return;
     case kScreenWin: TakeScreenshot(Capture::Screen); return;
     case kWindow: TakeScreenshot(Capture::Window); return;
     default: return MoveByArrow(id);

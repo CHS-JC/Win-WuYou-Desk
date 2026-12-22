@@ -3,6 +3,7 @@
 
 #include "bar_edge.h"
 #include "log.h"
+#include "shell/shell_handover.h"
 #include "shell/shell_taskbar.h"
 #include "settings.h"
 
@@ -16,7 +17,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <optional>
+#include <span>
 #include <thread>
 #include <vector>
 
@@ -48,6 +51,8 @@ std::wstring StatePath()
 std::vector<HWND> Taskbars()
 {
     std::vector<HWND> out;
+    if (g_appBarHost.load()) // Explorer is closed: whatever is of the class now is no taskbar of Windows'
+        return out;
     if (HWND main = ShellTaskbar())
         out.push_back(main);
     for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, L"Shell_SecondaryTrayWnd", nullptr)) != nullptr;)
@@ -78,6 +83,21 @@ bool SetAutoHide(bool on, UINT timeoutMs = 1500, UINT sendFlags = SMTO_ABORTIFHU
     abd.lParam = on ? ABS_AUTOHIDE : ABS_ALWAYSONTOP;
     UINT_PTR unused = 0;
     return TryAppBarMessage(ABM_SETSTATE, abd, unused, timeoutMs, sendFlags, on);
+}
+
+// Explorer is closed: it reads its taskbar's auto-hide where it keeps it when it starts.
+bool ClearStoredAutoHide()
+{
+    constexpr wchar_t kKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3";
+    BYTE stored[256] = {};
+    DWORD size = sizeof(stored);
+    if (RegGetValueW(HKEY_CURRENT_USER, kKey, L"Settings", RRF_RT_REG_BINARY, nullptr, stored, &size) != ERROR_SUCCESS ||
+        !WithoutAutoHide(std::span(stored, size)) || RegSetKeyValueW(HKEY_CURRENT_USER, kKey, L"Settings", REG_BINARY, stored, size) != ERROR_SUCCESS) {
+        Log(L"chrome: the closed Explorer's auto-hide could not be put back; tried again later");
+        return false;
+    }
+    Log(L"chrome: auto-hide put back for the closed Explorer's next start");
+    return true;
 }
 
 // Windows maximized while the taskbar still held its strip of the work area keep that gap when the
@@ -357,6 +377,19 @@ bool SaveChromeRecord(const std::wstring& path, const ChromeRecord& record)
     return true;
 }
 
+bool WithoutAutoHide(std::span<BYTE> stored)
+{
+    constexpr size_t kState = 8; // after the size and a version; bit 0 as in ABM_SETSTATE's ABS_AUTOHIDE
+    DWORD size = 0;
+    if (stored.size() < 12)
+        return false;
+    memcpy(&size, stored.data(), sizeof(size));
+    if (size != stored.size())
+        return false;
+    stored[kState] &= BYTE(~ABS_AUTOHIDE);
+    return true;
+}
+
 void ApplyTaskbarHidden(bool hidden, TaskbarChromeState& state, const ChromeRecord& bannerRecord, const TaskbarChromeOps& ops)
 {
     if (hidden == state.hidden && (hidden || !state.autoHideOurs))
@@ -390,7 +423,7 @@ void ApplyTaskbarHidden(bool hidden, TaskbarChromeState& state, const ChromeReco
         ops.setHidden(false);
         ops.stopWatch();
         ops.showTaskbars();
-        if (state.autoHideOurs && (ops.setAutoHide(false) || !ops.hasShellTaskbar()))
+        if (state.autoHideOurs && ops.setAutoHide(false)) // else it stays ours, and in the record
             state.autoHideOurs = false;
         ChromeRecord after = bannerRecord;
         after.taskbarHidden = false;
@@ -495,7 +528,7 @@ bool SystemChrome::UndoLeftover(ChromeRecord* remainingOut)
     const std::wstring path = StatePath();
     UndoLeftoverOps ops{
         .showTaskbars = ShowTaskbars,
-        .setAutoHide = [](bool on) { return SetAutoHide(on); },
+        .setAutoHide = [](bool on) { return on || ExplorerThere() ? SetAutoHide(on) : ClearStoredAutoHide(); },
         .quietProfile = QuietProfile,
         .setQuietProfile = SetQuietProfile,
         .setAutoPlayBanner = SetAutoPlayBanner,
@@ -539,8 +572,11 @@ SystemChrome::~SystemChrome()
 
 void SystemChrome::RestoreForExit()
 {
-    if (exiting_)
+    if (exiting_) {
+        if (autoHideOurs_)
+            SetTaskbarHidden(false); // Explorer was on its way back the first time
         return;
+    }
     exiting_ = true;
     g_taskbarVisibility.stopping = true;
     SetTaskbarHidden(false);
@@ -560,8 +596,7 @@ void SystemChrome::SetTaskbarHidden(bool hidden)
     ChromeRecord bannerRecord{.quiet = quietOurs_, .quietRestore = quietBefore_, .autoPlayBanner = autoPlayBannerOurs_};
     TaskbarChromeOps ops{
         .queryAutoHide = QueryAutoHide,
-        .setAutoHide = [this](bool on) { return SetAutoHideSynced(on, on || !exiting_); },
-        .hasShellTaskbar = [] { return ShellTaskbar() != nullptr; },
+        .setAutoHide = [this](bool on) { return on || ExplorerThere() ? SetAutoHideSynced(on, on || !exiting_) : ClearStoredAutoHide(); },
         .hideTaskbars = [this] { HideTaskbars(), ResyncStuckWorkArea(); },
         .showTaskbars = [this] { ShowTaskbars(), (!exiting_ ? WaitTaskbarsVisible(true) : void()); },
         .watch = [this] { Watch(); },
@@ -606,6 +641,12 @@ void SystemChrome::SetBannersHidden(bool hidden)
     quietBefore_ = std::move(state.quietBefore);
     autoPlayBannerOurs_ = state.autoPlayBannerOurs;
     autoPlayBannerReady_ = state.autoPlayBannerReady;
+}
+
+void SystemChrome::HideAgain()
+{
+    if (g_taskbarVisibility.ShouldHide())
+        Watch(), HideTaskbars();
 }
 
 void SystemChrome::OnShellRestart()
@@ -660,7 +701,7 @@ void SystemChrome::Enforce()
     if (exiting_)
         return;
     const ULONGLONG tickNow = GetTickCount64();
-    const HWND shell = ShellTaskbar();
+    const HWND shell = g_appBarHost.load() ? nullptr : ShellTaskbar();
     if (g_taskbarVisibility.ShouldHide() && !reshowGuard_.ShouldBackOff(tickNow) && enforcePolicy_.CanEnforce(tickNow, reinterpret_cast<uintptr_t>(shell))) {
         EnforceAutoHide(tickNow);
         HideTaskbars();
@@ -752,7 +793,8 @@ void SystemChrome::Watch()
     // Explorer shows its taskbar again by itself now and then: hide it the
     // moment it does.
     DWORD pid = 0;
-    GetWindowThreadProcessId(ShellTaskbar(), &pid);
+    if (!g_appBarHost.load())
+        GetWindowThreadProcessId(ShellTaskbar(), &pid);
     if (!pid || pid == hookedPid_)
         return;
     if (hook_)

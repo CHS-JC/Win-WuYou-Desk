@@ -35,6 +35,7 @@
 #include "ui/desktop_gestures.h"
 #include "ui/desktop_widgets.h"
 #include "ui/ime_bubble.h"
+#include "ui/layout_panel.h"
 #include "ui/menu_bar.h"
 #include "ui/notifications.h"
 #include "ui/stage_host.h"
@@ -93,6 +94,7 @@ void OnImeSample(ImeWatcher::Sample& sample)
         return;
     ImeStatus status = sample.status;
     status.caps = status.upper = g_app.imeWatcher->CapsLock();
+    const DWORD before = g_app.imeWatch.State().layout;
     const bool changed = g_app.imeWatch.Update(sample.foreground, status);
     const ImeStatus& shown = g_app.imeWatch.State();
     if (shown.Empty())
@@ -102,7 +104,11 @@ void OnImeSample(ImeWatcher::Sample& sample)
     ForMenuBars([&](MenuBar& bar) { bar.SetIme(glyph); });
     if (changed) {
         Log(L"ime: %s (layout %08lX)", glyph.c_str(), shown.layout);
-        ShowImeBubble(sample.foreground, shown, sample.caret);
+        // Windows' own list of the layouts is Explorer's
+        const bool listed = shown.layout != before && g_app.explorer && g_app.explorer->Out() && g_app.layouts && !g_app.gamePause.paused &&
+                            g_app.layouts->Show(shown.layout, MonitorFromWindow(sample.foreground, MONITOR_DEFAULTTONEAREST));
+        if (!listed)
+            ShowImeBubble(sample.foreground, shown, sample.caret);
     }
 }
 
@@ -862,17 +868,27 @@ void HandleUsbMessage()
     g_app.notes->Post(std::move(notice));
 }
 
-// Explorer's memory, or its closing (explorerMode). It goes with its taskbar as Windows had it: what WuYou hid is
-// put back first, and hidden again when Explorer returns.
+void WatchExplorer()
+{
+    if (g_app.explorer && g_app.explorer->Soon())
+        SetTimer(g_app.host, kExplorerTimer, kSoonMs, nullptr);
+    else
+        KillTimer(g_app.host, kExplorerTimer);
+}
+
+// Explorer's memory, or its closing (explorerMode).
 void UpdateExplorer(bool rested)
 {
     // A game pauses WuYou, but not an Explorer on its way back.
-    if (!g_app.explorer || !g_app.shellReady || (g_app.gamePause.paused && !g_app.explorer->Returning()))
+    if (!g_app.explorer || !g_app.shellReady || (g_app.gamePause.paused && !g_app.explorer->Returning())) {
+        KillTimer(g_app.host, kExplorerTimer);
         return;
+    }
     if (g_app.explorer->Tick(rested, g_app.barOn.value_or(false)) && g_app.widgets)
         g_app.widgets->OnShellRestart(); // on our own desktop now
     if (g_app.explorer->ReadyToClose())
         g_app.explorer->Close([] { ApplyShellSettings(g_app.displaySettings); });
+    WatchExplorer();
 }
 
 bool HandleHostTimer(HWND h, WPARAM w)
@@ -912,6 +928,8 @@ bool HandleHostTimer(HWND h, WPARAM w)
         SyncGamePause(false, true);
         return true;
     }
+    if (w == kExplorerTimer)
+        return UpdateExplorer(false), true;
     if (w == kMessengerTimer) {
         KillTimer(h, kMessengerTimer);
         bool waiting = false;
@@ -1206,8 +1224,11 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
     case WM_EXPLORER_NEWS:
         if (g_app.explorer && g_app.explorer->OnNews(ExplorerNews(w), l)) {
             ApplyShellSettings(g_app.displaySettings);
+            if (g_app.chrome && !g_app.explorer->Out())
+                g_app.chrome->HideAgain();
             KeepStripsAgain();
         }
+        WatchExplorer();
         return true;
     case WM_WINDOWS_SETTINGS: {
         LaunchRequest request;
