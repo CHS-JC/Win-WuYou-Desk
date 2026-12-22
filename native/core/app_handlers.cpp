@@ -34,6 +34,7 @@
 #include "ui/ime_bubble.h"
 #include "ui/menu_bar.h"
 #include "ui/notifications.h"
+#include "ui/stage_host.h"
 #include "ui/window_overview.h"
 #include "ui/window_switcher.h"
 #include "ui/start_menu.h"

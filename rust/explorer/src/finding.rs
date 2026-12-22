@@ -133,18 +133,6 @@ pub(super) fn map_drive_dialog(h: HWND) -> bool {
     }
 }
 
-/// Asks the rust-search service of drive `d` (see plugins/rust-search): terms in, one path per line out.
-/// None = no service for that drive or no access (its pipe is admin-only unless started with --allow).
-pub(super) fn ask(d: char, q: &str) -> Option<String> {
-    use std::{fs::OpenOptions, io::{Read, Write}};
-    let mut p = OpenOptions::new().read(true).write(true).open(format!(r"\\.\pipe\rs-search-{d}")).ok()?;
-    p.write_all(q.as_bytes()).ok()?;
-    let (mut out, mut chunk) = (Vec::new(), [0u8; 1 << 16]);
-    // the server ends its reply by hanging up, which surfaces as a read error: treat any error as EOF
-    while let Ok(n @ 1..) = p.read(&mut chunk) { out.extend_from_slice(&chunk[..n]); }
-    Some(String::from_utf8_lossy(&out).into_owned())
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum SearchScope {
     Folder,
@@ -235,29 +223,24 @@ fn in_recycle_bin(path: &str) -> bool {
     path.split(['\\', '/']).any(|c| c.eq_ignore_ascii_case("$Recycle.Bin"))
 }
 
-fn query_pipes(drives: impl IntoIterator<Item = char>, q: &str) -> (Vec<Row>, String, bool) {
-    let mut rows = vec![];
-    let mut more = String::new();
-    let mut indexed = false;
-    // Ask the service to drop the Recycle Bin itself (one exclusion line after the query, common/src/search.rs `request`),
-    // so deleted files cannot fill its 100-row cut. A service from before exclusions returns nothing for such a request:
-    // ask the plain query then and filter here.
-    let request = format!("{q}\n\\$Recycle.Bin");
-    for d in drives {
-        let reply = match ask(d, &request) {
-            Some(r) if !r.trim().is_empty() => r,
-            Some(_) => match ask(d, q) { Some(r) => r, None => continue },
-            None => continue,
-        };
-        indexed = true;
-        for line in reply.lines() {
-            if line.starts_with("... ") { more = format!(", {}", line.trim_start_matches("... ")); continue; }
-            if in_recycle_bin(line) { continue; }
-            let m = fs::metadata(line).ok();
-            rows.push(row(line.to_string(), m.as_ref()));
-        }
+/// Rows shown of an answer; the title tells how many there are.
+const SEARCH_ROWS: usize = 1000;
+
+/// What AtriumSearch.exe knows of `q`: rows, how many there are in all, and whether it has read every drive yet.
+/// None: it does not run. Reads each hit's size and date, so not on the window's thread.
+fn ask_index(q: &str, within: Option<&str>, stale: impl Fn() -> bool) -> Option<(Vec<Row>, usize, bool)> {
+    let r = atrium_common::find::ask(q, within, Default::default(), SEARCH_ROWS)?;
+    let mut total = r.total;
+    let mut rows = Vec::with_capacity(r.hits.len());
+    for f in r.hits {
+        if stale() { return None; }
+        if in_recycle_bin(&f.path) { total = total.saturating_sub(1); continue; }
+        let m = fs::symlink_metadata(&f.path).ok();
+        let mut found = row(f.path, m.as_ref());
+        found.dir = f.dir;
+        rows.push(found);
     }
-    (rows, more, indexed)
+    Some((rows, total, r.complete))
 }
 
 static SEARCH_LIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -278,6 +261,7 @@ pub(super) struct SearchStep {
     pub done: bool,
     pub cut: bool,
     pub flipped: bool,
+    pub indexed: Option<(usize, bool)>, // answered by AtriumSearch: hits in all, every drive read
 }
 
 /// Builds a null-terminated UTF-16 `\*` search pattern for `FindFirstFileExW`, adding `\\?\` or `\\?\UNC\`
@@ -345,23 +329,36 @@ fn prepare_search_list(h: HWND, q: &str, rows: Vec<Row>, title: &str, live: bool
     details::refresh();
 }
 
-fn start_local_search(h: HWND, root: PathBuf, q: String, where_: String) {
+/// Looks for `q` in the background: AtriumSearch's answer when it knows all of the place asked for (`within`; None: every
+/// drive), else a walk through `root`. A question about every drive takes what is known so far.
+fn start_search(h: HWND, within: Option<String>, root: PathBuf, q: String, where_: String) {
     let title = search_title(&q, 0, &where_, "", true);
     prepare_search_list(h, &q, Vec::new(), &title, true);
     let era = wm::LISTING.current();
     let hw = h as isize;
     std::thread::spawn(move || {
         let send = |step: SearchStep| { let _ = wm::SEARCH.post(hw, step); };
+        let stale = || !wm::LISTING.is_live(era);
+        let answer = if within.as_deref().is_some_and(|d| drive_of(Path::new(d)).is_none()) { None } else { ask_index(&q, within.as_deref(), stale) };
+        if let Some((rows, total, all)) = answer.filter(|a| a.2 || within.is_none()) {
+            return send(SearchStep { era, q, where_, rows, done: true, cut: false, flipped: false, indexed: Some((total, all)) });
+        }
+        // every drive asked for and no index: the folder at hand is what can be searched in a reasonable time
+        let (root, where_) = match within {
+            Some(_) => (root, where_),
+            None if this_pc(&root) => (PathBuf::from(r"C:\"), " (C:)".to_string()),
+            None => (root, folder_where()),
+        };
         let (fallback, cut, flipped) = walk_local_search(
             &root,
             &q,
             2000,
             None,
-            || !wm::LISTING.is_live(era),
-            |rows| send(SearchStep { era, q: q.clone(), where_: where_.clone(), rows, done: false, cut: false, flipped: false }),
+            stale,
+            |rows| send(SearchStep { era, q: q.clone(), where_: where_.clone(), rows, done: false, cut: false, flipped: false, indexed: None }),
         );
         if wm::LISTING.is_live(era) {
-            send(SearchStep { era, q, where_, rows: fallback, done: true, cut, flipped });
+            send(SearchStep { era, q, where_, rows: fallback, done: true, cut, flipped, indexed: None });
         }
     });
 }
@@ -380,8 +377,11 @@ pub(super) fn on_search_step(h: HWND, step: SearchStep) {
     put(list, LVM_SETITEMCOUNT, n, LVSICF_NOSCROLL);
     if step.done {
         SEARCH_LIVE.store(false, Relaxed);
-        let more = local_search_note(&step.q, step.cut, step.flipped);
-        let title = search_title(&step.q, n, &step.where_, &more, false);
+        let (total, more) = match step.indexed {
+            Some((total, all)) => (total, index_note(n, total, all)),
+            None => (n, local_search_note(&step.q, step.cut, step.flipped)),
+        };
+        let title = search_title(&step.q, total, &step.where_, &more, false);
         unsafe {
             SetWindowTextW(h, w(&title).as_ptr());
             InvalidateRect(list, ptr::null(), 1);
@@ -392,39 +392,37 @@ pub(super) fn on_search_step(h: HWND, step: SearchStep) {
     }
 }
 
-/// Fills the list with search hits scoped to the current folder, current drive, or every drive.
-/// Indexed `rust-search` results appear immediately; folder and network-drive searches stream in
-/// the background using `FindFirstFileExW` without blocking the UI or cutting off slow shares.
+fn folder_where() -> String {
+    t!(" в этой папке", " in this folder", ja: "（このフォルダー内）", pt: " nesta pasta", zh: "（仅此文件夹）", es: " en esta carpeta", de: " in diesem Ordner", fr: " dans ce dossier", tr: "  bu klasörde", tw: "（僅此資料夾）", ko: " (이 폴더)", uk: " у цій теці").to_string()
+}
+
+/// Fills the list with search hits scoped to the current folder, current drive, or every drive: from AtriumSearch's
+/// index at once, or streaming in from a walk where it does not know the place (a network drive, a stick, not running).
 /// Never call with ST borrowed.
 pub(super) fn search(h: HWND, q: &str) {
     let dir = cur_dir();
-    let scope = effective_scope(ui::search_scope(), &dir);
-    let folder_where = || t!(" в этой папке", " in this folder", ja: "（このフォルダー内）", pt: " nesta pasta", zh: "（仅此文件夹）", es: " en esta carpeta", de: " in diesem Ordner", fr: " dans ce dossier", tr: "  bu klasörde", tw: "（僅此資料夾）", ko: " (이 폴더)", uk: " у цій теці").to_string();
-    match scope {
-        SearchScope::All => {
-            let (rows, more, indexed) = query_pipes('A'..='Z', q);
-            if indexed {
-                let title = search_title(q, rows.len(), "", &more, false);
-                prepare_search_list(h, q, rows, &title, false);
-            } else {
-                start_local_search(h, dir, q.to_string(), folder_where());
-            }
+    let q = q.to_string();
+    match (effective_scope(ui::search_scope(), &dir), drive_of(&dir)) {
+        (SearchScope::All, _) => start_search(h, None, dir, q, String::new()),
+        (SearchScope::Drive, Some(d)) => {
+            let where_ = tf!(" на диске {}:", " on {}:", ja: "（{}: 内）", pt: " em {}:", zh: "（{}: 中）", es: " en {}:", de: " auf {}:", fr: " sur {} :", tr: " ({}:)", tw: "（{}: 中）", ko: " ({}:)", uk: " на диску {}:", d);
+            let root = format!("{d}:\\");
+            start_search(h, Some(root.clone()), PathBuf::from(root), q, where_);
         }
-        SearchScope::Drive => match drive_of(&dir) {
-            Some(d) => {
-                let where_ = tf!(" на диске {}:", " on {}:", ja: "（{}: 内）", pt: " em {}:", zh: "（{}: 中）", es: " en {}:", de: " auf {}:", fr: " sur {} :", tr: " ({}:)", tw: "（{}: 中）", ko: " ({}:)", uk: " на диску {}:", d);
-                let (rows, more, indexed) = query_pipes([d], q);
-                if indexed {
-                    let title = search_title(q, rows.len(), &where_, &more, false);
-                    prepare_search_list(h, q, rows, &title, false);
-                } else {
-                    start_local_search(h, PathBuf::from(format!("{d}:\\")), q.to_string(), where_);
-                }
-            }
-            None => start_local_search(h, dir, q.to_string(), folder_where()),
-        },
-        SearchScope::Folder => start_local_search(h, dir, q.to_string(), folder_where()),
+        _ => start_search(h, Some(dir.to_string_lossy().into_owned()), dir, q, folder_where()),
     }
+}
+
+fn index_note(shown: usize, total: usize, all: bool) -> String {
+    let mut more = if total > shown {
+        tf!(", показаны первые {}", ", the first {} shown", ja: "、先頭の {} 件を表示", pt: ", os primeiros {} exibidos", zh: "，显示前 {} 个", es: ", se muestran los primeros {}", de: ", die ersten {} angezeigt", fr: ", les {} premiers affichés", tr: ", ilk {} gösteriliyor", tw: "，顯示前 {} 個", ko: ", 처음 {}개 표시", uk: ", показано перші {}", shown)
+    } else {
+        String::new()
+    };
+    if !all {
+        more += t!(", диски ещё читаются", ", still reading the drives", ja: "、ドライブを読み取り中", pt: ", ainda lendo as unidades", zh: "，仍在读取驱动器", es: ", aún se leen las unidades", de: ", Laufwerke werden noch eingelesen", fr: ", lecture des lecteurs en cours", tr: ", sürücüler hâlâ okunuyor", tw: "，仍在讀取磁碟機", ko: ", 드라이브 읽는 중", uk: ", диски ще читаються");
+    }
+    more
 }
 
 fn local_search_note(q: &str, cut: bool, flipped: bool) -> String {
