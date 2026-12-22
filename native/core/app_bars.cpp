@@ -145,6 +145,8 @@ void ApplyDesktopIcons(const Settings& s, const std::vector<DisplayInfo>& displa
             blocked.push_back(BarFootprint(ParseBarEdge(s.barEdge), d.bounds, float(dpi) / 96.f, s.height, s.margin, s.autoWidth, s.width));
         }
     }
+    if (g_app.explorer)
+        g_app.explorer->KeepClear(blocked);
     if (blocked.empty() && !g_app.desktopIcons)
         return;
     if (!g_app.desktopIcons)

@@ -161,7 +161,7 @@
 | `filesExplorer` | bool | | true | WuYou 自己打开文件夹时（Win+E、栏上的文件资源管理器、文件夹堆叠、菜单栏、开始菜单）用 `WuYouFiles.exe`（`rust/explorer`）；关闭或文件不存在时用 Windows 的文件资源管理器 |
 | `filesDefault` | bool | | false | 桌面和其他程序打开的文件夹、磁盘也用它。只写当前用户的 `HKCU\Software\Classes\{Directory,Drive}\shell\open`，且为易失性键：关闭此项、退出 WuYou 时删除，注销后 Windows 自动忘记；已有其他文件管理器的设置时不动。需要打开 `filesExplorer` |
 | `taskManager` | bool | | true | Ctrl+Shift+Esc 和 WuYou 的菜单打开 `WuYouTasks.exe`（`rust/taskmanager`）；关闭或文件不存在时打开 Windows 的任务管理器 |
-| `explorerMode` | enum | `normal` / `light` / `off` | light | WuYou 运行期间如何处理 Windows 资源管理器：`normal` 不处理；`light` 在输入停下时让它交还近期未用的内存；`off`（实验性）通过重启管理器请它退出，改回、退出 WuYou 或崩溃后由守护进程重新启动。未知值按 light 处理 |
+| `explorerMode` | enum | `normal` / `light` / `off` | light | WuYou 运行期间如何处理 Windows 资源管理器：`normal` 不处理；`light` 在输入停下时让它交还近期未用的内存；`off`（实验性）通过重启管理器请它退出，期间由 `WuYouFiles.exe --desktop` 显示桌面、由系统自带的 `ShellAppRuntime.exe` 支撑商店应用，改回、退出 WuYou 或崩溃后由守护进程重新启动。未知值按 light 处理 |
 | `startOnLogin` | bool | | true | 当前用户开机自启。正式安装每次启动时，若此值为开且未在任务管理器“启动应用”里被关闭，会按 `startupMode` 同步开机项并移除本安装的另一种模式旧项；关闭此项或卸载时同时移除本安装的登录任务与 Run 项，不触碰其他安装位置的开机项；开发构建不修改开机项 |
 | `startupMode` | string | `run` / `task` | `run` | 开机自启方式：`run` 写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 `WuYou` 项（默认，并检查 `StartupApproved\Run\WuYou`）；`task` 创建当前用户的标准权限计划任务 `WuYou Startup-<SID>`（同样不触发 UAC 弹窗） |
 | `autoUpdate` | bool | | true | 启动或运行时自动检查新版本并准备更新 |

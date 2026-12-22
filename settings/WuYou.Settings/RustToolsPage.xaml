@@ -114,7 +114,7 @@
                         <TextBlock Style="{StaticResource RowNoteStyle}"
                                    Text="Saves memory: Explorer keeps running, but gives back the memory it has not used lately each time you pause, and other apps come first. Everything keeps working." />
                         <TextBlock Style="{StaticResource RowNoteStyle}"
-                                   Text="Closed (experimental): Explorer is asked to close about a minute and a half after you sign in, once no folder window is open, and all its memory is free. Until it is back there are no desktop icons, no Windows notifications, no volume and network flyouts and no Snap layouts, and Settings and Store apps may not open." />
+                                   Text="Closed (experimental): Explorer is asked to close about a minute and a half after you sign in, once no folder window is open, and its memory is free. WuYou shows your desktop with its icons and wallpaper meanwhile, and starts what Settings and Store apps need. Until Explorer is back there are no Windows notifications, no volume and network flyouts and no Snap layouts." />
                     </StackPanel>
                 </StackPanel>
             </Border>

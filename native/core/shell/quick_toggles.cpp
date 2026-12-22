@@ -494,7 +494,9 @@ constexpr WPARAM kToggleDesktopIcons = 0x7402; // the view's “Show desktop ico
 std::optional<bool> ReadDesktopIconsHidden()
 {
     const HWND view = DesktopView();
-    const HWND icons = view ? FindWindowExW(view, nullptr, L"SysListView32", nullptr) : nullptr;
+    HWND icons = view ? FindWindowExW(view, nullptr, L"SysListView32", nullptr) : nullptr;
+    if (!icons && view) // our own desktop has them beside the view (rust/explorer)
+        icons = FindWindowExW(GetParent(view), nullptr, L"SysListView32", nullptr);
     if (!icons)
         return std::nullopt;
     return !IsWindowVisible(icons);

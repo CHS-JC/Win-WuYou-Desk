@@ -2,13 +2,13 @@
 
 #include "log.h"
 #include "settings.h"
+#include "shell/desktop_icons.h"
 #include "shell/process_integrity.h"
 #include "shell/shell_taskbar.h"
 #include "win32_path.h"
 
 #include <psapi.h>
 #include <restartmanager.h>
-#include <userenv.h>
 #include <winrt/base.h>
 
 namespace wuyou {
@@ -19,22 +19,41 @@ constexpr DWORD kCloseMs = 15000; // to be gone, once the Restart Manager has as
 constexpr DWORD kNoSession = ~0u;
 constexpr DWORD kStayMs = 3000;   // and to stay away: Windows starts its shell again if that ends in an error
 
-DWORD ExplorerPid()
-{
-    DWORD pid = 0;
-    if (HWND desktop = GetShellWindow())
-        GetWindowThreadProcessId(desktop, &pid);
-    return pid;
-}
-
 std::wstring ExplorerPath()
 {
     wchar_t windows[MAX_PATH] = {};
     return GetWindowsDirectoryW(windows, MAX_PATH) ? std::wstring(windows) + L"\\explorer.exe" : std::wstring{};
 }
 
-// The shell is Explorer: a replacement (another shell the user chose) is none of WuYou's business.
-bool ShellIsExplorer(DWORD pid) { return pid && _wcsicmp(ProcessImagePath(pid).c_str(), ExplorerPath().c_str()) == 0; }
+bool IsExplorer(DWORD pid) { return pid && _wcsicmp(ProcessImagePath(pid).c_str(), ExplorerPath().c_str()) == 0; }
+
+DWORD ExplorerOf(HWND window)
+{
+    DWORD pid = 0;
+    return window && GetWindowThreadProcessId(window, &pid) && IsExplorer(pid) ? pid : 0;
+}
+
+// The shell's process, if that is Explorer: a replacement (another shell the user chose) is none of WuYou's business,
+// and the Store apps' stand-in no Explorer.
+DWORD ExplorerPid() { return ExplorerOf(GetShellWindow()); }
+
+bool ExplorerHasTaskbar()
+{
+    for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, L"Shell_TrayWnd", nullptr)) != nullptr;)
+        if (ExplorerOf(w))
+            return true;
+    return false;
+}
+
+// Where the icons are, for our desktop. On a thread of its own: Explorer is asked, and it may take its time.
+void NoteIcons()
+{
+    const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    if (!NoteDesktopIcons(ExplorerIconsPath()))
+        Log(L"explorer: where its icons are could not be read; our desktop keeps what it knows");
+    if (SUCCEEDED(co))
+        CoUninitialize();
+}
 
 std::wstring MarkPath()
 {
@@ -94,13 +113,14 @@ DWORD AskToClose(DWORD pid, HANDLE process, std::atomic<DWORD>& running)
 bool CloseExplorer(HANDLE stop, std::atomic<DWORD>& running)
 {
     const DWORD pid = ExplorerPid();
-    if (!ShellIsExplorer(pid)) {
+    if (!pid) {
         Log(L"explorer: the shell is not Explorer; left alone");
         return false;
     }
     const winrt::handle process{OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)};
     if (!process)
         return false;
+    NoteIcons();
     // Before asking: a crash from here on is put right by the guard.
     if (const std::wstring mark = MarkPath(); mark.empty() || !WriteTextFile(mark, std::to_wstring(pid)))
         return false;
@@ -138,21 +158,13 @@ void StartExplorerIfLeftOut(DWORD patience)
             return;
         }
     }
+    // Beside another shell it would only open a folder, and never take the desktop.
+    if (!EndStandIns())
+        Log(L"explorer: another shell is there as it starts");
     DeleteFileW(mark.c_str());
-    const std::wstring path = ExplorerPath();
-    // The user's own environment, not WuYou's: every app started from the desktop later inherits it.
-    winrt::handle token;
-    void* environment = nullptr;
-    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, token.put()))
-        CreateEnvironmentBlock(&environment, token.get(), FALSE);
-    STARTUPINFOW si{sizeof(si)};
     PROCESS_INFORMATION pi{};
-    const BOOL started = CreateProcessW(path.c_str(), nullptr, nullptr, nullptr, FALSE, CREATE_UNICODE_ENVIRONMENT, environment, nullptr, &si, &pi);
-    const DWORD error = started ? 0 : GetLastError();
-    if (environment)
-        DestroyEnvironmentBlock(environment);
-    if (!started) {
-        Log(L"explorer: could not be started again (%lu)", error);
+    if (!StartWithUserEnvironment(ExplorerPath(), {}, 0, {}, pi)) {
+        Log(L"explorer: could not be started again (%lu)", GetLastError());
         return;
     }
     CloseHandle(pi.hThread), CloseHandle(pi.hProcess);
@@ -175,8 +187,10 @@ void ExplorerRest::SetMode(ExplorerMode mode)
     tried_ = trimmed_ = false;
     if (mode == ExplorerMode::Off && IsElevatedProcess())
         Log(L"explorer: WuYou runs as administrator and starts apps without those rights through Explorer; it stays");
-    if (mode != ExplorerMode::Off && state_ == ExplorerState::Out)
+    if (mode != ExplorerMode::Off && state_ == ExplorerState::Out) {
+        standIn_.Stop();
         StartExplorerIfLeftOut();
+    }
     if (mode == ExplorerMode::Normal && lowered_) {
         if (const winrt::handle process{OpenProcess(PROCESS_SET_INFORMATION, FALSE, lowered_)}; process && lowered_ == ExplorerPid())
             SetMemoryPriority(process.get(), MEMORY_PRIORITY_NORMAL);
@@ -184,17 +198,18 @@ void ExplorerRest::SetMode(ExplorerMode mode)
     }
 }
 
-void ExplorerRest::Tick(bool rested)
+bool ExplorerRest::Tick(bool rested)
 {
     if (mode_ != ExplorerMode::Normal && state_ == ExplorerState::In && (rested || !trimmed_) && ShellTaskbarAgeMs() >= kExplorerSettledMs)
         Trim();
+    return standIn_.Tick();
 }
 
 void ExplorerRest::Trim()
 {
     trimmed_ = true;
     const DWORD pid = ExplorerPid();
-    if (!ShellIsExplorer(pid))
+    if (!pid)
         return;
     const winrt::handle process{OpenProcess(PROCESS_SET_QUOTA | PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)};
     if (!process)
@@ -241,13 +256,16 @@ void ExplorerRest::Closed(bool ok)
     lowered_ = 0;
     Log(L"explorer: closed; WuYou starts it again when it quits");
     if (mode_ != ExplorerMode::Off)
-        StartExplorerIfLeftOut(); // the setting changed meanwhile
+        return StartExplorerIfLeftOut(); // the setting changed meanwhile
+    standIn_.Start(notify_);
 }
 
 bool ExplorerRest::CameBack()
 {
-    if (state_ != ExplorerState::Out || !ExplorerPid())
+    // Its taskbar may be there a moment before its desktop is.
+    if (state_ != ExplorerState::Out || (!ExplorerPid() && !ExplorerHasTaskbar()))
         return false;
+    standIn_.Stop(true);
     state_ = ExplorerState::In;
     trimmed_ = false;
     DeleteFileW(MarkPath().c_str());
@@ -262,6 +280,7 @@ void ExplorerRest::RestoreForExit()
             RmCancelCurrentTask(session);
         worker_.join();
     }
+    standIn_.Stop();
     if (state_ != ExplorerState::In)
         StartExplorerIfLeftOut(kStayMs);
     state_ = ExplorerState::In;

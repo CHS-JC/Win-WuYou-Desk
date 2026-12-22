@@ -868,7 +868,8 @@ void UpdateExplorer(bool rested)
 {
     if (!g_app.explorer || !g_app.shellReady || g_app.gamePause.paused)
         return;
-    g_app.explorer->Tick(rested);
+    if (g_app.explorer->Tick(rested) && g_app.widgets)
+        g_app.widgets->OnShellRestart(); // on our own desktop now
     if (!g_app.explorer->ShouldClose())
         return;
     Log(L"explorer: asked to close (explorerMode off)");
@@ -1127,6 +1128,15 @@ void ShellIsReady(const wchar_t* why)
     ApplyShellSettings(g_app.displaySettings);
 }
 
+// Who keeps the strips of the screen (Explorer, or WuYou itself while it is closed) knows none of before.
+void KeepStripsAgain()
+{
+    ForBars([](Bar& bar) { bar.OnTaskbarCreated(); });
+    ForMenuBars([](MenuBar& bar) { bar.OnTaskbarCreated(); });
+    if (g_app.stage)
+        g_app.stage->OnTaskbarCreated();
+}
+
 void HandleTaskbarCreated()
 {
     ShellIsReady(L"its taskbar is up");
@@ -1144,10 +1154,7 @@ void HandleTaskbarCreated()
         g_app.chrome->OnShellRestart();
     if (g_app.widgets)
         g_app.widgets->OnShellRestart();
-    ForBars([](Bar& bar) { bar.OnTaskbarCreated(); });
-    ForMenuBars([](MenuBar& bar) { bar.OnTaskbarCreated(); });
-    if (g_app.stage)
-        g_app.stage->OnTaskbarCreated();
+    KeepStripsAgain();
 }
 
 bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& result)
@@ -1202,6 +1209,8 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
     case WM_EXPLORER_CLOSED:
         g_app.explorer->Closed(w != 0);
         ApplyShellSettings(g_app.displaySettings);
+        if (g_app.explorer->Out())
+            KeepStripsAgain(); // Explorer kept them until now
         return true;
     case WM_JUMP_LIST_READY: HandleAppMenuJumpListReady(l); return true;
     default: return false;

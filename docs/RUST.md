@@ -36,6 +36,21 @@ give back memory it has not used lately whenever input rests, `off` (experimenta
 It is never killed and no Windows setting is written; it is started again when the setting changes, when WuYou quits and, after
 a crash, by the guard process.
 
+While it is closed, `native/core/shell/shell_stand_in.h` puts three things in its place, all of them gone before it starts again:
+
+- **The desktop**: `WuYouFiles.exe --desktop <process id of WuYou>`. A window of the class `Progman` titled `WuYou desktop` with
+  the icons, the wallpaper of each display and the menu. It ends with that process, or when asked by the registered message
+  `WuYou.Desktop.Quit`; a copy still running finishes without a window. WuYou starts it again if it ends by itself, four starts at most.
+  In `%LOCALAPPDATA%\WuYou\files` lie `desktop-explorer.txt` (where Explorer had the icons, noted as it closes),
+  `desktop-icons.txt` (where they are here) and `desktop-clear.txt` (where the bar comes up). Explorer's own arrangement is only read.
+- **Store apps**: Windows' `ShellAppRuntime.exe`, which offers them the services of a shell. It is in a job that ends with WuYou, for
+  Explorer takes the desktop only where no other shell is. The one thing written is Explorer's note that this session's startup apps
+  have run (`SessionInfo\<session>\RunStuffHasBeenRun`, volatile, normally there already), or they would start twice.
+- **The edges of the screen**: Explorer keeps them free for bars otherwise. `native/core/shell/own_app_bars.h` answers WuYou's own
+  bars and sets the work area, which Windows does not keep beyond the session. Bars of other programs get no place meanwhile.
+
+By hand: `WuYouFiles.exe --desktop` beside a running Explorer lies over its desktop; `Alt+F4` does not close it, Task Manager does.
+
 ## The search
 
 - No service, no administrator rights. It reads the folders as the user does, so it finds what the user may see, and

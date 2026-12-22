@@ -10,13 +10,21 @@
 
 namespace wuyou {
 
+// WuYou's window that stands for the taskbar while WuYou keeps the app bars itself (own_app_bars.h): Explorer is closed.
+inline std::atomic<HWND> g_appBarHost{nullptr};
+bool AnswerAppBar(DWORD message, APPBARDATA& abd, UINT_PTR& out);
+
+// Explorer's desktop, or whatever shell the user runs. None while Explorer is closed: the shell window is then the Store
+// apps' stand-in's (shell_stand_in.h), which has no taskbar, no folder windows and starts nothing for others.
+inline HWND ShellDesktop() { return g_appBarHost.load(std::memory_order_acquire) ? nullptr : GetShellWindow(); }
+
 // The Shell_TrayWnd of the shell's process (the desktop's), else the first one of
 // another process than `skip` (default: this one). No allocation: the crash
 // handler and the guard use it.
 inline HWND ShellTaskbar(DWORD skip = GetCurrentProcessId())
 {
     DWORD shell = 0;
-    if (HWND desktop = GetShellWindow())
+    if (HWND desktop = ShellDesktop())
         GetWindowThreadProcessId(desktop, &shell);
     HWND other = nullptr;
     for (HWND h = nullptr; (h = FindWindowExW(nullptr, h, L"Shell_TrayWnd", nullptr)) != nullptr;) {
@@ -35,7 +43,7 @@ inline HWND ShellTaskbar(DWORD skip = GetCurrentProcessId())
 inline ULONGLONG ShellTaskbarAgeMs()
 {
     DWORD shell = 0, pid = 0;
-    if (HWND desktop = GetShellWindow())
+    if (HWND desktop = ShellDesktop())
         GetWindowThreadProcessId(desktop, &shell);
     if (HWND tray = shell ? ShellTaskbar() : nullptr)
         GetWindowThreadProcessId(tray, &pid);
@@ -141,6 +149,8 @@ inline void ClearTaskbar(HWND w)
 // whether TrayHost is first or not). Other AppBar calls step TrayHost behind Explorer's taskbar when first.
 inline bool TryAppBarMessage(DWORD message, APPBARDATA& abd, UINT_PTR& out, UINT timeoutMs = 1500, UINT sendFlags = SMTO_ABORTIFHUNG, bool honorCooldown = true)
 {
+    if (g_appBarHost.load(std::memory_order_acquire))
+        return AnswerAppBar(message, abd, out);
     HWND shell = ShellTaskbar();
     if (message != ABM_GETSTATE && message != ABM_SETSTATE) {
         if (!ShellResponsive(shell, timeoutMs < 500u ? timeoutMs : 500u, honorCooldown && message != ABM_REMOVE))

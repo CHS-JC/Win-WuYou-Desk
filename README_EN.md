@@ -136,7 +136,7 @@ Windows Explorer runs even when no folder is open, because it draws the desktop 
 | --- | --- |
 | **As usual** | Explorer runs as always. |
 | **Saves memory** (chosen at first) | It keeps running but gives back the memory it does not need each time you pause. Everything works as before. |
-| **Closed** (experimental) | WuYou asks it to close, and all its memory is free. Until it is back there are no desktop icons, no Windows notifications and no Snap layouts, and some Store apps do not open. |
+| **Closed** (experimental) | WuYou asks it to close, and its memory is free. WuYou shows your desktop with its icons and wallpaper itself meanwhile, and starts what Store apps need. Until it is back there are no Windows notifications, no volume and network flyouts and no Snap layouts. |
 
 It comes back as soon as you choose another option or quit WuYou, at the latest when you next sign in.
 

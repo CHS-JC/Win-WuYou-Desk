@@ -167,6 +167,15 @@ fn work_area(m: RECT, (vx, vy): (i32, i32)) -> RECT {
     RECT { left: r.left - vx, top: r.top - vy, right: r.right - vx, bottom: r.bottom - vy }
 }
 
+/// Where WuYou's bar comes up over the desktop ("left, top, right, bottom" on the screen, one a line), relative to `o`.
+fn strips(text: &str, o: (i32, i32)) -> Vec<RECT> {
+    text.lines().filter_map(|l| {
+        let n: Vec<i32> = l.split('\t').map_while(|v| v.trim().parse().ok()).collect();
+        let [left, top, right, bottom] = n[..] else { return None };
+        Some(RECT { left: left - o.0, top: top - o.1, right: right - o.0, bottom: bottom - o.1 })
+    }).collect()
+}
+
 /// The icon grid: cell size, and the cells that lie wholly on a monitor, in the order new icons take them.
 struct Grid { cx: i32, cy: i32, cells: Vec<(i32, i32)> }
 
@@ -184,7 +193,15 @@ impl Grid {
             let w = work_area(*m, (vx, vy));
             (w.left - o.0, w.top - o.1, w.right - o.0, w.bottom - o.1)
         }));
-        Grid::new(cx, cy, &areas)
+        let mut g = Grid::new(cx, cy, &areas);
+        g.keep_clear(&strips(&fs::read_to_string(setting_file("desktop-clear.txt")).unwrap_or_default(), (vx + o.0, vy + o.1)));
+        g
+    }
+    /// Without the cells that touch one of `strips`, unless none were left.
+    fn keep_clear(&mut self, strips: &[RECT]) {
+        let (cx, cy) = (self.cx, self.cy);
+        let clear = |&(c, r): &(i32, i32)| !strips.iter().any(|s| c * cx < s.right && s.left < (c + 1) * cx && r * cy < s.bottom && s.top < (r + 1) * cy);
+        if self.cells.iter().any(clear) { self.cells.retain(clear); }
     }
     /// `areas`: (left, top, right, bottom), the primary one first.
     fn new(cx: i32, cy: i32, areas: &[(i32, i32, i32, i32)]) -> Grid {
@@ -661,7 +678,7 @@ pub unsafe extern "system" fn workerw_proc(h: HWND, m: u32, wp: WPARAM, lp: LPAR
 
 #[cfg(test)]
 mod tests {
-    use super::Grid;
+    use super::{Grid, strips};
     use std::collections::HashSet;
 
     #[test]
@@ -699,6 +716,18 @@ mod tests {
         let moved = first.replace("1\t2\t", "3\t0\t"); // and then in Explorer
         assert!(super::merge_explorer(&moved, &first, &mut mine, dir, (80, 100)));
         assert_eq!(mine["a.txt"], (240, 0));
+    }
+
+    #[test]
+    fn cells_under_the_bar_stay_free() {
+        let mut g = Grid::new(100, 100, &[(0, 0, 400, 300)]);
+        let bar = strips("110\t230\t290\t300\nnothing\n1\t2\n", (10, 0));
+        assert_eq!(bar.len(), 1);
+        g.keep_clear(&bar);
+        assert!(!g.cells.contains(&(1, 2)) && !g.cells.contains(&(2, 2)) && g.cells.contains(&(0, 2)) && g.cells.contains(&(3, 2)));
+        assert_eq!(g.cells.len(), 10);
+        g.keep_clear(&strips("0\t0\t900\t900", (0, 0)));
+        assert_eq!(g.cells.len(), 10, "a bar over everything leaves the icons where they are");
     }
 
     #[test]

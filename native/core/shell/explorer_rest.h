@@ -4,10 +4,13 @@
 //   light   it runs, but gives back the memory it has not touched lately each time input rests, and Windows takes its
 //           pages before those of the apps in use (as WuYou's own processes, memory_trim.h)
 //   off     asked to close while WuYou runs, by the Restart Manager, Windows' own way for installers: no process is
-//           killed and no setting of Windows is written, so signing in again brings it back in any case
+//           killed and no setting of Windows is written, so signing in again brings it back in any case. Meanwhile
+//           there is a desktop of our own, and what Store apps need (shell_stand_in.h)
 // It is started again when the setting changes, when WuYou quits and, should WuYou crash, by its guard process
 // (StartExplorerIfLeftOut); explorer.off in WuYou's folder says that it is WuYou that closed it.
 #pragma once
+
+#include "shell/shell_stand_in.h"
 
 #include <windows.h>
 
@@ -16,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 namespace wuyou {
 
@@ -47,8 +51,9 @@ public:
     ExplorerRest& operator=(const ExplorerRest&) = delete;
 
     void SetMode(ExplorerMode mode);
-    // On the status timer. `rested`: input has rested for a while (RestedForTrim).
-    void Tick(bool rested);
+    // On the status timer. `rested`: input has rested for a while (RestedForTrim). True once a desktop of our own has
+    // come: windows that lie on the desktop take their places again.
+    bool Tick(bool rested);
     bool ShouldClose() const; // not while a folder is open or a copy runs: those are Explorer's
     // In the background; the message follows. `before` runs once Out() holds: it puts the taskbar back as Windows had
     // it, for Explorer keeps what it has as it closes.
@@ -59,6 +64,8 @@ public:
     // Closing or closed by WuYou: nothing of Windows' taskbar is to be hidden meanwhile.
     bool Out() const { return state_ != ExplorerState::In; }
     void RestoreForExit();
+    // Strips of the screen our own desktop leaves free of icons.
+    void KeepClear(const std::vector<RECT>& strips) { standIn_.KeepClear(strips); }
 
 private:
     void Trim();
@@ -71,6 +78,7 @@ private:
     HANDLE stop_ = nullptr;                // WuYou quits while Explorer is being asked
     std::atomic<DWORD> session_{~0u};      // the Restart Manager's, while it asks
     std::thread worker_;
+    ShellStandIn standIn_;                 // while it is out
 };
 
 // Explorer started, if WuYou closed it and it is still out (a run that ended unasked). Not while Windows shuts down.

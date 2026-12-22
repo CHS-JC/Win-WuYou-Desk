@@ -136,7 +136,7 @@ Der Windows-Explorer läuft auch ohne offenen Ordner, denn er zeichnet den Deskt
 | --- | --- |
 | **As usual** | Der Explorer läuft wie immer. |
 | **Saves memory** (anfangs gewählt) | Er läuft weiter, gibt aber in jeder Pause den Speicher ab, den er gerade nicht braucht. Alles funktioniert wie gewohnt. |
-| **Closed** (experimentell) | WuYou bittet ihn, sich zu beenden, und sein ganzer Speicher wird frei. Bis er zurück ist, fehlen Desktopsymbole, Windows-Benachrichtigungen und Snap-Layouts, und manche Store-Apps öffnen sich nicht. |
+| **Closed** (experimentell) | WuYou bittet ihn, sich zu beenden, und sein Speicher wird frei. Solange zeigt WuYou deinen Desktop mit Symbolen und Hintergrundbild selbst und startet, was Store-Apps brauchen. Bis er zurück ist, fehlen Windows-Benachrichtigungen, die Fenster für Lautstärke und Netzwerk und die Snap-Layouts. |
 
 Er kommt zurück, sobald du eine andere Möglichkeit wählst oder WuYou beendest, spätestens beim nächsten Anmelden.
 

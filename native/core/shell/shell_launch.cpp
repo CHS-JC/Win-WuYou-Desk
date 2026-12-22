@@ -169,7 +169,7 @@ LaunchResult LaunchViaExplorerToken(const LaunchRequest& request)
     if (request.target.empty() || request.kind != LaunchTargetKind::Executable || !request.verb.empty())
         return LaunchResult{LaunchOutcome::Failed, ERROR_INVALID_PARAMETER, nullptr};
 
-    const HWND shellWindow = GetShellWindow();
+    const HWND shellWindow = ShellDesktop();
     DWORD shellPid = 0;
     if (shellWindow)
         GetWindowThreadProcessId(shellWindow, &shellPid);
@@ -224,7 +224,7 @@ LaunchResult ExecuteExplorerComDispatch(const LaunchRequest& request, bool requi
 {
     if (shellExecuteInvoked)
         *shellExecuteInvoked = false;
-    const HWND shellWindow = GetShellWindow();
+    const HWND shellWindow = ShellDesktop();
     if (!shellWindow)
         return LaunchResult{LaunchOutcome::Failed, ERROR_SERVICE_NOT_ACTIVE, nullptr};
     if (IsHungAppWindow(shellWindow) || !ShellResponsive(shellWindow, 300, true))

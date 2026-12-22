@@ -202,6 +202,7 @@
 
 - `WuYouTasks.exe`：来自 WinRust 的任务管理器（`taskManager`）。
 - 设置里新增“Rust 工具”页：每个工具的开关、开与关的效果、当前占用的内存，以及 Windows 资源管理器的处理方式（`explorerMode`）。
+- 资源管理器“关闭”期间：来自 WinRust 的桌面（图标、壁纸、右键菜单，`WuYouFiles.exe --desktop`），用系统自带的 `ShellAppRuntime.exe` 支撑商店应用，WuYou 的栏自己保留屏幕边缘；资源管理器回来之前全部收回。
 
 ---
 

@@ -116,6 +116,8 @@ add_library(wuyou_core_lib STATIC
     shell/files_program.cpp
     shell/tasks_program.cpp
     shell/explorer_rest.cpp
+    shell/own_app_bars.cpp
+    shell/shell_stand_in.cpp
     shell/desktop_icons.cpp
     shell/desktop_shelf.cpp
     shell/wechat_source.cpp
