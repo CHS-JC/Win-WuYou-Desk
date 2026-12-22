@@ -1,0 +1,100 @@
+//! AtriumSearch.exe: knows the name of every file on the PC's own drives and answers at once.
+//!
+//! No service, no administrator rights, nothing registered: Atrium starts it and it ends with Atrium (`--parent PID`). It
+//! reads the drives as the user does, so it finds what the user may see. Its files: `%LOCALAPPDATA%\Atrium\search`.
+//! `AtriumSearch.exe --find words` asks the running one and prints the answer.
+#![windows_subsystem = "windows"]
+#![allow(clippy::collapsible_if)]
+mod index;
+mod serve;
+mod volume;
+
+use std::{collections::HashMap, path::PathBuf, sync::{Arc, RwLock, atomic::Ordering::SeqCst}, time::{Duration, Instant}};
+use windows_sys::Win32::{Storage::FileSystem::GetLogicalDrives, System::{Console::{ATTACH_PARENT_PROCESS, AttachConsole}, Memory::SetProcessWorkingSetSizeEx, Threading::*}};
+use volume::Volume;
+
+pub type Drives = Arc<RwLock<Vec<Arc<Volume>>>>;
+
+fn data_dir() -> PathBuf { atrium_common::atrium_dir().join("search") }
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "--find") { return find(&args[1..].join(" ")); }
+    let parent = args.iter().position(|a| a == "--parent").and_then(|i| args.get(i + 1)?.parse().ok());
+    let drives: Drives = Default::default();
+    let Some(first) = serve::claim() else { return }; // another one runs already
+    let dir = data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    if let Some(pid) = parent { end_with(pid, drives.clone(), dir.clone()); }
+    {
+        let drives = drives.clone();
+        std::thread::spawn(move || serve::run(first, drives));
+    }
+    let mut saved: HashMap<char, u64> = HashMap::new();
+    let mut last_save = Instant::now();
+    loop {
+        let mask = unsafe { GetLogicalDrives() };
+        drives.write().unwrap().retain(|v| !v.gone.load(SeqCst) && mask & (1 << (v.letter as u8 - b'A')) != 0 || { v.gone.store(true, SeqCst); false });
+        let known: Vec<char> = drives.read().unwrap().iter().map(|v| v.letter).collect();
+        for c in (0..26u8).filter(|i| mask & (1 << i) != 0).map(|i| (b'A' + i) as char).filter(|c| !known.contains(c)) {
+            if let Some(serial) = volume::indexable(c) { start(&drives, c, serial, &dir); }
+        }
+        if last_save.elapsed() > Duration::from_secs(600) {
+            last_save = Instant::now();
+            save(&drives, &dir, &mut saved);
+        }
+        serve::rest_when_idle();
+        std::thread::sleep(Duration::from_secs(5));
+    }
+}
+
+fn start(drives: &Drives, letter: char, serial: u64, dir: &std::path::Path) {
+    let v = Arc::new(Volume::new(letter, serial, dir));
+    drives.write().unwrap().push(v.clone());
+    let (a, b, c, dir) = (v.clone(), v.clone(), v, dir.to_path_buf());
+    std::thread::spawn(move || a.watch());
+    std::thread::spawn(move || b.apply());
+    std::thread::spawn(move || {
+        let known = c.complete.load(SeqCst);
+        // what is known answers already; the look for changes made while nothing watched can wait until the PC has started
+        if known { std::thread::sleep(Duration::from_secs(45)); }
+        let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8);
+        c.rescan(if known { 2 } else { threads }, known);
+        let _ = c.save(&dir);
+        serve::rest();
+    });
+}
+
+fn save(drives: &Drives, dir: &std::path::Path, saved: &mut HashMap<char, u64>) {
+    for v in drives.read().unwrap().iter() {
+        let now = v.changes.load(SeqCst);
+        if saved.get(&v.letter) != Some(&now) && v.save(dir).is_ok() { saved.insert(v.letter, now); }
+    }
+}
+
+fn end_with(pid: u32, drives: Drives, dir: PathBuf) {
+    std::thread::spawn(move || unsafe {
+        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if !h.is_null() { WaitForSingleObject(h, INFINITE); }
+        save(&drives, &dir, &mut HashMap::new());
+        std::process::exit(0);
+    });
+}
+
+/// Gives the pages nobody touches back to Windows; they come back by themselves with the next question.
+pub fn trim() {
+    unsafe { SetProcessWorkingSetSizeEx(GetCurrentProcess(), usize::MAX, usize::MAX, 0) };
+}
+
+fn find(words: &str) {
+    unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    let t = Instant::now();
+    match atrium_common::find::ask(words, None, Default::default(), 50) {
+        None => { println!("AtriumSearch is not running"); std::process::exit(1) }
+        Some(r) => {
+            let ms = t.elapsed().as_secs_f64() * 1000.0;
+            for h in &r.hits { println!("{} {}", if h.dir { "D" } else { " " }, h.path); }
+            println!("{} hits among {} names in {ms:.1} ms{}", r.total, r.files, if r.complete { "" } else { " (still reading the drives)" });
+        }
+    }
+}

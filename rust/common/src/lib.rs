@@ -5,6 +5,7 @@ use std::{path::PathBuf, sync::OnceLock};
 
 pub mod fg;
 pub mod files;
+pub mod find;
 pub mod json;
 pub mod motion;
 pub mod place;

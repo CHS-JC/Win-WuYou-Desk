@@ -29,6 +29,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atrium-search"
+version = "1.0.0"
+dependencies = [
+ "atrium-common",
+ "memchr",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
