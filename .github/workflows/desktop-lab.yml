@@ -1,0 +1,63 @@
+# Atrium on a real Windows desktop, driven with real input (tests/desktop-lab): the build job makes Atrium.exe,
+# the lab runs it on Windows Server 2025, whose shell is Windows 11 24H2's, and keeps screenshots and logs.
+name: desktop-lab
+
+on:
+  push:
+    branches: [claude/hopeful-hawking-o9gl6i]
+    paths:
+      - 'native/core/**'
+      - 'tests/desktop-lab/**'
+      - '.github/workflows/desktop-lab.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-lab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      SCCACHE_GHA_ENABLED: 'true'
+      CMAKE_CXX_COMPILER_LAUNCHER: sccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - shell: pwsh
+        run: ./tools/build.ps1 -Ninja -NoPackage
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force lab/Atrium/Settings/Fonts | Out-Null
+          Copy-Item native/build/win-x64/Atrium.exe lab/Atrium
+          Copy-Item locales lab/Atrium -Recurse
+          Copy-Item assets/fonts/*.otf lab/Atrium/Settings/Fonts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: atrium-exe
+          path: lab
+          retention-days: 3
+  lab:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: atrium-exe
+          path: lab
+      - shell: powershell
+        run: ./tests/desktop-lab/lab.ps1 -AtriumDir lab/Atrium -OutDir lab-out
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lab-out
+          path: |
+            lab-out/**
+            !lab-out/apps/**
+          retention-days: 7
