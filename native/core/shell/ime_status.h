@@ -121,11 +121,12 @@ public:
     // The input method entry's click, done on the worker: an IME between Chinese and English (its
     // native mode), else the next input language, for the window in front; then a read.
     void Toggle();
+    // Reads again soon: the layout was changed by something this does not see.
+    void Wake();
 
 private:
     static void CALLBACK OnWinEvent(HWINEVENTHOOK hook, DWORD event, HWND window, LONG object, LONG child, DWORD thread, DWORD time);
     static bool OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo);
-    void Wake();
     void Run();
 
     HWND window_;

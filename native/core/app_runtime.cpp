@@ -768,6 +768,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.desktopSwipe->underBars = UnderBars;
     g_app.ime = std::make_unique<ImeBubble>(instance);
     g_app.layouts = std::make_unique<LayoutPanel>(instance);
+    g_app.layoutSwitch = std::make_unique<LayoutSwitch>();
     ConfigureBar(*g_app.bar);
     g_app.displaysReady = true;
     WaitForShell();

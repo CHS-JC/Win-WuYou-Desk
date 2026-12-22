@@ -41,6 +41,7 @@ class FeishuSource;
 class GenieMinimize;
 class ImeBubble;
 class LayoutPanel;
+class LayoutSwitch;
 class ImeWatcher;
 class LifecycleServer;
 class MenuBar;
@@ -73,6 +74,7 @@ inline constexpr UINT_PTR kDisplaySettleTimer = 0x56; // once more after a displ
 inline constexpr UINT_PTR kMessengerTimer = 0x57;     // a chat app's flash: did a card with its text follow?
 inline constexpr UINT_PTR kShellReadyTimer = 0x58;    // signing in: is Explorer's taskbar up yet (WaitForShell)
 inline constexpr UINT_PTR kExplorerTimer = 0x59;      // Explorer about to close (ExplorerRest::Soon)
+inline constexpr UINT_PTR kLayoutTimer = 0x5A;        // Win+Space: has the window taken the layout (LayoutSwitch::Settle)
 inline constexpr ULONGLONG kShellSettledMs = 15000, kShellWaitMs = 60000; // Explorer's taskbar up that long: settled; at most
 inline constexpr UINT kStatusMs = 3000;
 // The status (battery, network, volume) is read at once on a change Windows tells of (a link up or down,
@@ -170,11 +172,12 @@ struct AppState {
     std::unique_ptr<ImeWatcher> imeWatcher; // the events that may change the input method (issue #56)
     ImeWatch imeWatch;                      // what announces (a foreground change only reseeds it)
     std::unique_ptr<ImeBubble> ime;         // the bubble that announces while the bar is hidden
+    std::unique_ptr<LayoutSwitch> layoutSwitch; // Win+Space, while Explorer is closed
     std::unique_ptr<LayoutPanel> layouts;   // which layout is on, while Explorer is closed
     bool imeOn = true;                      // the "show the input language" setting, as last applied
     bool imeBubble = true;                  // imeBubble, as last applied
     HANDLE guard = nullptr;                 // the guard process (EnsureGuard)
-    bool winKeyStart = false, winNumbers = false, winTab = false, winFiles = false; // what it watches
+    bool winKeyStart = false, winNumbers = false, winTab = false, winFiles = false, winLayouts = false; // what it watches
     bool widgetsOn = false;
     std::wstring desktopDisplay; // effective setting, also available during display broadcasts
     std::vector<DisplayInfo> cachedDisplays;

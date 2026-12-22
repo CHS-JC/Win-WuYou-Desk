@@ -84,8 +84,9 @@ While it is closed, `native/core/shell/shell_stand_in.h` stands in its place:
 - **Screenshots**: Windows' own capture does not come up without Explorer. `WuYouFiles.exe --snip region|screen|window` puts a PNG into
   Pictures\Screenshots and the picture into the clipboard: Win+Shift+S, PrtSc, Win+PrtSc, Alt+PrtSc and the control centre.
   PrtSc lets a region be chosen or takes the whole screen, as Windows' own setting for that key says.
-- **The keyboard layouts**: Win+Space switches as ever, but the list Windows shows for it is Explorer's. `ui/layout_panel.h` shows one
-  in the middle of the display, with the layout in use highlighted.
+- **The keyboard layouts**: Win+Space and the list that Windows shows for it are Explorer's. `shell/keyboard_layouts.h` asks the window in front
+  to take the next layout or input method (Shift: the one before), and `ui/layout_panel.h` lists them in the middle of the display. A
+  window with administrator rights cannot be asked.
 - **Tray icons**: WuYou collects them, whatever `trayHost` says.
 
 Missing meanwhile: Windows' notifications, its volume and network flyouts, the clipboard history (Win+V), screen recording with the

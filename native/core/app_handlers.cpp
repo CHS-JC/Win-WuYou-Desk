@@ -88,6 +88,40 @@ void ShowImeBubble(HWND foreground, const ImeStatus& status, const std::optional
     Log(L"ime: %s (layout %08lX) as the bubble, %s", ImeGlyph(status).c_str(), status.layout, caret ? L"at the caret" : L"no caret: at the bottom");
 }
 
+bool ShowLayouts(HWND window, DWORD layout)
+{
+    if (g_app.layoutSwitch && g_app.layoutSwitch->Pending())
+        return true; // it is up already, with the one asked for
+    return g_app.layouts && !g_app.gamePause.paused && g_app.layouts->Show(layout, MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST));
+}
+
+// Win+Space while Explorer is closed.
+void SwitchLayout(bool back)
+{
+    if (!g_app.layoutSwitch)
+        return;
+    std::optional<KeyboardLayoutChoice> choice = g_app.layoutSwitch->Next(back);
+    if (!choice)
+        return;
+    SetTimer(g_app.host, kLayoutTimer, LayoutSwitch::kSettleMs, nullptr);
+    if (g_app.layouts && !g_app.gamePause.paused)
+        g_app.layouts->Show(std::move(*choice), MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST));
+}
+
+void SettleLayout()
+{
+    KillTimer(g_app.host, kLayoutTimer);
+    if (!g_app.layoutSwitch)
+        return;
+    const LayoutSwitch::Outcome outcome = g_app.layoutSwitch->Settle();
+    if (outcome == LayoutSwitch::Outcome::Again)
+        SetTimer(g_app.host, kLayoutTimer, LayoutSwitch::kSettleMs, nullptr);
+    if (const HWND front = GetForegroundWindow(); outcome == LayoutSwitch::Outcome::Kept && front)
+        ShowLayouts(front, QueryImeStatus(front, false).layout); // not the one asked for after all
+    if (outcome != LayoutSwitch::Outcome::Again && g_app.imeWatcher)
+        g_app.imeWatcher->Wake(); // the bar's entry
+}
+
 void OnImeSample(ImeWatcher::Sample& sample)
 {
     if (!g_app.imeOn || !g_app.imeWatcher)
@@ -105,8 +139,7 @@ void OnImeSample(ImeWatcher::Sample& sample)
     if (changed) {
         Log(L"ime: %s (layout %08lX)", glyph.c_str(), shown.layout);
         // Windows' own list of the layouts is Explorer's
-        const bool listed = shown.layout != before && g_app.explorer && g_app.explorer->Out() && g_app.layouts && !g_app.gamePause.paused &&
-                            g_app.layouts->Show(shown.layout, MonitorFromWindow(sample.foreground, MONITOR_DEFAULTTONEAREST));
+        const bool listed = shown.layout != before && g_app.explorer && g_app.explorer->Out() && ShowLayouts(sample.foreground, shown.layout);
         if (!listed)
             ShowImeBubble(sample.foreground, shown, sample.caret);
     }
@@ -190,6 +223,8 @@ void HandleWinKeyMessage(WPARAM w)
         g_app.overview->Toggle();
         return;
     }
+    if (w == kWinLayoutParam || w == kWinLayoutBackParam)
+        return SwitchLayout(w == kWinLayoutBackParam);
     if (w == kWinFilesParam) {
         const ForegroundAttach attach(GetForegroundWindow());
         if (!OpenInFilesProgram())
@@ -870,6 +905,8 @@ void HandleUsbMessage()
 
 void WatchExplorer()
 {
+    if (g_app.winKey)
+        g_app.winKey->SetLayouts(g_app.explorer && g_app.explorer->Out());
     if (g_app.explorer && g_app.explorer->Soon())
         SetTimer(g_app.host, kExplorerTimer, kSoonMs, nullptr);
     else
@@ -928,6 +965,8 @@ bool HandleHostTimer(HWND h, WPARAM w)
         SyncGamePause(false, true);
         return true;
     }
+    if (w == kLayoutTimer)
+        return SettleLayout(), true;
     if (w == kExplorerTimer)
         return UpdateExplorer(false), true;
     if (w == kMessengerTimer) {

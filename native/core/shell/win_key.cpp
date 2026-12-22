@@ -85,6 +85,8 @@ WinKey::~WinKey() { KeyboardHook::Instance().Remove(keyToken_); }
 
 void WinKey::SetStartMenuOpen(bool open) { startMenuOpen_.store(open, std::memory_order_release); }
 
+void WinKey::SetLayouts(bool own) { layouts_.store(own, std::memory_order_release); }
+
 bool WinKey::OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo)
 {
     auto* self = static_cast<WinKey*>(context);
@@ -96,9 +98,13 @@ bool WinKey::OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down
     const bool startOpen = self->startMenuOpen_.load(std::memory_order_acquire);
     const HWND fg = (freshWin && !startOpen) ? GetForegroundWindow() : nullptr;
     const bool passThrough = fg != nullptr && (WindowHasHigherIntegrity(fg) || IsSystemStartMenuWindow(fg));
-    const bool modified = (freshWin || (down && state.key && ((vk >= '0' && vk <= '9') || vk == VK_TAB || vk == 'E'))) &&
-                          ((GetAsyncKeyState(VK_SHIFT) | GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU)) & 0x8000) != 0;
-    const WinKeyAction action = StepWinKey(state, vk, down, winAsync, passThrough, modified, injected, self->alone_, self->numbers_, self->tab_, self->files_);
+    const bool layouts = vk == VK_SPACE && self->layouts_.load(std::memory_order_acquire);
+    const auto held = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
+    const bool back = layouts && down && state.key && held(VK_SHIFT); // Win+Shift+Space: to the one before
+    const bool modified = (freshWin || (down && state.key && ((vk >= '0' && vk <= '9') || vk == VK_TAB || vk == 'E' || layouts))) &&
+                          ((held(VK_SHIFT) && !back) || held(VK_CONTROL) || held(VK_MENU));
+    const WinKeyAction action =
+        StepWinKey(state, vk, down, winAsync, passThrough, modified, injected, self->alone_, self->numbers_, self->tab_, self->files_, layouts, back);
     if (action.maskRelease) {
         // Keep the placeholder and release in a single batch. If Windows blocks
         // SendInput (for example after a focus change), pass the physical release.

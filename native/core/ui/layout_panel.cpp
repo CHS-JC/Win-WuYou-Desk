@@ -33,12 +33,18 @@ LayoutPanel::LayoutPanel(HINSTANCE instance) : panel_(instance, L"WuYou Keyboard
 
 bool LayoutPanel::Show(DWORD layout, HMONITOR monitor)
 {
-    std::vector<KeyboardLayoutName> all = InstalledKeyboardLayouts();
-    const auto at = std::ranges::find(all, layout, &KeyboardLayoutName::layout);
+    KeyboardLayoutChoice choice{InstalledKeyboardLayouts()};
+    choice.current = CurrentKeyboardLayout(choice.all, layout);
+    return Show(std::move(choice), monitor);
+}
+
+bool LayoutPanel::Show(KeyboardLayoutChoice choice, HMONITOR monitor)
+{
+    std::vector<KeyboardLayoutName>& all = choice.all;
     MONITORINFO mi{sizeof(mi)};
-    if (all.size() < 2 || at == all.end() || !GetMonitorInfoW(monitor, &mi))
+    if (all.size() < 2 || choice.current >= all.size() || !GetMonitorInfoW(monitor, &mi))
         return false;
-    current_ = size_t(at - all.begin());
+    current_ = choice.current;
     if (all.size() > kMost) {
         const size_t first = std::min(current_ > kMost / 2 ? current_ - kMost / 2 : 0, all.size() - kMost);
         all = {all.begin() + ptrdiff_t(first), all.begin() + ptrdiff_t(first + kMost)};

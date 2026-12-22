@@ -123,6 +123,41 @@ TEST(WinKeyTest, IntegrityAndStartMenuProcessNames)
 
 } // namespace
 
+TEST(WinKeyTest, WinSpaceWhileExplorerIsClosed)
+{
+    WinKeyState s;
+    auto key = [&](DWORD vk, bool down, bool winDown, bool back = false, bool modified = false, bool layouts = true, bool injected = false) {
+        return StepWinKey(s, vk, down, winDown, false, modified, injected, true, false, false, false, layouts, back);
+    };
+    key(VK_LWIN, true, false);
+    auto a = key(VK_SPACE, true, true);
+    EXPECT_TRUE(a.swallow && a.notify);
+    EXPECT_EQ(a.notifyParam, kWinLayoutParam);
+    a = key(VK_SPACE, true, true);
+    EXPECT_TRUE(a.swallow && !a.notify) << "held down: one switch only";
+    EXPECT_TRUE(key(VK_SPACE, false, true).swallow);
+    EXPECT_TRUE(key(VK_SPACE, true, true).notify) << "Space again, Win still held: the next one";
+    key(VK_SPACE, false, true);
+    a = key(VK_LWIN, false, true);
+    EXPECT_TRUE(!a.notify && a.maskRelease) << "no Start menu after it";
+
+    key(VK_LWIN, true, false);
+    EXPECT_TRUE(Passed(key(VK_LSHIFT, true, true)));
+    a = key(VK_SPACE, true, true, true);
+    EXPECT_TRUE(a.swallow) << "Shift after Win has made it an ordinary combination already";
+    EXPECT_EQ(a.notifyParam, kWinLayoutBackParam);
+
+    s = {};
+    key(VK_LWIN, true, false);
+    EXPECT_TRUE(Passed(key(VK_SPACE, true, true, false, false, false))) << "Explorer is there: its own";
+    s = {};
+    key(VK_LWIN, true, false);
+    EXPECT_TRUE(Passed(key(VK_SPACE, true, true, false, true))) << "Ctrl+Win+Space stays Windows'";
+    s = {};
+    EXPECT_TRUE(Passed(key(VK_SPACE, true, false))) << "a space is a space";
+    EXPECT_TRUE(Passed(key(VK_SPACE, false, false)));
+}
+
 TEST(WinKeyTest, WinTabOpensTheOverview)
 {
     WinKeyState s;

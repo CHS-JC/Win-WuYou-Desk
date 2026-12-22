@@ -17,7 +17,9 @@ class LayoutPanel {
 public:
     explicit LayoutPanel(HINSTANCE instance);
 
-    // `layout`: the one switched to, as GetKeyboardLayout has it. False: there is only one, nothing is shown.
+    // False: there is only one, or none of them is in use; nothing is shown.
+    bool Show(KeyboardLayoutChoice choice, HMONITOR monitor);
+    // The same with the one in use looked up, `layout` as GetKeyboardLayout has it.
     bool Show(DWORD layout, HMONITOR monitor);
 
 private:

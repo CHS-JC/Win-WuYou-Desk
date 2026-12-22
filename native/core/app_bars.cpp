@@ -233,17 +233,20 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
 
     const bool keyStart = s.bar && s.winKeyStart && !LowIntegrity(), keyNumbers = s.bar && s.winNumbers && !LowIntegrity();
     const bool keyTab = s.winTabOverview && !LowIntegrity(), keyFiles = !FilesProgram().empty() && !LowIntegrity();
+    const bool keyLayouts = ExplorerModeOf(s.explorerMode) == ExplorerMode::Off && !LowIntegrity(); // in effect once it is closed
     if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || keyTab != g_app.winTab || keyFiles != g_app.winFiles ||
-        bool(g_app.winKey) != (keyStart || keyNumbers || keyTab || keyFiles)) {
+        keyLayouts != g_app.winLayouts || bool(g_app.winKey) != (keyStart || keyNumbers || keyTab || keyFiles || keyLayouts)) {
         g_app.winKey.reset();
-        if (keyStart || keyNumbers || keyTab || keyFiles) {
+        if (keyStart || keyNumbers || keyTab || keyFiles || keyLayouts) {
             g_app.winKey = std::make_unique<WinKey>(g_app.host, WM_WIN_KEY, keyStart, keyNumbers, keyTab, keyFiles);
             if (g_app.start)
                 g_app.winKey->SetStartMenuOpen(g_app.start->Visible());
+            g_app.winKey->SetLayouts(g_app.explorer->Out());
         }
         g_app.winKeyStart = keyStart;
         g_app.winNumbers = keyNumbers;
         g_app.winFiles = keyFiles;
+        g_app.winLayouts = keyLayouts;
         if (!keyTab && g_app.overview)
             g_app.overview->Stop(); // Win+Tab is Windows' again: an open overview goes, nothing changed
         g_app.winTab = keyTab;
