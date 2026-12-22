@@ -172,7 +172,7 @@ public sealed partial class MainWindow
         var link = new HyperlinkButton
         {
             Content = Loc.T("Full specification: docs/DESIGN.md"),
-            NavigateUri = new Uri("https://github.com/wynter-yaxley/atrium-desktop/blob/main/docs/DESIGN.md"),
+            NavigateUri = new Uri("https://github.com/CHS-JC/Win-WuYou-Desk/blob/main/docs/DESIGN.md"),
             Padding = new Thickness(0),
         };
         into.Children.Add(link);

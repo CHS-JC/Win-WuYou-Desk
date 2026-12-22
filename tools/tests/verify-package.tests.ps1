@@ -647,6 +647,7 @@ internal static class StubSettings
         "/out:$(Join-Path $stubSettingsDir 'Atrium.Settings.dll')" $stubDllCs 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Failed to compile StubDll: $($dllOut -join "`n")" }
 
+    foreach ($program in 'AtriumFiles.exe', 'AtriumSearch.exe') { Copy-Item (Join-Path $stubDir 'Atrium.exe') (Join-Path $stubDir $program) }
     Write-Utf8File (Join-Path $stubSettingsDir 'Update.ps1') "# stub`r`n" $true
     Write-Utf8File (Join-Path $stubDir 'Uninstall.ps1') "# stub`r`n" $true
     Write-Utf8File (Join-Path $stubDir 'LICENSE') "MIT`n" $false

@@ -6,11 +6,11 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 仓库 | `CHS-JC/atrium-desktop-main`（私有 fork；从不推送到上游 `wynter-yaxley/atrium-desktop`） |
+| 仓库 | `CHS-JC/Win-WuYou-Desk`（原名 `atrium-desktop-main`；私有 fork；从不推送到上游 `wynter-yaxley/atrium-desktop`） |
 | 产品名 | **WuYou**（原 Atrium）。`Atrium.exe`、数据文件夹和内部名称没变，旧设置可以直接沿用 |
 | 出 ZIP 的分支 | `claude/motion-continuity-zip`：推送后 GitHub Actions 的 `package-zip` 工作流自动打包 |
 | 同步分支 | `claude/motion-continuity`：内容相同，只是没有 `package-zip.yml`；每个提交都会 cherry-pick 过去 |
-| 最新安装包 | 运行 [48811170131](https://github.com/CHS-JC/atrium-desktop-main/actions/runs/48811170131) → 构件 [WuYou-win-x64-motion-continuity](https://github.com/CHS-JC/atrium-desktop-main/actions/runs/48811170131/artifacts/16537562496)（约 89 MB，2027-03-11 过期）。仓库是私有的，需要先登录 GitHub 才能下载 |
+| 最新安装包 | 运行 [48811170131](https://github.com/CHS-JC/Win-WuYou-Desk/actions/runs/48811170131) → 构件 [WuYou-win-x64-motion-continuity](https://github.com/CHS-JC/Win-WuYou-Desk/actions/runs/48811170131/artifacts/16537562496)（约 89 MB，2027-03-11 过期）。仓库是私有的，需要先登录 GitHub 才能下载 |
 | 日志 | `%LOCALAPPDATA%\Atrium\logs\core.log` |
 
 **测试情况**：所有改动都是在 Linux 容器里写的，做过的检查如下：

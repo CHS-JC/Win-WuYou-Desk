@@ -16,8 +16,8 @@
                     <TextBlock Style="{StaticResource RowNoteStyle}" Margin="0,6,0,0"
                                Text="A native glass desktop for Windows 11: a floating taskbar and desktop widgets with real-time refraction" />
                     <TextBlock Style="{StaticResource RowNoteStyle}" Margin="0,6,0,0">
-                        <Hyperlink NavigateUri="https://github.com/wynter-yaxley/atrium-desktop"
-                                   UnderlineStyle="None">github.com/wynter-yaxley/atrium-desktop</Hyperlink>
+                        <Hyperlink NavigateUri="https://github.com/CHS-JC/Win-WuYou-Desk"
+                                   UnderlineStyle="None">github.com/CHS-JC/Win-WuYou-Desk</Hyperlink>
                     </TextBlock>
                 </StackPanel>
             </Grid>

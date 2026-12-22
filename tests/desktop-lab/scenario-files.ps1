@@ -22,8 +22,8 @@ $sw.Restart()
 Check 'a file made just now is found' (Until { (Ask 'newborn quokka') -match 'Newborn quokka\.txt' } 15000) "$($sw.ElapsedMilliseconds) ms"
 Remove-Item (Join-Path $folder 'Newborn quokka.txt')
 Check 'a deleted one is not' (Until { (Ask 'newborn quokka') -notmatch 'Newborn quokka\.txt' } 15000) ''
-$p = Get-Process AtriumSearch
-Note "AtriumSearch: $([int]($p.WorkingSet64 / 1MB)) MB in use, $([int]($p.PrivateMemorySize64 / 1MB)) MB private"
+$p = Get-Process AtriumSearch -ErrorAction SilentlyContinue
+if ($p) { Note "AtriumSearch: $([int]($p.WorkingSet64 / 1MB)) MB in use, $([int]($p.PrivateMemorySize64 / 1MB)) MB private" }
 
 # Win+E.
 $sw.Restart(); [Lab.Native]::Keys(0x5B, 0x45)

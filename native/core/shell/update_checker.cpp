@@ -26,7 +26,7 @@ namespace atrium {
 namespace {
 namespace json = winrt::Windows::Data::Json;
 constexpr int64_t kIntervalSeconds = 6 * 60 * 60;
-constexpr wchar_t kLatest[] = L"https://api.github.com/repos/wynter-yaxley/atrium-desktop/releases/latest";
+constexpr wchar_t kLatest[] = L"https://api.github.com/repos/CHS-JC/Win-WuYou-Desk/releases/latest";
 using Version = std::array<unsigned, 4>;
 
 std::optional<Version> ParseVersion(std::wstring_view tag)
@@ -133,7 +133,7 @@ void DownloadRelease(const json::JsonObject& release, const Version& current, co
         return;
     std::wstring number = tag.substr(tag[0] == L'v' || tag[0] == L'V' ? 1 : 0);
     number = number.substr(0, number.find(L'+'));
-    std::wstring assetName = L"Atrium-" + number + L"-win-x64.zip";
+    std::wstring assetName = L"WuYou-" + number + L"-win-x64.zip";
     for (const auto& value : release.GetNamedArray(L"assets")) {
         auto asset = value.GetObject();
         if (asset.GetNamedString(L"name") != assetName)

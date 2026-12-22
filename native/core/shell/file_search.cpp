@@ -1,6 +1,7 @@
 #include "shell/file_search.h"
 
 #include "log.h"
+#include "shell/process_integrity.h"
 #include "shell/shell_launch.h"
 #include "win32_path.h"
 
@@ -124,14 +125,16 @@ void SearchService::Run() const
     req.target = ServicePath();
     req.parameters = L"--parent " + std::to_wstring(GetCurrentProcessId());
     req.kind = LaunchTargetKind::Executable;
-    req.privilege = LaunchPrivilege::RequireMedium; // it finds what the user may see, never more
     req.captureProcess = true;
     DWORD pause = 2000;
     do {
+        // It finds what the user may see, never more. With User Account Control off, all of the user's programs have full rights.
+        req.privilege = CurrentPrivilegeMode() == PrivilegeMode::ElevatedUnified ? LaunchPrivilege::ShellDefault : LaunchPrivilege::RequireMedium;
         const LaunchResult started = ShellLaunch(req);
         if (started.outcome != LaunchOutcome::Succeeded || !started.process) {
-            Log(L"search: AtriumSearch.exe did not start (%lu)", started.error);
-            return;
+            pause = std::min<DWORD>(pause * 2, 600'000); // Explorer may not be there yet at sign-in
+            Log(L"search: AtriumSearch.exe did not start (%lu), again in %lu s", started.error, pause / 1000);
+            continue;
         }
         const ULONGLONG since = GetTickCount64();
         const HANDLE both[] = {stop_, started.process};
