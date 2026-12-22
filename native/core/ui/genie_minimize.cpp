@@ -26,11 +26,12 @@ constexpr UINT WM_GENIE_RESTORE = WM_APP + 0x5F;
 constexpr UINT WM_GENIE_PRESS = WM_APP + 0x62, WM_GENIE_RELEASE = WM_APP + 0x63; // from the left-button gate (hook thread)
 // ... a release in the zone whose press came before the gate moved there (the press brought the window to the front)
 constexpr UINT WM_GENIE_LATE_RELEASE = WM_APP + 0x64;
-constexpr UINT WM_GENIE_KEY = WM_APP + 0x65; // wParam: the window Win+Down was pressed on (hook thread)
+constexpr UINT WM_GENIE_KEY = WM_APP + 0x65; // wParam: the window Win+Down (lParam 0) or Win+M (1) was pressed on (hook thread)
 constexpr ULONGLONG kFrontFreshMs = 5000; // the picture of the window in front is taken again this much later, if it was used since
 constexpr ULONGLONG kJustFrontMs = 600; // a window that goes down is told of a little late: another may be in front by then
 constexpr UINT_PTR kWatchTimer = 0x4751, kIdleTimer = 0x4752, kFreshTimer = 0x4753, kStateTimer = 0x4754, kHwIdleTimer = 0x4755, kDeferTimer = 0x4756,
-                   kForwardTimer = 0x4757;
+                   kForwardTimer = 0x4757, kAllDownTimer = 0x4758;
+constexpr UINT kAllDownMs = 1200; // Win+M: Windows' own animation of the window in front stays off this long
 constexpr UINT kWatchMs = 300, kNearWatchMs = 50, kStateMs = 16, kFreshMs = 180, kIdleMs = 4000;
 // drawn: a window just in front may still be repainting; near: a picture's age at the buttons, band: around them
 constexpr ULONGLONG kDrawnMs = 350, kNearMs = 1000, kBandMs = 4000, kReprobeMs = 2000;
@@ -409,6 +410,12 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
             OnPress(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)});
         } else if (m == WM_GENIE_RELEASE || m == WM_GENIE_LATE_RELEASE) {
             OnRelease(uint32_t(w), POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}, m == WM_GENIE_LATE_RELEASE);
+        } else if (m == WM_GENIE_KEY && l == 1) {
+            EndAllDown();
+            Quiet(allDown_ = reinterpret_cast<HWND>(w), true); // it pours from its picture: nothing of Windows' beneath
+            SetTimer(surface_.Hwnd(), kAllDownTimer, kAllDownMs, nullptr);
+        } else if (m == WM_TIMER && w == kAllDownTimer) {
+            EndAllDown();
         } else if (m == WM_GENIE_KEY) {
             const HWND window = reinterpret_cast<HWND>(w);
             const auto minimize = [window] { PostMessageW(window, WM_SYSCOMMAND, SC_MINIMIZE, 0); };
@@ -672,6 +679,12 @@ void GenieMinimize::Quiet(HWND window, bool on)
 bool GenieMinimize::OnKey(void* context, DWORD vk, DWORD, bool extended, bool down, bool, ULONG_PTR extraInfo)
 {
     auto* self = static_cast<GenieMinimize*>(context);
+    if (vk == 'M' && down && extraInfo != kAtriumSyntheticKey && ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000) &&
+        !(GetAsyncKeyState(VK_SHIFT) & 0x8000)) {
+        if (const HWND front = self->keyWindow_.load(std::memory_order_acquire); front && GetForegroundWindow() == front)
+            PostMessageW(self->surface_.Hwnd(), WM_GENIE_KEY, reinterpret_cast<WPARAM>(front), 1);
+        return false; // Windows' own, all the same
+    }
     if (vk != VK_DOWN || extraInfo == kAtriumSyntheticKey)
         return false;
     if (!down)
@@ -695,6 +708,13 @@ bool GenieMinimize::OnKey(void* context, DWORD vk, DWORD, bool extended, bool do
     SendInput(2, mask, sizeof(INPUT));
     self->keyKept_ = true;
     return true;
+}
+
+void GenieMinimize::EndAllDown()
+{
+    KillTimer(surface_.Hwnd(), kAllDownTimer);
+    if (const HWND window = std::exchange(allDown_, nullptr))
+        Quiet(window, false);
 }
 
 void GenieMinimize::Release(HWND window, bool restoreTransitions)

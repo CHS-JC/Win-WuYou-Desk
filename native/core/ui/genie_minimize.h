@@ -354,6 +354,8 @@ private:
     HWND front_ = nullptr, held_ = nullptr; // the window in front; the one whose animations are off
     HWND wasFront_ = nullptr;               // the one in front before it
     static bool OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo);
+    void EndAllDown();
+    HWND allDown_ = nullptr; // in front as Win+M was pressed
     std::atomic<HWND> keyWindow_{nullptr};  // Win+Down on it is the genie's (OnKey); the hook thread reads it
     bool keyKept_ = false;                  // the arrow is down, kept from Windows; the hook thread's
     int keyToken_ = 0;
