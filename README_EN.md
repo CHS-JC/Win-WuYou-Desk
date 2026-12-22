@@ -17,7 +17,7 @@
   <img src="docs/images/readme/hero.jpg" alt="The desktop with WuYou" width="100%">
 </p>
 
-The program is called **WuYou**. Its program file and some folders are still named `WuYou`, after the project it grew out of.
+The program is called **WuYou**, its files and folders too. Up to version 3.2 they were still named after the project it grew out of; the first start of the new version takes over such an install with all its settings.
 
 ## Install
 

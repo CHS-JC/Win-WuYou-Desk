@@ -11,7 +11,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                 <Image x:Name="AboutLogo" Width="96" Height="96" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                    <TextBlock Text="WuYou Desktop" Style="{StaticResource LargeTitleStyle}" />
+                    <TextBlock Text="WuYou" Style="{StaticResource LargeTitleStyle}" />
                     <TextBlock x:Name="VersionText" Style="{StaticResource RowNoteStyle}" Typography.NumeralAlignment="Tabular" />
                     <TextBlock Style="{StaticResource RowNoteStyle}" Margin="0,6,0,0"
                                Text="A native glass desktop for Windows 11: a floating taskbar and desktop widgets with real-time refraction" />

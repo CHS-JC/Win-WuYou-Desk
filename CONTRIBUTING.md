@@ -1,4 +1,4 @@
-# Contributing to WuYou Desktop
+# Contributing to WuYou
 
 Thanks for your interest. The most valuable contributions to WuYou right now are:
 

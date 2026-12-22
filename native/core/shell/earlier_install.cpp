@@ -53,20 +53,23 @@ bool QuitOldInstance(const std::wstring& directory)
     DWORD pid = 0;
     if (const HWND host = FindWindowW(kOldHostClass, nullptr))
         GetWindowThreadProcessId(host, &pid);
-    if (const std::wstring running = pid ? ProcessImagePath(pid) : std::wstring(); !running.empty())
-        exe = running;
+    const HANDLE running = pid ? OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
+    if (const std::wstring path = running ? ProcessImagePath(running) : std::wstring(); !path.empty())
+        exe = path;
     std::wstring command = L"\"" + exe + L"\" --exit";
     STARTUPINFOW si{sizeof(si)};
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+    if (CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+        WaitForSingleObject(pi.hProcess, kQuitMs);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        if (running)
+            WaitForSingleObject(running, kQuitMs);
+    } else {
         Log(L"rename: could not ask %s to quit (%lu)", exe.c_str(), GetLastError());
-        return false;
     }
-    WaitForSingleObject(pi.hProcess, kQuitMs);
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-    for (int i = 0; i < 40 && OldInstanceRuns(); ++i)
-        Sleep(100);
+    if (running)
+        CloseHandle(running);
     return !OldInstanceRuns();
 }
 

@@ -17,7 +17,7 @@
   <img src="docs/images/readme/hero.jpg" alt="Der Desktop mit WuYou" width="100%">
 </p>
 
-Das Programm heißt **WuYou**. Die Programmdatei und einige Ordner heißen noch `WuYou`, nach dem Projekt, aus dem es entstanden ist.
+Das Programm heißt **WuYou**, auch seine Dateien und Ordner. Bis Version 3.2 hießen sie noch nach dem Projekt, aus dem es entstanden ist; der erste Start der neuen Version übernimmt eine solche Installation mit allen Einstellungen.
 
 ## Installieren
 
