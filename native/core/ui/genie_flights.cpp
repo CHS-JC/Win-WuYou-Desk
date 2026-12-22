@@ -22,6 +22,9 @@ namespace {
 // A covered window still up this long after its flight began did not go down. An app acting on its button a
 // while after the click (one whose title bar is its own, as File Explorer's, busy) has time to.
 constexpr double kGateGraceMs = 650;
+// A window under its picture is off the screen this long before the picture bends away (a frame), at the latest
+// kGoingMs after Windows said that it goes down.
+constexpr double kGoneMs = 12, kGoingMs = 250;
 constexpr double kRiseLingerMs = 450; // the bar stays up this long after a window has landed in it (or come out)
 constexpr double kPourSettleMs = 100; // the icon stays raised this long past the flight (a covered window waits for its app first)
 constexpr double kHoldMs = 90;
@@ -430,12 +433,17 @@ void GenieMinimize::SettleCovered(double nowMs)
     for (HardwareFlight& hf : hwFlights_) {
         if (!hf.gated || hf.confirmed)
             continue;
-        const bool up = IsWindow(hf.window) && IsWindowVisible(hf.window) && !IsIconic(hf.window) && !IsWindowCloaked(hf.window);
-        if (!up) {
+        // It pours once the window has been off the screen for a frame, so what is behind it never shows the window's
+        // last moments; one that said it goes down but takes its time pours all the same.
+        if (hf.goneAtMs == 0.0 && OffScreen(hf.window))
+            hf.goneAtMs = nowMs;
+        const bool gone = hf.goneAtMs > 0.0 && nowMs - hf.goneAtMs >= kGoneMs;
+        const bool slow = hf.goingAtMs > 0.0 && nowMs - hf.goingAtMs >= kGoingMs;
+        if (gone || slow) {
             hf.confirmed = true;
-            Log(L"genie: %p went down %.0f ms after its picture was put over it (seen down)", hf.window, nowMs - hf.launchedMs);
+            Log(L"genie: %p went down %.0f ms after its picture was put over it%s", hf.window, nowMs - hf.launchedMs, gone ? L"" : L" (still going)");
             stateMachine_.NotifyWindowDown(hf.window, nowMs);
-        } else if (nowMs - hf.launchedMs >= kGateGraceMs) {
+        } else if (hf.goingAtMs == 0.0 && hf.goneAtMs == 0.0 && nowMs - hf.launchedMs >= kGateGraceMs) {
             hf.confirmed = true;
             Log(L"genie: %p stayed up under its picture %.0f ms; the picture is taken away", hf.window, nowMs - hf.launchedMs);
             stateMachine_.Cancel(hf.id);

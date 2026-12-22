@@ -76,6 +76,15 @@ bool IsWindowCloaked(HWND h)
     return SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked != FALSE;
 }
 
+bool OffScreen(HWND h)
+{
+    if (!IsWindow(h) || !IsWindowVisible(h) || IsWindowCloaked(h))
+        return true;
+    constexpr LONG kParked = -30000; // Windows parks minimized windows at -32000
+    RECT r{};
+    return IsIconic(h) && (!GetWindowRect(h, &r) || (r.left <= kParked && r.top <= kParked));
+}
+
 bool SameProcessKey(const WindowSnapshotKey& a, const WindowSnapshotKey& b)
 {
     return a.pid == b.pid && a.creationTime.dwLowDateTime == b.creationTime.dwLowDateTime && a.creationTime.dwHighDateTime == b.creationTime.dwHighDateTime;

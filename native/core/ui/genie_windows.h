@@ -31,6 +31,9 @@ bool IsSnapped(HWND h);
 // The user pressed a key or the mouse since `tick`.
 bool UsedSince(ULONGLONG tick);
 bool IsWindowCloaked(HWND h);
+// Nothing of it is on the screen any more: closed, hidden, cloaked, or minimized and already moved away. Windows
+// announces a minimize (EVENT_SYSTEM_MINIMIZESTART) before that, and some apps take a few frames to get there.
+bool OffScreen(HWND h);
 bool SameProcessKey(const WindowSnapshotKey& a, const WindowSnapshotKey& b);
 RECT Frame(HWND h);
 RECT MonitorRect(const RECT& r);

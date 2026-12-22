@@ -1139,9 +1139,9 @@ pub unsafe fn folder_size_fits(list: HWND, size: u64) {
 /// This PC shows free and total space where a folder shows date and size.
 pub fn drive_columns(list: HWND, drives: bool) {
     let date = t!("Дата изменения", "Date modified", ja: "更新日時", pt: "Data de modificação", zh: "修改日期", es: "Fecha de modificación", de: "Änderungsdatum", fr: "Date de modification", tr: "Değiştirilme tarihi", tw: "修改日期", uk: "Дата змінення");
-    let free = t!("Свободно", "Free space", ja: "空き領域", pt: "Espaço livre", zh: "可用空间", tw: "可用空間", uk: "Вільно");
+    let free = t!("Свободно", "Free space", de: "Freier Speicherplatz", ja: "空き領域", pt: "Espaço livre", zh: "可用空间", tw: "可用空間", uk: "Вільно");
     let size = t!("Размер", "Size", ja: "サイズ", pt: "Tamanho", zh: "大小", es: "Tamaño", de: "Größe", fr: "Taille", tr: "Boyut", tw: "大小", ko: "크기", uk: "Розмір");
-    let cap = t!("Ёмкость", "Capacity", ja: "容量", pt: "Capacidade", zh: "容量", tw: "容量", uk: "Місткість");
+    let cap = t!("Ёмкость", "Capacity", de: "Kapazität", ja: "容量", pt: "Capacidade", zh: "容量", tw: "容量", uk: "Місткість");
     for (i, txt) in [(1, if drives { free } else { date }), (3, if drives { cap } else { size })] {
         let mut text = w(txt);
         let col = LVCOLUMNW { mask: LVCF_TEXT, pszText: text.as_mut_ptr(), ..Default::default() };
@@ -2764,11 +2764,11 @@ fn drive_inventory() -> Vec<Drive> {
             let root = format!("{letter}:\\");
             let path = w(&root);
             let (kind, icon) = match GetDriveTypeW(path.as_ptr()) {
-                2 => (t!("Съёмный диск", "Removable drive", ja: "リムーバブル ドライブ", pt: "Unidade removível", zh: "可移动驱动器", tw: "卸除式磁碟機", uk: "Знімний диск"), SIID_DRIVEREMOVE),
+                2 => (t!("Съёмный диск", "Removable drive", de: "Wechseldatenträger", ja: "リムーバブル ドライブ", pt: "Unidade removível", zh: "可移动驱动器", tw: "卸除式磁碟機", uk: "Знімний диск"), SIID_DRIVEREMOVE),
                 3 => (t!("Локальный диск", "Local disk", ja: "ローカル ディスク", pt: "Disco local", zh: "本地磁盘", es: "Disco local", de: "Lokaler Datenträger", fr: "Disque local", tr: "Yerel disk", tw: "本機磁碟", uk: "Локальний диск"), SIID_DRIVEFIXED),
-                4 => (t!("Сетевой диск", "Network drive", ja: "ネットワーク ドライブ", pt: "Unidade de rede", zh: "网络驱动器", tw: "網路磁碟機", uk: "Мережевий диск"), SIID_DRIVENET),
-                5 => (t!("Оптический диск", "Optical drive", ja: "光学ドライブ", pt: "Unidade ótica", zh: "光驱", tw: "光碟機", uk: "Оптичний дисковод"), SIID_DRIVECD),
-                6 => (t!("RAM-диск", "RAM disk", ja: "RAM ディスク", pt: "Disco RAM", zh: "内存盘", tw: "RAM 磁碟", uk: "RAM-диск"), SIID_DRIVEFIXED),
+                4 => (t!("Сетевой диск", "Network drive", de: "Netzlaufwerk", ja: "ネットワーク ドライブ", pt: "Unidade de rede", zh: "网络驱动器", tw: "網路磁碟機", uk: "Мережевий диск"), SIID_DRIVENET),
+                5 => (t!("Оптический диск", "Optical drive", de: "Optisches Laufwerk", ja: "光学ドライブ", pt: "Unidade ótica", zh: "光驱", tw: "光碟機", uk: "Оптичний дисковод"), SIID_DRIVECD),
+                6 => (t!("RAM-диск", "RAM disk", de: "RAM-Datenträger", ja: "RAM ディスク", pt: "Disco RAM", zh: "内存盘", tw: "RAM 磁碟", uk: "RAM-диск"), SIID_DRIVEFIXED),
                 _ => continue,
             };
             // Do not query a network share's metadata: an unavailable share can stall the UI.
@@ -2882,7 +2882,7 @@ pub fn nav_init(h: HWND) {
         title: d.title.clone(), path: PathBuf::from(&d.root), glyph: if d.icon == SIID_DRIVENET { "\u{E8CE}" } else { "\u{EDA2}" }, cap: d.cap,
     }));
     DRIVES.set(drives);
-    v.push(NavItem { title: t!("Подключить сетевой диск…", "Map network drive…", ja: "ネットワーク ドライブの割り当て…", pt: "Mapear unidade de rede…", zh: "映射网络驱动器…", es: "Conectar a unidad de red…", fr: "Connecter un lecteur réseau…", ko: "네트워크 드라이브 연결…", tw: "連線網路磁碟機…", uk: "Підключити мережевий диск…").into(), path: PathBuf::from(MAPDRIVE), glyph: "\u{E710}", cap: None });
+    v.push(NavItem { title: t!("Подключить сетевой диск…", "Map network drive…", de: "Netzlaufwerk verbinden…", ja: "ネットワーク ドライブの割り当て…", pt: "Mapear unidade de rede…", zh: "映射网络驱动器…", es: "Conectar a unidad de red…", fr: "Connecter un lecteur réseau…", ko: "네트워크 드라이브 연결…", tw: "連線網路磁碟機…", uk: "Підключити мережевий диск…").into(), path: PathBuf::from(MAPDRIVE), glyph: "\u{E710}", cap: None });
     for d in wsl_distros() {
         v.push(NavItem { path: PathBuf::from(format!(r"\\wsl.localhost\{d}\")), title: d, glyph: "\u{E756}", cap: None });
     }
@@ -2988,6 +2988,7 @@ pub(super) unsafe fn relayout_pane(h: HWND) {
 
 /// Chrome on top, the pane on the left (hidden when the window is narrow), the list takes the rest.
 pub unsafe fn layout_children(cw: i32, ch: i32) {
+    if cw <= 0 || ch <= 0 { return; } // minimized: squeezing everything to nothing showed for a moment as the window went down
     let chrome = ST.with(|c| c.try_borrow().map_or(ptr::null_mut(), |s| s.tab));
     MoveWindow(chrome, 0, 0, cw, sc(CHROME_H), 1);
     layout_nav_and_list(cw, ch);

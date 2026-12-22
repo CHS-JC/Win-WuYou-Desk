@@ -735,9 +735,15 @@ pub enum MenuChoice { Dismissed, Shell { mutates: bool }, Delete, Rename, Paste,
 fn command_verb(cm: &IContextMenu, id: i32) -> Option<String> {
     unsafe {
         let mut verb = [0u16; 128];
-        cm.GetCommandString((id - 1) as usize, GCS_VERBW, None, PSTR(verb.as_mut_ptr().cast()), verb.len() as u32).ok()?;
+        if cm.GetCommandString((id - 1) as usize, GCS_VERBW, None, PSTR(verb.as_mut_ptr().cast()), verb.len() as u32).is_ok() && verb[0] != 0 {
+            let end = verb.iter().position(|&c| c == 0).unwrap_or(verb.len());
+            return Some(String::from_utf16_lossy(&verb[..end]).to_ascii_lowercase());
+        }
+        // some extensions only answer in ANSI
+        let mut verb = [0u8; 128];
+        cm.GetCommandString((id - 1) as usize, GCS_VERBA, None, PSTR(verb.as_mut_ptr()), verb.len() as u32).ok()?;
         let end = verb.iter().position(|&c| c == 0).unwrap_or(verb.len());
-        Some(String::from_utf16_lossy(&verb[..end]).to_ascii_lowercase())
+        (end > 0).then(|| String::from_utf8_lossy(&verb[..end]).to_ascii_lowercase())
     }
 }
 
@@ -787,6 +793,31 @@ unsafe fn invoke_shell_verb(cm: &IContextMenu, hwnd: HWND, id: i32, pt: POINT, w
     let res = unsafe { cm.InvokeCommand(&ci as *const _ as *const CMINVOKECOMMANDINFO) };
     if res.is_ok() { keep_on_screen(before); }
     res
+}
+
+/// Runs `f` and stays until the shell's own threads are done with what this thread gave them. A verb can return while its
+/// window (a property sheet, an extension's dialog) still reads the selection from this thread: were the thread gone by
+/// then, Windows would say "The properties for this item are not available".
+unsafe fn outlive_shell_threads<R>(f: impl FnOnce() -> R) -> R {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, MsgWaitForMultipleObjects, PeekMessageW, TranslateMessage, MSG, PM_REMOVE, QS_ALLINPUT};
+    let users = std::sync::atomic::AtomicI32::new(0);
+    unsafe {
+        let mut thread = None;
+        let _ = SHCreateThreadRef(users.as_ptr(), &mut thread);
+        if let Some(thread) = &thread { let _ = SHSetThreadRef(thread); }
+        let result = f();
+        let _ = SHSetThreadRef(None::<&windows::core::IUnknown>);
+        drop(thread);
+        while users.load(std::sync::atomic::Ordering::Acquire) > 0 {
+            MsgWaitForMultipleObjects(0, std::ptr::null(), 0, 250, QS_ALLINPUT);
+            let mut msg: MSG = std::mem::zeroed();
+            while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+        result
+    }
 }
 
 /// Runs the shell menu synchronously on the current thread (used only for MTP portable items whose IShellItem lives in main TLS).
@@ -979,8 +1010,8 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
                 signal(Ok(if id == 0 { MenuChoice::Dismissed } else { MenuChoice::Custom(id as u32) }));
                 return;
             }
-            // the bin's own "properties" verb answers "not available" when invoked from here; ShellExecuteEx opens it (#1106)
-            if paths_owned.len() == 1 && super::is_bin(&paths_owned[0]) && command_verb(&cm, id).as_deref() == Some("properties") {
+            // The property sheet reads the selection long after this thread is done with it: the window's own thread opens it.
+            if command_verb(&cm, id).as_deref() == Some("properties") {
                 signal(Ok(MenuChoice::Custom(super::MENU_PROPERTIES)));
                 return;
             }
@@ -1003,7 +1034,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
             let mutates = undoable && !verb.as_deref().is_some_and(shell_verb_is_read_only);
             // Release the main UI thread immediately while InvokeCommand runs off-thread.
             signal(Ok(MenuChoice::Shell { mutates }));
-            let _ = invoke_shell_verb(&cm, HWND(main_raw as *mut c_void), id, pt, CMIC_MASK_NOASYNC);
+            let _ = outlive_shell_threads(|| invoke_shell_verb(&cm, HWND(main_raw as *mut c_void), id, pt, CMIC_MASK_NOASYNC));
             // Preserve any clipboard data (e.g. Copy / Cut / Copy as path) before OleUninitialize.
             let _ = OleFlushClipboard();
             let _ = PostMessageW(Some(HWND(main_raw as *mut c_void)), super::WM_APP, WPARAM(0), LPARAM(0));

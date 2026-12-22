@@ -271,6 +271,8 @@ private:
         bool framed = false;
         bool gated = false;     // over its window, unbent, until it goes down (its minimize button's release, the bar's click)
         bool confirmed = false; // ... and the window went down (else it is dropped: the app did not minimize)
+        double goingAtMs = 0.0; // ... Windows said that it goes down (Minimizing)
+        double goneAtMs = 0.0;  // ... and it was first seen off the screen (SettleCovered)
         double clearAtMs = 0.0; // a restore's picture stays at least until then (a bar going from under it)
         std::optional<GenieDirection> dock; // SetDock, at launch
         // A restore: when its window was told to come up, and whether it has been seen drawn since (a

@@ -248,11 +248,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             WM_SIZE => {
                 let (cw, ch) = ((lp & 0xFFFF) as i32, ((lp >> 16) & 0xFFFF) as i32);
                 static WAS_MINIMIZED: AtomicBool = AtomicBool::new(false);
-                ui::layout_children(cw, ch);
-                InvalidateRect(h, ptr::null(), 0);
+                // Minimized: nothing to lay out or draw. The window goes down, and comes back, as it was.
                 if wp == SIZE_MINIMIZED as usize {
                     WAS_MINIMIZED.store(true, Relaxed);
-                } else if WAS_MINIMIZED.swap(false, Relaxed) && ST.with_borrow(|st| !st.dir.as_os_str().is_empty()) {
+                    return 0;
+                }
+                ui::layout_children(cw, ch);
+                InvalidateRect(h, ptr::null(), 0);
+                if WAS_MINIMIZED.swap(false, Relaxed) && ST.with_borrow(|st| !st.dir.as_os_str().is_empty()) {
                     let dir = cur_dir();
                     maybe_auto_calc_folder_sizes(h, &dir);
                 }

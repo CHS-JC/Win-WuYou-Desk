@@ -973,15 +973,12 @@ void GenieMinimize::OpenGate(uint32_t seq) const
 // for this moment, and flies now that the window has gone.
 void GenieMinimize::DownUnderPicture(HWND window)
 {
+    // One under its picture pours once it is really off the screen (SettleCovered), not as Windows says it goes.
     for (HardwareFlight& f : hwFlights_)
-        if (f.window == window && !f.isRestore) {
-            if (f.gated && !f.confirmed)
-                Log(L"genie: %p went down %.0f ms after its picture was put over it", window, ClockMs() - f.launchedMs);
-            f.confirmed = true;
-        }
+        if (f.window == window && !f.isRestore && f.goingAtMs == 0.0)
+            f.goingAtMs = ClockMs();
     if (const auto meta = pictureMeta_.find(window); meta != pictureMeta_.end())
         meta->second.poured = true; // its picture stays for its restore
-    stateMachine_.NotifyWindowDown(window, ClockMs());
     Release(window);
     if (front_ == window)
         front_ = nullptr;
