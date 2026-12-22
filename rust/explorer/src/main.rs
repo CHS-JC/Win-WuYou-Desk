@@ -439,7 +439,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                     let text = text.trim().trim_matches('"');
                     let query = if ui::asking() { Some(text.trim_start_matches('?')) } else { text.strip_prefix('?') };
                     if let Some(q) = query {
-                        if !q.trim().is_empty() { search(h, q.trim()); SetFocus(list); return 0; } // keep the query in the bar
+                        if !q.trim().is_empty() {
+                            if ui::search_query().as_deref() != Some(q.trim()) { search(h, q.trim()); }
+                            SetFocus(list);
+                            return 0;
+                        } // keep the query in the bar
                     } else if is_this_pc_address(text) || text.eq_ignore_ascii_case(pc_label()) {
                         load(h, THIS_PC.into());
                     } else {
@@ -489,6 +493,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             WM_CLIPBOARDUPDATE => { PostMessageW(h, wm::WM_CLIPCUE, 0, 0); 0 }
             wm::WM_CLIPCUE => { clipcue::refresh(); 0 }
             WM_TIMER if wp == MOVE_TIMER => { finish_move(h); 0 }
+            WM_TIMER if wp == TYPED_TIMER => { KillTimer(h, TYPED_TIMER); search_typed(h); 0 }
             WM_TIMER if wp == 11 => { refresh_if_changed(h); 0 }
             WM_TIMER if wp == 12 => {
                 KillTimer(h, 12);

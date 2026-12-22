@@ -1089,6 +1089,8 @@
   "Search apps and files": "Поиск приложений и файлов",
   "Copy as path": "Копировать как путь",
   "Nothing found": "Ничего не найдено",
+  "Group and ungroup with Ctrl+Alt+G": "Группировать и разделять по Ctrl+Alt+G",
+  "The window in front stays alone on the stage and the others wait on one card. Pressed again, they come back beside it.": "Окно впереди остаётся на сцене одно, остальные ждут на одной карточке. Повторное нажатие возвращает их рядом с ним.",
   "Maximized windows end at the strip": "Развёрнутые окна заканчиваются у полосы",
   "The cards keep their edge of the screen, so they stay in view beside a maximized window. Off, a maximized window covers them.": "Карточки сохраняют свой край экрана и остаются видны рядом с развёрнутым окном. Если выключено, развёрнутое окно их закрывает.",
   "Windows avoid the strip": "Окна обходят полосу",

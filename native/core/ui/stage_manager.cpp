@@ -675,6 +675,26 @@ void StageManager::OpenInCurrentGroup(const std::wstring& app, const std::functi
     }
 }
 
+void StageManager::ToggleGroup(HWND window)
+{
+    if (!Active())
+        return;
+    Update(tasks_.Snapshot(true));
+    std::wstring key;
+    for (const TaskItem& t : items_)
+        if (HasKey(stage_, t.key) && std::ranges::find(t.windows, window) != t.windows.end())
+            key = t.key;
+    if (key.empty())
+        return; // the desktop, a bar, an app Stage Manager leaves alone
+    if (stage_.size() > 1) {
+        Log(L"stage: %s alone on the stage (shortcut)", key.c_str());
+        Pick(Set{key}, false, window);
+    } else if (!recent_.empty()) {
+        Log(L"stage: the set put away last comes beside %s (shortcut)", key.c_str());
+        Pick(Set(recent_.front()), true);
+    }
+}
+
 // Minimized on the stage (setting stageMinimize): a window on the stage that is down now (it was up
 // at the last look) leaves the stage and waits at the top of the strip, put away as if Atrium had
 // (a pick there brings it back, where it was).

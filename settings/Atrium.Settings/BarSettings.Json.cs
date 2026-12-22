@@ -110,6 +110,7 @@ internal sealed partial class BarSettings
             ["stageOneAtATime"] = StageOneAtATime,
             ["stageAvoid"] = StageAvoid,
             ["stageReserve"] = StageReserve,
+            ["stageShortcut"] = StageShortcut,
             ["stageCloseButton"] = StageCloseButton,
             ["stageScrollWrap"] = StageScrollWrap,
             ["stageNotFullscreen"] = StageNotFullscreen,
@@ -283,6 +284,7 @@ internal sealed partial class BarSettings
         s.StageOneAtATime = Flag("stageOneAtATime", f.StageOneAtATime);
         s.StageAvoid = Flag("stageAvoid", f.StageAvoid);
         s.StageReserve = Flag("stageReserve", f.StageReserve);
+        s.StageShortcut = Flag("stageShortcut", f.StageShortcut);
         s.StageCloseButton = Flag("stageCloseButton", f.StageCloseButton);
         s.StageScrollWrap = Flag("stageScrollWrap", f.StageScrollWrap);
         s.StageNotFullscreen = Flag("stageNotFullscreen", f.StageNotFullscreen);

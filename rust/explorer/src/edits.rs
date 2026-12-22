@@ -83,6 +83,39 @@ pub(super) unsafe extern "system" fn label_proc(h: HWND, m: u32, wp: WPARAM, lp:
     }
 }
 
+pub(super) const TYPED_TIMER: usize = 13;
+
+/// A short pause in typing a search: its hits are listed while the box stays open (Enter goes to the list).
+pub(super) fn search_typed(h: HWND) {
+    if !ui::asking() { return; }
+    let (edit, tab) = ST.with_borrow(|st| (st.edit, st.tab));
+    let mut buf = vec![0u16; unsafe { GetWindowTextLengthW(edit) } as usize + 1];
+    let n = unsafe { GetWindowTextW(edit, buf.as_mut_ptr(), buf.len() as i32) } as usize;
+    let text = String::from_utf16_lossy(&buf[..n]);
+    let q = text.trim().trim_matches('"').trim_start_matches('?').trim();
+    let now = ui::search_query();
+    if now.as_deref().unwrap_or("") == q || q.chars().count() == 1 { return; } // one letter is in nearly every name
+    if q.is_empty() {
+        load(h, cur_dir());
+        unsafe { SetWindowTextW(edit, w("").as_ptr()) }; // load wrote the folder's path into the box
+        update_search_hint();
+    } else {
+        search(h, q);
+    }
+    if now.is_none() || q.is_empty() {
+        // the folder's list and the hits have other tool buttons beside the box
+        ui::place_edit(tab);
+        unsafe {
+            InvalidateRect(tab, ptr::null(), 0);
+            if GetFocus() != edit {
+                SetFocus(edit);
+                ui::set_asking(true);
+                put(edit, EM_SETSEL, usize::MAX, -1);
+            }
+        }
+    }
+}
+
 /// Address bar subclass: Enter / Esc go to the main window, everything else is the normal edit control.
 pub(super) unsafe extern "system" fn edit_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
@@ -91,6 +124,10 @@ pub(super) unsafe extern "system" fn edit_proc(h: HWND, m: u32, wp: WPARAM, lp: 
             return 0; // WM_CHAR swallowed so there is no beep
         }
         if m == WM_CHAR && wp == 0x7F { delete_word(h); return 0; }
-        CallWindowProcW(std::mem::transmute::<isize, WNDPROC>(EDIT_OLD.load(std::sync::atomic::Ordering::Relaxed)), h, m, wp, lp)
+        let r = CallWindowProcW(std::mem::transmute::<isize, WNDPROC>(EDIT_OLD.load(std::sync::atomic::Ordering::Relaxed)), h, m, wp, lp);
+        if ui::asking() && matches!(m, WM_CHAR | WM_KEYDOWN | WM_PASTE | WM_CUT | WM_CLEAR | WM_UNDO) {
+            SetTimer(GetAncestor(h, GA_ROOT), TYPED_TIMER, 140, None);
+        }
+        r
     }
 }

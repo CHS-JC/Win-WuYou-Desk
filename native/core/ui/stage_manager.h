@@ -82,6 +82,9 @@ public:
     bool Excluded(const std::wstring& app) const { return StageAppExcluded(excluded_, app); }
     // launch: how to start it when none of its windows is up (else the task model starts it by its key).
     void OpenInCurrentGroup(const std::wstring& app, const std::function<void()>& launch = nullptr);
+    // The shortcut (stageShortcut) with `window` in front. In a group: it alone stays, the others wait on one card.
+    // Alone: the set put away last comes beside it, so a second press undoes the first.
+    void ToggleGroup(HWND window);
     void SetOnRight(bool onRight);
     void SetBarEdge(BarEdge edge);
     void SetAutoHide(bool autoHide);

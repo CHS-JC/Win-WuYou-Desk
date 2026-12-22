@@ -159,6 +159,13 @@ Eleven kinds — clock, digital clock, calendar (with the lunar calendar), weath
 
 Three materials: the clear glass **like the taskbar**; **dusk**, the same glass dimmed with all-white text; and **colour**, opaque faces in their own colours.
 
+### Files and search
+
+- **Its own file manager**: Win+E, the bar, folder stacks and the Start menu open folders in a fast file manager with tabs, search while typing, ZIP and 7z. File Explorer stays where it is; one switch goes back to it.
+- **Files at once**: the names of all files on the PC's own drives are kept ready. The Start menu lists files below the apps, the file manager searches a folder, a drive or everything. Nothing leaves the PC, and it runs only while Atrium does.
+
+Both are written in Rust; see [docs/RUST.md](docs/RUST.md). The file manager is derived from [WinRust](https://github.com/HuhDept/WinRust) (MIT / Apache-2.0).
+
 ### Stage Manager
 
 <p align="center">
@@ -189,6 +196,7 @@ With several displays, each one can have a strip and windows of its own; display
 
 More strip controls:
 
+- **Group shortcut**: Ctrl+Alt+G leaves the window in front alone on the stage, the rest of its group on one card; pressed again, they come back beside it.
 - **Scrolling**: a vertical or horizontal wheel or touchpad scroll cycles through the whole strip, wrapping at either end. Fine touchpad steps add up to one card; scrolling never brings a window to the front.
 - **Add to the current group**: an app's menu on the taskbar has Open / Add to Current Group. With Stage Manager on, its windows join the group, and an app that is not running joins once it opens; with it off, the row just opens the app. Apps left out of Stage Manager do not show the row.
 
@@ -221,13 +229,13 @@ Atrium's releases are not code-signed, so each new version's files have no reput
 
 ## Building
 
-Needs the .NET 10 SDK and Visual Studio or the Build Tools with the C++ workload and the Windows SDK (CMake 3.25+).
+Needs the .NET 10 SDK, [Rust](https://rustup.rs) and Visual Studio or the Build Tools with the C++ workload and the Windows SDK (CMake 3.25+).
 
 ```powershell
 ./tools/build.ps1          # writes dist/Atrium; add -Zip for a package too
 ```
 
-The core is C++20 (Win32, Direct3D 11, DirectComposition); the settings app is WinUI 3. The design specification is in [docs/DESIGN.md](docs/DESIGN.md).
+The core is C++20 (Win32, Direct3D 11, DirectComposition); the settings app is WinUI 3; the file manager and the search are Rust. The design specification is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Contributing
 

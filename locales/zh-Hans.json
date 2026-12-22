@@ -1089,6 +1089,8 @@
   "Search apps and files": "搜索应用和文件",
   "Copy as path": "复制为路径",
   "Nothing found": "未找到结果",
+  "Group and ungroup with Ctrl+Alt+G": "用 Ctrl+Alt+G 编组和拆分",
+  "The window in front stays alone on the stage and the others wait on one card. Pressed again, they come back beside it.": "前面的窗口独自留在台前，其余的收到一张卡片上等着。再按一次，它们回到它旁边。",
   "Maximized windows end at the strip": "最大化窗口停在卡片旁",
   "The cards keep their edge of the screen, so they stay in view beside a maximized window. Off, a maximized window covers them.": "侧边卡片保留自己的屏幕边缘，窗口最大化时仍然可见。关闭后，最大化的窗口会盖住卡片。",
   "Windows avoid the strip": "窗口避开台前调度",

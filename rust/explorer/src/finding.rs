@@ -326,14 +326,25 @@ fn prepare_search_list(h: HWND, q: &str, rows: Vec<Row>, title: &str, live: bool
     put(list, LVM_DELETEALLITEMS, 0, 0);
     put(list, LVM_SETITEMCOUNT, n, 0);
     unsafe { InvalidateRect(list, ptr::null(), 1) };
+    unsafe { ui::status_dirty(h) };
     details::refresh();
 }
+
+thread_local!(static SHOWN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }); // the search whose hits the list holds
 
 /// Looks for `q` in the background: AtriumSearch's answer when it knows all of the place asked for (`within`; None: every
 /// drive), else a walk through `root`. A question about every drive takes what is known so far.
 fn start_search(h: HWND, within: Option<String>, root: PathBuf, q: String, where_: String) {
     let title = search_title(&q, 0, &where_, "", true);
-    prepare_search_list(h, &q, Vec::new(), &title, true);
+    if ui::searching() {
+        // the hits shown stay until the next ones are here, so the list does not blink with every letter typed
+        SEARCH_LIVE.store(true, Relaxed);
+        ui::set_search(Some(q.clone()));
+        reset_thumbs();
+        cancel_dir_sizes();
+    } else {
+        prepare_search_list(h, &q, Vec::new(), &title, true);
+    }
     let era = wm::LISTING.current();
     let hw = h as isize;
     std::thread::spawn(move || {
@@ -367,14 +378,22 @@ pub(super) fn on_search_step(h: HWND, step: SearchStep) {
     if !wm::LISTING.is_live(step.era) {
         return;
     }
+    let first = SHOWN.replace(step.era) != step.era;
     let (list, n) = ST.with_borrow_mut(|st| {
+        if first { st.rows.clear(); }
         if !step.rows.is_empty() {
             st.rows.extend(step.rows);
         }
         (st.list, st.rows.len())
     });
     const LVSICF_NOSCROLL: isize = 0x0002;
-    put(list, LVM_SETITEMCOUNT, n, LVSICF_NOSCROLL);
+    if first { put(list, LVM_DELETEALLITEMS, 0, 0); }
+    put(list, LVM_SETITEMCOUNT, n, if first { 0 } else { LVSICF_NOSCROLL });
+    unsafe {
+        if first && n > 0 { ui::measure_columns(list, false); } // the folders of the hits need more room than file types
+        if first { InvalidateRect(list, ptr::null(), 1); }
+        ui::status_dirty(h);
+    }
     if step.done {
         SEARCH_LIVE.store(false, Relaxed);
         let (total, more) = match step.indexed {

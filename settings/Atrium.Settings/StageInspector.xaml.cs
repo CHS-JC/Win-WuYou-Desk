@@ -36,6 +36,7 @@ public sealed partial class StageInspector : UserControl
         StageNotFullscreenSwitch.IsOn = s.StageNotFullscreen;
         StageAvoidSwitch.IsOn = s.StageAvoid;
         StageReserveSwitch.IsOn = s.StageReserve;
+        StageShortcutSwitch.IsOn = s.StageShortcut;
     }
 
     private void Apply(Action<BarSettings> update, bool refreshPreview = false)
@@ -77,6 +78,8 @@ public sealed partial class StageInspector : UserControl
 
     private void OnStageReserveToggled(object sender, RoutedEventArgs e) =>
         Apply(s => s.StageReserve = StageReserveSwitch.IsOn);
+    private void OnStageShortcutToggled(object sender, RoutedEventArgs e) =>
+        Apply(s => s.StageShortcut = StageShortcutSwitch.IsOn);
 
     private void OnStageAvoidToggled(object sender, RoutedEventArgs e) =>
         Apply(s => s.StageAvoid = StageAvoidSwitch.IsOn);

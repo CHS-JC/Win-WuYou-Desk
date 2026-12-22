@@ -139,6 +139,7 @@ internal sealed partial class BarSettings
     public bool StageMinimize { get; set; }            // a window minimized on the stage goes to the strip (off unless chosen)
     public bool StageDragMerge { get; set; } = true;   // a window released over a group in the strip joins it; beside the cards, leaves its set
     public bool StageOneAtATime { get; set; }          // one window of each app on the stage, the others on its card (macOS's One at a Time)
+    public bool StageShortcut { get; set; } = true;    // Ctrl+Alt+G: the window in front alone on the stage, or grouped again
     public bool StageReserve { get; set; } = true;     // always shown, the strip keeps its edge of the screen: maximized windows end beside it
     public bool StageAvoid { get; set; } = true;       // always shown, a window taking the stage over the strip moves beside it
     public bool StageCloseButton { get; set; } = true; // a card in the strip shows a close button under the pointer
@@ -275,7 +276,7 @@ internal sealed partial class BarSettings
         StageDragMerge == o.StageDragMerge && StageOneAtATime == o.StageOneAtATime && StageCloseButton == o.StageCloseButton &&
         StageScrollWrap == o.StageScrollWrap && StageNotFullscreen == o.StageNotFullscreen &&
         StageAvoid == o.StageAvoid &&
-        StageReserve == o.StageReserve &&
+        StageReserve == o.StageReserve && StageShortcut == o.StageShortcut &&
         StageExcluded.SequenceEqual(o.StageExcluded, StringComparer.OrdinalIgnoreCase) && WidgetMaterial == o.WidgetMaterial &&
         WidgetLocationMode == o.WidgetLocationMode && WidgetLocationCountry == o.WidgetLocationCountry &&
         WidgetLocationRegion == o.WidgetLocationRegion && WidgetLocationCity == o.WidgetLocationCity &&

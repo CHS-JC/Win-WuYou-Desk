@@ -49,6 +49,9 @@
             <local:ToggleTile x:Name="StageReserveSwitch" Title="Maximized windows end at the strip" SwitchName="Maximized windows end at the strip"
                               Note="The cards keep their edge of the screen, so they stay in view beside a maximized window. Off, a maximized window covers them."
                               Toggled="OnStageReserveToggled" Flat="True" />
+            <local:ToggleTile x:Name="StageShortcutSwitch" Title="Group and ungroup with Ctrl+Alt+G" SwitchName="Group and ungroup with Ctrl+Alt+G"
+                              Note="The window in front stays alone on the stage and the others wait on one card. Pressed again, they come back beside it."
+                              Toggled="OnStageShortcutToggled" Flat="True" />
             <local:ToggleTile x:Name="StageAvoidSwitch" Title="Windows avoid the strip" SwitchName="Windows avoid the strip"
                               Note="A window coming to the front over the cards moves beside them. Off, it stays where it is and the cards step aside."
                               Toggled="OnStageAvoidToggled" Flat="True" />

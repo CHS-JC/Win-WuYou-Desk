@@ -145,6 +145,7 @@ pub(super) unsafe fn on_ui(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
                     update_search_hint();
                     let edit = ST.with_borrow(|st| st.edit);
                     unsafe { SetFocus(edit); }
+                    if let Some(q) = ui::search_query() { search(h, &q); }
                 } else if let Some(q) = ui::search_query() {
                     search(h, &q);
                     ui::place_edit(tab);

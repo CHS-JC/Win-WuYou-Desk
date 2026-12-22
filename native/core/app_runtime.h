@@ -89,6 +89,7 @@ struct AppState {
 
     HINSTANCE instance = nullptr;
     HWND host = nullptr;
+    bool stageHotKey = false; // Ctrl+Alt+G is registered
     UINT taskbarCreated = 0;
     bool trayAdded = false;
     std::unique_ptr<Bar> bar;

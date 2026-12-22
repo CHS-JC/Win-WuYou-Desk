@@ -104,6 +104,9 @@ var ownFiles = BarSettings.FromJson(JsonNode.Parse("""{"fastSearch":false,"files
 Require(new BarSettings() is { FastSearch: true, FilesExplorer: true, FilesDefault: false } &&
         BarSettings.FromJson(ownFiles.ToJson(), new()) is { FastSearch: false, FilesExplorer: false, FilesDefault: true } && !new BarSettings().SameAs(ownFiles),
     "The file search and the file manager are on by default, other programs' folders are not taken unasked, and each choice survives a round trip.");
+var shortcutOff = BarSettings.FromJson(JsonNode.Parse("""{"stageShortcut":false}""")!.AsObject(), new());
+Require(new BarSettings().StageShortcut && !BarSettings.FromJson(shortcutOff.ToJson(), new()).StageShortcut && !new BarSettings().SameAs(shortcutOff),
+    "Stage Manager's shortcut is on by default and can be turned off.");
 var reserveOff = BarSettings.FromJson(JsonNode.Parse("""{"stageReserve":false}""")!.AsObject(), new());
 Require(new BarSettings().StageReserve && !reserveOff.StageReserve &&
         !BarSettings.FromJson(reserveOff.ToJson(), new()).StageReserve && !new BarSettings().SameAs(reserveOff),

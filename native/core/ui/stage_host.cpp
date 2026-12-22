@@ -353,6 +353,19 @@ void StageHost::OpenInCurrentGroup(const std::wstring& app, const std::function<
         tasks_.Launch(app);
 }
 
+void StageHost::ToggleGroup()
+{
+    HWND front = GetForegroundWindow();
+    if (!Active() || !front)
+        return;
+    const HMONITOR monitor = MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST);
+    for (const auto& stage : stages_)
+        if (stage->Monitor() == monitor) {
+            stage->ToggleGroup(front);
+            return;
+        }
+}
+
 int StageHost::StageSideOnMonitor(HMONITOR monitor) const
 {
     if (!Active() || !monitor)

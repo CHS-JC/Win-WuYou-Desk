@@ -159,6 +159,13 @@ Windows 的桌面是几代设计叠起来的：任务栏、托盘、开始菜单
 
 三种材质可选：**跟随任务栏**的透明玻璃；把玻璃调暗、文字全白的**暮色**；不透明、带原本颜色的**原色**。
 
+### 文件与搜索
+
+- **自带文件管理器**：Win+E、任务栏、文件堆栈和开始菜单打开文件夹时，用的是一个很快的文件管理器：标签页、边输入边搜索、ZIP 和 7z。Windows 的文件资源管理器原样保留，一个开关就能换回去。
+- **文件立即找到**：本机磁盘上所有文件的名称随时备好。开始菜单在应用下面列出文件；文件管理器可以搜索当前文件夹、整个磁盘或全部磁盘。数据不离开电脑，只在 Atrium 运行时工作。
+
+两者都用 Rust 编写，见 [docs/RUST.md](docs/RUST.md)。文件管理器源自 [WinRust](https://github.com/HuhDept/WinRust)（MIT / Apache-2.0）。
+
 ### 台前调度
 
 <p align="center">
@@ -189,6 +196,7 @@ Windows 的桌面是几代设计叠起来的：任务栏、托盘、开始菜单
 
 侧栏的其他操作：
 
+- **编组快捷键**：Ctrl+Alt+G 让前面的窗口独自留在台前，同组其余窗口收到一张卡片；再按一次，它们回到旁边。
 - **滚动**：滚轮或触控板上下、左右滚动，都会循环翻动整个侧栏，首尾相接；触控板的细小滚动攒够一格才换位，不会切换前台窗口。
 - **加入当前这一组**：任务栏上应用的右键菜单里有“打开/添加到当前这一组”。台前调度开着时，已有的窗口直接加入，还没打开的应用打开后加入；台前调度关着时只是打开应用。不参与台前调度的应用没有这一行。
 
@@ -221,13 +229,13 @@ Atrium 的发布包没有代码签名，每个新版本的文件在 Windows 那�
 
 ## 构建
 
-需要 .NET 10 SDK，以及带 C++ 工作负载和 Windows SDK 的 Visual Studio 或 Build Tools（CMake 3.25+）。
+需要 .NET 10 SDK、[Rust](https://rustup.rs)，以及带 C++ 工作负载和 Windows SDK 的 Visual Studio 或 Build Tools（CMake 3.25+）。
 
 ```powershell
 ./tools/build.ps1          # 输出到 dist/Atrium，加 -Zip 同时打包
 ```
 
-核心是 C++20（Win32、Direct3D 11、DirectComposition），设置中心是 WinUI 3。设计规范见 [docs/DESIGN.md](docs/DESIGN.md)。
+核心是 C++20（Win32、Direct3D 11、DirectComposition），设置中心是 WinUI 3，文件管理器和搜索是 Rust。设计规范见 [docs/DESIGN.md](docs/DESIGN.md)。
 
 ## 参与贡献
 

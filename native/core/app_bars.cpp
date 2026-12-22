@@ -124,6 +124,13 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     Settings stageSettings = s;
     stageSettings.stageManager = g_app.userSettings.stageManager;
     g_app.stage->ApplySettings(stageSettings, displays, g_app.gamePause.paused);
+    if (const bool shortcut = s.stageShortcut && g_app.stage->Enabled(); shortcut != g_app.stageHotKey) {
+        if (!shortcut)
+            UnregisterHotKey(g_app.host, kStageHotKey);
+        else if (!RegisterHotKey(g_app.host, kStageHotKey, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'G'))
+            Log(L"stage: Ctrl+Alt+G belongs to another program (%lu)", GetLastError());
+        g_app.stageHotKey = shortcut;
+    }
     g_app.widgets->SetStageSide(g_app.stage->StageSideOnMonitor(desktop));
     const GenieTiming gt = GenieTimingForSpeed(s.genieSpeed);
     g_app.genie->SetTiming(gt.flightMs, gt.dissolveMs);

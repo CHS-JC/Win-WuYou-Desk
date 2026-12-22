@@ -30,6 +30,13 @@ Check 'an app brought up another way takes the stage' ((State) -eq 'Blue=strip G
 Start-Sleep -Milliseconds 1800; Shot 'group-of-two'
 $up = @($w.Values | Where-Object { -not [Lab.Native]::IsMinimized($_) }).Count
 Check 'a card dragged onto the stage joins it' ($up -eq 2) (State)
+# The shortcut: the one in front alone, and the group again.
+[Lab.Native]::Keys(0x11, 0x12, 0x47); Start-Sleep -Milliseconds 1600; Shot 'shortcut-alone'
+$up = @($w.Values | Where-Object { -not [Lab.Native]::IsMinimized($_) }).Count
+Check 'Ctrl+Alt+G leaves the window in front alone' ($up -eq 1) (State)
+[Lab.Native]::Keys(0x11, 0x12, 0x47); Start-Sleep -Milliseconds 1600; Shot 'shortcut-group'
+$up = @($w.Values | Where-Object { -not [Lab.Native]::IsMinimized($_) }).Count
+Check 'pressed again, the group is back' ($up -eq 2) (State)
 # Minimize by its button: into the strip. The one that joined last is in front of the other.
 $front = [Lab.Native]::Foreground()
 $r = [Lab.Native]::Frame($front)

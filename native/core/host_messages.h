@@ -19,6 +19,7 @@ constexpr UINT WM_STATUS = WM_APP + 10;       // lParam: SystemStatus*, read off
 // Background package is validated and ready; also posted cross-process as 0x8000 + 11 by settings/Atrium.Settings/ReleaseInstaller.cs.
 constexpr UINT WM_UPDATE_READY = WM_APP + 11;
 constexpr UINT WM_WIN_KEY = WM_APP + 12;      // Windows key alone (0, winKeyStart), Win + 1..9, 0 (1..10, winNumbers), Win+Tab (kWinTabParam, winTabOverview)
+constexpr int kStageHotKey = 1;               // WM_HOTKEY: Ctrl+Alt+G (stageShortcut)
 constexpr UINT WM_USB = WM_APP + 13;          // the device worker has queued removal notices
 constexpr UINT WM_IME_STATE = WM_APP + 20;    // the input method may have changed (ImeWatcher)
 constexpr UINT WM_BADGES = WM_APP + 21;       // an app's unread badge count changed (WeChatSource)

@@ -111,6 +111,7 @@
     "stageOneAtATime": {"type": "bool", "default": false},
     "stageAvoid": {"type": "bool", "default": true},
     "stageReserve": {"type": "bool", "default": true},
+    "stageShortcut": {"type": "bool", "default": true},
     "stageCloseButton": {"type": "bool", "default": true},
     "stageScrollWrap": {"type": "bool", "default": true},
     "stageNotFullscreen": {"type": "bool", "default": true},

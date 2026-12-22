@@ -46,6 +46,7 @@ public:
     std::shared_ptr<const WindowPicture> KeptPicture(HWND window) const;
     void Update(const std::vector<TaskItem>& items);
     void OpenInCurrentGroup(const std::wstring& app, const std::function<void()>& launch = nullptr, HMONITOR targetMonitor = nullptr);
+    void ToggleGroup(); // the shortcut: the window in front alone on its stage, or grouped again (StageManager::ToggleGroup)
     int StageSideOnMonitor(HMONITOR monitor) const;
     void RestoreAll();
     void SignalSnapshotStop();
