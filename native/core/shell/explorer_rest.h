@@ -52,11 +52,24 @@ struct ExplorerNow {
     bool inUse = false;                    // a folder, a copy or a Store app: they would close with it
 };
 
+// What it waits for before it closes Explorer, or why it does not at all. The user is told from InUse on.
+enum class ExplorerWait { Nothing, SignIn, BarOff, InUse, Elevated, NoDesktop, Started };
+
+inline ExplorerWait WhyNotYet(const ExplorerNow& now)
+{
+    if (now.elevated)
+        return ExplorerWait::Elevated;
+    if (!now.barUp)
+        return ExplorerWait::BarOff;
+    if (now.inUse)
+        return ExplorerWait::InUse;
+    return now.shellAgeMs >= kExplorerSettledMs && now.quietMs >= kExplorerQuietMs ? ExplorerWait::Nothing : ExplorerWait::SignIn;
+}
+
 // Whether to begin now. Once for each time the setting is chosen or WuYou starts: whoever starts Explorer again wants it.
 inline bool MayCloseExplorer(ExplorerMode mode, ExplorerState state, bool tried, const ExplorerNow& now)
 {
-    return mode == ExplorerMode::Off && state == ExplorerState::In && !tried && !now.elevated && now.barUp && !now.inUse &&
-           now.shellAgeMs >= kExplorerSettledMs && now.quietMs >= kExplorerQuietMs;
+    return mode == ExplorerMode::Off && state == ExplorerState::In && !tried && WhyNotYet(now) == ExplorerWait::Nothing;
 }
 
 // What has come from the background, the message's wParam.
@@ -88,10 +101,12 @@ public:
     // Strips of the screen our own desktop leaves free of icons.
     void KeepClear(const std::vector<RECT>& strips) { standIn_.KeepClear(strips); }
     std::function<void()> onReturning; // before it is started: WuYou's tray host goes
+    std::function<void(ExplorerWait)> onWaiting; // it stays for now; once for each reason
     std::function<void()> onRefused;   // everything does not work without it: the setting goes back
 
 private:
     void Trim();
+    void Waiting(ExplorerWait why);
     void Prepare();
     void GiveUp(const wchar_t* why);
     void Return(const wchar_t* why);
@@ -101,6 +116,8 @@ private:
     ExplorerMode mode_ = ExplorerMode::Normal;
     ExplorerState state_ = ExplorerState::In;
     bool tried_ = false, trimmed_ = false, busy_ = false;
+    ExplorerWait waiting_ = ExplorerWait::Nothing;
+    unsigned told_ = 0; // a bit for each ExplorerWait
     DWORD lowered_ = 0; // the process whose memory priority was lowered
     ULONGLONG preparedAt_ = 0, steadySince_ = 0, lookedAt_ = 0, returnedAt_ = 0;
     HANDLE stop_ = nullptr; // WuYou quits

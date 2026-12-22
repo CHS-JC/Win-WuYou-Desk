@@ -54,6 +54,11 @@ TEST(ExplorerRestTest, AsksOnlyWhenChosenAndOnce)
     EXPECT_FALSE(may(with([](ExplorerNow& n) { n.inUse = true; }))) << "a folder or a copy would close with it";
     for (const ExplorerState state : {ExplorerState::Preparing, ExplorerState::Leaving, ExplorerState::Out, ExplorerState::Returning})
         EXPECT_FALSE(MayCloseExplorer(ExplorerMode::Off, state, false, good));
+    EXPECT_EQ(WhyNotYet(good), ExplorerWait::Nothing);
+    EXPECT_EQ(WhyNotYet(with([](ExplorerNow& n) { n.inUse = true, n.quietMs = 0; })), ExplorerWait::InUse)
+        << "what the user can do something about comes first";
+    EXPECT_EQ(WhyNotYet(with([](ExplorerNow& n) { n.elevated = n.inUse = true; })), ExplorerWait::Elevated);
+    EXPECT_EQ(WhyNotYet(with([](ExplorerNow& n) { n.quietMs = 0; })), ExplorerWait::SignIn);
     EXPECT_FALSE(MayCloseExplorer(ExplorerMode::Light, ExplorerState::In, false, good));
     EXPECT_FALSE(MayCloseExplorer(ExplorerMode::Normal, ExplorerState::In, false, good));
 }

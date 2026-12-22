@@ -38,6 +38,7 @@ The order is WinRust's, and each step waits for the one before it:
 
 1. Explorer has been the shell for 90 seconds and has started no program for 35 (it starts the apps of the sign-in), WuYou's bar is
    on, and no folder, copy or Store app is open. An elevated WuYou leaves it alone, for it starts apps through Explorer.
+   While one of these is missing, `core.log` says which, and a card tells the user what they can do about it.
 2. Our own desktop comes up over Explorer's and has to stand for a few seconds. If it does not, nothing else happens.
 3. Windows' taskbar is put back as it was, the guard process runs, and Explorer's process is ended with exit code 1, as Task Manager
    does it; Windows does not start it again then. Processes that only show folder windows stay.

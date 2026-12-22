@@ -54,6 +54,10 @@ bool HasOpenWindows(DWORD pid)
     return search.found;
 }
 
+// The time since `at`, which must have been taken before: asked anew each time, for a moment taken at the start of a
+// function lies before one noted in the middle of it, and the difference of the two is no small negative number but a huge one.
+ULONGLONG Since(ULONGLONG at) { return GetTickCount64() - at; }
+
 // Waits for the thread, and answers other programs' messages meanwhile: an Explorer that starts asks every window.
 void WaitAnswering(HANDLE thread, DWORD ms)
 {
@@ -90,6 +94,8 @@ void ExplorerRest::SetMode(ExplorerMode mode)
         return;
     mode_ = mode;
     tried_ = trimmed_ = false;
+    waiting_ = ExplorerWait::Nothing;
+    told_ = 0;
     if (mode == ExplorerMode::Off && IsElevatedProcess())
         Log(L"explorer: WuYou runs as administrator and starts apps without those rights through Explorer; it stays");
     if (mode != ExplorerMode::Off) {
@@ -107,16 +113,18 @@ void ExplorerRest::SetMode(ExplorerMode mode)
 
 bool ExplorerRest::Tick(bool rested, bool barUp)
 {
-    const ULONGLONG now = GetTickCount64();
     const ULONGLONG age = state_ == ExplorerState::In && mode_ != ExplorerMode::Normal ? ShellTaskbarAgeMs() : 0;
     if (age >= kExplorerSettledMs) {
         if (rested || !trimmed_)
             Trim();
-        if (mode_ == ExplorerMode::Off && !tried_ && now - lookedAt_ >= kLookEveryMs - 500) {
-            lookedAt_ = now;
+        if (mode_ == ExplorerMode::Off && !tried_ && Since(lookedAt_) >= kLookEveryMs - 500) {
+            lookedAt_ = GetTickCount64();
             const DWORD pid = ExplorerPid();
-            if (pid && MayCloseExplorer(mode_, state_, tried_, {age, ExplorerQuietMs(pid), IsElevatedProcess(), barUp, HasOpenWindows(pid) || OpenStoreApp()}))
+            const ExplorerNow now{age, ExplorerQuietMs(pid), IsElevatedProcess(), barUp, HasOpenWindows(pid) || OpenStoreApp()};
+            if (pid && MayCloseExplorer(mode_, state_, tried_, now))
                 Prepare();
+            else if (pid)
+                Waiting(WhyNotYet(now));
         }
     }
     if (state_ == ExplorerState::Preparing) {
@@ -124,22 +132,27 @@ bool ExplorerRest::Tick(bool rested, bool barUp)
         if (!barUp || !standIn_.DesktopUp())
             steadySince_ = 0;
         else if (!steadySince_)
-            steadySince_ = now;
-        if (standIn_.DesktopFailed() || (!steadySince_ && now - preparedAt_ >= kDesktopPatienceMs))
+            steadySince_ = GetTickCount64();
+        if (standIn_.DesktopFailed() || (!steadySince_ && Since(preparedAt_) >= kDesktopPatienceMs)) {
             GiveUp(L"our own desktop did not come up");
+            Waiting(ExplorerWait::NoDesktop);
+        }
         return false;
     }
     if (state_ == ExplorerState::Returning) {
-        if (!busy_ && now - returnedAt_ >= kReturnEveryMs)
+        if (!busy_ && Since(returnedAt_) >= kReturnEveryMs)
             Return(L"once more");
         return false;
     }
     if (state_ != ExplorerState::Out)
         return false;
-    if (now - lookedAt_ >= kLookEveryMs - 500) { // the timer is no more exact
-        lookedAt_ = now;
-        if (ExplorerThere())
-            return Return(L"somebody has started it"), false;
+    if (Since(lookedAt_) >= kLookEveryMs - 500) { // the timer is no more exact
+        lookedAt_ = GetTickCount64();
+        if (ExplorerThere()) {
+            Return(L"somebody has started it");
+            Waiting(ExplorerWait::Started);
+            return false;
+        }
     }
     if (!barUp)
         return Return(L"WuYou's bar is off"), false;
@@ -167,6 +180,25 @@ void ExplorerRest::Trim()
     EmptyWorkingSet(process.get());
     GetProcessMemoryInfo(process.get(), &after, sizeof(after));
     Log(L"explorer: working set %zu -> %zu MB", size_t(before.WorkingSetSize >> 20), size_t(after.WorkingSetSize >> 20));
+}
+
+void ExplorerRest::Waiting(ExplorerWait why)
+{
+    if (why == waiting_)
+        return;
+    waiting_ = why;
+    constexpr const wchar_t* kWhy[] = {L"nothing",
+                                       L"the apps of the sign-in",
+                                       L"WuYou's bar, which is off",
+                                       L"a folder, a copy or a Store app to be closed",
+                                       L"a start without administrator rights",
+                                       L"the next start of WuYou, our own desktop did not come up",
+                                       L"the next start of WuYou, somebody has started Explorer"};
+    Log(L"explorer: waiting for %s", kWhy[size_t(why)]);
+    const unsigned bit = 1u << unsigned(why);
+    if (why >= ExplorerWait::InUse && !(told_ & bit) && onWaiting)
+        onWaiting(why);
+    told_ |= bit;
 }
 
 void ExplorerRest::Prepare()
@@ -257,8 +289,10 @@ bool ExplorerRest::OnNews(ExplorerNews news)
 
 void ExplorerRest::OnTaskbarCreated()
 {
-    if (state_ == ExplorerState::Out && ExplorerThere())
+    if (state_ == ExplorerState::Out && ExplorerThere()) {
         Return(L"its taskbar is there");
+        Waiting(ExplorerWait::Started);
+    }
 }
 
 void ExplorerRest::RestoreForExit()
