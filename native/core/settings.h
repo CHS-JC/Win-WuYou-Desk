@@ -3,9 +3,11 @@
 // protocol (docs/SETTINGS-PROTOCOL.md). Lengths are in DIP.
 #pragma once
 
+#include "control_rows.h"
 #include "pinned_app.h"
 #include "stage_excluded.h"
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -14,12 +16,34 @@
 
 namespace wuyou {
 
-// The menu bar's entries (menuBarItems): WuYou at its left, then those on its right, from the left.
-inline constexpr const wchar_t* kMenuBarItems[] = {L"wuyou",     L"settings", L"files",   L"ime",     L"weather",
-                                                   L"bluetooth", L"battery",  L"network", L"control", L"clock"};
+// The menu bar's entries (menuBarItems): WuYou at its left, then those on its right, from the left, in
+// the bar's order where the bar has them (the tray, the input method, the status, now playing, the clock).
+inline constexpr const wchar_t* kMenuBarItems[] = {L"wuyou",   L"settings", L"files",     L"tray",    L"ime",        L"weather", L"bluetooth",
+                                                   L"battery", L"network",  L"spotlight", L"control", L"nowplaying", L"clock"};
+// Always on it: the system's own state (no switch for them).
+inline constexpr const wchar_t* kMenuBarFixedItems[] = {L"weather", L"bluetooth", L"battery", L"network"};
 
-// The control centre's optional modules (controlModules), in the settings app's order.
-inline constexpr const wchar_t* kControlModules[] = {L"stage", L"energysaver", L"darkmode", L"hotspot", L"dnd", L"airplane"};
+// One glass material: what a preset sets. Settings keeps the global one in its own fields.
+struct Material {
+    std::wstring preset = L"liquid"; // liquid | frosted | custom (informational)
+    double transparency = 0.95;      // 0 = fully tinted, 1 = clear glass
+    double blur = 0.50;              // 0 = sharp backdrop, 1 = fully frosted
+    double refraction = 30;          // max sample displacement at the rim
+    double edge = 24;                // width of the refracting rim
+    double dispersion = 0.30;        // relative channel spread of the refraction
+    double highlight = 0.80;
+    double shadow = 0.30;
+    uint32_t tint = 0xFFFFFF; // 0xRRGGBB
+    bool operator==(const Material&) const = default;
+};
+
+// What a piece of glass belongs to. Each but Global may have a material of its own
+// (Settings::materials, under kMaterialKeys); without one it takes the global material,
+// as do the popups not named here (notifications, control centre, tray, menus).
+enum class MaterialSurface : uint8_t { Global, Taskbar, Start, Launchpad, Spotlight, Widgets };
+inline constexpr size_t kMaterialSurfaces = 6;
+inline constexpr const wchar_t* kMaterialKeys[kMaterialSurfaces] = {
+    nullptr, L"materialTaskbar", L"materialStart", L"materialLaunchpad", L"materialSpotlight", L"materialWidgets"};
 
 struct Settings {
     // 2: Windows notifications on by default; 3: notifications at the top right, the system's banners as
@@ -37,6 +61,8 @@ struct Settings {
     double highlight = 0.80;
     double shadow = 0.30;
     uint32_t tint = 0xFFFFFF;        // 0xRRGGBB
+    // Their own materials, by MaterialSurface; none: the global one above (Global's is always none).
+    std::array<std::optional<Material>, kMaterialSurfaces> materials;
 
     // Layout and content.
     double cornerRadius = 30;        // clamped to half the bar height when drawn
@@ -73,8 +99,12 @@ struct Settings {
     bool showRunning = true;
     bool showLaunchpad = true;       // the Launchpad entry next to the start logo
     std::wstring launchpadMaterial = L"bar"; // bar: the bar's glass | tint: the glass under a black veil
+    std::wstring launchpadShortcut = L"alt+backquote"; // alt+backquote (Alt+`) | alt+l | off: what opens it from the keyboard
     std::wstring launchpadLayout = L"window"; // window: a window in the middle | fullscreen: the whole screen, as macOS
     bool launchpadHideLabels = false; // hide app/folder names under Launchpad tiles
+    // Spotlight (ui/spotlight.h): a field that finds apps, Windows' settings, files and folders.
+    bool spotlight = true;
+    std::wstring spotlightShortcut = L"alt+space"; // alt+space | ctrl+space | off
     bool showNowPlaying = true;      // the now-playing entry (visible while a player has a media session)
     bool nowPlayingShowPaused = true;
     std::wstring nowPlayingMotion = L"normal"; // off | subtle | normal | vivid
@@ -96,6 +126,7 @@ struct Settings {
     bool barDodge = false;           // always or fullscreen: also hide whenever any window overlaps the bar
     bool barReserve = true;          // always shown: the bar keeps its strip of the screen, maximized windows end before it (#40, #129)
     bool barFullscreenHide = true;   // always shown: a full-screen app in front (a video, F11) has the screen, the bar goes (#134)
+    bool desktopIconsAvoid = false;  // desktop icons where the bar may be move to the next free places (shell/desktop_icons.h)
     std::wstring barEdge = L"bottom"; // bottom | top | left | right
     std::wstring statusStyle = L"ring"; // the status entry: ring (a ring round the Wi-Fi fan) | icons (network, volume, battery)
     // The menu bar at the top of the main display (ui/menu_bar.h), as macOS's: light | dark (acrylic) | transparent.
@@ -103,7 +134,8 @@ struct Settings {
     std::wstring menuBarStyle = L"light";
     std::vector<std::wstring> menuBarItems{std::begin(kMenuBarItems), std::end(kMenuBarItems)}; // shown on its right (kMenuBarItems)
     std::vector<PinnedApp> menuBarApps; // apps kept on the menu bar, left of its entries (max 16)
-    std::vector<std::wstring> controlModules{L"stage"}; // the control centre's optional modules, in order (kControlModules)
+    std::vector<std::wstring> controlRows{L"wide:stage"}; // the control centre's optional modules in rows (control_rows.h)
+    int controlButtonSize = 60; // a round button's diameter there, DIP (56..70; its row is 70 tall)
     // One Dock, summoned at another display's bottom edge, as on macOS.
     std::wstring dockDisplayMode = L"follow"; // follow (at the active display) | primary | fixed | all
     double dockDisplayDelay = 450;   // milliseconds at another display's bottom edge (100..2000)
@@ -118,6 +150,7 @@ struct Settings {
     bool clickWindowPicker = false;
     bool taskbarAppVolume = false; // wheel: app volume; Ctrl+left click: app mute
     double taskbarAppVolumeStep = 2; // percentage points per wheel notch (integer, 1..20)
+    bool touchGestures = true;       // touch: tap icons, swipe inward for Start, swipe outward for notifications
     // Notifications (WuYou's own cards above the bell).
     double notifyTimeout = 6;        // seconds a popup stays (3..30)
     bool notifyAlways = false;       // popups stay until dismissed (ignores notifyTimeout)
@@ -142,6 +175,7 @@ struct Settings {
     // desktop widgets and Stage Manager. Any of them may run alone.
     bool bar = true;                 // the glass bar; off: Windows' own taskbar and banners stay in charge
     bool widgets = true;             // desktop widgets (their layout is widgets.json)
+    std::wstring widgetDisplayMode = L"all"; // all (every connected display) | desktop (desktopDisplay only)
     bool widgetsOnRight = false;     // mirror the logical grid without rewriting widgets.json
     std::wstring widgetBackdrop = L"desktop"; // the widgets' glass: desktop (captured live, D38) | wallpaper (the files, least work)
     // Stage Manager (ui/stage_manager.h): the app in front on the stage, the others in a strip at the side.
@@ -193,6 +227,8 @@ struct Settings {
     bool fastSearch = true;          // WuYouSearch.exe runs beside WuYou: the start menu and the file manager find files at once
     bool filesExplorer = true;       // WuYou opens folders (Win+E too) in WuYouFiles.exe instead of File Explorer
     bool filesDefault = false;       // other programs' folders and the desktop's as well (shell/files_program.h SetFolderVerb)
+    bool taskManager = true;         // WuYou opens WuYouTasks.exe (Ctrl+Shift+Esc too) instead of Windows' Task Manager
+    std::wstring explorerMode = L"light"; // normal | light | off: Windows' own shell while WuYou runs (shell/explorer_rest.h)
     bool trayHost = true;            // WuYou receives the apps' tray icons itself (shell/tray_host.h)
     bool remoteVisible = false;      // remote-control apps see WuYou; the glass shows the wallpaper
     bool pauseDuringGames = false;   // suspend WuYou while a game runs; resume when it exits
@@ -201,6 +237,9 @@ struct Settings {
     bool autoUpdate = true;          // check GitHub releases on startup and periodically
     // Pinned apps; nullopt = never saved yet (first run imports the Windows pins).
     std::optional<std::vector<PinnedApp>> pins;
+
+    // The material `surface` is drawn with: its own, else the global one.
+    Material MaterialFor(MaterialSurface surface) const;
 
     // Clamps every value into its valid range (input from disk or the pipe).
     void Clamp();

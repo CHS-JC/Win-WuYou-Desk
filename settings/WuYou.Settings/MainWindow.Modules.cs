@@ -76,7 +76,8 @@ public sealed partial class MainWindow
 
     private void OnModuleStageSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) + Math.Abs(e.NewSize.Height - e.PreviousSize.Height) > 0.5) SceneFor(_page)?.Resize();
+        if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) + Math.Abs(e.NewSize.Height - e.PreviousSize.Height) > 0.5)
+            SceneFor(MaterialScenePage >= 0 ? MaterialScenePage : _page)?.Resize();
     }
 
     // The bar preview's apps whose icons are read.
@@ -241,8 +242,9 @@ public sealed partial class MainWindow
 
     // ---- A page's scene: the picture, the bar and the popup above it ----
 
+    // Material: the bar's (the first tile); PopupMaterial: the popup's pieces.
     private sealed record GlassJob(int Id, double W, double H, double Rs, bool Low, double Scale, Lazy<Photo> Photo, int PhotoGeneration, BarSettings Material,
-                                   GlassTile[] Tiles, object State);
+                                   BarSettings PopupMaterial, GlassTile[] Tiles, object State);
     private sealed record GlassFrame(int Id, GlassTile[] Tiles, GlassOverlay[] Overlays, double Rs, bool Low, double Ms, object State);
 
     private abstract class ModuleScene
@@ -270,6 +272,7 @@ public sealed partial class MainWindow
         protected double Now { get; set; }
         protected bool Ticking { get; private set; }
         private bool _open, _popPending;
+        private Microsoft.UI.Dispatching.DispatcherQueueTimer? _replayTimer;
         private long _last;
         private int _posted, _applied;
         private string _postedKey = "";
@@ -315,8 +318,10 @@ public sealed partial class MainWindow
         protected virtual void Paused() { }
         protected virtual void Resumed() { }
         protected virtual StatusLook BarStatus() => StatusLook.Current();
+        protected virtual MaterialSurface Surface => MaterialSurface.Global; // whose material the popup's glass takes
 
         protected bool HasFrame => _shown != null;
+        protected bool OnMaterialPage => M._page == MaterialPage; // lent to the material page: its popup is shown regardless
         protected double BarHeight => M.CurrentSettings.Height;
         protected double Radius => Math.Clamp(M.CurrentSettings.CornerRadius, 8, Math.Max(8, M.CurrentSettings.Height / 2));
         protected double PopupBottom => Bar!.BarY - PopupGap * S;
@@ -348,7 +353,15 @@ public sealed partial class MainWindow
             if (Fit()) Kick();
         }
 
-        public void Leave() { if (!Active) return; Active = false; StopTicking(); Left(); }
+        public void Leave()
+        {
+            _replayTimer?.Stop();
+            _replayTimer = null;
+            if (!Active) return;
+            Active = false;
+            StopTicking();
+            Left();
+        }
         public void Stop() { Leave(); _worker.Stop(); }
         public void Resize() { if (!Active) return; _postedKey = ""; if (Fit()) Kick(); }
 
@@ -471,11 +484,13 @@ public sealed partial class MainWindow
             double rs = Math.Clamp(M.Content.XamlRoot?.RasterizationScale ?? 1, 1, 2);
             if (moving && !_postedLow) _motion = 1; // a motion starts on the smaller one: the first frames come at once
             double r = moving ? rs * MotionScales[_motion] : rs;
-            string key = string.Join(";", all) + $"|{r}|{W}x{H}|{Photo.Generation}|{GlassSpec.For(M.CurrentSettings, S * rs)}";
+            var bar = M.CurrentSettings.ForSurface(MaterialSurface.Taskbar);
+            var popup = M.CurrentSettings.ForSurface(Surface);
+            string key = string.Join(";", all) + $"|{r}|{W}x{H}|{Photo.Generation}|{GlassSpec.For(bar, S * rs)}|{GlassSpec.For(popup, S * rs)}";
             if (key == _postedKey) return;
             _postedKey = key;
             _postedLow = moving;
-            _worker.Post(new GlassJob(++_posted, W, H, r, moving, S, Photo.Capture(), Photo.Generation, M.CurrentSettings.Clone(), all, (Bar, state)));
+            _worker.Post(new GlassJob(++_posted, W, H, r, moving, S, Photo.Capture(), Photo.Generation, bar, popup, all, (Bar, state)));
         }
 
         private void Render(GlassJob j)
@@ -483,14 +498,14 @@ public sealed partial class MainWindow
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             if (Picture(j, j.Rs) is not { } picture) { M.DispatcherQueue.TryEnqueue(() => RenderFailed(j)); return; }
             var (bg, key) = picture;
-            var spec = GlassSpec.For(j.Material, j.Scale * j.Rs);
             var next = new Dictionary<(GlassTile, GlassSpec, string), GlassOverlay>();
             var overlays = new GlassOverlay[j.Tiles.Length];
             for (int i = 0; i < j.Tiles.Length; i++)
             {
-                var k = (j.Tiles[i], spec, key);
+                var material = i == 0 ? j.Material : j.PopupMaterial;
+                var k = (j.Tiles[i], GlassSpec.For(material, j.Scale * j.Rs), key);
                 if (!_cache.TryGetValue(k, out var o) && !_warm.TryGetValue(k, out o))
-                    o = GlassRenderer.CardOverlays(bg, j.Material, j.Rs, [j.Tiles[i]], j.Scale)[0];
+                    o = GlassRenderer.CardOverlays(bg, material, j.Rs, [j.Tiles[i]], j.Scale)[0];
                 overlays[i] = next[k] = o;
             }
             _cache = next;
@@ -626,6 +641,7 @@ public sealed partial class MainWindow
                 LaunchX = Slot(a.LaunchX, b.LaunchX),
                 MusicX = Slot(a.MusicX, b.MusicX),
                 StacksX = Slot(a.StacksX, b.StacksX),
+                SpotlightX = Slot(a.SpotlightX, b.SpotlightX),
                 StatusExtra = Mix(a.StatusExtra, b.StatusExtra),
             };
         }
@@ -663,14 +679,16 @@ public sealed partial class MainWindow
         // The popup closes and opens again (a choice of where it opens): `between` runs while it is away.
         protected void Replay(Action between)
         {
-            if (!_open || !HasFrame) { between(); return; }
+            _replayTimer?.Stop();
+            if (!_open || !HasFrame) { _replayTimer = null; between(); return; }
             PopOut();
-            var timer = M.DispatcherQueue.CreateTimer();
+            var timer = _replayTimer = M.DispatcherQueue.CreateTimer();
             timer.Interval = TimeSpan.FromMilliseconds(160);
             timer.IsRepeating = false;
             timer.Tick += (_, _) =>
             {
-                if (M._updatesClosed) return;
+                if (!ReferenceEquals(_replayTimer, timer) || !Active || M._session.Closed) return;
+                _replayTimer = null;
                 between();
                 _postedKey = "";
                 if (Active && _open) PopIn();

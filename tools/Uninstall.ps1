@@ -278,8 +278,8 @@ try {
             if (!$quit.WaitForExit(15000) -or $quit.ExitCode -ne 0) { throw 'WuYou 未能退出，请关闭后重试。' }
         } finally { $quit.Dispose() }
     }
-    # The search service ends with WuYou; the file manager's windows are the user's own and are closed here.
-    foreach ($name in @('WuYouSearch', 'WuYouFiles')) {
+    # The search service ends with WuYou; the file manager's and the task manager's windows are the user's own and are closed here.
+    foreach ($name in @('WuYouSearch', 'WuYouFiles', 'WuYouTasks')) {
         $programExe = Join-Path $installRoot ($name + '.exe')
         foreach ($process in @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object {
             try { $_.Path -and [string]::Equals($_.Path, $programExe, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
@@ -295,10 +295,17 @@ try {
     if (Test-Path -LiteralPath $ownData -PathType Container) {
         try { Remove-Item -LiteralPath $ownData -Recurse -Force } catch { }
     }
+    $appKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WuYou'
+    $registeredLocation = (Get-ItemProperty -LiteralPath $appKey -ErrorAction SilentlyContinue).InstallLocation
+    $normalizedRegistered = ''
+    if (![string]::IsNullOrWhiteSpace($registeredLocation)) {
+        try { $normalizedRegistered = [IO.Path]::GetFullPath($registeredLocation).TrimEnd('\') }
+        catch { $normalizedRegistered = $registeredLocation.TrimEnd('\') }
+    }
 
     $shell = New-Object -ComObject WScript.Shell
     $programs = [Environment]::GetFolderPath('Programs')
-    foreach ($name in @('WuYou.lnk', 'WuYou.lnk', 'WuYou.Core.lnk')) {
+    foreach ($name in @('WuYou.lnk', 'Atrium.lnk', 'Atrium.Core.lnk')) {
         $shortcut = Join-Path $programs $name
         if (Test-Path -LiteralPath $shortcut) {
             $target = $shell.CreateShortcut($shortcut).TargetPath
@@ -309,7 +316,8 @@ try {
     }
     $taskName = 'WuYou Startup-' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $task = Get-ScheduledTask -TaskPath '\' -TaskName $taskName -ErrorAction SilentlyContinue
-    if ($task -and $task.Actions[0].Execute.Trim('"') -eq $coreExe) {
+    if ($task -and $task.Actions.Count -gt 0 -and $task.Actions[0].Execute -and
+        $task.Actions[0].Execute.Trim('"') -eq $coreExe) {
         Unregister-ScheduledTask -TaskPath '\' -TaskName $taskName -Confirm:$false
     }
     $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
@@ -327,8 +335,8 @@ try {
             try { [IO.Directory]::Delete($dir.FullName, $false) } catch { }
         }
     }
-    $appKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WuYou'
-    if ((Get-ItemProperty -LiteralPath $appKey -ErrorAction SilentlyContinue).InstallLocation -eq $installRoot) {
+    if (![string]::IsNullOrWhiteSpace($normalizedRegistered) -and
+        [string]::Equals($normalizedRegistered, $installRoot, [StringComparison]::OrdinalIgnoreCase)) {
         Remove-Item -LiteralPath $appKey -Recurse -Force
     }
     # Leave any files the user added to the application folder.

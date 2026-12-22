@@ -130,7 +130,7 @@ static class Stub {
             string mp = Path.Combine(rootDir, "package-manifest.json");
             if (File.Exists(mp) && File.ReadAllText(mp).Contains("\"" + v2m + "\"")) ver = "v2";
         }
-        string readyEv = "", waitEv = "", lockP = "", lockR = ""; int sleepMs = 0;
+        string readyEv = "", waitEv = "", lockP = "", lockR = "", holdMutex = ""; int sleepMs = 0;
         bool isExit = false, isGuard = false, isResume = false, lockReadOnly = false;
         for (int i = 0; i < args.Length; i++) {
             if (args[i] == "--ready-event" && i + 1 < args.Length) readyEv = args[++i];
@@ -138,10 +138,23 @@ static class Stub {
             else if (args[i] == "--lock" && i + 1 < args.Length) lockP = args[++i];
             else if (args[i] == "--lock-read" && i + 1 < args.Length) { lockP = args[++i]; lockReadOnly = true; }
             else if (args[i] == "--lock-ready" && i + 1 < args.Length) lockR = args[++i];
+            else if (args[i] == "--hold-mutex" && i + 1 < args.Length) holdMutex = args[++i];
             else if (args[i] == "--sleep" && i + 1 < args.Length) int.TryParse(args[++i], out sleepMs);
             else if (args[i] == "--exit") isExit = true; else if (args[i] == "--guard") isGuard = true; else if (args[i] == "--resume-update") isResume = true;
         }
         if (sleepMs > 0) { Thread.Sleep(sleepMs); return 0; }
+        if (holdMutex.Length > 0) {
+            using (var mx = new Mutex(false, holdMutex)) {
+                bool acq = false;
+                try { acq = mx.WaitOne(5000); } catch (AbandonedMutexException) { acq = true; }
+                if (!acq) return 3;
+                try {
+                    WriteReady(lockR);
+                    if (waitEv.Length > 0) { using (var ev = EventWaitHandle.OpenExisting(waitEv)) ev.WaitOne(30000); }
+                } finally { mx.ReleaseMutex(); }
+            }
+            return 0;
+        }
         if (waitEv.Length > 0) { using (var ev = EventWaitHandle.OpenExisting(waitEv)) ev.WaitOne(30000); return 0; }
         if (lockP.Length > 0) {
             Directory.CreateDirectory(Path.GetDirectoryName(lockP));
@@ -590,11 +603,12 @@ static class Stub {
         $uPsi.CreateNoWindow = $true
         $uProc = [System.Diagnostics.Process]::Start($uPsi)
         try {
-            $uErr = $uProc.StandardError.ReadToEnd()
+            $uErrTask = $uProc.StandardError.ReadToEndAsync()
             if (!$uProc.WaitForExit(15000)) {
                 Stop-Process -Id $uProc.Id -Force -ErrorAction SilentlyContinue; [void]$uProc.WaitForExit(2000)
                 throw 'Case 7e: uninstaller timed out while updater held mutex'
             }
+            $uErr = $uErrTask.GetAwaiter().GetResult()
             if ($uProc.ExitCode -eq 0) { throw 'Case 7e: expected uninstaller to fail while updater held mutex' }
             if ($uErr -notmatch '正在执行更新或卸载') { throw "Case 7e: expected mutex conflict error on stderr, got: $uErr" }
         } finally { $uProc.Dispose() }
@@ -619,6 +633,50 @@ static class Stub {
         Stop-CaseProcesses $c.Dir $tracked.ToArray()
     }
     Write-Host 'Case 7e passed (updater holding mutex rejected uninstaller cleanly and finished v2 upgrade).'
+    # Case 7f: Unified cache result mutex (Local\WuYou.Update.Result.<SHA256(cache)[..16]>) blocks Update.ps1 without touching install or result.json
+    $c = New-CaseLayout 'case7f-cache-result-mutex'; $tracked = New-Object System.Collections.ArrayList
+    $releaseName = 'Local\WuYou.UpdateTest.CacheRelease.' + [Guid]::NewGuid().ToString('N')
+    $releaseEv = New-Object System.Threading.EventWaitHandle($false, [Threading.EventResetMode]::ManualReset, $releaseName)
+    try {
+        Populate-App $c.Install @{ version = 'v1'; v2_manifest = '2.9.0'; respect_exit = '1'; exit_signal = $c.Exit; events_log = $c.Log }
+        Populate-App $c.Package @{ version = 'v2'; respect_exit = '1'; exit_signal = "$($c.Dir)\exit-v2.sig"; events_log = $c.Log }
+        Write-TestManifest $c.Install '2.8.0'; Write-TestManifest $c.Package '2.9.0'
+        $cacheDir = Split-Path -Parent $c.State
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $cacheBytes = [Text.Encoding]::UTF8.GetBytes($cacheDir.ToUpperInvariant())
+            $cacheHash = ([BitConverter]::ToString($sha.ComputeHash($cacheBytes))).Replace('-', '').Substring(0, 16)
+        } finally { $sha.Dispose() }
+        $cacheMutexName = "Local\WuYou.Update.Result.$cacheHash"
+        $mutexReady = Join-Path $c.Dir 'cache-mutex.ready'
+        $sentinelResult = '{"error":"worker-owned"}'
+        Set-Content -LiteralPath $c.Result -Value $sentinelResult -Encoding UTF8
+        $holder = Start-Process -FilePath $stubExe -ArgumentList "--hold-mutex `"$cacheMutexName`" --lock-ready `"$mutexReady`" --wait-event $releaseName" `
+            -WindowStyle Hidden -PassThru
+        [void]$tracked.Add($holder)
+        $until = [DateTime]::UtcNow.AddSeconds(5)
+        while (!(Test-Path -LiteralPath $mutexReady) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 30 }
+        if (!(Test-Path -LiteralPath $mutexReady)) { throw 'Case 7f: cache mutex holder did not become ready in time' }
+        Invoke-Updater $c
+        if ((Get-Content -LiteralPath $c.Result -Raw -Encoding UTF8).Trim() -ne $sentinelResult) {
+            throw 'Case 7f: Update.ps1 overwrote result.json while cache result mutex was held'
+        }
+        $stillOld = Get-Content -LiteralPath (Join-Path $c.Install 'package-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($stillOld.version -ne '2.8.0') { throw 'Case 7f: Update.ps1 modified install while cache result mutex was held' }
+        [void]$releaseEv.Set()
+        if (!$holder.WaitForExit(5000)) { throw 'Case 7f: cache mutex holder did not exit' }
+        Invoke-Updater $c
+        $res = Get-Content -LiteralPath $c.Result -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($res.error -ne '' -or (Test-Path -LiteralPath $c.State)) {
+            throw "Case 7f: expected update to succeed after cache mutex release, got: $($res.error)"
+        }
+        $upgraded = Get-Content -LiteralPath (Join-Path $c.Install 'package-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($upgraded.version -ne '2.9.0') { throw "Case 7f: expected version 2.9.0 after retry, got $($upgraded.version)" }
+    } finally {
+        $releaseEv.Dispose()
+        Stop-CaseProcesses $c.Dir $tracked.ToArray()
+    }
+    Write-Host 'Case 7f passed (unified cache result mutex aligned with ReleaseInstaller and blocked concurrent update).'
     Write-Host "Updater regressions passed ($(if ($v270Tag) { 'all cases' } else { 'case 5a skipped' }))."
 } finally {
     Stop-CaseProcesses $fixtureRoot

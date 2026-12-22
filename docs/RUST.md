@@ -1,15 +1,17 @@
-# The Rust programs: files and search
+# The Rust programs: files, search and task manager
 
-WuYou's core is C++ and its settings app C#. Two parts are Rust programs of their own, in `rust/`, and lie next to
-`WuYou.exe` in the package. Each can be deleted: WuYou then falls back to File Explorer, or the start menu finds
-apps only.
+WuYou's core is C++ and its settings app C#. Three parts are Rust programs of their own, in `rust/`, and lie next to
+`WuYou.exe` in the package. Each can be deleted: WuYou then falls back to File Explorer or Windows' Task Manager, or
+the start menu finds apps only. The settings' page **Rust tools** (`--page tools`) turns each on or off, says what that
+changes and shows the memory each takes.
 
 | Program | Source | What it does | When it runs |
 | --- | --- | --- | --- |
 | `WuYouFiles.exe` | `rust/explorer` | The file manager: tabs, search while typing, ZIP and 7z, preview | While one of its windows is open |
 | `WuYouSearch.exe` | `rust/search` | Knows the name of every file on the PC's own drives | While WuYou runs (`fastSearch`) |
+| `WuYouTasks.exe` | `rust/taskmanager` | The task manager: processes, performance, startup apps, what slows the PC down | While its window is open |
 
-`rust/common` is shared by both. The file manager and `common` are derived from WinRust; what was taken over and what was
+`rust/common` is shared by them. The file manager, the task manager and `common` are derived from WinRust; what was taken over and what was
 left out is in [rust/NOTICE.md](../rust/NOTICE.md). The search was written for WuYou.
 
 ## Where they are used
@@ -21,7 +23,18 @@ left out is in [rust/NOTICE.md](../rust/NOTICE.md). The search was written for W
   are deleted when the setting is turned off, when WuYou quits and, should it crash, by its guard process; Windows
   itself drops the keys at sign-out, and the name alone leads to File Explorer. An entry another file manager made is
   left as it is.
-- **Files in the start menu**: below the apps, while typing.
+- **Files in the start menu and Spotlight**: below the apps, while typing. Atrium Desktop 3.3.0 brought a search service of its
+  own for Spotlight, which runs as LocalSystem; here Spotlight asks `WuYouSearch.exe` instead, so nothing needs an administrator.
+- **Task manager**, setting `taskManager`: Ctrl+Shift+Esc (`shell/tasks_program.h`) and WuYou's menus. While a window that runs as
+  administrator is in front, Windows' own Task Manager opens, for WuYou does not see that key then.
+
+## Explorer meanwhile
+
+Explorer draws the desktop, Windows' taskbar and its flyouts, so Windows keeps it running without any folder window. The setting
+`explorerMode` (`native/core/shell/explorer_rest.h`) says what WuYou does about it: `normal` nothing, `light` (the default) has it
+give back memory it has not used lately whenever input rests, `off` (experimental) asks it to close through the Restart Manager.
+It is never killed and no Windows setting is written; it is started again when the setting changes, when WuYou quits and, after
+a crash, by the guard process.
 
 ## The search
 

@@ -1,8 +1,8 @@
-# WuYou's Rust programs: the file manager (WuYouFiles.exe) and the search service (WuYouSearch.exe).
-# WuYou.exe starts both; neither installs anything. See docs/RUST.md.
+# WuYou's Rust programs: the file manager (WuYouFiles.exe), the task manager (WuYouTasks.exe) and the search service
+# (WuYouSearch.exe). WuYou.exe starts them; none installs anything. See docs/RUST.md.
 [workspace]
 resolver = "3"
-members = ["common", "explorer", "search"]
+members = ["common", "explorer", "search", "taskmanager"]
 
 [workspace.package]
 version = "1.0.0"

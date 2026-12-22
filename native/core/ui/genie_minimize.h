@@ -198,6 +198,7 @@ public:
     }
 
 private:
+    friend struct GenieMinimizeTestAccess;
     struct PictureMeta {
         WindowSnapshotKey key;
         ULONGLONG taken = 0; // asked for or taken
@@ -213,6 +214,7 @@ private:
         ULONGLONG resizedAt = 0; // its size last changed (a picture waits until it has settled)
         unsigned tries = 0;      // pictures asked for in a row without one of its size coming
         uint64_t shrunkFrom = 0; // the picture (pictureId) last looked at for keeping smaller (Watch)
+        bool higherIntegrity = false, integrityChecked = false; // the app runs as administrator
         unsigned shrinkGen = 0;  // the smaller copy of it asked for (WindowSnapshots::RequestShrink)
     };
     // KeyboardHook's left-button gate, shared with the hook thread (which may still be in it as it is
@@ -399,6 +401,7 @@ private:
     RECT primedBounds_{};
     ULONGLONG primedUntil_ = 0;
     std::function<void()> pendingMinimize_;
+    uint64_t nextSnapshotRequestId_ = 0, pendingRequestId_ = 0; // the picture pending_ waits for
     std::vector<std::pair<HWND, std::function<void()>>> queued_; // the bar's minimizes after the pending one (an app's windows)
     unsigned nextShrinkGen_ = 0;
     ULONGLONG backScanAt_ = 0; // PictureBackground: when open windows are looked at next

@@ -14,10 +14,12 @@
 #include "posted.h"
 #include "render/capture.h"
 #include "render/shutdown_wait.h"
+#include "render/ui_font.h"
 #include "resource.h"
 #include "settings_server.h"
 #include "shell/app_catalog.h"
 #include "shell/desktop_agent_client.h"
+#include "shell/desktop_icons.h"
 #include "shell/feishu_source.h"
 #include "shell/jump_list.h"
 #include "shell/notification_listener.h"
@@ -25,6 +27,7 @@
 #include "shell/shell_icon.h"
 #include "shell/shell_launch.h"
 #include "shell/system_chrome.h"
+#include "shell/tasks_program.h"
 #include "shell/tray_model.h"
 #include "shell/update_checker.h"
 #include "shell/usb_volume.h"
@@ -32,6 +35,7 @@
 #include "shell/switch_key.h"
 #include "shell/touchpad_input.h"
 #include "shell/file_search.h"
+#include "shell/explorer_rest.h"
 #include "shell/files_program.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
@@ -88,7 +92,7 @@ struct IconSpot {
 
 std::optional<IconSpot> FindIconSpot(HWND window)
 {
-    const HMONITOR own = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    const HMONITOR own = WindowDisplayMonitor(window);
     std::optional<IconSpot> here, elsewhere;
     ForBars([&](Bar& bar) {
         if (here || !bar.Visible())
@@ -234,19 +238,19 @@ void OnTasksChanged()
 {
     const double t0 = ClockMs();
     WithdrawForegroundMessenger(g_app.alerts, g_app.notes.get(), &g_app.messengerBadges, g_app.wechat.get(), g_app.tray.get(), g_app.tasks.get());
+    WithdrawForegroundBadgeApp();
     const std::vector<TaskItem> all = g_app.tasks->Snapshot(true);
     RecordGames(all);
-    SyncGamePause();
+    SyncGamePause(false, false, &all);
     if (g_app.gamePause.paused)
         return;
     if (g_app.stage)
         g_app.stage->Update(all);
     if (g_app.trayPanel)
         g_app.trayPanel->SetAttention(all);
-    if (g_app.menuBar)
-        g_app.menuBar->TrayChanged(); // the kept apps' tray icons wait for attention as the tray's do
+    ForMenuBars([](MenuBar& bar) { bar.TrayChanged(); }); // the kept apps' tray icons wait for attention as the tray's do
     const double t1 = ClockMs();
-    const auto items = BarItems();
+    const auto items = BarItems(&all);
     const double t2 = ClockMs();
     ForBars([&](Bar& bar) { bar.SetItems(items); });
     if (g_app.preview)
@@ -264,7 +268,11 @@ void MakeExtras(HINSTANCE instance)
 {
     g_app.extras = std::make_unique<ExtrasHost>(instance, *g_app.catalog, [](const std::function<void(Bar&)>& each) { ForBars(each); });
     g_app.extras->onPanelsChanged = [] { g_app.notes->PanelsChanged(); };
-    g_app.extras->onOpenSettings = [](const wchar_t* page) { OpenSettings(page); };
+    g_app.extras->onOpenSettings = [](const wchar_t* page) {
+        if (g_app.widgets)
+            g_app.widgets->ClearAddTarget();
+        OpenSettings(page);
+    };
     g_app.extras->SetAppMenu(ShowCatalogMenu, g_app.menu.get());
 }
 
@@ -273,6 +281,13 @@ void BindNoteAndWidgetCallbacks()
     g_app.widgets->onStatusRequest = UpdateStatus;
     g_app.widgets->menu = g_app.menu.get();
     g_app.widgets->onAddWidgets = [] { OpenSettings(L"widgets"); };
+    g_app.widgets->onPickApps = [](const std::vector<std::wstring>& chosen, std::function<void(const std::vector<CatalogApp>&)> done) {
+        if (g_app.extras)
+            g_app.extras->PickApps(Tr(L"Add apps to the box"), chosen, [done = std::move(done)](const std::optional<std::vector<CatalogApp>>& picked) {
+                if (picked)
+                    done(*picked);
+            });
+    };
     g_app.widgets->onCalendar = [] {
         if (!g_app.calendar->Visible())
             ToggleCalendar();
@@ -319,7 +334,6 @@ void AbortStuckShutdown(HANDLE mutex, const wchar_t* reason)
 struct RemoteDropPayload {
     std::wstring key;
     std::vector<std::wstring> paths;
-    uint64_t epoch = 0;
 };
 
 void InitializeDesktopAgent()
@@ -347,8 +361,8 @@ void InitializeDesktopAgent()
         if (!g_app.desktopAgentStopping.load() && g_app.tray)
             g_app.tray->NotifyRemoteChanged(true);
     };
-    cb.onDragOverEpoch = [](POINT pt, uint64_t epoch) -> AgentDragOverResult {
-        if (g_app.desktopAgentStopping.load() || !g_app.desktopAgent || !g_app.desktopAgent->IsActiveEpoch(epoch))
+    cb.onDragOver = [](POINT pt) -> AgentDragOverResult {
+        if (g_app.desktopAgentStopping.load())
             return {};
         HWND host = g_app.host;
         if (!host)
@@ -359,7 +373,6 @@ void InitializeDesktopAgent()
             seq = ++g_app.remoteDragOver.seq;
             if (seq == 0)
                 seq = ++g_app.remoteDragOver.seq;
-            g_app.remoteDragOver.epoch = epoch;
             g_app.remoteDragOver.pt = pt;
             g_app.remoteDragOver.done = false;
             g_app.remoteDragOver.allow = false;
@@ -369,20 +382,18 @@ void InitializeDesktopAgent()
         if (!SendMessageTimeoutW(host, WM_WUYOU_AGENT_DRAG_OVER, static_cast<WPARAM>(seq), 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 250, &answer))
             return {};
         std::lock_guard g(g_app.remoteDragOver.mutex);
-        if (seq != g_app.remoteDragOver.seq || !g_app.remoteDragOver.done || !g_app.desktopAgent || !g_app.desktopAgent->IsActiveEpoch(epoch))
+        if (seq != g_app.remoteDragOver.seq || !g_app.remoteDragOver.done)
             return {};
         return {g_app.remoteDragOver.allow, g_app.remoteDragOver.key};
     };
-    cb.onDragLeaveEpoch = [](uint64_t epoch) {
-        if (!g_app.desktopAgentStopping.load() && g_app.host && g_app.desktopAgent && g_app.desktopAgent->IsActiveEpoch(epoch))
-            PostMessageW(g_app.host, WM_WUYOU_AGENT_DRAG_LEAVE, static_cast<WPARAM>(epoch), 0);
+    cb.onDragLeave = [] {
+        if (!g_app.desktopAgentStopping.load() && g_app.host)
+            PostMessageW(g_app.host, WM_WUYOU_AGENT_DRAG_LEAVE, 0, 0);
     };
-    cb.onDropFilesAcceptedEpoch = [](const std::wstring& key, const std::vector<std::wstring>& paths, uint64_t epoch) -> bool {
-        if (g_app.desktopAgentStopping.load() || !g_app.host || key.empty() || paths.empty() || !g_app.desktopAgent ||
-            !g_app.desktopAgent->IsActiveEpoch(epoch)) {
+    cb.onDropFiles = [](const std::wstring& key, const std::vector<std::wstring>& paths) -> bool {
+        if (g_app.desktopAgentStopping.load() || !g_app.host || key.empty() || paths.empty())
             return false;
-        }
-        return PostOwned(g_app.host, WM_WUYOU_AGENT_DROP_FILES, 0, std::make_unique<RemoteDropPayload>(RemoteDropPayload{key, paths, epoch}));
+        return PostOwned(g_app.host, WM_WUYOU_AGENT_DROP_FILES, 0, std::make_unique<RemoteDropPayload>(RemoteDropPayload{key, paths}));
     };
     DesktopAgentClientOptions opts;
     opts.corePid = GetCurrentProcessId();
@@ -561,7 +572,11 @@ AppMenuEnv MenuEnv()
         g_app.server.get(),
         g_app.stage.get(),
         []() -> Bar& { return ActiveBar(); },
-        [](const wchar_t* page) { OpenSettings(page); },
+        [](const wchar_t* page) {
+            if (g_app.widgets)
+                g_app.widgets->ClearAddTarget();
+            OpenSettings(page);
+        },
         [] { return g_app.userSettings.bar; },
         [] { return g_app.userSettings.widgets; },
         [] { return g_app.userSettings.stageManager; },
@@ -579,7 +594,11 @@ NoticeActionEnv NoticeEnv()
         g_app.tray.get(),
         g_app.tasks.get(),
         g_app.wechat.get(),
-        [](const wchar_t* page) { OpenSettings(page); },
+        [](const wchar_t* page) {
+            if (g_app.widgets)
+                g_app.widgets->ClearAddTarget();
+            OpenSettings(page);
+        },
     };
 }
 
@@ -602,8 +621,10 @@ void HandleForegroundTaskChange(HWND window)
 {
     if (g_app.switcher)
         g_app.switcher->Foreground(window);
-    if (WithdrawForegroundMessenger(g_app.alerts, g_app.notes.get(), &g_app.messengerBadges, g_app.wechat.get(), g_app.tray.get(), g_app.tasks.get()) &&
-        g_app.host)
+    const bool clearedMessenger =
+        WithdrawForegroundMessenger(g_app.alerts, g_app.notes.get(), &g_app.messengerBadges, g_app.wechat.get(), g_app.tray.get(), g_app.tasks.get());
+    const bool clearedBadgeApp = WithdrawForegroundBadgeApp();
+    if ((clearedMessenger || clearedBadgeApp) && g_app.host)
         PostMessageW(g_app.host, WM_BADGES, 0, 0);
     if (g_app.host)
         PostMessageW(g_app.host, WM_GAME_WATCH, 1, 0);
@@ -622,7 +643,9 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.tasks->SetOnFlash([](HWND window) {
         DWORD pid = 0;
         GetWindowThreadProcessId(window, &pid);
-        MessengerFlashed(ProgramOf(window), pid);
+        const std::wstring program = ProgramOf(window);
+        MessengerFlashed(program, pid);
+        BadgeAppFlashed(window, program);
     });
     g_app.tasks->SetOnForeground(HandleForegroundTaskChange);
     g_app.catalog = std::make_unique<AppCatalog>(g_app.host, WM_CATALOG);
@@ -767,15 +790,10 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
         req.show = SW_SHOWNORMAL;
         return ShellLaunch(req, kDefaultShellLaunchTimeoutMs).outcome == LaunchOutcome::Succeeded;
     };
+    g_app.openSettingsQueue.Attach(g_app.host);
     g_app.lifecycle = std::make_unique<LifecycleServer>(g_app.host, std::wstring{},
                                                         LifecycleCallbacks{
-                                                            .onOpenSettings =
-                                                                [](const std::wstring& page) {
-                                                                    if (page.empty() && g_app.host)
-                                                                        PostMessageW(g_app.host, WM_OPEN_SETTINGS, 0, 0);
-                                                                    else
-                                                                        OpenSettingsQuiet(page.empty() ? nullptr : page.c_str());
-                                                                },
+                                                            .onOpenSettings = [](const std::wstring& page) { g_app.openSettingsQueue.Enqueue(page); },
                                                             .onQuit =
                                                                 [] {
                                                                     if (g_app.host)
@@ -797,32 +815,26 @@ void HandleAgentDragOverMessage(WPARAM w)
         return;
     const auto seq = static_cast<uint32_t>(w);
     POINT pt{};
-    uint64_t epoch = 0;
     {
         std::lock_guard g(g_app.remoteDragOver.mutex);
         if (seq != g_app.remoteDragOver.seq)
             return;
         pt = g_app.remoteDragOver.pt;
-        epoch = g_app.remoteDragOver.epoch;
     }
     bool allow = false;
     std::wstring key;
-    const bool ran = g_app.desktopAgent && g_app.desktopAgent->RunIfActiveEpoch(epoch, [&] {
-        Bar* hitBar = nullptr;
-        ForBars([&](Bar& bar) {
-            const RECT r = bar.DropBarRect();
-            if (!hitBar && !IsRectEmpty(&r) && PtInRect(&r, pt))
-                hitBar = &bar;
-        });
-        ForBars([&](Bar& bar) {
-            if (&bar == hitBar)
-                allow = bar.ApplyRemoteFileDragOver(pt, key);
-            else
-                bar.ApplyRemoteFileDragLeave();
-        });
+    Bar* hitBar = nullptr;
+    ForBars([&](Bar& bar) {
+        const RECT r = bar.DropBarRect();
+        if (!hitBar && !IsRectEmpty(&r) && PtInRect(&r, pt))
+            hitBar = &bar;
     });
-    if (!ran)
-        allow = false, key.clear();
+    ForBars([&](Bar& bar) {
+        if (&bar == hitBar)
+            allow = bar.ApplyRemoteFileDragOver(pt, key);
+        else
+            bar.ApplyRemoteFileDragLeave();
+    });
     std::lock_guard g(g_app.remoteDragOver.mutex);
     if (seq == g_app.remoteDragOver.seq) {
         g_app.remoteDragOver.allow = allow;
@@ -831,37 +843,29 @@ void HandleAgentDragOverMessage(WPARAM w)
     }
 }
 
-void HandleAgentDragLeaveMessage(WPARAM w)
+void HandleAgentDragLeaveMessage()
 {
-    if (g_app.desktopAgentStopping.load() || !g_app.bar)
-        return;
-    if (w == 0) {
+    if (!g_app.desktopAgentStopping.load() && g_app.bar)
         ForBars([](Bar& bar) { bar.ApplyRemoteFileDragLeave(); });
-        return;
-    }
-    if (g_app.desktopAgent)
-        g_app.desktopAgent->RunIfActiveEpoch(static_cast<uint64_t>(w), [] { ForBars([](Bar& bar) { bar.ApplyRemoteFileDragLeave(); }); });
 }
 
 void HandleAgentDropFilesMessage(LPARAM l)
 {
     const auto payload = TakePosted<RemoteDropPayload>(l);
-    if (!payload || g_app.desktopAgentStopping.load() || !g_app.bar || !g_app.desktopAgent)
+    if (!payload || g_app.desktopAgentStopping.load() || !g_app.bar)
         return;
-    g_app.desktopAgent->RunIfActiveEpoch(payload->epoch, [&] {
-        Bar* target = nullptr;
-        POINT cursor{};
-        if (GetCursorPos(&cursor)) {
-            ForBars([&](Bar& bar) {
-                const RECT r = bar.DropBarRect();
-                if (!target && !IsRectEmpty(&r) && PtInRect(&r, cursor))
-                    target = &bar;
-            });
-        }
-        if (!target)
-            target = &ActiveBar();
-        target->ApplyRemoteDropFiles(payload->key, payload->paths);
-    });
+    Bar* target = nullptr;
+    POINT cursor{};
+    if (GetCursorPos(&cursor)) {
+        ForBars([&](Bar& bar) {
+            const RECT r = bar.DropBarRect();
+            if (!target && !IsRectEmpty(&r) && PtInRect(&r, cursor))
+                target = &bar;
+        });
+    }
+    if (!target)
+        target = &ActiveBar();
+    target->ApplyRemoteDropFiles(payload->key, payload->paths);
 }
 
 void ShutdownApp(HANDLE mutex, std::thread& startupThread)
@@ -887,6 +891,9 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.winKey.reset(), g_app.switchKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
     g_app.touchpad.reset(); // Windows' own swipes as they were
     SetFolderVerb(false);
+    g_app.taskKey.reset();
+    if (g_app.explorer)
+        g_app.explorer->RestoreForExit();
     if (g_app.search)
         g_app.search->Leave();
     g_app.search.reset();
@@ -897,10 +904,18 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     if (g_app.desktopSwipe)
         g_app.desktopSwipe->Stop();
     g_app.preview->Close();
+    g_app.activeMenuBar = nullptr;
+    g_app.secondaryMenuBars.clear();
+    g_app.menuBar.reset();
     std::vector<Bar*> stopBars;
-    ForBars([&](Bar& bar) { stopBars.push_back(&bar); });
-    for (const auto& bar : g_app.drainingBars)
+    ForBars([&](Bar& bar) {
+        bar.DetachInput();
+        stopBars.push_back(&bar);
+    });
+    for (const auto& bar : g_app.drainingBars) {
+        bar->DetachInput();
         stopBars.push_back(bar.get());
+    }
     const bool renderingStopped =
         StopWithinDeadline(stopBars, 3000, [](Bar* bar) { bar->SignalStopRendering(); }, [](Bar* bar, DWORD ms) { return bar->WaitStopRendering(ms); });
     if (!renderingStopped) {
@@ -910,8 +925,10 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.lifecycle.reset(), g_app.server.reset(), g_app.updates.reset(), g_app.listener.reset();
     g_app.wechat.reset(), g_app.feishu.reset(), g_app.usb.reset();
     g_app.notes.reset(), g_app.widgets.reset(), g_app.calendar.reset(), g_app.control.reset();
+    g_app.desktopIcons.reset();
     g_app.trayPanel.reset(), g_app.tray.reset(), g_app.start.reset();
-    g_app.menuBar.reset(), g_app.menu.reset(), g_app.preview.reset(), g_app.overview.reset(), g_app.switcher.reset();
+    StopAppMenuJumpWorker();
+    g_app.menu.reset(), g_app.preview.reset(), g_app.overview.reset(), g_app.switcher.reset();
     g_app.desktopSwipe.reset();
     TaskModel::SetWindowSteps({}, {});
     if (g_app.tasks)
@@ -933,8 +950,10 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.extras.reset(), g_app.catalog.reset();
     g_app.tasks.reset();
     g_app.drainingBars.clear(), g_app.secondaryBars.clear(), g_app.bar.reset();
+    g_app.cachedDisplays.clear();
     g_app.chrome.reset();
     StopShellLaunch();
+    ShutdownUiFont();
     if (g_app.guard) {
         CloseHandle(g_app.guard);
         g_app.guard = nullptr;

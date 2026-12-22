@@ -17,6 +17,7 @@
 #include "settings_server.h"
 #include "shell/app_registration.h"
 #include "shell/earlier_install.h"
+#include "shell/explorer_rest.h"
 #include "shell/keyboard_hook.h"
 #include "shell/system_chrome.h"
 #include "shell/task_model.h"
@@ -63,6 +64,10 @@ void CreateHostWindow(HINSTANCE instance)
     wc.lpfnWndProc = HostProc;
     wc.lpszClassName = kHostClass;
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(IDI_WUYOU));
+    wc.hIconSm = static_cast<HICON>(
+        LoadImageW(instance, MAKEINTRESOURCEW(IDI_WUYOU), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+    if (!wc.hIconSm)
+        wc.hIconSm = wc.hIcon;
     RegisterClassExW(&wc);
     g_app.host = CreateWindowExW(WS_EX_TOOLWINDOW, kHostClass, L"WuYou", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
     g_app.taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
@@ -108,6 +113,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     g_app.chrome = std::make_unique<SystemChrome>();
 
     CreateHostWindow(instance);
+    StartExplorerIfLeftOut(3000); // a run that ended with Explorer closed, its guard too
+    g_app.explorer = std::make_unique<ExplorerRest>(g_app.host, WM_EXPLORER_CLOSED);
 
     Settings settings = LoadSettings();
     SetLanguage(settings.language);

@@ -407,6 +407,22 @@ TEST_F(BarPainterRenderTest, MagnificationWaveAndTuckedSlideDown)
     EXPECT_GT(MeanAlphaWeightedY(tuckImg), MeanAlphaWeightedY(idleImg) + 10.0);
 }
 
+TEST_F(BarPainterRenderTest, SlideThroughLargeEdgeMargin)
+{
+    BarScene scene = MakeRichScene(BarEdge::Bottom, 1.0f, false);
+    const int height = BarWindowHeight(58, 16, 14, 45);
+    scene.windowH = float(height);
+    InitSurface(kDefaultWidth, height);
+    AdvanceFrames(scene, 1000.0, 50, 16.0);
+    scene.tucked = true;
+    const auto halfway = AdvanceFrames(scene, 2000.0, 11, BarPainter::kSlideOutMs / 20);
+    const auto image = DrawSceneToImage(scene, Ink{0.f, 0.f}, L"12:34", L"04/12", L"large-margin", halfway, true);
+    // #416: the icons must still be visible past the old 14 px shadow boundary.
+    EXPECT_GT(CountNonZeroAlpha(image, PixelRect{0, 74 + 14, kDefaultWidth, 74 + 45}), 0);
+    AdvanceFrames(scene, 2000.0 + BarPainter::kSlideOutMs, 1, 16.0);
+    EXPECT_FLOAT_EQ(painter_->Frame().shape.top, 74.f + 45.f);
+}
+
 TEST_F(BarPainterRenderTest, IconFontAndScale2xHighDpi)
 {
     const wchar_t* const fontFamily = IconFontFamily();
@@ -472,6 +488,31 @@ TEST_F(BarPainterRenderTest, EdgeCasesEmptySceneAndTinyTarget)
     EXPECT_EQ(tinyImg.width, 16);
     EXPECT_EQ(tinyImg.height, 16);
     EXPECT_TRUE(tinyImg.AllPremultipliedValid());
+}
+
+TEST_F(BarPainterRenderTest, DrawsSpotlightExtraMagnifier)
+{
+    const float scale = 1.f;
+    BarScene withoutSpotlight;
+    withoutSpotlight.edge = BarEdge::Bottom;
+    withoutSpotlight.scale = scale;
+    withoutSpotlight.windowW = static_cast<float>(kDefaultWidth);
+    withoutSpotlight.windowH = static_cast<float>(kDefaultHeight);
+    withoutSpotlight.bar = D2D1::RectF(14.f, 16.f, 300.f, 74.f);
+    withoutSpotlight.plateRadius = 10.f;
+
+    BarScene withSpotlight = withoutSpotlight;
+    const SceneItem item = MakeSlotItem(L"#spotlight", 72.f, 36.f, scale);
+    withSpotlight.extras.push_back(item);
+
+    const BgraImage baseImg =
+        DrawSceneToImage(withoutSpotlight, Ink{0.0f, 0.0f}, L"12:34", L"04/12", L"no-sp", AdvanceFrames(withoutSpotlight, 1000.0, 5, 16.0), true);
+    InitSurface(kDefaultWidth, kDefaultHeight);
+    const BgraImage spImg = DrawSceneToImage(withSpotlight, Ink{0.0f, 0.0f}, L"12:34", L"04/12", L"sp", AdvanceFrames(withSpotlight, 1000.0, 5, 16.0), true);
+    EXPECT_TRUE(spImg.AllPremultipliedValid());
+    const PixelRect slot = ToPixelRect(item.icon);
+    EXPECT_GT(CountDifferingPixels(baseImg, spImg, slot, true), 20);
+    EXPECT_EQ(CountDifferingPixels(baseImg, spImg, slot, false), 0);
 }
 
 } // namespace wuyou::render_test

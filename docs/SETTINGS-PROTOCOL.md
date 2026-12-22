@@ -18,6 +18,11 @@
 | `highlight` | number | 0–1 | 0.80 | 边缘高光与玻璃下内容的鲜艳度 |
 | `shadow` | number | 0–1 | 0.30 | 投影浓度 |
 | `tint` | string | `#RRGGBB` | `#FFFFFF` | 染色 |
+| `materialTaskbar` | object / null | 见说明 | null | 任务栏自己的材质。对象含 `preset`、`transparency`、`blur`、`refraction`、`edge`、`dispersion`、`highlight`、`shadow`、`tint` 九项，键名、范围与上面的全局材质相同，缺少的项取全局材质的值；`null` 表示跟随全局材质（设置中心“材质”页选“全局”时调节的就是上面那组）。其他类型的值忽略。保存时总是写出这一键。没有单独列出的弹窗（通知、控制中心、托盘、日历、菜单等）始终使用全局材质 |
+| `materialStart` | object / null | 同 `materialTaskbar` | null | 开始菜单自己的材质，格式同 `materialTaskbar` |
+| `materialLaunchpad` | object / null | 同 `materialTaskbar` | null | 启动台自己的材质，格式同 `materialTaskbar` |
+| `materialSpotlight` | object / null | 同 `materialTaskbar` | null | 聚焦搜索自己的材质，格式同 `materialTaskbar` |
+| `materialWidgets` | object / null | 同 `materialTaskbar` | null | 桌面小组件自己的材质，格式同 `materialTaskbar` |
 | `cornerRadius` | number | 0–200 DIP | 30 | 绘制时不超过高度的一半 |
 | `width` | number | 200–8000 DIP | 1200 | `autoWidth` 关闭时的固定宽度，不超过工作区 |
 | `height` | number | 32–160 DIP | 60 | |
@@ -42,14 +47,16 @@
 | `barDodge` | bool | | false | 常驻（`never`）或全屏时隐藏（`fullscreen`）下开启：有普通窗口与任务栏区域重叠时自动滑出让开，指针移到屏幕边缘即可唤出；旧配置里的 `"autoHide": "dodge"` 会按此项迁移 |
 | `barReserve` | bool | | true | 仅常驻（`autoHide` 为 `never`）时：为窗口留出位置，栏占住屏幕边缘的一条（应用栏），最大化的窗口停在它前面；关闭时最大化窗口铺满全屏，栏浮在窗口上方 |
 | `barFullscreenHide` | bool | | true | 仅常驻时：全屏应用（全屏视频、F11）在前时栏让开，退出全屏后回来；最大化的窗口不算全屏。全屏游戏无论如何都会让开 |
+| `desktopIconsAvoid` | bool | | false | 桌面图标避让任务栏：位于任务栏可能占到的范围（离屏幕边缘 `margin` + `height` + `margin`；`autoWidth` 开着时为整条边，关着时为居中的固定宽度）里的桌面图标，连同桌面顺序（逐列、从上到下）在它之后的图标，依次移到之后最近的空格子，仍对齐桌面网格；之前的图标和后面不受影响的图标不动。没有图标在这个范围里就什么也不做。桌面新增文件时和每隔几秒检查一次；栏所在的显示器按 `dockDisplayMode` 定（`all` 与 `follow` 为全部显示器）。桌面开着“自动排列图标”时，WuYou 关掉桌面的自动排列、代为排列：按桌面的排序逐列紧排，跳过这个范围（桌面新增或删除文件、设置变化时先让桌面排序一次再排）；关闭此项或 WuYou 退出时把自动排列还给桌面（数据目录里的 `desktop-icons-arranging` 标记保证异常退出后下次启动也会还回）。没开自动排列时关闭此项后图标留在原处 |
 | `autoHide` | string | `never` / `fullscreen` / `always` | `fullscreen` | 栏的显示方式：常驻、全屏时隐藏（有最大化、全屏或分屏铺满屏幕的窗口时滑出屏幕，前面再开小窗口也不出来）、一直隐藏。隐藏时，指针移到栏下方的屏幕底边栏就出现，离开后收回 |
 | `barEdge` | string | `bottom` / `top` / `left` / `right` | `bottom` | 栏停靠的屏幕边缘：底部、顶部、左侧或右侧；其他值视为 `bottom` |
 | `statusStyle` | string | `ring` / `icons` | `ring` | 状态栏的样子：Wi-Fi 外面一圈电量或音量的圆环；或者像 Windows 任务栏那样并排的网络、音量、电池三个图标（自绘，跟随字色）。点按都打开控制中心 |
 | `menuBar` | bool | | false | 主显示器顶部的菜单栏（仿 macOS）：左侧是 WuYou，点击打开设置中心（对应 macOS 的苹果菜单位置）；右侧是 `menuBarItems` 选中的项目，图标统一用菜单栏的单色。占住屏幕顶部一条，最大化的窗口停在它下面；全屏应用在前时让开 |
 | `menuBarApps` | object[] | 与 `pins` 的项相同 | `[]` | 固定在菜单栏上的应用，排在右侧项目的左边，点击打开（已在运行就切到它的窗口）；在设置中心用启动台挑选；最多 16 个，没有 `path` 和 `aumid` 的项丢弃 |
 | `menuBarStyle` | string | `light` / `dark` / `transparent` / `system` | `light` | 菜单栏的样子：浅色、深色（系统亚克力模糊加对应底色）、透明（无底色，白字带光晕）、跟随系统（按 Windows 的深浅色模式在浅色和深色之间切换，系统切换时随之变化）；文字和图标都用该样式的单色。其他值视为 `light` |
-| `menuBarItems` | string[] | `wuyou` / `settings` / `files` / `ime` / `weather` / `bluetooth` / `battery` / `network` / `control` / `clock` | 全部 | 菜单栏显示的项目：左侧的 WuYou（点击打开设置中心）、设置（Windows 设置）、文件（文件资源管理器），右侧的输入法、天气（图标和气温，点击打开 Windows 天气）、蓝牙、电池（只显示，不响应点击）、网络、控制中心、日期时间；按这里列出的固定顺序排列，未知项和重复项丢弃。电池只在有电池时显示（菜单栏在图标左边带百分比），蓝牙只在有蓝牙适配器时显示 |
-| `controlModules` | string[] | `stage` / `energysaver` / `darkmode` / `hotspot` / `dnd` / `airplane` | `["stage"]` | 控制中心的可选模块，按顺序排在投屏下面、亮度上面：台前调度、节电模式、深色模式（切换 Windows 和应用的深色/浅色主题）、移动热点、勿扰模式、飞行模式，每个是一块带开关的玻璃（两块一行，单出来的一块占整行）；未知项和重复项丢弃；旧的 `nightlight`（夜间模式）读作 `darkmode`。Wi-Fi、蓝牙、电池、投屏、亮度和声音固定显示，不在此列 |
+| `menuBarItems` | string[] | `wuyou` / `settings` / `files` / `tray` / `ime` / `weather` / `bluetooth` / `battery` / `network` / `spotlight` / `control` / `nowplaying` / `clock` | 全部 | 菜单栏显示的项目：左侧的 WuYou（点击打开设置中心）、设置（Windows 设置）、文件（文件资源管理器），右侧的托盘（点击打开与任务栏相同的托盘面板）、输入法、天气（图标和气温，点击打开 Windows 天气）、蓝牙、电池（只显示，不响应点击）、网络、聚焦搜索（放大镜，点击打开聚焦搜索）、控制中心、正在播放（与任务栏相同的五条律动条，只在有播放会话时出现，遵循 `nowPlayingShowPaused` 等筛选；点击打开正在播放卡片）、日期时间；按这里列出的固定顺序排列（与任务栏上对应入口的先后一致），未知项和重复项丢弃。天气、蓝牙、电池、网络始终在列（读入时补上），设置中心不再提供它们的开关；其余右侧项目的开关在各自功能页的“在菜单栏显示”。电池只在有电池时显示（菜单栏在图标左边带百分比），蓝牙只在有蓝牙适配器时显示 |
+| `controlRows` | string[] | 每行 `格局:模块,模块,…`；格局 `wide`（一块整行宽磁贴）/ `pair`（两块磁贴）/ `left`（磁贴在左、两个圆形按钮）/ `right`（两个圆形按钮、磁贴在右）/ `four`（四个圆形按钮）；模块 `stage` / `energysaver` / `darkmode` / `hotspot` / `dnd` / `airplane` / `hideicons` / `screenshot` / `record` / `calculator` / `settings`，空着的格子写空 | `["wide:stage"]` | 控制中心的可选模块，排在投屏下面、亮度上面，一行四格，最多 8 行。放在圆形格子里的模块显示为只有图标的圆形按钮，放在磁贴格子里的显示为磁贴（图标、名称和状态）。台前调度、节电模式、深色模式、移动热点、勿扰模式、飞行模式、隐藏桌面图标是开关；截屏、录屏（截图工具）、计算器、设置（Windows 设置）是按下即打开的动作。格子没填满的行绘制时收拢：剩一个是整行宽磁贴，两个是两块磁贴，三个是一块磁贴加两个圆形按钮，全空的行不画。未知格局的行丢弃，多出的格子截掉、缺的补空；未知模块和已出现过的模块（每个模块只能出现一次）置空；旧的 `nightlight` 读作 `darkmode`。没有此键但有旧的 `controlModules`（模块列表）时，按两个一行读成 `pair`，单出来的一个读成 `wide`。Wi-Fi、蓝牙、电池、投屏、亮度和声音固定显示，不在此列 |
+| `controlButtonSize` | number | 56–70 | 60 | 控制中心圆形按钮的直径（DIP，整数，超出范围截断）；所在的行高 70，圆形按钮在格子里水平、垂直都居中 |
 | `iconSize` | number | 16–64 DIP | 30 | 任务栏图标边长 |
 | `iconSpacing` | number | 2–40 DIP | 5 | 相邻图标底板之间的间距，应用图标与右侧的托盘、状态、时钟、通知等入口一同排布；图标太多、栏放不下时仍会先收紧这个间距，再收窄底板，最后才收进溢出入口 |
 | `magnify` | number | 1–2 | 1.7 | 悬停放大：指针下图标的缩放倍数，相邻图标按波形放大；1 为关闭 |
@@ -61,9 +68,12 @@
 | `autoWidth` | bool | | true | 宽度随内容伸缩，最大不超过所在屏幕的工作区宽度；关闭时固定为 `width` |
 | `showRunning` | bool | | true | 显示未固定但正在运行的应用 |
 | `showLaunchpad` | bool | | true | 开始徽标旁的启动台入口 |
-| `launchpadMaterial` | string | `bar` / `tint` | `bar` | 启动台的材质：跟随任务栏的玻璃，或玻璃上加一层黑色蒙版（原色） |
+| `launchpadMaterial` | string | `bar` / `tint` | `bar` | 启动台的样子：玻璃（`materialLaunchpad`，没有时为全局材质），或同一块玻璃上加一层黑色蒙版（原色） |
 | `launchpadLayout` | string | `window` / `fullscreen` | `window` | 启动台的样子：屏幕中间的一个窗口；或像 macOS 那样铺满整个屏幕（跟随任务栏时是一层模糊桌面的玻璃，原色时再加黑色蒙版），图标更大 |
+| `launchpadShortcut` | string | `alt+backquote`（Alt+`，Esc 下面那个键）/ `alt+l` / `off` | `alt+backquote` | 打开（再按一次关闭）启动台的快捷键，在指针所在的显示器上打开；两个都是两键组合，不和 Windows、中文输入法和聚焦搜索（Alt+Space / Ctrl+Space）的快捷键重叠（日文输入法在美式键盘上用 Alt+` 切换全半角，这时可改用 Alt+L）；`off` 时只能从任务栏的启动台图标打开 |
 | `launchpadHideLabels` | bool | | false | 隐藏启动台图标下方的应用和文件夹名称（悬停时在浮标中显示） |
+| `spotlight` | bool | | true | 聚焦搜索（仿 macOS Spotlight）：屏幕上方一条玻璃搜索框，输入即可找到应用、Windows 设置与工具，以及文件和文件夹（个人文件夹；装有增强搜索服务 WuYouIndexer 时为所有本地磁盘，该服务不属于设置项） |
+| `spotlightShortcut` | string | `alt+space` / `ctrl+space` / `off` | `alt+space` | 打开聚焦搜索的快捷键；`off` 时只能从菜单栏的放大镜打开 |
 | `showNowPlaying` | bool | | true | 任务栏正在播放媒体入口（仅在存在媒体会话时出现） |
 | `nowPlayingShowPaused` | bool | | true | 媒体会话暂停时是否在任务栏保留正在播放入口 |
 | `nowPlayingMotion` | string | `off` / `subtle` / `normal` / `vivid` | `normal` | 正在播放入口五根竖杠的波形动效幅度 |
@@ -78,13 +88,14 @@
 | `dockDisplayMode` | string | `primary` / `follow` / `fixed` / `all` | `follow` | 单个 Dock 在其他屏幕底边停留后唤出（默认，只有接了两块以上屏幕时才查看指针）；仅主屏；固定屏幕；或每个扩展显示器常驻一条任务栏 |
 | `dockDisplayDelay` | number | 100–2000 ms | 450 | 跨屏唤出的连续停留时间；拖动图标、文件或使用弹出面板时不切屏 |
 | `dockDisplay` | string | 显示器设备接口 ID，或空字符串 | `""` | `fixed` 模式的目标；空值跟随系统主屏；断开后临时使用主屏，保留 ID 供重连恢复 |
-| `desktopDisplay` | string | 显示器设备接口 ID，或空字符串 | `""` | 小组件以及 `stageDisplayMode` 为 `desktop` 时台前调度使用的屏幕，独立于 Dock；空值跟随系统主屏；切换前恢复原屏幕中台前调度收起的窗口 |
+| `desktopDisplay` | string | 显示器设备接口 ID，或空字符串 | `""` | `widgetDisplayMode` 为 `desktop` 时小组件以及 `stageDisplayMode` 为 `desktop` 时台前调度使用的屏幕，独立于 Dock；空值跟随系统主屏；切换前恢复原屏幕中台前调度收起的窗口 |
 | `taskbarApps` | string | `all` / `primaryAndWindow` / `window` | `all` | 运行中的应用分别显示在所有任务栏、系统主屏和窗口所在屏、或仅窗口所在屏；固定应用保留，运行标记和预览只使用符合规则的窗口 |
 | `taskbarRightPrimaryOnly` | bool | | false | 仅在系统主屏显示任务栏右侧元素；副屏隐藏托盘、状态圆环、时钟日期、通知入口及分隔线，不保留占位；各元素原有的显示开关保持不变，也适用于跨屏唤出和固定显示器模式 |
 | `windowsContextMenu` | bool | | true | 图标右键菜单显示 Windows 风格的内容：程序自己的跳转列表（已固定、常用、最近使用的文件夹和工作区、任务），以及“以管理员身份运行”“属性”；关闭后恢复 WuYou 原来的菜单。旧配置没有这一项时为开启 |
 | `taskbarAppVolumeStep` | number | 1–20，四舍五入为整数 | 2 | 任务栏应用音量每格滚轮的变化幅度（百分点）；仅在 taskbarAppVolume 开启时生效。旧配置缺省为 2，非法类型保留原值，越界值限制在范围内。 |
 | `taskbarAppVolume` | bool | | false | 在应用图标上滚轮调节音量（默认每格 2 个百分点，步长由 taskbarAppVolumeStep 控制），Ctrl + 左键切换静音；中键和 Shift + 左键仍新开实例。匹配所有活动输出设备上的应用会话并显示反馈；共用浏览器音频身份的网页应用不单独控制，不支持独占模式音频。 |
 | `clickWindowPicker` | bool | | false | 点击多窗口图标直接展开窗口预览（需要打开时生效；默认关闭：应用在最前时单击只把最前面的那个窗口收进图标，其余窗口不动，再单击收下一个；在别的应用后面时单击把最近用过的打开窗口带到最前，全部收起后单击放回最近用过的那个）；不拦截 `Shift + 左键` 新开实例，且开始拖动排序时自动收起预览 |
+| `touchGestures` | bool | | true | 触屏输入与手势：任务栏响应 `WM_POINTER*`（以及 `WM_TOUCH` 回退），触摸时短暂扩大命中区、抑制兼容鼠标误触发并可唤出自动隐藏的任务栏；轻点等效左键点击，向内滑动打开开始菜单、向外滑动打开通知中心；弹出面板（开始菜单、通知中心、控制中心、日历等）纵向拖动转为滚轮滚动，启动台触摸横向拖动翻页而不误拎起图标重排。关闭后沿用系统兼容鼠标事件 |
 | `notifyTimeout` | number | 3–30 s | 6 | 通知弹出后停留的时间（指针停在卡片上时不计时；`notifyAlways` 开启时忽略） |
 | `notifyAlways` | bool | | false | 通知弹出后一直显示，直到手动关闭或全部清除（开启后忽略 `notifyTimeout`） |
 | `notifyPlacement` | string | `dock` / `topLeft` / `topRight` / `bottomLeft` / `bottomRight` | `topRight` | 默认在系统主屏的右上角（版本 3 起；之前的文件里的 `dock` 迁移一次为 `topRight`，选过的角落不变），`dock` 在任务栏上方堆叠；角落模式下，弹窗和铃铛打开的通知中心均固定在系统主屏工作区的该角；几条新通知叠成一摞（与 `dock` 相同）：最新的一张贴着角落在最前，后面最多露出两张的边（上方的角露在下面、下方的角露在上面），新通知从所在一侧的屏幕边缘滑到最前，已有的退到它后面，弹窗只有这一摞那么高，那一侧屏幕的其余地方空着；滚轮翻看这一摞，点它在原处展开成列表（通知中心）。铃铛打开的通知中心多于一条时也先是一摞，点它展开成列表，“折叠”收回；通知中心的操作区在靠角的一端（上方的角在列表上方，下方的角在列表下方），列表超出屏幕高度可滚动 |
@@ -103,9 +114,10 @@
 | `barBadges` | bool | | true | 在任务栏图标右上角显示未读消息角标（微信、网页应用及在标题中给出未读数的邮件和聊天软件） |
 | `bar` | bool | | true | 玻璃任务栏模块：关闭时栏的窗口隐藏，开始菜单、托盘、控制中心、日历与通知中心随之关闭，通知来源停止接收（Windows 自己的横幅照常出现），`hideTaskbar` 与 `hideBanners` 不再生效；渲染线程继续为小组件与菜单绘制玻璃。与 `widgets`、`stageManager` 互不依赖 |
 | `widgets` | bool | | true | 桌面小组件；布局由 Core 存于 `widgets.json`（D35）。中号时钟和中号数字时钟的世界时钟城市可在小组件右键菜单“更改城市…”里逐个换，存为该小组件的 `cities`（城市名数组，按显示顺序；没有这一项时用北京、东京、伦敦、纽约，数字时钟用后三个） |
+| `widgetDisplayMode` | string | `all` / `desktop` | `all` | 桌面小组件的多显示器模式：`all`（默认，每个已连接显示器各自独立显示小组件，首次接入的显示器从桌面显示器复制初始布局与内容，之后独立维护，拔出隐藏保留、重连恢复）；`desktop`（仅在 `desktopDisplay` 指定的桌面显示器上显示，其余显示器的小组件隐藏保留） |
 | `widgetsOnRight` | bool | | false | 小组件逻辑网格从右侧排布；切换时镜像现有列，不改写 `widgets.json` |
 | `widgetBackdrop` | string | `desktop` / `wallpaper` | `desktop` | 小组件玻璃的背景：实时抓取桌面窗口，或直接读取壁纸图片（省电）；都不含上层窗口（D38） |
-| `widgetMaterial` | string | `glass` / `dusk` / `color` | `glass` | 小组件的材质：任务栏的玻璃（墨色随玻璃变化）；暮色（同一块玻璃压上 22% 的黑，文字与图标全白，单色）；原色（不渲染玻璃，不透明的白底与浅色模式强调色，天气小组件为随天气变化的天空渐变） |
+| `widgetMaterial` | string | `glass` / `dusk` / `color` | `glass` | 小组件的样子：玻璃（`materialWidgets`，没有时为全局材质；墨色随玻璃变化）；暮色（同一块玻璃压上 22% 的黑，文字与图标全白，单色）；原色（不渲染玻璃，不透明的白底与浅色模式强调色，天气小组件为随天气变化的天空渐变） |
 | `widgetLocationMode` | string | `auto` / `manual` | `auto` | 小组件位置模式：`auto`（默认读取 Windows 位置信息，失败回退网络定位）；`manual`（使用手动选择或输入的位置，小组件的时钟与天气均以该位置为准） |
 | `widgetLocationCountry` | string | | `""` | 手动选择的国家/地区名 |
 | `widgetLocationRegion` | string | | `""` | 手动选择的省级行政区/州名 |
@@ -148,6 +160,8 @@
 | `fastSearch` | bool | | true | 即时查找文件：`WuYouSearch.exe`（`rust/search`）随 WuYou 运行，开始菜单的搜索和文件管理器边输入边列出本机磁盘上的文件；不装服务、不要管理员权限，随 WuYou 退出 |
 | `filesExplorer` | bool | | true | WuYou 自己打开文件夹时（Win+E、栏上的文件资源管理器、文件夹堆叠、菜单栏、开始菜单）用 `WuYouFiles.exe`（`rust/explorer`）；关闭或文件不存在时用 Windows 的文件资源管理器 |
 | `filesDefault` | bool | | false | 桌面和其他程序打开的文件夹、磁盘也用它。只写当前用户的 `HKCU\Software\Classes\{Directory,Drive}\shell\open`，且为易失性键：关闭此项、退出 WuYou 时删除，注销后 Windows 自动忘记；已有其他文件管理器的设置时不动。需要打开 `filesExplorer` |
+| `taskManager` | bool | | true | Ctrl+Shift+Esc 和 WuYou 的菜单打开 `WuYouTasks.exe`（`rust/taskmanager`）；关闭或文件不存在时打开 Windows 的任务管理器 |
+| `explorerMode` | enum | `normal` / `light` / `off` | light | WuYou 运行期间如何处理 Windows 资源管理器：`normal` 不处理；`light` 在输入停下时让它交还近期未用的内存；`off`（实验性）通过重启管理器请它退出，改回、退出 WuYou 或崩溃后由守护进程重新启动。未知值按 light 处理 |
 | `startOnLogin` | bool | | true | 当前用户开机自启。正式安装每次启动时，若此值为开且未在任务管理器“启动应用”里被关闭，会按 `startupMode` 同步开机项并移除本安装的另一种模式旧项；关闭此项或卸载时同时移除本安装的登录任务与 Run 项，不触碰其他安装位置的开机项；开发构建不修改开机项 |
 | `startupMode` | string | `run` / `task` | `run` | 开机自启方式：`run` 写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 `WuYou` 项（默认，并检查 `StartupApproved\Run\WuYou`）；`task` 创建当前用户的标准权限计划任务 `WuYou Startup-<SID>`（同样不触发 UAC 弹窗） |
 | `autoUpdate` | bool | | true | 启动或运行时自动检查新版本并准备更新 |

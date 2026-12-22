@@ -48,7 +48,7 @@ public:
     ~FileFinder();
     FileFinder(const FileFinder&) = delete;
     FileFinder& operator=(const FileFinder&) = delete;
-    void Ask(HWND notify, UINT msg, const std::wstring& words);
+    void Ask(HWND notify, UINT msg, const std::wstring& words, int rows = 30); // the best `rows` of them
     // The answer to `words`; false: none (yet).
     bool Take(const std::wstring& words, std::vector<FoundFile>& found);
 
@@ -59,6 +59,7 @@ private:
     HWND notify_ = nullptr;
     UINT msg_ = 0;
     std::wstring wanted_, answered_;
+    int rows_ = 0;
     std::vector<FoundFile> found_;
     bool pending_ = false, stop_ = false;
     std::thread thread_;

@@ -8,7 +8,7 @@ Thanks for your interest. The most valuable contributions to WuYou right now are
 
 ## Ground rules
 
-- WuYou must never require disabling security features, replacing system files, injecting into Explorer or DWM, or killing Explorer. Proposals that depend on these will not be merged into the core.
+- WuYou must never require disabling security features, replacing system files, injecting into Explorer or DWM, or killing Explorer. (The option `explorerMode: off` asks Explorer to close through the Restart Manager, is off by default and always brings it back.) Proposals that depend on these will not be merged into the core.
 - Prefer public, documented Windows APIs. If an undocumented behaviour is unavoidable, isolate it behind a compatibility module and explain it in the pull request.
 - Report results honestly: a test is `PASS`, `FAIL` or `SKIP`. Missing hardware is a skip, not "should work".
 - Do not commit screenshots or data that show other people's windows, notifications or personal content. Use `WUYOU_PRIVACY=1` and a synthetic backdrop for images.

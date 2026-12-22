@@ -49,7 +49,10 @@ internal sealed partial class BarSettings
             ["showLaunchpad"] = ShowLaunchpad,
             ["launchpadMaterial"] = LaunchpadMaterial,
             ["launchpadLayout"] = LaunchpadLayout,
+            ["launchpadShortcut"] = LaunchpadShortcut,
             ["launchpadHideLabels"] = LaunchpadHideLabels,
+            ["spotlight"] = Spotlight,
+            ["spotlightShortcut"] = SpotlightShortcut,
             ["showNowPlaying"] = ShowNowPlaying,
             ["nowPlayingShowPaused"] = NowPlayingShowPaused,
             ["nowPlayingMotion"] = NowPlayingMotion,
@@ -64,6 +67,7 @@ internal sealed partial class BarSettings
             ["barDodge"] = BarDodge,
             ["barReserve"] = BarReserve,
             ["barFullscreenHide"] = BarFullscreenHide,
+            ["desktopIconsAvoid"] = DesktopIconsAvoid,
             ["barEdge"] = BarEdge,
             ["statusStyle"] = StatusStyle,
             ["menuBar"] = MenuBar,
@@ -78,6 +82,7 @@ internal sealed partial class BarSettings
             ["clickWindowPicker"] = ClickWindowPicker,
             ["taskbarAppVolume"] = TaskbarAppVolume,
             ["taskbarAppVolumeStep"] = TaskbarAppVolumeStep,
+            ["touchGestures"] = TouchGestures,
             ["notifyTimeout"] = NotifyTimeout,
             ["notifyAlways"] = NotifyAlways,
             ["notifyPlacement"] = NotifyPlacement,
@@ -98,6 +103,7 @@ internal sealed partial class BarSettings
             ["barBadges"] = BarBadges,
             ["bar"] = Bar,
             ["widgets"] = Widgets,
+            ["widgetDisplayMode"] = WidgetDisplayMode,
             ["widgetsOnRight"] = WidgetsOnRight,
             ["widgetBackdrop"] = WidgetBackdrop,
             ["stageManager"] = StageManager,
@@ -140,6 +146,8 @@ internal sealed partial class BarSettings
             ["fastSearch"] = FastSearch,
             ["filesExplorer"] = FilesExplorer,
             ["filesDefault"] = FilesDefault,
+            ["taskManager"] = TaskManager,
+            ["explorerMode"] = ExplorerMode,
             ["startOnLogin"] = StartOnLogin,
             ["startupMode"] = StartupMode,
             ["autoUpdate"] = AutoUpdate,
@@ -155,7 +163,8 @@ internal sealed partial class BarSettings
         o["nowPlayingApps"] = ToStringArray(NowPlayingApps);
         o["folderStacks"] = ToStringArray(FolderStacks);
         o["folderStackFiles"] = ToStringArray(FolderStackFiles);
-        o["controlModules"] = ToStringArray(ControlModules);
+        o["controlRows"] = ToStringArray(ControlRows);
+        o["controlButtonSize"] = (double)ControlButtonSize; // as the other numbers: read back as a double in memory too
         o["menuBarItems"] = ToStringArray(MenuBarItems);
         if (StartSize.Length > 0)
             o["startSize"] = StartSize;
@@ -163,7 +172,58 @@ internal sealed partial class BarSettings
             o["startIcon"] = StartIcon;
         if (Pins != null) o["pins"] = PinsJson(Pins);
         o["menuBarApps"] = PinsJson(MenuBarApps);
+        // Every surface's key, null while it takes the global material (a patch then says so too).
+        for (int i = 1; i < MaterialKeys.Length; i++)
+            o[MaterialKeys[i]!] = Materials[i] is { } m ? MaterialJson(m) : null;
         return o;
+    }
+
+    private static JsonObject MaterialJson(GlassMaterial m) => new()
+    {
+        ["preset"] = m.Preset,
+        ["transparency"] = m.Transparency,
+        ["blur"] = m.Blur,
+        ["refraction"] = m.Refraction,
+        ["edge"] = m.Edge,
+        ["dispersion"] = m.Dispersion,
+        ["highlight"] = m.Highlight,
+        ["shadow"] = m.Shadow,
+        ["tint"] = "#" + m.Tint.ToString("X6", CultureInfo.InvariantCulture),
+    };
+
+    private static bool TryReadTint(JsonObject? o, out uint tint)
+    {
+        tint = 0;
+        return o?["tint"] is JsonValue t && t.TryGetValue(out string? ts) && ts is { Length: 7 } && ts[0] == '#' &&
+               ts.Skip(1).All(char.IsAsciiHexDigit) &&
+               uint.TryParse(ts.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out tint);
+    }
+
+    // A surface's own material: an object (its missing values the global material's), null (none: the
+    // global one), anything else or no key keeps `fallback`'s. Clamped to the global material's ranges.
+    private static void ReadMaterialsJson(JsonObject? o, BarSettings s, BarSettings f)
+    {
+        for (int i = 1; i < MaterialKeys.Length; i++)
+        {
+            string key = MaterialKeys[i]!;
+            s.Materials[i] = f.Materials[i];
+            if (o == null || !o.TryGetPropertyValue(key, out var node)) continue;
+            if (node == null) { s.Materials[i] = null; continue; }
+            if (node is not JsonObject m) continue;
+            var g = s.GlobalMaterial;
+            double Num(string k, double d) => m[k] is JsonValue v && v.TryGetValue(out double x) && double.IsFinite(x) ? x : d;
+            string preset = m["preset"] is JsonValue pv && pv.TryGetValue(out string? p) && p != null ? p : g.Preset;
+            s.Materials[i] = new GlassMaterial(
+                preset is "liquid" or "frosted" ? preset : "custom",
+                Math.Clamp(Num("transparency", g.Transparency), 0, 1),
+                Math.Clamp(Num("blur", g.Blur), 0, 1),
+                Math.Clamp(Num("refraction", g.Refraction), 0, 60),
+                Math.Clamp(Num("edge", g.Edge), 1, 80),
+                Math.Clamp(Num("dispersion", g.Dispersion), 0, 0.5),
+                Math.Clamp(Num("highlight", g.Highlight), 0, 1),
+                Math.Clamp(Num("shadow", g.Shadow), 0, 1),
+                (TryReadTint(m, out uint tint) ? tint : g.Tint) & 0xFFFFFFu);
+        }
     }
 
     private static JsonArray PinsJson(IEnumerable<PinnedApp> pins)
@@ -216,13 +276,8 @@ internal sealed partial class BarSettings
         s.IconSize = Math.Clamp(Num("iconSize", f.IconSize), 16, 64);
         s.IconSpacing = Math.Clamp(Num("iconSpacing", f.IconSpacing), 2, 40);
         s.Magnify = Math.Clamp(Num("magnify", f.Magnify), 1, 2);
-        s.Tint = f.Tint & 0xFFFFFFu;
-        if (o?["tint"] is JsonValue t && t.TryGetValue(out string? ts) && ts is { Length: 7 } && ts[0] == '#' &&
-            ts.Skip(1).All(char.IsAsciiHexDigit) &&
-            uint.TryParse(ts.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint tint))
-        {
-            s.Tint = tint & 0xFFFFFFu;
-        }
+        s.Tint = (TryReadTint(o, out uint tint) ? tint : f.Tint) & 0xFFFFFFu;
+        ReadMaterialsJson(o, s, f); // after the global material: theirs start from it
 
         bool Flag(string k, bool d) => o?[k] is JsonValue v && v.TryGetValue(out bool b) ? b : d;
         s.HoverRise = Flag("hoverRise", f.HoverRise);
@@ -270,6 +325,8 @@ internal sealed partial class BarSettings
         s.BarBadges = Flag("barBadges", f.BarBadges);
         s.Bar = Flag("bar", f.Bar);
         s.Widgets = Flag("widgets", f.Widgets);
+        string widgetDisplayMode = Str("widgetDisplayMode", f.WidgetDisplayMode);
+        s.WidgetDisplayMode = widgetDisplayMode == "desktop" ? "desktop" : "all";
         s.WidgetsOnRight = Flag("widgetsOnRight", f.WidgetsOnRight);
         string widgetBackdrop = Str("widgetBackdrop", f.WidgetBackdrop);
         s.WidgetBackdrop = widgetBackdrop == "wallpaper" ? "wallpaper" : "desktop";
@@ -317,6 +374,8 @@ internal sealed partial class BarSettings
         s.FastSearch = Flag("fastSearch", f.FastSearch);
         s.FilesExplorer = Flag("filesExplorer", f.FilesExplorer);
         s.FilesDefault = Flag("filesDefault", f.FilesDefault);
+        s.TaskManager = Flag("taskManager", f.TaskManager);
+        s.ExplorerMode = Str("explorerMode", f.ExplorerMode) switch { "normal" => "normal", "off" => "off", _ => "light" };
         s.StartOnLogin = Flag("startOnLogin", f.StartOnLogin);
         s.StartupMode = Str("startupMode", f.StartupMode) == "task" ? "task" : "run";
         s.AutoUpdate = Flag("autoUpdate", f.AutoUpdate);
@@ -332,6 +391,7 @@ internal sealed partial class BarSettings
         s.ClickWindowPicker = Flag("clickWindowPicker", f.ClickWindowPicker);
         s.TaskbarAppVolume = Flag("taskbarAppVolume", f.TaskbarAppVolume);
         s.TaskbarAppVolumeStep = Math.Round(Math.Clamp(Num("taskbarAppVolumeStep", f.TaskbarAppVolumeStep), 1, 20), MidpointRounding.AwayFromZero);
+        s.TouchGestures = Flag("touchGestures", f.TouchGestures);
         string placement = Str("notifyPlacement", f.NotifyPlacement);
         s.NotifyPlacement = NotifyCorners.Contains(placement) ? placement : "dock";
         // Version 3 (as in the core): every notification at the main screen's top right, the system's own
@@ -348,6 +408,7 @@ internal sealed partial class BarSettings
         s.BarDodge = Flag("barDodge", autoHide == "dodge" && o?["barDodge"] == null || f.BarDodge);
         s.BarReserve = Flag("barReserve", f.BarReserve);
         s.BarFullscreenHide = Flag("barFullscreenHide", f.BarFullscreenHide);
+        s.DesktopIconsAvoid = Flag("desktopIconsAvoid", f.DesktopIconsAvoid);
         string barEdge = Str("barEdge", f.BarEdge);
         s.BarEdge = barEdge is "top" or "left" or "right" ? barEdge : "bottom";
         string language = Str("language", f.Language);
@@ -359,10 +420,17 @@ internal sealed partial class BarSettings
         s.MenuBarStyle = menuBarStyle is "dark" or "transparent" or "system" ? menuBarStyle : "light";
         var menuBarItems = ReadStringArray(o, "menuBarItems", f.MenuBarItems);
         // "atrium": its name before 3.3.
-        s.MenuBarItems = [.. MenuBarItemIds.Where(id => menuBarItems.Contains(id) || (id == "wuyou" && menuBarItems.Contains("atrium")))];
-        // Known modules only, each once, in the order given; the night light module that was is dark mode now.
-        s.ControlModules = [.. ReadStringArray(o, "controlModules", f.ControlModules).Select(id => id == "nightlight" ? "darkmode" : id)
-            .Where(ControlModuleIds.Contains).Distinct()];
+        s.MenuBarItems = [.. MenuBarItemIds.Where(id =>
+            MenuBarFixedItemIds.Contains(id) || menuBarItems.Contains(id) || (id == "wuyou" && menuBarItems.Contains("atrium")))];
+        double rawButton = o?["controlButtonSize"] is JsonValue bv && bv.TryGetValue(out double bx) && double.IsFinite(bx) ? bx : f.ControlButtonSize;
+        s.ControlButtonSize = (int)Math.Round(Math.Clamp(rawButton, 56, 70), MidpointRounding.AwayFromZero);
+        // The rows; before them, a list of modules two to a row (controlModules), read into rows.
+        if (o?.ContainsKey("controlRows") == true)
+            s.ControlRows = Settings.ControlRows.Normalize(ReadStringArray(o, "controlRows", f.ControlRows));
+        else if (o?.ContainsKey("controlModules") == true)
+            s.ControlRows = Settings.ControlRows.FromModules(ReadStringArray(o, "controlModules", ["stage"]));
+        else
+            s.ControlRows = Settings.ControlRows.Normalize(f.ControlRows);
         s.Pins = f.Pins == null ? null : [.. f.Pins];
         if (o?["pins"] is JsonArray arr) s.Pins = ReadPins(arr);
         if (s.Pins is { Count: > 64 }) s.Pins.RemoveRange(64, s.Pins.Count - 64);
@@ -440,7 +508,15 @@ internal sealed partial class BarSettings
         s.ShowLaunchpad = Flag("showLaunchpad", f.ShowLaunchpad);
         s.LaunchpadMaterial = Str("launchpadMaterial", f.LaunchpadMaterial) == "tint" ? "tint" : "bar";
         s.LaunchpadLayout = Str("launchpadLayout", f.LaunchpadLayout) == "fullscreen" ? "fullscreen" : "window";
+        s.LaunchpadShortcut = Str("launchpadShortcut", f.LaunchpadShortcut) switch
+        {
+            "alt+l" => "alt+l",
+            "off" => "off",
+            _ => "alt+backquote",
+        };
         s.LaunchpadHideLabels = Flag("launchpadHideLabels", f.LaunchpadHideLabels);
+        s.Spotlight = Flag("spotlight", f.Spotlight);
+        s.SpotlightShortcut = Str("spotlightShortcut", f.SpotlightShortcut) switch { "ctrl+space" => "ctrl+space", "off" => "off", _ => "alt+space" };
         s.ShowNowPlaying = Flag("showNowPlaying", f.ShowNowPlaying);
         s.NowPlayingShowPaused = Flag("nowPlayingShowPaused", f.NowPlayingShowPaused);
         string motion = Str("nowPlayingMotion", f.NowPlayingMotion);

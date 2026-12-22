@@ -42,11 +42,12 @@ function Invoke-Uninstaller([string]$InstallDir, [string]$LegacyManifestPath = '
     $psi.UseShellExecute = $false; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
     $proc = [System.Diagnostics.Process]::Start($psi)
     try {
-        $stderr = $proc.StandardError.ReadToEnd()
+        $stderrTask = $proc.StandardError.ReadToEndAsync()
         if (!$proc.WaitForExit(30000)) {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue; [void]$proc.WaitForExit(3000)
             throw "Uninstall.ps1 timed out in $InstallDir"
         }
+        $stderr = $stderrTask.GetAwaiter().GetResult()
         return [pscustomobject]@{ ExitCode = $proc.ExitCode; Error = $stderr }
     } finally { $proc.Dispose() }
 }

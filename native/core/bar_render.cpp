@@ -48,7 +48,8 @@ void SampleBarInks(const BarScene& s, const Settings& st, RECT w, const Readback
         if (r.right <= r.left)
             return;
         r = ef.ToArea(r);
-        const float p = float(GlassRenderer::kPad), lum = GlassLuma(st, rb.RegionLuma(r.left + p, r.top + p, r.right + p, r.bottom + p));
+        const float p = float(GlassRenderer::kPad);
+        const float lum = GlassLuma(st, rb.RegionLuma(r.left + p, r.top + p, r.right + p, r.bottom + p), MaterialSurface::Taskbar);
         dark = lum > kDarkInkAbove ? true : lum < kLightInkBelow ? false : dark;
     };
     D2D1_RECT_F r = s.clock;
@@ -151,7 +152,7 @@ void LogRenderMinuteStats(RenderMinuteStats& stats, unsigned keepFrameCopies)
 
 GlassParams BarFrameParams(const Settings& settings, float scale, const BarFrame& bf, BarEdge edge, RECT window)
 {
-    GlassParams params = ParamsFor(settings, scale, float(Bar::kInsetDip));
+    GlassParams params = ParamsFor(settings, scale, float(Bar::kInsetDip), MaterialSurface::Taskbar);
     params.radius = std::min(params.radius, std::min(bf.shape.right - bf.shape.left, bf.shape.bottom - bf.shape.top) / 2);
     params.shapeL = bf.shape.left;
     params.shapeT = bf.shape.top;
@@ -438,11 +439,12 @@ struct BarRender {
         ID3D11Texture2D* panelSource = hidden.get();
         if (!panelSource && panelHost.HasAnyVisibleScreenPanel(snap.panels) && !panelHost.BackupFrame())
             panelSource = freeze ? frozen.get() : (capture ? capture->Again() : nullptr);
+        const float sdrWhiteScale = capture ? capture->SdrWhiteScale() : 1.0f;
         const bool copiedBackup =
-            !freeze && panelHost.KeepFrame(frame ? frame : panelSource, panelHost.HasVisibleGlassScreenPanelOnCaptureMonitor(snap.panels));
+            !freeze && panelHost.KeepFrame(frame ? frame : panelSource, panelHost.HasVisibleGlassScreenPanelOnCaptureMonitor(snap.panels), sdrWhiteScale);
         const double p0 = ElapsedMs(t0);
-        const PanelGlassHost::RenderResult pr =
-            panelHost.Render(snap.panels, snap.settings, snap.monitor, snap.scale, panelSource, tick, capture ? capture->KeepsOwnWindowsOut() : true);
+        const PanelGlassHost::RenderResult pr = panelHost.Render(snap.panels, snap.settings, snap.monitor, snap.scale, panelSource, tick,
+                                                                 capture ? capture->KeepsOwnWindowsOut() : true, sdrWhiteScale);
         panelsMoving = pr.moving;
         if (!snap.panels.empty())
             stats.panelsMs.push_back(ElapsedMs(t0) - p0);
@@ -497,6 +499,54 @@ struct BarRender {
         return source;
     }
 
+    void UpdateClockCache()
+    {
+        if (!snap.settings.showClock) {
+            clockCache = {};
+            return;
+        }
+        SYSTEMTIME st{};
+        GetLocalTime(&st);
+        const int sec = snap.settings.showClockSeconds ? int(st.wSecond) : -1;
+        if (clockCache.showClock && clockCache.showSeconds == snap.settings.showClockSeconds && clockCache.year == st.wYear && clockCache.month == st.wMonth &&
+            clockCache.day == st.wDay && clockCache.hour == st.wHour && clockCache.minute == st.wMinute && clockCache.second == sec)
+            return;
+        clockCache.showClock = true;
+        clockCache.showSeconds = snap.settings.showClockSeconds;
+        clockCache.year = st.wYear;
+        clockCache.month = st.wMonth;
+        clockCache.day = st.wDay;
+        clockCache.hour = st.wHour;
+        clockCache.minute = st.wMinute;
+        clockCache.second = sec;
+        Bar::ClockStrings(clockCache.time, clockCache.date, snap.settings.showClockSeconds);
+        clockCache.textKey = clockCache.time + L"|" + clockCache.date;
+    }
+
+    bool DeferFrameIfUnready(GlassRenderer& renderer, const BarAnimation& anim, double nowMs, bool& keepSession)
+    {
+        if (!renderer.Ready()) {
+            if (IsPresentReadyStalled(false, nowMs, readyStalledSinceMs, 1000.0)) {
+                Log(L"render: swap chain latency waitable stalled; rebuilding");
+                keepSession = false;
+                return true;
+            }
+            barOwed = true; // the last frame is not on screen yet: drawn when it is
+            owedBody |= anim.body;
+            owedMusic |= anim.music;
+            keepSession = true;
+            return true;
+        }
+        if (!renderer.HasBackdrop() && ClockMs() - sessionStartMs < 1500) {
+            barOwed = true; // no backdrop yet: drawn when it is
+            owedBody |= anim.body;
+            owedMusic |= anim.music;
+            keepSession = true;
+            return true;
+        }
+        return false;
+    }
+
     bool DrawBarFrame(GlassRenderer& renderer, BarPainter& painter, const PanelGlassHost& panelHost, double frameNowMs, bool forceGlass, bool hadBackdrop,
                       LARGE_INTEGER t0)
     {
@@ -513,12 +563,12 @@ struct BarRender {
         auto ink = [&](bool autoDark) { return snap.settings.textColor == L"dark" || (snap.settings.textColor == L"auto" && autoDark); };
         const bool dark = ink(darkClock), darkIcons = ink(darkApps);
 
-        std::wstring time, date;
-        if (snap.settings.showClock)
-            Bar::ClockStrings(time, date, snap.settings.showClockSeconds);
-        const std::wstring textKey = time + L"|" + date;
+        UpdateClockCache();
+        const std::wstring& time = clockCache.time;
+        const std::wstring& date = clockCache.date;
+        const std::wstring& textKey = clockCache.textKey;
         const double nowMs = frameNowMs;
-        BarAnimation anim = painter.Animate(snap.scene, nowMs);
+        BarAnimation anim = painter.Animate(snap.scene, nowMs, snap.generation);
         clockInk.Target(dark ? 1.f : 0.f, nowMs);
         appsInk.Target(darkIcons ? 1.f : 0.f, nowMs);
         anim.body |= painter.UpdateDotInk(snap.scene, dotBackdrop, snap.settings, nowMs);
@@ -530,7 +580,7 @@ struct BarRender {
         const bool backdropDirty = forceGlass || changed || pendingBackdropDirty;
         const bool needPresent = backdropDirty || snap.generation != drawnGeneration || textKey != drawnText || dark != drawnDark ||
                                  darkIcons != drawnDarkIcons || anim.Any() || wasGlass || wasBody || wasMusic || barOwed || owedBody || owedMusic ||
-                                 now - lastPresent > kStaleMs;
+                                 (hadBackdrop && now - lastPresent > kStaleMs);
         if (!needPresent) {
             readyStalledSinceMs = 0;
             ++stats.skipped; // echo of our own present, or nothing new under the glass
@@ -548,23 +598,8 @@ struct BarRender {
             return true;
         }
         pendingBackdropDirty = backdropDirty;
-        const bool ready = renderer.Ready();
-        if (!ready) {
-            if (IsPresentReadyStalled(false, nowMs, readyStalledSinceMs, 1000.0)) {
-                Log(L"render: swap chain latency waitable stalled; rebuilding");
-                return false;
-            }
-            barOwed = true; // the last frame is not on screen yet: drawn when it is
-            owedBody |= anim.body;
-            owedMusic |= anim.music;
-            return true;
-        }
-        if (!renderer.HasBackdrop() && ClockMs() - sessionStartMs < 1500) {
-            barOwed = true; // no backdrop yet: drawn when it is
-            owedBody |= anim.body;
-            owedMusic |= anim.music;
-            return true;
-        }
+        if (bool keepSession = true; DeferFrameIfUnready(renderer, anim, nowMs, keepSession))
+            return keepSession;
         barOwed = false;
         const GlassParams params = BarFrameParams(snap.settings, snap.scale, painter.Frame(), snap.scene.edge, snap.window);
         const bool forceBody = owedBody && !anim.body;
@@ -620,11 +655,12 @@ struct BarRender {
         ID3D11Texture2D* panelSource = source.get();
         if (!panelSource && panelHost.HasAnyVisibleScreenPanel(snap.panels) && !panelHost.BackupFrame())
             panelSource = freeze ? frozen.get() : capture.Again();
+        const float sdrWhiteScale = (source && source.get() == panelHost.BackupFrame()) ? panelHost.BackupSdrWhiteScale() : capture.SdrWhiteScale();
         const bool copiedBackup =
-            !freeze && panelHost.KeepFrame(frame ? frame : panelSource, panelHost.HasVisibleGlassScreenPanelOnCaptureMonitor(snap.panels));
+            !freeze && panelHost.KeepFrame(frame ? frame : panelSource, panelHost.HasVisibleGlassScreenPanelOnCaptureMonitor(snap.panels), sdrWhiteScale);
         const double p0 = ElapsedMs(t0);
         const PanelGlassHost::RenderResult pr =
-            panelHost.Render(snap.panels, snap.settings, snap.monitor, snap.scale, panelSource, tick, capture.KeepsOwnWindowsOut());
+            panelHost.Render(snap.panels, snap.settings, snap.monitor, snap.scale, panelSource, tick, capture.KeepsOwnWindowsOut(), sdrWhiteScale);
         panelsMoving = pr.moving;
         if (!snap.panels.empty())
             stats.panelsMs.push_back(ElapsedMs(t0) - p0);
@@ -655,8 +691,7 @@ struct BarRender {
                 missedFrame = true;
             }
             if (!capture->CanReplay()) {
-                if (!capture->KeepsOwnWindowsOut())
-                    panelHost.ReleaseBackupFrame();
+                panelHost.ReleaseBackupFrame();
                 capture.reset();
                 blackOut = false;
                 frozen = nullptr;
@@ -710,9 +745,13 @@ struct BarRender {
             stop = Bar::SessionEnd::Switch; // selected display or its capture source changed
             return false;
         }
+        const bool desktopBackdropPaused = bar.DesktopBackdropPaused();
+        panelHost.SetDesktopPaused(desktopBackdropPaused);
         const bool needPrimaryScreen = NeedPrimaryScreen();
         if (!SyncPrimaryCaptureForDemand(gpu, capture, panelHost, needPrimaryScreen, stop))
             return false;
+        if (capture && remote)
+            capture->SetPaused(paused || desktopBackdropPaused);
         const bool needAnyScreen = needPrimaryScreen || panelHost.HasAnyVisibleScreenPanel(snap.panels);
         anyScreenPaused = !needAnyScreen && duplicationRetryAtMs == 0;
         if (!capture || !needPrimaryScreen)
@@ -754,7 +793,8 @@ struct BarRender {
         if (elsewhere)
             ++stats.elsewhere;
         if (source && !elsewhere) {
-            renderer.UpdateBackdrop(source.get(), snap.window.left - snap.monitor.left, snap.window.top - snap.monitor.top);
+            const float barSdrWhiteScale = (source.get() == panelHost.BackupFrame()) ? panelHost.BackupSdrWhiteScale() : capture->SdrWhiteScale();
+            renderer.UpdateBackdrop(source.get(), snap.window.left - snap.monitor.left, snap.window.top - snap.monitor.top, barSdrWhiteScale);
             backdropAt = snap.window;
             missedFrame = false;
         }
@@ -797,6 +837,9 @@ struct BarRender {
             gpu, captureMonitor, bar.wake_, bar.frame_, remote, bar.debugCapturable_, bar.OwnWindowsVisibleInCapture(),
             [this](const Gpu& g, HWND hwnd, int width, int height, bool desktop) { return bar.TryCreatePanelGlass(g, hwnd, width, height, desktop); },
             [this](bool visible) { return bar.ShowOwnWindowsToCapture(visible); });
+        panelHost.SetDesktopPaused(bar.DesktopBackdropPaused());
+        if (remote && capture)
+            capture->SetPaused(paused || bar.DesktopBackdropPaused());
         GenieRenderer genieRenderer(gpu);
         Log(L"render: started on %s, window %ldx%ld", gpu.adapterName.c_str(), snap.window.right - snap.window.left, snap.window.bottom - snap.window.top);
 
@@ -809,7 +852,8 @@ struct BarRender {
     DWORD WaitNextRenderTick(const GlassRenderer& renderer, const BackdropSource* capture, const PanelGlassHost& panelHost, const HANDLE* handles,
                              bool& pendingSnap)
     {
-        const DWORD hc = 3 - DWORD(anyScreenPaused);
+        const bool waitFrame = ShouldWaitDesktopFrameHandle(anyScreenPaused, panelHost.HasActiveDesktopPanel());
+        const DWORD hc = waitFrame ? 3 : 2;
         bar.renderBeat_.store(GetTickCount64(), std::memory_order_relaxed);
         if (pendingSnap) {
             pendingSnap = false;
@@ -841,7 +885,7 @@ struct BarRender {
         }
         // Idle, a clock with seconds wakes just past the next whole second: a plain second's
         // timeout drifts by the work of each pass, and every so often a second is skipped.
-        DWORD idle = anyScreenPaused ? INFINITE : 1000;
+        DWORD idle = ComputeIdleWaitTimeoutMs(anyScreenPaused, panelHost.DesktopBackdropPending());
         if (!anyScreenPaused && snap.settings.showClock && snap.settings.showClockSeconds) {
             SYSTEMTIME t{};
             GetLocalTime(&t);
@@ -902,6 +946,15 @@ struct BarRender {
 
     unsigned drawnGeneration = 0;
     float backdropBrightest = 1; // the brightest cell of the last backdrop read back
+    struct ClockCache {
+        WORD year = 0, month = 0, day = 0, hour = 0, minute = 0;
+        int second = -2;
+        bool showClock = false;
+        bool showSeconds = false;
+        std::wstring time;
+        std::wstring date;
+        std::wstring textKey;
+    } clockCache;
     std::wstring drawnText;
     bool darkClock = false, darkApps = false, drawnDark = false, drawnDarkIcons = false, animating = false;
     bool musicOnly = false; // the bar's only animation is its music bars

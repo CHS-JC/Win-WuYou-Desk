@@ -85,11 +85,6 @@ bool OffScreen(HWND h)
     return IsIconic(h) && (!GetWindowRect(h, &r) || (r.left <= kParked && r.top <= kParked));
 }
 
-bool SameProcessKey(const WindowSnapshotKey& a, const WindowSnapshotKey& b)
-{
-    return a.pid == b.pid && a.creationTime.dwLowDateTime == b.creationTime.dwLowDateTime && a.creationTime.dwHighDateTime == b.creationTime.dwHighDateTime;
-}
-
 RECT Frame(HWND h)
 {
     RECT r{};
@@ -114,13 +109,16 @@ int LargePictureMax(HWND h, bool sharp)
     return std::clamp(int(side), 1600, sharp ? 7680 : 3840);
 }
 
+// `under` is `window` or one of its own (a WeCom window's own root owner is a hidden one).
+static bool BelongsTo(HWND under, HWND window) { return GetAncestor(under, GA_ROOT) == window || GetAncestor(under, GA_ROOTOWNER) == window; }
+
 int CaptionHit(HWND window, POINT pt)
 {
     const int hit = AskHit(window, pt);
     if (CaptionButton(hit))
         return hit;
     const HWND under = WindowFromPoint(pt);
-    if (!under || under == window || GetAncestor(under, GA_ROOTOWNER) != window)
+    if (!under || under == window || !BelongsTo(under, window))
         return hit;
     const int inner = AskHit(under, pt);
     return CaptionButton(inner) ? inner : hit;
@@ -129,7 +127,7 @@ int CaptionHit(HWND window, POINT pt)
 bool PressedOn(HWND window, POINT pt)
 {
     const HWND under = WindowFromPoint(pt);
-    return window && under && GetAncestor(under, GA_ROOTOWNER) == window;
+    return window && under && BelongsTo(under, window);
 }
 
 bool InButton(const RECT& button, const RECT& probed, const RECT& frame, POINT pt)
@@ -208,11 +206,23 @@ std::shared_ptr<const WindowPicture> StandInPicture(const RECT& frame, const Ico
     return std::make_shared<const WindowPicture>(std::move(picture));
 }
 
-bool Minimizable(HWND h)
+} // namespace wuyou::genie
+
+namespace wuyou {
+
+bool IsGenieMinimizableWindow(HWND h)
 {
-    const LONG_PTR style = GetWindowLongPtrW(h, GWL_STYLE);
-    const LONG_PTR exStyle = GetWindowLongPtrW(h, GWL_EXSTYLE);
-    return h && IsWindowVisible(h) && !IsIconic(h) && (style & WS_CAPTION) == WS_CAPTION && !(exStyle & WS_EX_TOOLWINDOW) && !GetWindow(h, GW_OWNER);
+    if (!h || !IsWindow(h) || !IsWindowVisible(h) || IsIconic(h) || genie::IsWindowCloaked(h) || IsHungAppWindow(h))
+        return false;
+    wchar_t cls[128]{};
+    const int clsLen = GetClassNameW(h, cls, ARRAYSIZE(cls));
+    if (clsLen <= 0 || IsProtectedGenieWindowClass(std::wstring_view(cls, static_cast<size_t>(clsLen))))
+        return false;
+    RECT rc{};
+    if (!GetWindowRect(h, &rc))
+        return false;
+    return IsMinimizableWindowCandidate(GetWindowLongPtrW(h, GWL_STYLE), GetWindowLongPtrW(h, GWL_EXSTYLE), GetWindow(h, GW_OWNER) != nullptr,
+                                        rc.right - rc.left, rc.bottom - rc.top);
 }
 
-} // namespace wuyou::genie
+} // namespace wuyou

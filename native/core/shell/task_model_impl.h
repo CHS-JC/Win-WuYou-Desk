@@ -6,6 +6,8 @@
 #include "shell/task_rules.h"
 
 #include <windows.h>
+#include <shobjidl.h>
+#include <winrt/base.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -24,6 +26,7 @@ struct TaskMeta {
     std::vector<AppProcessIdentity> processTargets; // retained for pinned apps closed to the tray
     std::wstring relaunchCommand;
     bool webApp = false;
+    uint32_t pid = 0;
 };
 
 struct TaskScanRec {
@@ -53,6 +56,7 @@ struct TaskModel::Impl {
     MinimizeTarget minimizeTarget;
     bool minRectLogged = false; // the first answer to HSHELL_GETMINRECT is logged (it shows the route works)
     bool comOwned = false;
+    winrt::com_ptr<IVirtualDesktopManager> desktops;
     UINT shellHookMsg = 0, readyMsg = 0, restoreMsg = 0;
     std::vector<HWINEVENTHOOK> hooks;
     bool shellHooked = false, timerArmed = false, restoreTimerArmed = false, closeTimerArmed = false, reidentifyTimerArmed = false, dirty = true,
@@ -60,6 +64,8 @@ struct TaskModel::Impl {
 
     // UI-thread state.
     std::vector<detail::TaskPin> pins;
+    std::vector<uint32_t> pinBoundPid;
+    std::vector<uint64_t> pinBoundCreated;
     std::unordered_map<std::wstring, size_t> pinByKey, pinByTarget;
     std::unordered_map<HWND, detail::TaskWinInfo> infos; // identity cache per window
     std::unordered_map<HWND, TaskReidentifyPolicy> reidentify;
@@ -76,6 +82,7 @@ struct TaskModel::Impl {
     std::unordered_set<std::wstring> namesRequested;
     std::unordered_map<std::wstring, uint64_t> iconVersion;
     std::vector<PendingRestore> pendingRestores;
+    ExplorerLaunchFocus explorerFocus;
     std::vector<PendingClose> pendingCloses;
 
     std::unique_ptr<detail::TaskIconWorker> iconWorker;
@@ -111,6 +118,7 @@ struct TaskModel::Impl {
     HWND ForegroundRoot() const;
     void Rescan();
     int MatchPin(const detail::TaskWinInfo& info) const;
+    void BindPinnedInstances();
     void ApplyHiddenAttention(std::vector<TaskItem>& out, const std::unordered_map<std::wstring, TaskMeta>& newMeta) const;
     void FinalizeItemMetadata(std::vector<TaskItem>& result, const std::unordered_map<std::wstring, TaskMeta>& newMeta,
                               const std::unordered_map<std::wstring, std::wstring>& firstTitle);
@@ -139,6 +147,7 @@ struct TaskModel::Impl {
     void EnqueuePendingClose(HWND window, DWORD pid, bool wasVisible, bool wasIconic);
     void ProcessPendingCloses();
     void Activate(const std::wstring& key, HMONITOR monitor);
+    void FinishExplorerLaunch();
     std::vector<AppProcessIdentity> TerminationTargets(const std::wstring& key) const;
     std::wstring PinTarget(const std::wstring& key) const;
     PinnedApp PinFor(const std::wstring& key) const;

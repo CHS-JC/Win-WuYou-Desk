@@ -33,6 +33,111 @@ void ReadStringArrayJson(const json::JsonObject& o, const wchar_t* key, std::vec
     }
 }
 
+bool ReadTintJson(const json::JsonObject& o, uint32_t& tint)
+{
+    if (!o.HasKey(L"tint") || o.GetNamedValue(L"tint").ValueType() != json::JsonValueType::String)
+        return false;
+    std::wstring t(o.GetNamedString(L"tint"));
+    auto hex = [](wchar_t c) { return (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f') || (c >= L'A' && c <= L'F'); };
+    if (t.size() != 7 || t[0] != L'#' || !std::all_of(t.begin() + 1, t.end(), hex))
+        return false;
+    tint = static_cast<uint32_t>(wcstoul(t.c_str() + 1, nullptr, 16));
+    return true;
+}
+
+std::wstring TintText(uint32_t tint)
+{
+    wchar_t text[8];
+    swprintf_s(text, L"#%06X", tint & 0xFFFFFF);
+    return text;
+}
+
+// A surface's own material (materialTaskbar, ...): an object, its missing values the
+// global material's; null: none, the global one; anything else keeps what there was.
+void ReadMaterialsJson(const json::JsonObject& o, Settings& s)
+{
+    for (size_t i = 1; i < kMaterialSurfaces; ++i) {
+        const wchar_t* key = kMaterialKeys[i];
+        if (!o.HasKey(key))
+            continue;
+        const auto type = o.GetNamedValue(key).ValueType();
+        if (type == json::JsonValueType::Null) {
+            s.materials[i].reset();
+            continue;
+        }
+        if (type != json::JsonValueType::Object)
+            continue;
+        const json::JsonObject m = o.GetNamedObject(key);
+        Material out = s.MaterialFor(MaterialSurface::Global);
+        auto num = [&](const wchar_t* k, double& v) {
+            if (m.HasKey(k) && m.GetNamedValue(k).ValueType() == json::JsonValueType::Number)
+                v = m.GetNamedNumber(k);
+        };
+        if (m.HasKey(L"preset") && m.GetNamedValue(L"preset").ValueType() == json::JsonValueType::String)
+            out.preset = std::wstring(m.GetNamedString(L"preset"));
+        num(L"transparency", out.transparency);
+        num(L"blur", out.blur);
+        num(L"refraction", out.refraction);
+        num(L"edge", out.edge);
+        num(L"dispersion", out.dispersion);
+        num(L"highlight", out.highlight);
+        num(L"shadow", out.shadow);
+        ReadTintJson(m, out.tint);
+        s.materials[i] = std::move(out);
+    }
+}
+
+void WriteMaterialsJson(const json::JsonObject& o, const Settings& s)
+{
+    for (size_t i = 1; i < kMaterialSurfaces; ++i) {
+        if (!s.materials[i]) {
+            o.SetNamedValue(kMaterialKeys[i], json::JsonValue::CreateNullValue());
+            continue;
+        }
+        const Material& m = *s.materials[i];
+        json::JsonObject e;
+        auto num = [&](const wchar_t* k, double v) { e.SetNamedValue(k, json::JsonValue::CreateNumberValue(v)); };
+        e.SetNamedValue(L"preset", json::JsonValue::CreateStringValue(m.preset));
+        num(L"transparency", m.transparency);
+        num(L"blur", m.blur);
+        num(L"refraction", m.refraction);
+        num(L"edge", m.edge);
+        num(L"dispersion", m.dispersion);
+        num(L"highlight", m.highlight);
+        num(L"shadow", m.shadow);
+        e.SetNamedValue(L"tint", json::JsonValue::CreateStringValue(TintText(m.tint)));
+        o.SetNamedValue(kMaterialKeys[i], e);
+    }
+}
+
+// The ranges of the material's values (the global one's and each surface's).
+void ClampMaterial(Material& m)
+{
+    auto c = [](double& v, double lo, double hi, double fallback) {
+        v = v != v ? fallback : std::clamp(v, lo, hi); // NaN -> fallback
+    };
+    const Material d;
+    c(m.transparency, 0, 1, d.transparency);
+    c(m.blur, 0, 1, d.blur);
+    c(m.refraction, 0, 60, d.refraction);
+    c(m.edge, 1, 80, d.edge);
+    c(m.dispersion, 0, 0.5, d.dispersion);
+    c(m.highlight, 0, 1, d.highlight);
+    c(m.shadow, 0, 1, d.shadow);
+    m.tint &= 0xFFFFFF;
+    if (m.preset != L"liquid" && m.preset != L"frosted")
+        m.preset = L"custom";
+}
+
+// Global's is always none: the global material is Settings' own fields.
+void ClampMaterials(std::array<std::optional<Material>, kMaterialSurfaces>& materials)
+{
+    materials[size_t(MaterialSurface::Global)].reset();
+    for (auto& m : materials)
+        if (m)
+            ClampMaterial(*m);
+}
+
 void ReadBarSettingsJson(const json::JsonObject& o, Settings& s)
 {
     auto num = [&](const wchar_t* k, double& v) {
@@ -52,12 +157,7 @@ void ReadBarSettingsJson(const json::JsonObject& o, Settings& s)
     num(L"width", s.width);
     num(L"height", s.height);
     num(L"margin", s.margin);
-    if (o.HasKey(L"tint") && o.GetNamedValue(L"tint").ValueType() == json::JsonValueType::String) {
-        std::wstring t(o.GetNamedString(L"tint"));
-        auto hex = [](wchar_t c) { return (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f') || (c >= L'A' && c <= L'F'); };
-        if (t.size() == 7 && t[0] == L'#' && std::all_of(t.begin() + 1, t.end(), hex))
-            s.tint = static_cast<uint32_t>(wcstoul(t.c_str() + 1, nullptr, 16));
-    }
+    ReadTintJson(o, s.tint);
     num(L"iconSize", s.iconSize);
     num(L"iconSpacing", s.iconSpacing);
     num(L"magnify", s.magnify);
@@ -152,6 +252,7 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"barDodge", s.barDodge);
     flag(L"barReserve", s.barReserve);
     flag(L"barFullscreenHide", s.barFullscreenHide);
+    flag(L"desktopIconsAvoid", s.desktopIconsAvoid);
     flag(L"hideBanners", s.hideBanners);
     flag(L"trayHost", s.trayHost);
     ReadStringArrayJson(o, L"stageExcluded", s.stageExcluded);
@@ -162,6 +263,7 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"fastSearch", s.fastSearch);
     flag(L"filesExplorer", s.filesExplorer);
     flag(L"filesDefault", s.filesDefault);
+    flag(L"taskManager", s.taskManager);
     flag(L"startOnLogin", s.startOnLogin);
     flag(L"autoUpdate", s.autoUpdate);
 }
@@ -209,7 +311,10 @@ void ReadExtrasSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"showLaunchpad", s.showLaunchpad);
     str(L"launchpadMaterial", s.launchpadMaterial);
     str(L"launchpadLayout", s.launchpadLayout);
+    str(L"launchpadShortcut", s.launchpadShortcut);
     flag(L"launchpadHideLabels", s.launchpadHideLabels);
+    flag(L"spotlight", s.spotlight);
+    str(L"spotlightShortcut", s.spotlightShortcut);
     flag(L"showNowPlaying", s.showNowPlaying);
     flag(L"nowPlayingShowPaused", s.nowPlayingShowPaused);
     str(L"nowPlayingMotion", s.nowPlayingMotion);
@@ -243,23 +348,8 @@ void NormalizeStringList(std::vector<std::wstring>& list, size_t maxCount = SIZE
         list.resize(maxCount);
 }
 
-// Known modules only, each once, in the order given. The night light module that was (“夜间模式”, read as a
-// dark theme) is dark mode now.
-void NormalizeControlModules(std::vector<std::wstring>& list)
-{
-    NormalizeStringList(list);
-    std::vector<std::wstring> kept;
-    for (std::wstring& id : list)
-        if (id == L"nightlight")
-            id = L"darkmode";
-    for (std::wstring& id : list)
-        if (std::ranges::any_of(kControlModules, [&](const wchar_t* m) { return id == m; }) && std::ranges::find(kept, id) == kept.end())
-            kept.push_back(std::move(id));
-    list = std::move(kept);
-}
-
-// The menu bar's look (light unless known), its known entries only, each once, in its own order, and
-// at most 16 kept apps.
+// The menu bar's look (light unless known), its known entries only (and those always on it), each once,
+// in its own order, and at most 16 kept apps.
 void NormalizeMenuBar(std::wstring& style, std::vector<std::wstring>& list, std::vector<PinnedApp>& apps)
 {
     if (style != L"dark" && style != L"transparent" && style != L"system")
@@ -267,8 +357,9 @@ void NormalizeMenuBar(std::wstring& style, std::vector<std::wstring>& list, std:
     if (apps.size() > 16)
         apps.resize(16);
     std::vector<std::wstring> kept;
+    auto fixed = [](const wchar_t* id) { return std::ranges::any_of(kMenuBarFixedItems, [&](const wchar_t* f) { return std::wstring_view(f) == id; }); };
     for (const wchar_t* id : kMenuBarItems)
-        if (std::ranges::find(list, id) != list.end())
+        if (fixed(id) || std::ranges::find(list, id) != list.end())
             kept.emplace_back(id);
     list = std::move(kept);
 }
@@ -331,8 +422,6 @@ void WriteBarJson(const json::JsonObject& o, const Settings& s)
     auto num = [&](const wchar_t* k, double v) { o.SetNamedValue(k, json::JsonValue::CreateNumberValue(v)); };
     auto flag = [&](const wchar_t* k, bool v) { o.SetNamedValue(k, json::JsonValue::CreateBooleanValue(v)); };
     auto str = [&](const wchar_t* k, const std::wstring& v) { o.SetNamedValue(k, json::JsonValue::CreateStringValue(v)); };
-    wchar_t tintText[8];
-    swprintf_s(tintText, L"#%06X", s.tint);
     num(L"version", Settings::kVersion);
     str(L"preset", s.preset);
     num(L"transparency", s.transparency);
@@ -343,7 +432,8 @@ void WriteBarJson(const json::JsonObject& o, const Settings& s)
     num(L"dispersion", s.dispersion);
     num(L"highlight", s.highlight);
     num(L"shadow", s.shadow);
-    str(L"tint", tintText);
+    str(L"tint", TintText(s.tint));
+    WriteMaterialsJson(o, s);
     num(L"width", s.width);
     num(L"height", s.height);
     num(L"margin", s.margin);
@@ -380,7 +470,10 @@ void WriteExtrasJson(const json::JsonObject& o, const Settings& s)
     flag(L"showLaunchpad", s.showLaunchpad);
     str(L"launchpadMaterial", s.launchpadMaterial);
     str(L"launchpadLayout", s.launchpadLayout);
+    str(L"launchpadShortcut", s.launchpadShortcut);
     flag(L"launchpadHideLabels", s.launchpadHideLabels);
+    flag(L"spotlight", s.spotlight);
+    str(L"spotlightShortcut", s.spotlightShortcut);
     flag(L"showNowPlaying", s.showNowPlaying);
     flag(L"nowPlayingShowPaused", s.nowPlayingShowPaused);
     str(L"nowPlayingMotion", s.nowPlayingMotion);
@@ -407,7 +500,8 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"menuBar", s.menuBar);
     str(L"menuBarStyle", s.menuBarStyle);
     WriteStringArrayJson(o, L"menuBarItems", s.menuBarItems);
-    WriteStringArrayJson(o, L"controlModules", s.controlModules);
+    WriteStringArrayJson(o, L"controlRows", s.controlRows);
+    o.SetNamedValue(L"controlButtonSize", json::JsonValue::CreateNumberValue(s.controlButtonSize));
     str(L"dockDisplayMode", s.dockDisplayMode);
     num(L"dockDisplayDelay", s.dockDisplayDelay);
     str(L"dockDisplay", s.dockDisplay);
@@ -418,6 +512,7 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"clickWindowPicker", s.clickWindowPicker);
     flag(L"taskbarAppVolume", s.taskbarAppVolume);
     num(L"taskbarAppVolumeStep", s.taskbarAppVolumeStep);
+    flag(L"touchGestures", s.touchGestures);
     num(L"notifyTimeout", s.notifyTimeout);
     flag(L"notifyAlways", s.notifyAlways);
     num(L"nearEnter", s.nearEnter);
@@ -440,6 +535,7 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"barBadges", s.barBadges);
     flag(L"bar", s.bar);
     flag(L"widgets", s.widgets);
+    str(L"widgetDisplayMode", s.widgetDisplayMode);
     flag(L"widgetsOnRight", s.widgetsOnRight);
     str(L"widgetBackdrop", s.widgetBackdrop);
     str(L"widgetMaterial", s.widgetMaterial);
@@ -478,6 +574,7 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"barDodge", s.barDodge);
     flag(L"barReserve", s.barReserve);
     flag(L"barFullscreenHide", s.barFullscreenHide);
+    flag(L"desktopIconsAvoid", s.desktopIconsAvoid);
     flag(L"hideBanners", s.hideBanners);
     flag(L"trayHost", s.trayHost);
     flag(L"remoteVisible", s.remoteVisible);
@@ -487,6 +584,8 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"fastSearch", s.fastSearch);
     flag(L"filesExplorer", s.filesExplorer);
     flag(L"filesDefault", s.filesDefault);
+    flag(L"taskManager", s.taskManager);
+    str(L"explorerMode", s.explorerMode);
     flag(L"startOnLogin", s.startOnLogin);
     str(L"startupMode", s.startupMode);
     flag(L"autoUpdate", s.autoUpdate);
@@ -515,8 +614,23 @@ void WritePinsJson(const json::JsonObject& o, const Settings& s)
     WritePinArrayJson(o, L"menuBarApps", s.menuBarApps);
 }
 
+// Launchpad's and Spotlight's choices: their looks and the shortcuts that open them.
+void NormalizeLaunchers(Settings& s)
+{
+    if (s.launchpadMaterial != L"tint")
+        s.launchpadMaterial = L"bar";
+    if (s.launchpadLayout != L"fullscreen")
+        s.launchpadLayout = L"window";
+    if (s.launchpadShortcut != L"alt+l" && s.launchpadShortcut != L"off")
+        s.launchpadShortcut = L"alt+backquote";
+    if (s.spotlightShortcut != L"ctrl+space" && s.spotlightShortcut != L"off")
+        s.spotlightShortcut = L"alt+space";
+}
+
 void NormalizeWidgetSettings(Settings& s)
 {
+    if (s.widgetDisplayMode != L"desktop")
+        s.widgetDisplayMode = L"all";
     if (s.widgetBackdrop != L"wallpaper")
         s.widgetBackdrop = L"desktop";
     if (s.widgetMaterial != L"dusk" && s.widgetMaterial != L"color")
@@ -526,6 +640,13 @@ void NormalizeWidgetSettings(Settings& s)
 }
 
 } // namespace
+
+Material Settings::MaterialFor(MaterialSurface surface) const
+{
+    if (const auto& own = materials[size_t(surface)])
+        return *own;
+    return Material{preset, transparency, blur, refraction, edge, dispersion, highlight, shadow, tint};
+}
 
 void Settings::Clamp()
 {
@@ -574,6 +695,8 @@ void Settings::Clamp()
         dockDisplayMode = L"follow";
     if (stageDisplayMode != L"all")
         stageDisplayMode = L"desktop";
+    if (explorerMode != L"normal" && explorerMode != L"off")
+        explorerMode = L"light";
     if (startupMode != L"task")
         startupMode = L"run";
     if (taskbarApps != L"primaryAndWindow" && taskbarApps != L"window")
@@ -590,10 +713,7 @@ void Settings::Clamp()
         genieQuality = L"auto";
     if (nowPlayingMotion != L"off" && nowPlayingMotion != L"subtle" && nowPlayingMotion != L"vivid")
         nowPlayingMotion = L"normal";
-    if (launchpadMaterial != L"tint")
-        launchpadMaterial = L"bar";
-    if (launchpadLayout != L"fullscreen")
-        launchpadLayout = L"window";
+    NormalizeLaunchers(*this);
     if (nowPlayingRhythm != L"loop")
         nowPlayingRhythm = L"live";
     if (nowPlayingAppMode != L"allow" && nowPlayingAppMode != L"block")
@@ -605,12 +725,14 @@ void Settings::Clamp()
     NormalizeStringList(nowPlayingApps, 64);
     NormalizeFolderStacks(folderStacks, 32, true);
     NormalizeFolderStacks(folderStackFiles, 32, false);
-    NormalizeControlModules(controlModules);
+    NormalizeControlRows(controlRows);
+    controlButtonSize = std::clamp(controlButtonSize, 56, 70);
     NormalizeMenuBar(menuBarStyle, menuBarItems, menuBarApps);
     if (pins && pins->size() > 64)
         pins->resize(64);
     if (preset != L"liquid" && preset != L"frosted")
         preset = L"custom";
+    ClampMaterials(materials);
 }
 
 std::wstring Settings::ToJson() const
@@ -630,6 +752,7 @@ bool Settings::FromJson(const std::wstring& text, const Settings& base, Settings
         return false;
     Settings s = base;
     ReadBarSettingsJson(o, s);
+    ReadMaterialsJson(o, s); // after the global material: theirs start from it
     ReadModuleSettingsJson(o, s);
     ReadExtrasSettingsJson(o, s);
     auto num = [&](const wchar_t* k, double& v) {
@@ -644,6 +767,7 @@ bool Settings::FromJson(const std::wstring& text, const Settings& base, Settings
         if (o.HasKey(key) && o.GetNamedValue(key).ValueType() == json::JsonValueType::String)
             value = std::wstring(o.GetNamedString(key));
     };
+    str(L"widgetDisplayMode", s.widgetDisplayMode);
     str(L"widgetBackdrop", s.widgetBackdrop);
     str(L"widgetMaterial", s.widgetMaterial);
     str(L"widgetLocationMode", s.widgetLocationMode);
@@ -665,7 +789,19 @@ bool Settings::FromJson(const std::wstring& text, const Settings& base, Settings
     str(L"menuBarStyle", s.menuBarStyle);
     ReadStringArrayJson(o, L"menuBarItems", s.menuBarItems);
     std::ranges::replace(s.menuBarItems, std::wstring(L"atrium"), std::wstring(L"wuyou")); // its name before 3.3
-    ReadStringArrayJson(o, L"controlModules", s.controlModules);
+    if (o.HasKey(L"controlButtonSize") && o.GetNamedValue(L"controlButtonSize").ValueType() == json::JsonValueType::Number) {
+        const double raw = o.GetNamedNumber(L"controlButtonSize");
+        if (raw == raw)
+            s.controlButtonSize = static_cast<int>(std::lround(std::clamp(raw, 56.0, 70.0)));
+    }
+    // The rows; before them, a list of modules two to a row (controlModules), read into rows.
+    if (o.HasKey(L"controlRows")) {
+        ReadStringArrayJson(o, L"controlRows", s.controlRows);
+    } else if (o.HasKey(L"controlModules")) {
+        std::vector<std::wstring> modules{L"stage"}; // not a list: as it was by default
+        ReadStringArrayJson(o, L"controlModules", modules);
+        s.controlRows = ControlRowsFromModules(std::move(modules));
+    }
     str(L"dockDisplayMode", s.dockDisplayMode);
     num(L"dockDisplayDelay", s.dockDisplayDelay);
     str(L"dockDisplay", s.dockDisplay);
@@ -676,7 +812,9 @@ bool Settings::FromJson(const std::wstring& text, const Settings& base, Settings
     flag(L"windowsContextMenu", s.windowsContextMenu);
     flag(L"clickWindowPicker", s.clickWindowPicker);
     flag(L"taskbarAppVolume", s.taskbarAppVolume);
+    flag(L"touchGestures", s.touchGestures);
     str(L"notifyPlacement", s.notifyPlacement);
+    str(L"explorerMode", s.explorerMode);
     str(L"startupMode", s.startupMode);
     // Version 3: every notification at the main screen's top right, the system's own banners there too (as
     // cards, hideBanners); files before it saved the old defaults with everything else.

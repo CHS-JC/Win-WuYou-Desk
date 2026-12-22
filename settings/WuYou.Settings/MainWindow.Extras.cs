@@ -9,22 +9,23 @@ using Windows.UI;
 
 namespace WuYou.Settings;
 
-// The pages of the bar's newer entries: the now-playing entry (page 15), the folder stack (page 16)
-// and Launchpad (page 17). Each page is built here when the window first asks
+// The pages of the bar's newer entries: the now-playing entry (page 15), the folder stack (page 16),
+// Launchpad (page 17) and Spotlight (page 19). Each page is built here when the window first asks
 // for it (ExtrasPage, ExtrasSide), its navigation item with it; its controls read the settings each
 // time the page shows. The previews are module scenes: the card, and the stack as it opens.
 public sealed partial class MainWindow
 {
-    private const int NowPlayingPage = 15, StacksPage = 16, LaunchpadPage = 17;
+    private const int NowPlayingPage = 15, StacksPage = 16, LaunchpadPage = 17, SpotlightPage = 19;
     private static readonly string[] MotionTags = ["off", "subtle", "normal", "vivid"];
     private static readonly int[] StackMaxima = [8, 12, 16, 24];
 
-    private StackPanel? _npMain, _npSide, _stMain, _stSide, _lpMain, _lpSide;
-    private Border? _npStage, _stStage, _lpStage;
-    private Canvas? _npCanvas, _stCanvas, _lpCanvas;
-    private ModuleScene? _npScene, _stScene, _lpScene;
-    private ToggleTile? _launchpadSwitch, _lpHideLabelsSwitch, _npSwitch, _npPausedSwitch, _stSwitch;
-    private SegmentTrack? _lpLayout, _lpMaterial, _npMotion, _npRhythm, _stLayout, _stMax;
+    private StackPanel? _npMain, _npSide, _stMain, _stSide, _lpMain, _lpSide, _spMain, _spSide;
+    private Border? _npStage, _stStage, _lpStage, _spStage;
+    private Canvas? _npCanvas, _stCanvas, _lpCanvas, _spCanvas;
+    private ModuleScene? _npScene, _stScene, _lpScene, _spScene;
+    private ToggleTile? _npMenuBarSwitch, _spMenuBarSwitch; // MenuBarToggle
+    private ToggleTile? _launchpadSwitch, _lpHideLabelsSwitch, _npSwitch, _npPausedSwitch, _stSwitch, _spSwitch, _spFilesSwitch;
+    private SegmentTrack? _lpLayout, _lpMaterial, _lpShortcut, _npMotion, _npRhythm, _stLayout, _stMax, _spShortcut;
     private StackItemsGroup? _stFoldersGroup, _stFilesGroup;
     private readonly ObservableCollection<StackItemVm> _stFolderVms = [];
     private readonly ObservableCollection<StackItemVm> _stFileVms = [];
@@ -33,13 +34,13 @@ public sealed partial class MainWindow
     private StackPanel ExtrasPage(int page)
     {
         BuildExtras();
-        return page switch { NowPlayingPage => _npMain!, StacksPage => _stMain!, _ => _lpMain! };
+        return page switch { NowPlayingPage => _npMain!, StacksPage => _stMain!, SpotlightPage => _spMain!, _ => _lpMain! };
     }
 
     private StackPanel ExtrasSide(int page)
     {
         BuildExtras();
-        return page switch { NowPlayingPage => _npSide!, StacksPage => _stSide!, _ => _lpSide! };
+        return page switch { NowPlayingPage => _npSide!, StacksPage => _stSide!, SpotlightPage => _spSide!, _ => _lpSide! };
     }
 
     private ModuleScene? ExtrasScene(int page) => page switch
@@ -47,11 +48,13 @@ public sealed partial class MainWindow
         NowPlayingPage => _npScene ??= new NowPlayingScene(this, _npStage!, _npCanvas!),
         StacksPage => _stScene ??= new StacksScene(this, _stStage!, _stCanvas!),
         LaunchpadPage => _lpScene ??= new LaunchpadScene(this, _lpStage!, _lpCanvas!),
+        SpotlightPage => _spScene ??= new SpotlightScene(this, _spStage!, _spCanvas!),
         _ => null,
     };
 
     // The bar pages' scenes and these pages' (Scenes in MainWindow.Modules.cs).
-    private IEnumerable<ModuleScene> WithExtras(ModuleScene?[] scenes) => scenes.Append(_npScene).Append(_stScene).Append(_lpScene).OfType<ModuleScene>();
+    private IEnumerable<ModuleScene> WithExtras(ModuleScene?[] scenes) =>
+        scenes.Append(_npScene).Append(_stScene).Append(_lpScene).Append(_spScene).OfType<ModuleScene>();
 
     // ---- Building ----
 
@@ -61,7 +64,9 @@ public sealed partial class MainWindow
         (_npMain, _npStage, _npCanvas) = StagePage();
         (_stMain, _stStage, _stCanvas) = StagePage();
         (_lpMain, _lpStage, _lpCanvas) = StagePage();
+        (_spMain, _spStage, _spCanvas) = StagePage();
         int at = CenterStack.Children.IndexOf(MainIme) + 1;
+        CenterStack.Children.Insert(at, _spMain);
         CenterStack.Children.Insert(at, _lpMain);
         CenterStack.Children.Insert(at, _stMain);
         CenterStack.Children.Insert(at, _npMain);
@@ -73,14 +78,19 @@ public sealed partial class MainWindow
         _launchpadSwitch = Toggle("Show on the taskbar", "Show Launchpad on the taskbar",
             "An entry next to the start logo opens every app, page by page, in one large window of glass, as on macOS.", (s, on) => s.ShowLaunchpad = on);
         _lpHideLabelsSwitch = Toggle("Hide app names", "Hide app names in Launchpad", "", (s, on) => s.LaunchpadHideLabels = on);
-        _lpMaterial = Segments("launchpadmaterial", [("Follow the taskbar", "bar"), ("Original color", "tint")],
+        _lpMaterial = Segments("launchpadmaterial", [("Glass", "bar"), ("Original color", "tint")],
             tag => CurrentSettings.LaunchpadMaterial = tag);
         _lpLayout = Segments("launchpadlayout", [("Windowed", "window"), ("Full-screen", "fullscreen")],
             tag => CurrentSettings.LaunchpadLayout = tag);
-        _lpSide = Side("Launchpad", _launchpadSwitch, _lpHideLabelsSwitch, Row("Display mode", _lpLayout), Row("Material", _lpMaterial));
+        _lpShortcut = Segments("launchpadshortcut", [("Alt+`", "alt+backquote"), ("Alt+L", "alt+l"), ("Off", "off")],
+            tag => CurrentSettings.LaunchpadShortcut = tag);
+        _lpSide = Side("Launchpad", _launchpadSwitch, _lpHideLabelsSwitch, Row("Keyboard shortcut", _lpShortcut), Row("Display mode", _lpLayout),
+            Row("Material", _lpMaterial));
         InspectorStack.Children.Add(_npSide);
         InspectorStack.Children.Add(_stSide);
         InspectorStack.Children.Add(_lpSide);
+        _spSide = BuildSpotlightSide();
+        InspectorStack.Children.Add(_spSide);
         // Each page reads the settings as it shows (they may have changed elsewhere since).
         _npSide.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => { if (_npSide.Visibility == Visibility.Visible) LoadExtras(); });
         _stSide.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => { if (_stSide.Visibility == Visibility.Visible) LoadExtras(); });
@@ -89,6 +99,22 @@ public sealed partial class MainWindow
         _lpSide.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => { if (_lpSide.Visibility == Visibility.Visible) LoadExtras(); });
         // The bar's order, left to right: the start menu, Launchpad, the stack, then the tray's side.
         AddNavItem(LaunchpadPage, "\uF0E2", "Launchpad", "10");
+        _spSide.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => { if (_spSide.Visibility == Visibility.Visible) LoadExtras(); });
+        AddNavItem(SpotlightPage, "\uE721", "Spotlight", "17"); // under Launchpad, as on the bar
+    }
+
+    private StackPanel BuildSpotlightSide()
+    {
+        _spSwitch = Toggle("Show on the taskbar", "Turn on Spotlight",
+            "A field of glass near the top of the screen: type to find apps, Windows' settings and tools, and files.", (s, on) => s.Spotlight = on);
+        _spShortcut = Segments("spotlightshortcut", [("Alt+Space", "alt+space"), ("Ctrl+Space", "ctrl+space"), ("Off", "off")],
+            tag => CurrentSettings.SpotlightShortcut = tag);
+        _spFilesSwitch = Toggle("Find files at once", "Find files at once",
+            "Finds files and folders on every local drive by name, as fast as you type. Off, Spotlight finds apps and settings only.",
+            (s, on) => s.FastSearch = on);
+        // the menu bar's magnifier is on the menu bar's page
+        _spMenuBarSwitch = MenuBarToggle("spotlight");
+        return Side("Spotlight", _spSwitch, _spMenuBarSwitch, Row("Keyboard shortcut", _spShortcut), _spFilesSwitch);
     }
 
     // A page's picture: a stage the size of the other bar pages', its scene drawn on the canvas.
@@ -117,16 +143,16 @@ public sealed partial class MainWindow
         return (new StackPanel { Visibility = Visibility.Collapsed, Spacing = 10, Children = { stage } }, stage, canvas);
     }
 
-    // Beside the bar's other parts in the navigation, after the item tagged `after`.
+    // Among the features in the navigation, after the item tagged `after`.
     private void AddNavItem(int page, string glyph, string text, string after)
     {
         string localized = Loc.T(text);
         var item = new ListViewItem
         {
             Tag = page.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Content = new NavLabel { Glyph = glyph, Text = localized, Sub = true },
+            Content = new NavLabel { Glyph = glyph, Text = localized },
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, localized);
+        AutomationProperties.SetName(item, localized);
         int index = Nav.Items.IndexOf(Nav.Items.OfType<ListViewItem>().FirstOrDefault(i => i.Tag as string == after));
         Nav.Items.Insert(index < 0 ? Nav.Items.Count : index + 1, item);
     }
@@ -140,7 +166,8 @@ public sealed partial class MainWindow
             tag => CurrentSettings.NowPlayingMotion = tag);
         _npRhythm = Segments("nowplayingrhythm", [("Follows the music", "live"), ("Steady animation", "loop")],
             tag => CurrentSettings.NowPlayingRhythm = tag);
-        return Side("Now Playing", _npSwitch, _npPausedSwitch, Row("Bars' rhythm", _npRhythm), Row("Bars' motion", _npMotion));
+        _npMenuBarSwitch = MenuBarToggle("nowplaying");
+        return Side("Now Playing", _npSwitch, _npMenuBarSwitch, _npPausedSwitch, Row("Bars' rhythm", _npRhythm), Row("Bars' motion", _npMotion));
     }
 
     private StackPanel BuildStacksSide()
@@ -259,9 +286,13 @@ public sealed partial class MainWindow
         bool was = _loading;
         _loading = true;
         var s = CurrentSettings;
+        _spSwitch?.IsOn = s.Spotlight;
+        Check(_spShortcut, s.SpotlightShortcut is "ctrl+space" or "off" ? s.SpotlightShortcut : "alt+space");
+        _spFilesSwitch?.IsOn = s.FastSearch;
         _launchpadSwitch?.IsOn = s.ShowLaunchpad;
         _lpHideLabelsSwitch?.IsOn = s.LaunchpadHideLabels;
         Check(_lpLayout, s.LaunchpadLayout == "fullscreen" ? "fullscreen" : "window");
+        Check(_lpShortcut, s.LaunchpadShortcut is "alt+l" or "off" ? s.LaunchpadShortcut : "alt+backquote");
         Check(_lpMaterial, s.LaunchpadMaterial == "tint" ? "tint" : "bar");
         _npSwitch?.IsOn = s.ShowNowPlaying;
         _npPausedSwitch?.IsOn = s.NowPlayingShowPaused;
@@ -373,7 +404,7 @@ public sealed partial class MainWindow
         if (!_stackIconCache.TryGetValue(vm.FullPath, out var source))
         {
             var img = await ShellIcons.LoadAsync(vm.FullPath, 96);
-            if (_updatesClosed || _session.Closed ||
+            if (_session.Closed ||
                 (!StackVms(isFile: true).Contains(vm) && !StackVms(isFile: false).Contains(vm)))
             {
                 return;
@@ -439,7 +470,7 @@ public sealed partial class MainWindow
         if (!_stackIconCache.TryGetValue(path, out var source))
         {
             var img = await ShellIcons.LoadAsync(path, 96);
-            if (_updatesClosed || _session.Closed) return;
+            if (_session.Closed) return;
             if (img != null)
             {
                 var bmp = new WriteableBitmap(img.Width, img.Height);
@@ -495,18 +526,17 @@ public sealed partial class MainWindow
 
     private Task PickStackAsync(bool isFile)
     {
-        if (_updatesClosed) return Task.CompletedTask;
         nint hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         if (isFile)
         {
             string[] picked = NativeFileDialog.PickFiles(hwnd, Loc.T("Files"), App.LogCrash);
-            if (picked.Length > 0 && !_updatesClosed)
+            if (picked.Length > 0 && !_session.Closed)
                 AddStackPaths(picked, isFile: true);
         }
         else
         {
             string? folder = NativeFileDialog.PickFolder(hwnd, App.LogCrash);
-            if (folder != null && !_updatesClosed)
+            if (folder != null && !_session.Closed)
                 AddStackPaths([folder], isFile: false);
         }
         return Task.CompletedTask;

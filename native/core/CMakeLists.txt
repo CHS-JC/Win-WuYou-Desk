@@ -26,6 +26,7 @@ wuyou_shader(glass.hlsl ps_5_0 PS g_GlassPS glass_ps.h)
 wuyou_shader(glass.hlsl ps_5_0 PSBasic g_GlassBasicPS glass_basic_ps.h)
 wuyou_shader(compare.hlsl cs_5_0 CS g_CompareCS compare_cs.h)
 wuyou_shader(backdrop_edge.hlsl ps_5_0 PS g_BackdropEdgePS backdrop_edge_ps.h)
+wuyou_shader(backdrop_hdr.hlsl ps_5_0 PS g_BackdropHdrPS backdrop_hdr_ps.h)
 wuyou_shader(genie.hlsl vs_5_0 VS g_GenieVS genie_vs.h)
 wuyou_shader(genie.hlsl ps_5_0 PS g_GeniePS genie_ps.h)
 add_custom_target(wuyou_shaders DEPENDS ${shader_headers})
@@ -35,6 +36,7 @@ add_library(wuyou_core_lib STATIC
     bar.cpp
     bar_audio.cpp
     bar_input.cpp
+    bar_touch.cpp
     bar_layout.cpp
     bar_render.cpp
     bar_stacking.cpp
@@ -47,6 +49,7 @@ add_library(wuyou_core_lib STATIC
     lifecycle_server.cpp
     near_hover.cpp
     log.cpp
+    control_rows.cpp
     settings.cpp
     settings_io.cpp
     settings_server.cpp
@@ -65,6 +68,8 @@ add_library(wuyou_core_lib STATIC
     shell/app_catalog.cpp
     shell/system_search.cpp
     shell/system_search_scope.cpp
+    shell/file_search.cpp
+    shell/quick_answer.cpp
     shell/system_settings.cpp
     shell/system_settings_index.cpp
     shell/app_catalog_stamp.cpp
@@ -79,6 +84,7 @@ add_library(wuyou_core_lib STATIC
     shell/system_status.cpp
     shell/wifi.cpp
     shell/radios.cpp
+    shell/monitor_brightness.cpp
     shell/lunar.cpp
     shell/audio_devices.cpp
     shell/taskbar_audio.cpp
@@ -108,7 +114,10 @@ add_library(wuyou_core_lib STATIC
     shell/folder_stacks.cpp
     shell/earlier_install.cpp
     shell/files_program.cpp
-    shell/file_search.cpp
+    shell/tasks_program.cpp
+    shell/explorer_rest.cpp
+    shell/desktop_icons.cpp
+    shell/desktop_shelf.cpp
     shell/wechat_source.cpp
     shell/wechat_db.cpp
     shell/feishu_source.cpp
@@ -128,8 +137,10 @@ add_library(wuyou_core_lib STATIC
     ui/calendar_panel.cpp
     ui/control_center.cpp
     ui/control_center_paint.cpp
+    ui/control_connections.cpp
     ui/control_modules.cpp
     ui/desktop_gestures.cpp
+    ui/control_weather.cpp
     ui/desktop_widgets.cpp
     ui/widget_input.cpp
     ui/widget_storage.cpp
@@ -140,12 +151,14 @@ add_library(wuyou_core_lib STATIC
     ui/genie_windows.cpp
     ui/glass_menu.cpp
     ui/menu_bar.cpp
+    ui/menu_bar_paint.cpp
     ui/ime_bubble.cpp
     ui/launchpad.cpp
     ui/launchpad_categories_ui.cpp
     ui/launchpad_input.cpp
     ui/launchpad_drag.cpp
     ui/now_playing_card.cpp
+    ui/spotlight.cpp
     ui/stage_host.cpp
     ui/stage_manager.cpp
     ui/stage_layout.cpp
@@ -154,6 +167,7 @@ add_library(wuyou_core_lib STATIC
     ui/stage_windows.cpp
     ui/window_snapshot.cpp
     shell/weather.cpp
+    shell/bluetooth_audio.cpp
     shell/bluetooth_batteries.cpp
     shell/network_monitor.cpp
     shell/logon_task.cpp
@@ -164,6 +178,7 @@ add_library(wuyou_core_lib STATIC
     ui/window_switcher.cpp
     ui/widget_faces.cpp
     ui/widget_weather_face.cpp
+    ui/widget_extra_faces.cpp
     shell/notification_listener.cpp
     shell/usb_volume.cpp
     render/bar_painter.cpp
@@ -192,9 +207,9 @@ endif()
 target_link_libraries(wuyou_core_lib PUBLIC
     windowsapp d3d11 dxgi dxguid dcomp d2d1 dwrite shcore user32 gdi32 shell32 ole32
     dwmapi version propsys shlwapi xmllite oleaut32 uuid imm32 powrprof wlanapi windowscodecs winhttp setupapi taskschd
-    iphlpapi advapi32 comctl32 icu wbemuuid secur32 winsqlite3 bcrypt wtsapi32 hid)
+    iphlpapi advapi32 comctl32 icu wbemuuid secur32 winsqlite3 bcrypt wtsapi32 hid rstrtmgr userenv dxva2)
 
-add_executable(wuyou_core WIN32 main.cpp app_launch.cpp app_runtime.cpp app_bars.cpp app_handlers.cpp core.rc core.manifest)
+add_executable(wuyou_core WIN32 main.cpp app_launch.cpp app_runtime.cpp app_bars.cpp app_menubar.cpp app_handlers.cpp core.rc core.manifest)
 # build/win-x64/<Config>/WuYou.exe
 set_target_properties(wuyou_core PROPERTIES OUTPUT_NAME "WuYou" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 # The interface face (D40) next to the exe, as in the package.

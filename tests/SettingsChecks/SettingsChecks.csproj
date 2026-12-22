@@ -9,6 +9,7 @@
     <Compile Include="../../settings/WuYou.Settings/BarSettings.cs" Link="BarSettings.cs" />
     <Compile Include="../../settings/WuYou.Settings/BarSettings.Json.cs" Link="BarSettings.Json.cs" />
     <Compile Include="../../settings/WuYou.Settings/BitsTransfer.cs" Link="BitsTransfer.cs" />
+    <Compile Include="../../settings/WuYou.Settings/ControlRows.cs" Link="ControlRows.cs" />
     <Compile Include="../../settings/WuYou.Settings/CoreClient.cs" Link="CoreClient.cs" />
     <Compile Include="../../settings/WuYou.Settings/DesktopDisplay.cs" Link="DesktopDisplay.cs" />
     <Compile Include="../../settings/WuYou.Settings/GameFinder.Parsers.cs" Link="GameFinder.Parsers.cs" />

@@ -1,15 +1,18 @@
 # Where the code in this folder comes from
 
-`common/` and `explorer/` are derived from **WinRust** (https://github.com/HuhDept/WinRust, commit
+`common/`, `explorer/` and `taskmanager/` are derived from **WinRust** (https://github.com/HuhDept/WinRust, commit
 `a738dd7fc98dc1a595cc2331d3cba7a2ebfde7f2`), Copyright 2026 Lemxy, used under its licence "MIT OR Apache-2.0"
 (texts: `LICENSE-MIT`, `LICENSE-APACHE`).
 
 What was changed in this copy:
 
-- Only the file explorer was taken over. The parts of WinRust that replace the Windows shell (desktop, taskbar, settings
+- Only the file explorer and the task manager were taken over. The parts of WinRust that replace the Windows shell (desktop, taskbar, settings
   window, file dialogs, power menu, key remapping, scheduled task) are not in it.
 - It reads the registry (what Windows itself shows: file types, the "New" menu, light or dark) and never writes to it.
   Its own data lies in `%LOCALAPPDATA%\WuYou\files`.
+- The task manager keeps its data in `%LOCALAPPDATA%\WuYou\tasks`. It writes to the registry only where the user turns a
+  startup app on or off, in the place Windows' own Task Manager uses (`StartupApproved`), and it never installs itself in place
+  of Windows' Task Manager.
 - `common/src/style.rs`, `common/src/json.rs`, `common/src/shortcuts.rs` and `explorer/src/folder_menu.rs` are new or
   rewritten; the look follows WuYou and the Windows setting for light and dark apps.
 

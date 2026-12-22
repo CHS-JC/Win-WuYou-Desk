@@ -103,20 +103,6 @@
                 </local:ResponsiveGrid>
             </StackPanel>
         </StackPanel>
-        <StackPanel x:Name="FilesSection">
-            <TextBlock Text="Files and search" Style="{StaticResource SectionStyle}" />
-            <local:ResponsiveGrid MinCellWidth="280" Gap="12" StretchLastRow="True">
-                <local:ToggleTile x:Name="FastSearchSwitch" Title="Find files at once" SwitchName="Find files at once"
-                                  Toggled="OnFastSearchToggled"
-                                  Note="WuYou keeps the names of the files on this PC's own drives ready, so the Start menu's search and the file manager find them as you type. Nothing leaves this PC, and it runs only while WuYou does." />
-                <local:ToggleTile x:Name="FilesExplorerSwitch" Title="Open folders in WuYou's file manager" SwitchName="Open folders in WuYou's file manager"
-                                  Toggled="OnFilesExplorerToggled"
-                                  Note="Win+E, the bar, folder stacks and the Start menu open folders in a fast file manager with tabs. Off, they open File Explorer." />
-                <local:ToggleTile x:Name="FilesDefaultSwitch" Title="Folders from other programs too" SwitchName="Folders from other programs too"
-                                  Toggled="OnFilesDefaultToggled"
-                                  Note="Folders and drives on the desktop and in other programs open there as well. Windows gets its own way back when this is turned off, WuYou quits or you sign out; nothing stays behind." />
-            </local:ResponsiveGrid>
-        </StackPanel>
         <StackPanel x:Name="AdminSection">
             <TextBlock Text="Administrator privileges" Style="{StaticResource SectionStyle}" />
             <Border Style="{StaticResource TileStyle}">

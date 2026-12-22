@@ -65,7 +65,7 @@ winget install Ninja-build.Ninja
 | --- | --- |
 | Visual Studio Build Tools with C++ and the Windows SDK | taskbar, Stage Manager and animations |
 | .NET SDK 10.0.4xx, 10.0.403 or later | settings |
-| Rust | file manager and file search |
+| Rust | file manager, file search and task manager |
 | CMake and Ninja | run the build |
 
 **2. Get the source.** At the top of this page, **Code** › **Download ZIP**, then extract it, preferably to a short path such as `C:\WuYou`.
@@ -94,8 +94,12 @@ Open the settings with a **double-click on WuYou's icon** in the notification ar
 | **Genie effect** when minimizing | Settings › Taskbar › Genie effect | off |
 | **Windows key** opens WuYou's Start menu | Settings › System › Win key opens Start menu | off |
 | **Menu bar** at the top of the screen | Settings › Menu bar | off |
-| **File search** in the Start menu | Settings › System › Find files at once | on |
-| **WuYou's file manager** on Win+E | Settings › System › Open folders in WuYou's file manager | on |
+| **Spotlight**: find apps, files and settings with **Alt+Space** | Settings › Spotlight | on |
+| **File search** in the Start menu and Spotlight | Settings › Rust tools › Find files at once | on |
+| **WuYou's file manager** on Win+E | Settings › Rust tools › Open folders in WuYou's file manager | on |
+| **WuYou's task manager** on Ctrl+Shift+Esc | Settings › Rust tools › Use WuYou's task manager | on |
+
+The page **Rust tools** says what each of these tools does and how much memory it takes right now. It is also where you choose what becomes of Windows Explorer, see [Less memory for Explorer](#less-memory-for-explorer).
 
 The interface comes in English, Chinese, Russian and Turkish (Settings › System › Language).
 
@@ -118,17 +122,30 @@ When you turn Stage Manager off or quit WuYou, all windows are back where they w
 
 ### Find and open files
 
-- **Search:** open WuYou's Start menu and just type. Below the apps, matching files from all built-in drives appear. After the first start, WuYou needs a while to learn all file names.
+- **Search:** press **Alt+Space** for Spotlight, or open WuYou's Start menu and just type. Below the apps, matching files from all built-in drives appear. After the first start, WuYou needs a while to learn all file names.
 - **File manager:** **Win+E** opens it. It has tabs, searches as you type and opens ZIP and 7z.
 - **Back to File Explorer:** Windows' File Explorer stays installed and unchanged. The switch in the table above gives Win+E back to it.
 
 The search stays on your PC; the file names never leave it.
 
+### Less memory for Explorer
+
+Windows Explorer runs even when no folder is open, because it draws the desktop and Windows' notifications. Settings › Rust tools › Windows Explorer gives you three choices:
+
+| Choice | Effect |
+| --- | --- |
+| **As usual** | Explorer runs as always. |
+| **Saves memory** (chosen at first) | It keeps running but gives back the memory it does not need each time you pause. Everything works as before. |
+| **Closed** (experimental) | WuYou asks it to close, and all its memory is free. Until it is back there are no desktop icons, no Windows notifications and no Snap layouts, and some Store apps do not open. |
+
+It comes back as soon as you choose another option or quit WuYou, at the latest when you next sign in.
+
 ### Taskbar and desktop
 
 - Point at an app to see its windows as previews. A right-click shows recent files and more commands.
 - **Alt+Tab** and **Win+Tab** open views of their own with live pictures of the windows.
-- Click the ring at the right for Wi-Fi, Bluetooth, volume and brightness.
+- Click the ring at the right for Wi-Fi, Bluetooth, volume, the weather and each display's brightness.
+- **Touch:** a tap and a long press act as a left and a right click. Swipe inward from the bar for the Start menu, outward for the notifications.
 - Add widgets with a right-click on the bar: **Add Widgets…**
 
 ## What WuYou changes in Windows
@@ -141,6 +158,7 @@ WuYou replaces no system files, does not reach into other programs and installs 
 | System banners for notifications are silenced | as soon as you quit WuYou |
 | Starts with Windows (can be turned off) | when turned off or uninstalled |
 | Entry in the Start menu and in the list of installed apps | when uninstalled |
+| Windows Explorer is closed (only if you choose **Closed**) | as soon as you change it back or quit WuYou |
 | Folders from other programs open in WuYou (only if you turn it on) | when turned off, on quitting or signing out |
 
 Settings and the file index are in `%LOCALAPPDATA%\WuYou`.
@@ -190,7 +208,7 @@ WuYou is not digitally signed, so Windows does not know its files. Only start a 
 
 ## For developers
 
-The core is C++20 (Win32, Direct3D 11, DirectComposition), the settings are C# with WinUI 3, the file manager and the file search are Rust.
+The core is C++20 (Win32, Direct3D 11, DirectComposition), the settings are C# with WinUI 3, the file manager, the file search and the task manager are Rust.
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): structure, rules and tests
 - [docs/RUST.md](docs/RUST.md): file manager and search
@@ -201,8 +219,8 @@ The core is C++20 (Win32, Direct3D 11, DirectComposition), the settings are C# w
 
 Licence: [MIT](LICENSE).
 
-- It is based on [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop) (MIT).
-- The file manager comes from [WinRust](https://github.com/HuhDept/WinRust) (MIT / Apache-2.0). What was taken over and changed is in [rust/NOTICE.md](rust/NOTICE.md).
+- It is based on [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop) (MIT), as of 3.3.0.
+- The file manager and the task manager come from [WinRust](https://github.com/HuhDept/WinRust) (MIT / Apache-2.0). What was taken over and changed is in [rust/NOTICE.md](rust/NOTICE.md).
 - [CueStage](https://github.com/XXLDinosaur/CueStage-releases) was an inspiration for Stage Manager. None of its code is included.
 
 WuYou is not affiliated with Apple or Microsoft. <sub>The pictures are rendered at WuYou's real sizes and materials; icons and contents are made up.</sub>

@@ -14,6 +14,8 @@
 #include "glass_panel.h"
 #include "hover_wave.h"
 #include "ime_glyph.h"
+#include "round_stroke.h"
+#include "wifi_glyph.h"
 
 #include <d2d1_3.h>
 #include <dwrite_3.h>
@@ -134,7 +136,7 @@ public:
     static constexpr double kSlideOutMs = 220, kSlideInMs = 420;
 
     // Advances animations to `nowMs` (ClockMs); reports which channels are still moving.
-    BarAnimation Animate(const BarScene& scene, double nowMs);
+    BarAnimation Animate(const BarScene& scene, double nowMs, uint64_t sceneGen = 0);
     // Each running dot follows only the backdrop at its displayed position.
     bool UpdateDotInk(const BarScene& scene, const Readback& backdrop, const Settings& settings, double nowMs);
     const BarFrame& Frame() const { return frame_; }
@@ -155,7 +157,7 @@ private:
     void StepWave(const BarScene& scene, double dt, BarAnimation& anim);
     bool StepSingleItemMotion(const BarScene& scene, const std::wstring& key, const SceneItem* item, double nowMs, double dt, bool snap);
     bool StepItemMotions(const BarScene& scene, double nowMs, double dt, bool snap);
-    bool PruneLeavingItems(const BarScene& scene, double dt, bool snap);
+    bool PruneLeavingItems(const BarScene& scene, double dt, bool snap, bool rebuildLastApps);
     bool StepRipple(const BarScene& scene, double nowMs);
     bool TryDrawMusicClip(ID2D1DeviceContext2* d2d, const BarScene& scene, Ink ink, const std::wstring& contentKey, ID2D1Image* target, D2D1_SIZE_U size);
     // The status icon in `r` (icon height): a ring open at the bottom with the
@@ -228,6 +230,10 @@ private:
     std::vector<BarDrawnIcon> drawnIcons_; // the apps' icons in the content (DrawContent), placed at drawnAt_ (Draw)
     D2D1_POINT_2F drawnAt_{};
     std::map<std::tuple<int, int, std::wstring>, winrt::com_ptr<IDWriteTextFormat>> formats_;
+    RoundStrokeCache roundStroke_;
+    WifiGlyphCache wifiGlyphs_;
+    uint64_t lastSceneGen_ = 0;
+    bool lastAnimActive_ = true;
     double lastMs_ = 0;
     BarEdge lastEdge_ = BarEdge::Bottom, layerEdge_ = BarEdge::Bottom;
     float lastWindowW_ = 0, lastTop_ = 0, lastBottom_ = 0;

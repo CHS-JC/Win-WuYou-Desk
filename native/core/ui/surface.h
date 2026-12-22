@@ -9,7 +9,11 @@
 
 #include "icon_image.h"
 #include "render/glass_panel.h"
+#include "render/ime_glyph.h"
+#include "render/round_stroke.h"
+#include "render/wifi_glyph.h"
 #include "ui/popup_theme.h"
+#include "ui/touch_gestures.h"
 
 #include <windows.h>
 #include <d2d1_3.h>
@@ -31,17 +35,6 @@
 #include <vector>
 
 namespace wuyou {
-
-// Pure glass-readiness state predicates (tested in panel_fixes).
-inline bool AcceptGlassReadyMessage(bool glassReady, bool visible, bool hiding, unsigned msgShown, unsigned activeShown)
-{
-    return !glassReady && (visible || hiding) && msgShown != 0 && msgShown == activeShown;
-}
-
-inline bool ShouldUsePlainPanel(bool hasHost, bool glassReady, double nowMs, double shownMs, double waitMs)
-{
-    return !hasHost || (!glassReady && (nowMs - shownMs) > waitMs);
-}
 
 // A piece of glass in a popup: content coordinates, DIP.
 struct ShapeDip {
@@ -112,6 +105,7 @@ public:
     // Text in `r`; align: 0 left, 1 centre, 2 right. One line, trimmed with an ellipsis unless wrap.
     void Text(const std::wstring& s, D2D1_RECT_F r, float size, D2D1_COLOR_F c, DWRITE_FONT_WEIGHT w = DWRITE_FONT_WEIGHT_NORMAL, int align = 0,
               bool wrap = false);
+    void ImeGlyph(const std::wstring& s, D2D1_RECT_F r, float size, D2D1_COLOR_F c, DWRITE_FONT_WEIGHT w = DWRITE_FONT_WEIGHT_MEDIUM);
     void Glyph(const std::wstring& g, D2D1_RECT_F r, float size, D2D1_COLOR_F c);
     // The iPhone's Wi-Fi symbol (wifi_glyph) centred on (cx, cy), `radius` DIP high; `lit` steps 0..3 in `c`, the rest faint.
     void WifiFan(float cx, float cy, float radius, int lit, D2D1_COLOR_F c);
@@ -226,6 +220,8 @@ public:
     // No glass at all: the content alone, transparent where nothing is drawn (Stage Manager's
     // strip, a widget with its own opaque face). May change while shown: the glass layer goes or comes.
     void SetGlassless(bool on);
+    // Whose material its glass takes (the start menu's, the widgets', ...); the global one unless set.
+    void SetMaterial(MaterialSurface material);
     // Separate pieces of glass (content DIP), back to front; empty: the whole
     // content with the radius. Published to the glass when they change.
     void SetShapes(const std::vector<ShapeDip>& shapes, bool animating = false);
@@ -233,14 +229,22 @@ public:
     void Ripple(float x, float y);
     POINT ScreenToContent(POINT screen) const { return POINT{screen.x - rect_.left, screen.y - rect_.top}; }
     POINT ContentToScreen(POINT content) const { return POINT{content.x + rect_.left, content.y + rect_.top}; }
+    bool TouchDown() const { return touchPan_.TouchDown(); }
     // Drops an image Canvas::Image cached under `key` (it is replaced by another).
-    void ForgetImage(const std::wstring& key) { bitmaps_.erase(key); }
+    void ForgetImage(const std::wstring& key)
+    {
+        if (const auto it = bitmaps_.find(key); it != bitmaps_.end()) {
+            bitmapBytes_ -= it->second.bytes;
+            bitmaps_.erase(it);
+        }
+    }
 
 private:
     friend class Canvas;
     static LRESULT CALLBACK Proc(HWND, UINT, WPARAM, LPARAM);
     bool HandleFrameMessage(UINT m, WPARAM w);
     bool HandleMouse(UINT m, LPARAM& l);
+    bool HandleTouchPan(UINT m, WPARAM w, LPARAM l);
     void Paint();      // the frame now, unless one is being drawn: then the one after
     void PaintFrame();
     bool PrepareSwapTarget(int w, int h);
@@ -270,6 +274,7 @@ private:
     bool desktopLayer_ = false;
     bool clickThrough_ = false;
     bool glassless_ = false;
+    MaterialSurface material_ = MaterialSurface::Global;
     float insetDip_;
     bool visible_ = false;
     bool hiding_ = false;    // closing animation running
@@ -288,6 +293,7 @@ private:
     unsigned presentGen_ = 0;
     double paintMs_ = 0;
     double lastNow_ = 0; // the last frame's Canvas::now
+    TouchPanTracker touchPan_;
     // An animation's frames, logged when it ends (smoothness checks).
     struct Burst {
         double start = 0, last = 0, maxGap = 0, maxPaint = 0, sumPaint = 0;
@@ -340,11 +346,23 @@ private:
     winrt::com_ptr<ID2D1CommandList> roundedMask_;
     D2D1_RECT_F roundedMaskRect_{};
     float roundedMaskRadius_ = 0;
+    static constexpr size_t kMaxBitmapBytes = 24ULL * 1024 * 1024;
+    static constexpr size_t kMaxBitmapCount = 256;
+    struct CachedBitmap {
+        winrt::com_ptr<ID2D1Bitmap> bitmap;
+        size_t bytes = 0;
+        uint64_t lastUsed = 0;
+    };
     std::map<std::tuple<int, int, bool, int, bool>, winrt::com_ptr<IDWriteTextFormat>> formats_;
     // Text laid out once (Canvas::Layout): a layout made on every frame shaped each line of an animation anew
     // (a window's title in Chinese, through font fallback, on every frame of Win+Tab).
     std::unordered_map<std::wstring, winrt::com_ptr<IDWriteTextLayout>> layouts_;
-    std::map<std::wstring, winrt::com_ptr<ID2D1Bitmap>> bitmaps_;
+    std::map<std::wstring, CachedBitmap> bitmaps_;
+    size_t bitmapBytes_ = 0;
+    uint64_t bitmapUseSeq_ = 0;
+    ImeGlyphCache imeGlyphs_;
+    WifiGlyphCache wifiGlyphs_;
+    RoundStrokeCache roundStroke_;
 };
 
 } // namespace wuyou

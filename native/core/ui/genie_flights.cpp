@@ -534,11 +534,11 @@ void GenieMinimize::TickHardwareFlights(double nowMs)
             NewPhase(hf, nextIt->phase, nowMs, landed);
         }
     }
+    if (DropLanded(after)) // before the callbacks: one may launch a flight, which `after` does not know
+        needRepublish = true;
     for (const auto& cb : due)
         cb();
     NoteAsked(landed, nowMs);
-    if (DropLanded(after))
-        needRepublish = true;
     if (hwFlights_.empty() && hwOverlay_)
         KillTimer(hwOverlay_, kStateTimer);
     if (needRepublish)

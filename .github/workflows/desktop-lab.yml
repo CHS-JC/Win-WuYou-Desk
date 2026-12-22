@@ -48,7 +48,7 @@ jobs:
       - shell: pwsh
         run: |
           New-Item -ItemType Directory -Force lab/WuYou/Settings/Fonts | Out-Null
-          Copy-Item native/build/win-x64/WuYou.exe, rust/target/release/WuYouFiles.exe, rust/target/release/WuYouSearch.exe lab/WuYou
+          Copy-Item native/build/win-x64/WuYou.exe, rust/target/release/WuYouFiles.exe, rust/target/release/WuYouSearch.exe, rust/target/release/WuYouTasks.exe lab/WuYou
           Copy-Item locales lab/WuYou -Recurse
           Copy-Item assets/fonts/*.otf lab/WuYou/Settings/Fonts
       - shell: powershell

@@ -14,8 +14,6 @@ namespace wuyou {
 
 namespace {
 
-constexpr int kRows = 30;
-
 std::wstring ServicePath()
 {
     const std::wstring exe = ModulePath();
@@ -71,13 +69,13 @@ HANDLE OpenService()
     return INVALID_HANDLE_VALUE;
 }
 
-std::vector<FoundFile> AskService(const std::wstring& words)
+std::vector<FoundFile> AskService(const std::wstring& words, int rows)
 {
     std::vector<FoundFile> found;
     HANDLE pipe = OpenService();
     if (pipe == INVALID_HANDLE_VALUE)
         return found;
-    const std::string request = Narrow(words) + "\nlimit " + std::to_string(kRows);
+    const std::string request = Narrow(words) + "\nlimit " + std::to_string(rows);
     std::string reply;
     DWORD n = 0;
     if (OwnPipe(pipe) && WriteFile(pipe, request.data(), DWORD(request.size()), &n, nullptr)) {
@@ -165,13 +163,13 @@ FileFinder::~FileFinder()
     thread_.join();
 }
 
-void FileFinder::Ask(HWND notify, UINT msg, const std::wstring& words)
+void FileFinder::Ask(HWND notify, UINT msg, const std::wstring& words, int rows)
 {
     std::lock_guard g(mutex_);
-    if (words == wanted_)
+    if (words == wanted_ && rows == rows_)
         return;
     notify_ = notify, msg_ = msg;
-    wanted_ = words;
+    wanted_ = words, rows_ = rows;
     pending_ = true;
     if (!thread_.joinable())
         thread_ = std::thread([this] { Run(); });
@@ -194,11 +192,12 @@ void FileFinder::Run()
         if (stop_)
             return;
         const std::wstring words = wanted_;
+        const int rows = rows_;
         pending_ = false;
         answered_.clear();
         g.unlock();
         std::vector<FoundFile> found =
-            std::ranges::all_of(words, [](wchar_t c) { return std::iswspace(c) != 0; }) ? std::vector<FoundFile>{} : AskService(words);
+            std::ranges::all_of(words, [](wchar_t c) { return std::iswspace(c) != 0; }) ? std::vector<FoundFile>{} : AskService(words, rows);
         g.lock();
         if (pending_ || stop_)
             continue;

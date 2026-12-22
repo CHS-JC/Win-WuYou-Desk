@@ -1,4 +1,6 @@
+#include "render/capture.h"
 #include "render/capture_policy.h"
+#include "render/panel_glass_host.h"
 
 #include <gtest/gtest.h>
 
@@ -308,6 +310,55 @@ TEST(CapturePolicyTest, DefersBlackoutExitWhileScreenHidden)
     EXPECT_FALSE(policy.ShouldExitBlackoutWallpaper(false, true, 17000)) << "defers blackout exit when needScreen is false";
     EXPECT_TRUE(policy.ShouldExitBlackoutWallpaper(true, true, 17000)) << "exits blackout once screen demand returns";
     EXPECT_FALSE(policy.ShouldExitBlackoutWallpaper(true, false, 17000)) << "no blackout exit when not in blackout wallpaper";
+}
+
+TEST(CapturePolicyTest, DesktopBackdropRenderWaitPolicy)
+{
+    EXPECT_TRUE(wuyou::ShouldWaitDesktopFrameHandle(false, false));
+    EXPECT_TRUE(wuyou::ShouldWaitDesktopFrameHandle(false, true));
+    EXPECT_FALSE(wuyou::ShouldWaitDesktopFrameHandle(true, false)) << "drops frame handle only when screen paused and no active desktop panels";
+    EXPECT_TRUE(wuyou::ShouldWaitDesktopFrameHandle(true, true)) << "keeps frame handle when active desktop panels exist";
+
+    EXPECT_EQ(wuyou::ComputeIdleWaitTimeoutMs(false, false), 1000u);
+    EXPECT_EQ(wuyou::ComputeIdleWaitTimeoutMs(false, true), 1000u);
+    EXPECT_EQ(wuyou::ComputeIdleWaitTimeoutMs(true, false), INFINITE) << "sleeps INFINITE only when no desktop backdrop work is pending";
+    EXPECT_NE(wuyou::ComputeIdleWaitTimeoutMs(true, true), INFINITE) << "never sleeps INFINITE while desktop backdrop is pending";
+}
+
+TEST(CapturePolicyTest, ResolveMonitorColorInfoSdrAcmAndHdr)
+{
+    const wuyou::MonitorColorInfo sdr = wuyou::ResolveMonitorColorInfo(false, false, 0);
+    EXPECT_FALSE(sdr.advancedColor);
+    EXPECT_FALSE(sdr.hdr);
+    EXPECT_FLOAT_EQ(sdr.sdrWhiteScale, 1.0f);
+
+    // Windows 11 ACM (wideColorEnforced=1): capture FP16, keep SDR white scale at 1.0 (not HDR).
+    const wuyou::MonitorColorInfo acm = wuyou::ResolveMonitorColorInfo(true, true, 3000);
+    EXPECT_TRUE(acm.advancedColor);
+    EXPECT_FALSE(acm.hdr);
+    EXPECT_FLOAT_EQ(acm.sdrWhiteScale, 1.0f);
+
+    // HDR at default (0 -> 1.0 fallback), 80 nits (1000), 240 nits (3000), 480 nits (6000).
+    const wuyou::MonitorColorInfo hdrDefault = wuyou::ResolveMonitorColorInfo(true, false, 0);
+    EXPECT_TRUE(hdrDefault.advancedColor);
+    EXPECT_TRUE(hdrDefault.hdr);
+    EXPECT_FLOAT_EQ(hdrDefault.sdrWhiteScale, 1.0f);
+
+    const wuyou::MonitorColorInfo hdr80 = wuyou::ResolveMonitorColorInfo(true, false, 1000);
+    EXPECT_TRUE(hdr80.hdr);
+    EXPECT_FLOAT_EQ(hdr80.sdrWhiteScale, 1.0f);
+
+    const wuyou::MonitorColorInfo hdr240 = wuyou::ResolveMonitorColorInfo(true, false, 3000);
+    EXPECT_TRUE(hdr240.hdr);
+    EXPECT_FLOAT_EQ(hdr240.sdrWhiteScale, 3.0f);
+
+    const wuyou::MonitorColorInfo hdr480 = wuyou::ResolveMonitorColorInfo(true, false, 6000);
+    EXPECT_TRUE(hdr480.hdr);
+    EXPECT_FLOAT_EQ(hdr480.sdrWhiteScale, 6.0f);
+
+    // Clamping lower and upper bounds against malformed DisplayConfig values.
+    EXPECT_FLOAT_EQ(wuyou::ResolveMonitorColorInfo(true, false, 100).sdrWhiteScale, 0.5f);
+    EXPECT_FLOAT_EQ(wuyou::ResolveMonitorColorInfo(true, false, 30000).sdrWhiteScale, 16.0f);
 }
 
 } // namespace
