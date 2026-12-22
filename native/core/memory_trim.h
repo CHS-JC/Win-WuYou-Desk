@@ -1,13 +1,13 @@
-// Atrium's memory while no one uses it. Each of its processes (the host, the desktop agent, the guard)
+// WuYou's memory while no one uses it. Each of its processes (the host, the desktop agent, the guard)
 // gives Windows the pages it has not touched lately once input has rested kTrimIdleMs, once for each
 // such rest: what it touches next comes back from memory (Windows' standby list), not from the disk,
-// unless Windows needed the room meanwhile. And when Windows runs short, it takes Atrium's pages before
+// unless Windows needed the room meanwhile. And when Windows runs short, it takes WuYou's pages before
 // those of the apps in use (a lower memory priority): a shell waits in the background most of the time.
 #pragma once
 
 #include <windows.h>
 
-namespace atrium {
+namespace wuyou {
 
 inline constexpr DWORD kTrimIdleMs = 30000;
 
@@ -31,4 +31,4 @@ inline bool RestedForTrim(DWORD& trimmed)
 
 inline void TrimWorkingSet() { SetProcessWorkingSetSizeEx(GetCurrentProcess(), SIZE_T(-1), SIZE_T(-1), 0); }
 
-} // namespace atrium
+} // namespace wuyou

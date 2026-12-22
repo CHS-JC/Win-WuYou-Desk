@@ -22,13 +22,13 @@
 #include <thread>
 #include <vector>
 
-using namespace atrium;
+using namespace wuyou;
 
 namespace {
 
 std::wstring UniquePipe(const wchar_t* tag, uint64_t suffix)
 {
-    return L"\\\\.\\pipe\\Atrium.DesktopAgent.Races." + std::wstring(tag) + L"." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(suffix);
+    return L"\\\\.\\pipe\\WuYou.DesktopAgent.Races." + std::wstring(tag) + L"." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(suffix);
 }
 
 template<class Pred> bool WaitUntil(Pred&& pred, DWORD timeoutMs = 4000)
@@ -262,7 +262,7 @@ TEST(DesktopAgentRacesTest, EvtStaleMessageReadBeforeExitCannotWriteBack)
 {
     const std::wstring cmdPipe = UniquePipe(L"StaleEvtCmd", 1);
     const std::wstring evtPipe = UniquePipe(L"StaleEvt", 1);
-    const std::wstring evtAbortedName = L"Local\\Atrium.Race.EvtAborted." + std::to_wstring(GetCurrentProcessId());
+    const std::wstring evtAbortedName = L"Local\\WuYou.Race.EvtAborted." + std::to_wstring(GetCurrentProcessId());
     const winrt::handle evtAborted{CreateEventW(nullptr, TRUE, FALSE, evtAbortedName.c_str())};
     const winrt::handle pausedBeforeHandle{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     const winrt::handle releaseHandle{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
@@ -434,7 +434,7 @@ TEST(DesktopAgentRacesTest, DropEpochRejectedAfterAgentExit)
 {
     const std::wstring cmdPipe = UniquePipe(L"DropEpochCmd", 3);
     const std::wstring evtPipe = UniquePipe(L"DropEpochEvt", 3);
-    const std::wstring unusedEvtName = L"Local\\Atrium.Race.DropUnused." + std::to_wstring(GetCurrentProcessId());
+    const std::wstring unusedEvtName = L"Local\\WuYou.Race.DropUnused." + std::to_wstring(GetCurrentProcessId());
     const winrt::handle unusedEvt{CreateEventW(nullptr, TRUE, FALSE, unusedEvtName.c_str())};
     const winrt::handle inDropCb{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
     const winrt::handle releaseDropCb{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
@@ -896,7 +896,7 @@ TEST(DesktopAgentRacesTest, OpenExistingSkipsUntrustedBorrowedIdentity)
         ASSERT_TRUE(WaitUntil([&] { return client.Running(); }, 4000)) << "open-existing mock client connected";
 
         TrayIcon borrowed;
-        borrowed.exe = L"c:\\atrium-test\\untrusted_test_app.exe";
+        borrowed.exe = L"c:\\wuyou-test\\untrusted_test_app.exe";
         borrowed.hostKey = L"hwnd:10:1";
         borrowed.pid = 4242;
         borrowed.trustedIdentity = false;

@@ -10,7 +10,7 @@
 #include <iterator>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -646,4 +646,4 @@ PanelGlassHost::RenderResult PanelGlassHost::Render(const std::vector<GlassPanel
     return {StepResult::Ok, moving, gpuSubmitted};
 }
 
-} // namespace atrium
+} // namespace wuyou

@@ -5,13 +5,13 @@ $project = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $sourceUpdate = Join-Path $project 'tools\Update.ps1'
 $ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$fixtureRoot = Join-Path ([IO.Path]::GetFullPath([IO.Path]::GetTempPath())) ('Atrium-update-tests-' + [Guid]::NewGuid().ToString('N'))
+$fixtureRoot = Join-Path ([IO.Path]::GetFullPath([IO.Path]::GetTempPath())) ('WuYou-update-tests-' + [Guid]::NewGuid().ToString('N'))
 $stubSourcePath = Join-Path $fixtureRoot 'Stub.cs'
 $stubExe = Join-Path $fixtureRoot 'stub.exe'
 function Populate-App([string]$Dir, [hashtable]$Mode) {
     $sDir = Join-Path $Dir 'Settings'; New-Item -ItemType Directory -Path $sDir -Force | Out-Null
-    Copy-Item -LiteralPath $stubExe -Destination (Join-Path $Dir 'Atrium.exe') -Force
-    Copy-Item -LiteralPath $stubExe -Destination (Join-Path $sDir 'Atrium.Settings.exe') -Force
+    Copy-Item -LiteralPath $stubExe -Destination (Join-Path $Dir 'WuYou.exe') -Force
+    Copy-Item -LiteralPath $stubExe -Destination (Join-Path $sDir 'WuYou.Settings.exe') -Force
     $lines = foreach ($k in $Mode.Keys) { "$k=$($Mode[$k])" }
     Set-Content -LiteralPath (Join-Path $Dir 'mode.txt') -Value $lines -Encoding ASCII
     Set-Content -LiteralPath (Join-Path $sDir 'mode.txt') -Value $lines -Encoding ASCII
@@ -49,7 +49,7 @@ function Stop-CaseProcesses([string]$CaseDir, [System.Diagnostics.Process[]]$Ext
     } catch { }
 }
 function New-CaseLayout([string]$Name) {
-    $caseDir = Join-Path $fixtureRoot $Name; $install = Join-Path $caseDir 'Atrium'
+    $caseDir = Join-Path $fixtureRoot $Name; $install = Join-Path $caseDir 'WuYou'
     $cache = Join-Path $caseDir 'cache'; $pkg = Join-Path $cache 'package-background'
     New-Item -ItemType Directory -Path $install, $pkg | Out-Null
     $scriptCopy = Join-Path $cache 'Update.ps1'; Copy-Item -LiteralPath $sourceUpdate -Destination $scriptCopy -Force
@@ -72,12 +72,12 @@ function Invoke-Updater($C, [int]$WaitPid = 0, [string]$LegacyManifestPath = '')
     } finally { $proc.Dispose() }
 }
 function Run-RollbackCase($c, [System.Collections.ArrayList]$tracked) {
-    [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'Atrium.exe') -WindowStyle Hidden -PassThru))
-    Wait-Log $c.Log 'v1:Atrium\.exe:start'
+    [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'WuYou.exe') -WindowStyle Hidden -PassThru))
+    Wait-Log $c.Log 'v1:WuYou\.exe:start'
     Invoke-Updater $c
     return (Get-Content -LiteralPath $c.Result -Raw -Encoding UTF8 | ConvertFrom-Json)
 }
-function Assert-V1Restarted($c) { Wait-Log $c.Log '(?s)v1:Atrium\.exe:start.*v1:Atrium\.exe:start'; Wait-Log $c.Log 'v1:Atrium\.Settings\.exe:start' }
+function Assert-V1Restarted($c) { Wait-Log $c.Log '(?s)v1:WuYou\.exe:start.*v1:WuYou\.exe:start'; Wait-Log $c.Log 'v1:WuYou\.Settings\.exe:start' }
 try {
     New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
     $stubSource = @'
@@ -126,7 +126,7 @@ static class Stub {
         var m = ReadMode(dir);
         string ver = Get(m, "version"), v2m = Get(m, "v2_manifest");
         if (v2m.Length > 0) {
-            string rootDir = exe.Equals("Atrium.Settings.exe", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(dir) : dir;
+            string rootDir = exe.Equals("WuYou.Settings.exe", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(dir) : dir;
             string mp = Path.Combine(rootDir, "package-manifest.json");
             if (File.Exists(mp) && File.ReadAllText(mp).Contains("\"" + v2m + "\"")) ver = "v2";
         }
@@ -175,7 +175,7 @@ static class Stub {
             return 0;
         }
         Log(m, ver + ":" + exe + ":start");
-        if (exe.Equals("Atrium.Settings.exe", StringComparison.OrdinalIgnoreCase)) {
+        if (exe.Equals("WuYou.Settings.exe", StringComparison.OrdinalIgnoreCase)) {
             string spawnExe = Get(m, "spawn_lock_exe");
             if (spawnExe.Length > 0) {
                 string lr = Get(m, "spawn_lock_ready");
@@ -186,11 +186,11 @@ static class Stub {
             int code = 0; int.TryParse(Get(m, "settings_exit_code"), out code);
             if (code != 0) { Log(m, ver + ":" + exe + ":fail"); return code; }
         }
-        if (exe.Equals("Atrium.exe", StringComparison.OrdinalIgnoreCase)) {
+        if (exe.Equals("WuYou.exe", StringComparison.OrdinalIgnoreCase)) {
             string self = Assembly.GetExecutingAssembly().Location;
             if (Get(m, "spawn_guard") == "1" && !SpawnChildAndWait(m, self, "--guard " + Process.GetCurrentProcess().Id, "guard")) return 2;
             if (Get(m, "spawn_headless") == "1" &&
-                !SpawnChildAndWait(m, Path.Combine(dir, "Settings\\Atrium.Settings.exe"), "--resume-update", "headless")) return 2;
+                !SpawnChildAndWait(m, Path.Combine(dir, "Settings\\WuYou.Settings.exe"), "--resume-update", "headless")) return 2;
         }
         if (readyEv.Length > 0) using (var ev = EventWaitHandle.OpenExisting(readyEv)) ev.Set();
         for (int e = 0; e < 60000; e += 50) { if (ShouldExit(respectExit, exitFile, exitExisted, startWrite)) break; Thread.Sleep(50); }
@@ -212,8 +212,8 @@ static class Stub {
         (Get-Item -LiteralPath $hiddenOld).Attributes = 'Hidden, ReadOnly'
         Set-Content -LiteralPath (Join-Path $c.Package 'secret.dat') -Value 'v2-secret' -Encoding UTF8
         Write-TestManifest $c.Install '2.7.0'; Write-TestManifest $c.Package '2.8.0'
-        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'Atrium.exe') -WindowStyle Hidden -PassThru))
-        Wait-Log $c.Log 'v1:Atrium\.exe:--guard:start'; Wait-Log $c.Log 'v1:Atrium\.Settings\.exe:--resume-update:start'
+        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'WuYou.exe') -WindowStyle Hidden -PassThru))
+        Wait-Log $c.Log 'v1:WuYou\.exe:--guard:start'; Wait-Log $c.Log 'v1:WuYou\.Settings\.exe:--resume-update:start'
         $uiProc = Start-Process -FilePath $stubExe -ArgumentList '--sleep 400' -WindowStyle Hidden -PassThru; [void]$tracked.Add($uiProc)
         Invoke-Updater $c $uiProc.Id
         if ($script:updaterExitCode -ne 0) { throw "Case 1 failed with exit code $script:updaterExitCode" }
@@ -223,7 +223,7 @@ static class Stub {
             (Get-Content -LiteralPath $hiddenOld -Raw).Trim() -ne 'v2-secret') { throw 'Case 1: file mismatch' }
         $newM = Get-Content -LiteralPath (Join-Path $c.Install 'package-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($newM.version -ne '2.8.0') { throw 'Case 1: manifest version not updated' }
-        Wait-Log $c.Log 'v2:Atrium\.exe:start'; Wait-Log $c.Log 'v2:Atrium\.Settings\.exe:start'
+        Wait-Log $c.Log 'v2:WuYou\.exe:start'; Wait-Log $c.Log 'v2:WuYou\.Settings\.exe:start'
     } finally { Stop-CaseProcesses $c.Dir $tracked.ToArray() }
     # Case 2: New Settings fails with --guard and untracked child holding locks (P0-4)
     $c = New-CaseLayout 'case2-rollback-locks'; $tracked = New-Object System.Collections.ArrayList
@@ -242,9 +242,9 @@ static class Stub {
         }
         $restoredM = Get-Content -LiteralPath (Join-Path $c.Install 'package-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($restoredM.version -ne '2.7.0') { throw 'Case 2: manifest not rolled back' }
-        if (@(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'Atrium.*-*').Count -ne 0) { throw 'Case 2: temp folders remained' }
-        Wait-Log $c.Log 'v2:Atrium\.exe:--guard:start'
-        Wait-Log $c.Log 'v2:Atrium\.Settings\.exe:--resume-update:start'
+        if (@(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'WuYou.*-*').Count -ne 0) { throw 'Case 2: temp folders remained' }
+        Wait-Log $c.Log 'v2:WuYou\.exe:--guard:start'
+        Wait-Log $c.Log 'v2:WuYou\.Settings\.exe:--resume-update:start'
         Assert-V1Restarted $c
     } finally { Stop-CaseProcesses $c.Dir $tracked.ToArray() }
     # Case 3: External process locks a file during rollback -> partial rollback resilience
@@ -258,13 +258,13 @@ static class Stub {
         Set-Content -LiteralPath (Join-Path $c.Package 'extra.dll') -Value 'v2-extra' -Encoding UTF8
         Write-TestManifest $c.Install '2.7.0'; Write-TestManifest $c.Package '2.8.0'
         $res = Run-RollbackCase $c $tracked
-        $backupDirs = @(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'Atrium.previous-*')
+        $backupDirs = @(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'WuYou.previous-*')
         if ($backupDirs.Count -ne 1 -or
             !(Test-Path -LiteralPath (Join-Path $backupDirs[0].FullName 'extra.dll'))) { throw 'Case 3: expected extra.dll in backup' }
         if ($res.error -notmatch [regex]::Escape($backupDirs[0].FullName)) { throw "Case 3: error should mention backup path, got: $($res.error)" }
         $logAfter = Get-Content -LiteralPath $c.Log -Raw
-        $v1CoreStarts = ([regex]::Matches($logAfter, 'v1:Atrium\.exe:start')).Count
-        if ($v1CoreStarts -ne 1 -or $logAfter -match 'v1:Atrium\.Settings\.exe:start') {
+        $v1CoreStarts = ([regex]::Matches($logAfter, 'v1:WuYou\.exe:start')).Count
+        if ($v1CoreStarts -ne 1 -or $logAfter -match 'v1:WuYou\.Settings\.exe:start') {
             throw "Case 3: partial rollback must not restart v1 (starts=$v1CoreStarts)"
         }
     } finally { Stop-CaseProcesses $c.Dir $tracked.ToArray() }
@@ -287,35 +287,41 @@ static class Stub {
         if (!$res.error -or !(Test-Path -LiteralPath $userFile)) { throw 'Case 4: missing error or user-file.txt lost' }
         Stop-Process -Id $lockProc.Id -Force -ErrorAction SilentlyContinue; [void]$lockProc.WaitForExit(2000)
         Assert-SameBytes $userFile $userBytes 'Case 4'
-        if (!(Test-Path -LiteralPath (Join-Path $c.Install 'Atrium.exe')) -or
-            !(Test-Path -LiteralPath (Join-Path $c.Install 'Settings\Atrium.Settings.exe'))) { throw 'Case 4: v1 binaries missing' }
-        if (@(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'Atrium.*-*').Count -ne 0) { throw "Case 4: temp folders remained ($($res.error))" }
+        if (!(Test-Path -LiteralPath (Join-Path $c.Install 'WuYou.exe')) -or
+            !(Test-Path -LiteralPath (Join-Path $c.Install 'Settings\WuYou.Settings.exe'))) { throw 'Case 4: v1 binaries missing' }
+        if (@(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'WuYou.*-*').Count -ne 0) { throw "Case 4: temp folders remained ($($res.error))" }
         Assert-V1Restarted $c
     } finally { Stop-CaseProcesses $c.Dir $tracked.ToArray() }
     Write-Host 'Updater Cases 1-4 passed.'
     # Case 5a: Real v2.7.0 in-place Update.ps1 baseline reproduction (confirms old script deletes user files)
-    $c = New-CaseLayout 'case5a-v270-baseline'; $tracked = New-Object System.Collections.ArrayList
-    try {
-        $v270Lines = & git -C $project show 'v2.7.0:tools/Update.ps1'
-        if ($LASTEXITCODE -ne 0 -or -not $v270Lines) { throw 'Case 5a: failed to read v2.7.0:tools/Update.ps1' }
-        [IO.File]::WriteAllText($c.Script, ($v270Lines -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding $true))
-        Populate-App $c.Install @{ version = 'v1'; respect_exit = '1'; exit_signal = $c.Exit; events_log = $c.Log }
-        Populate-App $c.Package @{ version = 'v2'; respect_exit = '1'; exit_signal = "$($c.Dir)\exit-v2.sig"; events_log = $c.Log }
-        $uRoot = Join-Path $c.Install 'user-root.txt'; Set-Content -LiteralPath $uRoot -Value 'user-root' -Encoding UTF8
-        $uSet = Join-Path $c.Install 'Settings\custom.ini'; Set-Content -LiteralPath $uSet -Value 'custom=1' -Encoding UTF8
-        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'Atrium.exe') -WindowStyle Hidden -PassThru))
-        Wait-Log $c.Log 'v1:Atrium\.exe:start'
-        Invoke-Updater $c
-        $res = Get-Content -LiteralPath $c.Result -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($res.error -ne '') { throw "Case 5a failed: $($res.error)" }
-        if ((Test-Path -LiteralPath $uRoot) -or (Test-Path -LiteralPath $uSet)) {
-            throw 'Case 5a: expected v2.7.0 Update.ps1 to remove user files in place'
-        }
-        Write-Host 'Case 5a passed (confirmed v2.7.0 Update.ps1 deletes user-root.txt and Settings\custom.ini in place).'
-    } finally { Stop-CaseProcesses $c.Dir $tracked.ToArray() }
+    # That script is history of the original project: a repository without its tag v2.7.0 has nothing to run here.
+    $v270Tag = & git -C $project tag --list 'v2.7.0'
+    if (!$v270Tag) {
+        Write-Host 'Case 5a SKIPPED: this repository has no tag v2.7.0.'
+    } else {
+        $c = New-CaseLayout 'case5a-v270-baseline'; $tracked = New-Object System.Collections.ArrayList
+        try {
+            $v270Lines = & git -C $project show 'v2.7.0:tools/Update.ps1'
+            if ($LASTEXITCODE -ne 0 -or -not $v270Lines) { throw 'Case 5a: failed to read v2.7.0:tools/Update.ps1' }
+            [IO.File]::WriteAllText($c.Script, ($v270Lines -join "`r`n") + "`r`n", (New-Object System.Text.UTF8Encoding $true))
+            Populate-App $c.Install @{ version = 'v1'; respect_exit = '1'; exit_signal = $c.Exit; events_log = $c.Log }
+            Populate-App $c.Package @{ version = 'v2'; respect_exit = '1'; exit_signal = "$($c.Dir)\exit-v2.sig"; events_log = $c.Log }
+            $uRoot = Join-Path $c.Install 'user-root.txt'; Set-Content -LiteralPath $uRoot -Value 'user-root' -Encoding UTF8
+            $uSet = Join-Path $c.Install 'Settings\custom.ini'; Set-Content -LiteralPath $uSet -Value 'custom=1' -Encoding UTF8
+            [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'WuYou.exe') -WindowStyle Hidden -PassThru))
+            Wait-Log $c.Log 'v1:WuYou\.exe:start'
+            Invoke-Updater $c
+            $res = Get-Content -LiteralPath $c.Result -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($res.error -ne '') { throw "Case 5a failed: $($res.error)" }
+            if ((Test-Path -LiteralPath $uRoot) -or (Test-Path -LiteralPath $uSet)) {
+                throw 'Case 5a: expected v2.7.0 Update.ps1 to remove user files in place'
+            }
+            Write-Host 'Case 5a passed (confirmed v2.7.0 Update.ps1 deletes user-root.txt and Settings\custom.ini in place).'
+        } finally { Stop-CaseProcesses $c.Dir $tracked.ToArray() }
+    }
     # Case 5b: Safe v2.7.0 migration path (record hashes first, extract candidate ZIP to empty dir, re-verify both)
     $case5bDir = Join-Path $fixtureRoot 'case5b-safe-migration'
-    $oldDir = Join-Path $case5bDir 'Atrium-2.7.0'
+    $oldDir = Join-Path $case5bDir 'WuYou-2.7.0'
     Populate-App $oldDir @{ version = 'v270' }
     $userSamples = Get-SharedUserFileSamples
     $recordedHashes = @{}; $recordedBytes = @{}
@@ -343,7 +349,7 @@ static class Stub {
         throw "Case 5b: CandidateZipPath not found: $zipToExtract"
     }
     if (!$zipToExtract) {
-        $stageRoot = Join-Path $case5bDir 'stage\Atrium'
+        $stageRoot = Join-Path $case5bDir 'stage\WuYou'
         Populate-App $stageRoot @{ version = 'v280' }
         [void](Write-Utf8Bytes (Join-Path $stageRoot 'LICENSE') 'MIT')
         [void](Write-Utf8Bytes (Join-Path $stageRoot 'locales\manifest.json') '{"source":"en"}')
@@ -352,13 +358,13 @@ static class Stub {
         Copy-Item -LiteralPath $sourceUpdate -Destination (Join-Path $stageRoot 'Settings\Update.ps1') -Force
         Copy-Item -LiteralPath (Join-Path $project 'tools\Uninstall.ps1') -Destination (Join-Path $stageRoot 'Uninstall.ps1') -Force
         Write-TestManifest $stageRoot '2.8.0'
-        $zipToExtract = Join-Path $case5bDir 'Atrium-candidate.zip'
+        $zipToExtract = Join-Path $case5bDir 'WuYou-candidate.zip'
         [IO.Compression.ZipFile]::CreateFromDirectory($stageRoot, $zipToExtract, [IO.Compression.CompressionLevel]::Optimal, $true)
     }
-    $extractParent = Join-Path $case5bDir 'Atrium-new'
+    $extractParent = Join-Path $case5bDir 'WuYou-new'
     New-Item -ItemType Directory -Path $extractParent -Force | Out-Null
     [IO.Compression.ZipFile]::ExtractToDirectory($zipToExtract, $extractParent)
-    $newDir = Join-Path $extractParent 'Atrium'
+    $newDir = Join-Path $extractParent 'WuYou'
     if (!(Test-Path -LiteralPath $newDir -PathType Container)) { $newDir = $extractParent }
     foreach ($rel in $userSamples.Keys) {
         $full = Join-Path $oldDir $rel
@@ -373,13 +379,13 @@ static class Stub {
     try {
         Populate-App $c.Install @{ version = 'v1'; v2_manifest = '2.8.0'; respect_exit = '1'; exit_signal = $c.Exit; events_log = $c.Log }
         Populate-App $c.Package @{ version = 'v2'; respect_exit = '1'; exit_signal = "$($c.Dir)\exit-v2.sig"; events_log = $c.Log }
-        [void](Write-Utf8Bytes (Join-Path $c.Install 'Atrium.Core.exe') 'legacy-core')
+        [void](Write-Utf8Bytes (Join-Path $c.Install 'WuYou.Core.exe') 'legacy-core')
         [void](Write-Utf8Bytes (Join-Path $c.Install 'locales\manifest.json') '{"old":1}')
         [void](Write-Utf8Bytes (Join-Path $c.Install $modSample.Path) $modSample.Official)
-        [void](Write-Utf8Bytes (Join-Path $c.Install 'Settings\Atrium.Settings.dll') 'old-dll')
+        [void](Write-Utf8Bytes (Join-Path $c.Install 'Settings\WuYou.Settings.dll') 'old-dll')
         [void](Write-Utf8Bytes (Join-Path $c.Package 'locales\manifest.json') '{"new":2}')
         [void](Write-Utf8Bytes (Join-Path $c.Package $modSample.Path) $modSample.Official)
-        [void](Write-Utf8Bytes (Join-Path $c.Package 'Settings\Atrium.Settings.dll') 'new-dll')
+        [void](Write-Utf8Bytes (Join-Path $c.Package 'Settings\WuYou.Settings.dll') 'new-dll')
         Write-SharedLegacyCatalog $c.Install (Join-Path $c.Package 'Settings\legacy-manifests.json') '2.7.0'
         Write-TestManifest $c.Package '2.8.0'
         $kept = @{}
@@ -387,12 +393,12 @@ static class Stub {
         $bSecretPath = Join-Path $c.Install 'Settings\user-secret.dat'
         $bSecret = Write-Utf8Bytes $bSecretPath 'keep-secret'
         (Get-Item -LiteralPath $bSecretPath).Attributes = 'Hidden, ReadOnly'
-        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'Atrium.exe') -WindowStyle Hidden -PassThru))
-        Wait-Log $c.Log 'v1:Atrium\.exe:start'
+        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'WuYou.exe') -WindowStyle Hidden -PassThru))
+        Wait-Log $c.Log 'v1:WuYou\.exe:start'
         Invoke-Updater $c
         $res = Get-Content -LiteralPath $c.Result -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($script:updaterExitCode -ne 0 -or $res.error -ne '') { throw "Case 6a failed: $($res.error)" }
-        if (Test-Path -LiteralPath (Join-Path $c.Install 'Atrium.Core.exe')) { throw 'Case 6a: Atrium.Core.exe should be retired' }
+        if (Test-Path -LiteralPath (Join-Path $c.Install 'WuYou.Core.exe')) { throw 'Case 6a: WuYou.Core.exe should be retired' }
         if (!(Test-Path -LiteralPath (Join-Path $c.Install 'package-manifest.json'))) { throw 'Case 6a: missing new manifest' }
         foreach ($rel in $userSamples.Keys) { Assert-SameBytes (Join-Path $c.Install $rel) $kept[$rel] 'Case 6a' }
         Assert-SameBytes $bSecretPath $bSecret 'Case 6a'
@@ -400,7 +406,7 @@ static class Stub {
         if (-not ($attrs -band [IO.FileAttributes]::Hidden) -or -not ($attrs -band [IO.FileAttributes]::ReadOnly)) {
             throw "Case 6a: user-secret.dat attributes changed: $attrs"
         }
-        Wait-Log $c.Log 'v2:Atrium\.exe:start'
+        Wait-Log $c.Log 'v2:WuYou\.exe:start'
     } finally { Stop-CaseProcesses $c.Dir $tracked.ToArray() }
     $c = New-CaseLayout 'case6b-legacy-conflicts'; $tracked = New-Object System.Collections.ArrayList
     try {
@@ -417,14 +423,14 @@ static class Stub {
             [void](Write-Utf8Bytes (Join-Path $c.Package $rel) ('official-v2-' + $rel))
         }
         Write-TestManifest $c.Package '2.8.0'
-        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'Atrium.exe') -WindowStyle Hidden -PassThru))
-        Wait-Log $c.Log 'v1:Atrium\.exe:start'
+        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'WuYou.exe') -WindowStyle Hidden -PassThru))
+        Wait-Log $c.Log 'v1:WuYou\.exe:start'
         Invoke-Updater $c
         $res = Get-Content -LiteralPath $c.Result -Raw -Encoding UTF8 | ConvertFrom-Json
         foreach ($pattern in @('zh-Hans\.json', 'my-photo\.png', 'personal\.otf', 'my-extension\.dll')) {
             if (!$res.error -or $res.error -notmatch $pattern) { throw "Case 6b: expected $pattern in error, got: $($res.error)" }
         }
-        if (Test-Path -LiteralPath $c.Exit) { throw 'Case 6b: stopped running Atrium despite conflict' }
+        if (Test-Path -LiteralPath $c.Exit) { throw 'Case 6b: stopped running WuYou despite conflict' }
         foreach ($rel in $kept.Keys) { Assert-SameBytes (Join-Path $c.Install $rel) $kept[$rel] 'Case 6b' }
     } finally { Stop-CaseProcesses $c.Dir $tracked.ToArray() }
     $c = New-CaseLayout 'case6c-legacy-no-catalog'; $tracked = New-Object System.Collections.ArrayList
@@ -437,14 +443,14 @@ static class Stub {
             [void](Write-Utf8Bytes (Join-Path $c.Package $rel) ('pkg-' + $rel))
         }
         Write-TestManifest $c.Package '2.8.0'
-        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'Atrium.exe') -WindowStyle Hidden -PassThru))
-        Wait-Log $c.Log 'v1:Atrium\.exe:start'
+        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'WuYou.exe') -WindowStyle Hidden -PassThru))
+        Wait-Log $c.Log 'v1:WuYou\.exe:start'
         Invoke-Updater $c
         $res = Get-Content -LiteralPath $c.Result -Raw -Encoding UTF8 | ConvertFrom-Json
-        if (!$res.error -or $res.error -notmatch 'Atrium\.exe' -or $res.error -notmatch 'my-photo\.png') {
+        if (!$res.error -or $res.error -notmatch 'WuYou\.exe' -or $res.error -notmatch 'my-photo\.png') {
             throw "Case 6c: expected unowned conflict without catalog, got: $($res.error)"
         }
-        if (Test-Path -LiteralPath $c.Exit) { throw 'Case 6c: stopped Atrium without legacy catalog verification' }
+        if (Test-Path -LiteralPath $c.Exit) { throw 'Case 6c: stopped WuYou without legacy catalog verification' }
         foreach ($rel in $kept.Keys) { Assert-SameBytes (Join-Path $c.Install $rel) $kept[$rel] 'Case 6c' }
     } finally { Stop-CaseProcesses $c.Dir $tracked.ToArray() }
     Write-Host 'Case 6 passed (exact legacy hash ownership & wildcard-path conflict protection verified).'
@@ -462,8 +468,8 @@ static class Stub {
         $bRoot = Write-Utf8Bytes (Join-Path $c.Install 'user-note.txt') 'keep-user-note'
         $bSet = Write-Utf8Bytes (Join-Path $c.Install 'Settings\custom.ini') 'keep-custom'
         $bLoc = Write-Utf8Bytes (Join-Path $c.Install 'locales\user.json') '{"u":1}'
-        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'Atrium.exe') -WindowStyle Hidden -PassThru))
-        Wait-Log $c.Log 'v1:Atrium\.exe:start'
+        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'WuYou.exe') -WindowStyle Hidden -PassThru))
+        Wait-Log $c.Log 'v1:WuYou\.exe:start'
         Invoke-Updater $c
         $res = Get-Content -LiteralPath $c.Result -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($res.error -ne '') { throw "Case 7a failed: $($res.error)" }
@@ -484,12 +490,12 @@ static class Stub {
         [void](Write-Utf8Bytes (Join-Path $c.Package $modSample.Path) $modSample.Official)
         Write-TestManifest $c.Install '2.8.0'; Write-TestManifest $c.Package '2.9.0'
         $modBytes = Write-Utf8Bytes (Join-Path $c.Install $modSample.Path) $modSample.Modified
-        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'Atrium.exe') -WindowStyle Hidden -PassThru))
-        Wait-Log $c.Log 'v1:Atrium\.exe:start'
+        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'WuYou.exe') -WindowStyle Hidden -PassThru))
+        Wait-Log $c.Log 'v1:WuYou\.exe:start'
         Invoke-Updater $c
         $res = Get-Content -LiteralPath $c.Result -Raw -Encoding UTF8 | ConvertFrom-Json
         if (!$res.error -or $res.error -notmatch 'zh-Hans\.json') { throw "Case 7b: expected conflict error, got: $($res.error)" }
-        if (Test-Path -LiteralPath $c.Exit) { throw 'Case 7b: stopped Atrium despite modified file conflict' }
+        if (Test-Path -LiteralPath $c.Exit) { throw 'Case 7b: stopped WuYou despite modified file conflict' }
         Assert-SameBytes (Join-Path $c.Install $modSample.Path) $modBytes 'Case 7b'
     } finally { Stop-CaseProcesses $c.Dir $tracked.ToArray() }
     $c = New-CaseLayout 'case7c-rollback-user-safe'; $tracked = New-Object System.Collections.ArrayList
@@ -516,8 +522,8 @@ static class Stub {
         Copy-Item -Path (Join-Path $c.Package '*') -Destination $pkgB -Recurse -Force
         $stateB = Join-Path $cacheB 'ready.json'; '{}' | Set-Content -LiteralPath $stateB -Encoding UTF8
         $resB = Join-Path $cacheB 'result.json'
-        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'Atrium.exe') -WindowStyle Hidden -PassThru))
-        Wait-Log $c.Log 'v1:Atrium\.exe:start'
+        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'WuYou.exe') -WindowStyle Hidden -PassThru))
+        Wait-Log $c.Log 'v1:WuYou\.exe:start'
         $slowProc = Start-Process -FilePath $stubExe -ArgumentList '--sleep 2500' -WindowStyle Hidden -PassThru
         [void]$tracked.Add($slowProc)
         $argsA = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $c.Script, '-InstallDirectory', $c.Install,
@@ -526,10 +532,10 @@ static class Stub {
         $procA = Start-Process -FilePath $ps51 -ArgumentList $argsA -WindowStyle Hidden -PassThru
         [void]$tracked.Add($procA)
         $until = [DateTime]::UtcNow.AddSeconds(5)
-        while (@(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'Atrium.update-*').Count -eq 0 -and [DateTime]::UtcNow -lt $until) {
+        while (@(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'WuYou.update-*').Count -eq 0 -and [DateTime]::UtcNow -lt $until) {
             Start-Sleep -Milliseconds 50
         }
-        if (@(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'Atrium.update-*').Count -eq 0) {
+        if (@(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'WuYou.update-*').Count -eq 0) {
             throw 'Case 7d: updater A did not start in time'
         }
         $dummy = Start-Process -FilePath $stubExe -ArgumentList '--sleep 10' -WindowStyle Hidden -PassThru
@@ -550,7 +556,7 @@ static class Stub {
     Write-Host 'Case 7 passed (manifest replace/retire, modified official conflict, rollback safety, concurrent mutex).'
     # Case 7e: Updater holding install mutex rejects concurrent uninstaller with zero deletion, then finishes upgrade
     $c = New-CaseLayout 'case7e-updater-blocks-uninstall'; $tracked = New-Object System.Collections.ArrayList
-    $releaseName = 'Local\Atrium.UpdateTest.Release.' + [Guid]::NewGuid().ToString('N')
+    $releaseName = 'Local\WuYou.UpdateTest.Release.' + [Guid]::NewGuid().ToString('N')
     $releaseEv = New-Object System.Threading.EventWaitHandle($false, [Threading.EventResetMode]::ManualReset, $releaseName)
     try {
         Populate-App $c.Install @{ version = 'v1'; v2_manifest = '2.9.0'; respect_exit = '1'; exit_signal = $c.Exit; events_log = $c.Log }
@@ -562,8 +568,8 @@ static class Stub {
         [void](Write-Utf8Bytes (Join-Path $c.Package 'official.dat') 'v2-official')
         Write-TestManifest $c.Install '2.8.0'; Write-TestManifest $c.Package '2.9.0'
         $bUser = Write-Utf8Bytes (Join-Path $c.Install 'user-note.txt') 'keep-user-note'
-        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'Atrium.exe') -WindowStyle Hidden -PassThru))
-        Wait-Log $c.Log 'v1:Atrium\.exe:start'
+        [void]$tracked.Add((Start-Process -FilePath (Join-Path $c.Install 'WuYou.exe') -WindowStyle Hidden -PassThru))
+        Wait-Log $c.Log 'v1:WuYou\.exe:start'
         $slowProc = Start-Process -FilePath $stubExe -ArgumentList "--wait-event $releaseName" -WindowStyle Hidden -PassThru
         [void]$tracked.Add($slowProc)
         $argsA = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $c.Script, '-InstallDirectory', $c.Install,
@@ -572,10 +578,10 @@ static class Stub {
         $procA = Start-Process -FilePath $ps51 -ArgumentList $argsA -WindowStyle Hidden -PassThru
         [void]$tracked.Add($procA)
         $until = [DateTime]::UtcNow.AddSeconds(10)
-        while (@(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'Atrium.update-*').Count -eq 0 -and [DateTime]::UtcNow -lt $until) {
+        while (@(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'WuYou.update-*').Count -eq 0 -and [DateTime]::UtcNow -lt $until) {
             Start-Sleep -Milliseconds 50
         }
-        if (@(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'Atrium.update-*').Count -eq 0) {
+        if (@(Get-ChildItem -LiteralPath $c.Dir -Directory -Filter 'WuYou.update-*').Count -eq 0) {
             throw 'Case 7e: updater did not reach temp staging while holding mutex'
         }
         $uCmd = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '$($installedUninstall.Replace("'", "''"))' -Confirmed -Quiet"
@@ -592,7 +598,7 @@ static class Stub {
             if ($uProc.ExitCode -eq 0) { throw 'Case 7e: expected uninstaller to fail while updater held mutex' }
             if ($uErr -notmatch '正在执行更新或卸载') { throw "Case 7e: expected mutex conflict error on stderr, got: $uErr" }
         } finally { $uProc.Dispose() }
-        foreach ($kept in @('Atrium.exe', 'Settings\Atrium.Settings.exe', 'Uninstall.ps1', 'package-manifest.json')) {
+        foreach ($kept in @('WuYou.exe', 'Settings\WuYou.Settings.exe', 'Uninstall.ps1', 'package-manifest.json')) {
             if (!(Test-Path -LiteralPath (Join-Path $c.Install $kept) -PathType Leaf)) {
                 throw "Case 7e: official file deleted despite mutex rejection: $kept"
             }
@@ -607,13 +613,13 @@ static class Stub {
         if ($newM.version -ne '2.9.0') { throw "Case 7e: expected manifest version 2.9.0, got $($newM.version)" }
         Assert-SameBytes (Join-Path $c.Install 'official.dat') ([Text.Encoding]::UTF8.GetBytes('v2-official')) 'Case 7e (v2)'
         Assert-SameBytes (Join-Path $c.Install 'user-note.txt') $bUser 'Case 7e (user post-upgrade)'
-        Wait-Log $c.Log 'v2:Atrium\.exe:start'; Wait-Log $c.Log 'v2:Atrium\.Settings\.exe:start'
+        Wait-Log $c.Log 'v2:WuYou\.exe:start'; Wait-Log $c.Log 'v2:WuYou\.Settings\.exe:start'
     } finally {
         $releaseEv.Dispose()
         Stop-CaseProcesses $c.Dir $tracked.ToArray()
     }
     Write-Host 'Case 7e passed (updater holding mutex rejected uninstaller cleanly and finished v2 upgrade).'
-    Write-Host 'Updater regressions passed (all cases).'
+    Write-Host "Updater regressions passed ($(if ($v270Tag) { 'all cases' } else { 'case 5a skipped' }))."
 } finally {
     Stop-CaseProcesses $fixtureRoot
     if (Test-Path -LiteralPath $fixtureRoot) { Remove-Item -LiteralPath $fixtureRoot -Recurse -Force -ErrorAction SilentlyContinue }

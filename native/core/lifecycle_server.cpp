@@ -16,7 +16,7 @@
 
 namespace json = winrt::Windows::Data::Json;
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -99,7 +99,7 @@ bool MatchesExpectedExecutable(HANDLE process, const std::wstring& expectedExePa
     if (actual.empty())
         return false;
     if (expectedExePath.empty())
-        return FoldCase(FileBaseName(actual)) == L"atrium.exe";
+        return FoldCase(FileBaseName(actual)) == L"wuyou.exe";
     if (expectedExePath.find_first_of(L"\\/") != std::wstring::npos)
         return FoldCase(actual) == FoldCase(expectedExePath);
     return FoldCase(FileBaseName(actual)) == FoldCase(expectedExePath);
@@ -214,7 +214,7 @@ std::wstring LifecyclePipeName()
 {
     DWORD session = 0;
     ProcessIdToSessionId(GetCurrentProcessId(), &session);
-    return L"\\\\.\\pipe\\Atrium.Lifecycle." + std::to_wstring(session);
+    return L"\\\\.\\pipe\\WuYou.Lifecycle." + std::to_wstring(session);
 }
 
 LifecycleServer::LifecycleServer(HWND host, std::wstring pipeName, LifecycleCallbacks callbacks)
@@ -432,4 +432,4 @@ bool SendLifecycleCommand(const std::wstring& cmd, const std::wstring& page, Lif
     return true;
 }
 
-} // namespace atrium
+} // namespace wuyou

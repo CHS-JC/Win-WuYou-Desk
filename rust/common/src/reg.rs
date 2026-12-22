@@ -1,4 +1,4 @@
-//! Reading the registry. There is no function here that writes it: Atrium leaves Windows' own settings alone.
+//! Reading the registry. There is no function here that writes it: WuYou leaves Windows' own settings alone.
 use windows_sys::Win32::System::Registry::{HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_EXPAND_SZ, REG_SZ, RegCloseKey, RegOpenKeyExW, RegQueryValueExW};
 
 fn w(s: &str) -> Vec<u16> {

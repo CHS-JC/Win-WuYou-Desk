@@ -226,10 +226,10 @@ fn in_recycle_bin(path: &str) -> bool {
 /// Rows shown of an answer; the title tells how many there are.
 const SEARCH_ROWS: usize = 1000;
 
-/// What AtriumSearch.exe knows of `q`: rows, how many there are in all, and whether it has read every drive yet.
+/// What WuYouSearch.exe knows of `q`: rows, how many there are in all, and whether it has read every drive yet.
 /// None: it does not run. Reads each hit's size and date, so not on the window's thread.
 fn ask_index(q: &str, within: Option<&str>, stale: impl Fn() -> bool) -> Option<(Vec<Row>, usize, bool)> {
-    let r = atrium_common::find::ask(q, within, Default::default(), SEARCH_ROWS)?;
+    let r = wuyou_common::find::ask(q, within, Default::default(), SEARCH_ROWS)?;
     let mut total = r.total;
     let mut rows = Vec::with_capacity(r.hits.len());
     for f in r.hits {
@@ -261,7 +261,7 @@ pub(super) struct SearchStep {
     pub done: bool,
     pub cut: bool,
     pub flipped: bool,
-    pub indexed: Option<(usize, bool)>, // answered by AtriumSearch: hits in all, every drive read
+    pub indexed: Option<(usize, bool)>, // answered by WuYouSearch: hits in all, every drive read
 }
 
 /// Builds a null-terminated UTF-16 `\*` search pattern for `FindFirstFileExW`, adding `\\?\` or `\\?\UNC\`
@@ -332,7 +332,7 @@ fn prepare_search_list(h: HWND, q: &str, rows: Vec<Row>, title: &str, live: bool
 
 thread_local!(static SHOWN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }); // the search whose hits the list holds
 
-/// Looks for `q` in the background: AtriumSearch's answer when it knows all of the place asked for (`within`; None: every
+/// Looks for `q` in the background: WuYouSearch's answer when it knows all of the place asked for (`within`; None: every
 /// drive), else a walk through `root`. A question about every drive takes what is known so far.
 fn start_search(h: HWND, within: Option<String>, root: PathBuf, q: String, where_: String) {
     let title = search_title(&q, 0, &where_, "", true);
@@ -415,7 +415,7 @@ fn folder_where() -> String {
     t!(" в этой папке", " in this folder", ja: "（このフォルダー内）", pt: " nesta pasta", zh: "（仅此文件夹）", es: " en esta carpeta", de: " in diesem Ordner", fr: " dans ce dossier", tr: "  bu klasörde", tw: "（僅此資料夾）", ko: " (이 폴더)", uk: " у цій теці").to_string()
 }
 
-/// Fills the list with search hits scoped to the current folder, current drive, or every drive: from AtriumSearch's
+/// Fills the list with search hits scoped to the current folder, current drive, or every drive: from WuYouSearch's
 /// index at once, or streaming in from a walk where it does not know the place (a network drive, a stick, not running).
 /// Never call with ST borrowed.
 pub(super) fn search(h: HWND, q: &str) {

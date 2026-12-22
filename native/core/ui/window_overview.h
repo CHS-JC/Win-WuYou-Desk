@@ -1,4 +1,4 @@
-// Win+Tab, Atrium's (winTabOverview): every window of the screen at once, as macOS's Mission Control shows them.
+// Win+Tab, WuYou's (winTabOverview): every window of the screen at once, as macOS's Mission Control shows them.
 // One layer over the screen (under the bars, as the windows lie under them) starts as the screen itself: the
 // desktop and each window live (DWM thumbnails) where they are. Then the windows glide apart into rows, each as
 // large as all fit, while the desktop darkens behind them; minimized ones fade in among them (as they last
@@ -25,7 +25,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 class WindowOverview {
 public:
@@ -138,4 +138,4 @@ private:
     std::unordered_map<HWND, double> asked_; // windows asked to close, when
 };
 
-} // namespace atrium
+} // namespace wuyou

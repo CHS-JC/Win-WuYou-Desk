@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 class AppCatalog;
 class Bar;
@@ -83,4 +83,4 @@ private:
     Bar* lastBar_ = nullptr;
 };
 
-} // namespace atrium
+} // namespace wuyou

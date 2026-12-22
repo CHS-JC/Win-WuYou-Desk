@@ -14,7 +14,7 @@
 #include <cmath>
 #include <ranges>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -113,7 +113,7 @@ RECT StageManager::WorkArea() const
 }
 
 // Always shown, the strip keeps its edge of the screen, as the bar keeps its own: maximized windows end
-// beside it instead of covering it (Windows' own work area, given back when it goes or Atrium ends).
+// beside it instead of covering it (Windows' own work area, given back when it goes or WuYou ends).
 void StageManager::UpdateReserve()
 {
     if (reserving_)
@@ -173,7 +173,7 @@ void StageManager::UpdateReserve()
 
 UINT StageManager::ReserveNotice()
 {
-    static const UINT kNotice = RegisterWindowMessageW(L"Atrium.Stage.AppBar");
+    static const UINT kNotice = RegisterWindowMessageW(L"WuYou.Stage.AppBar");
     return kNotice;
 }
 
@@ -665,7 +665,7 @@ std::shared_ptr<const WindowPicture> StageManager::PictureOf(HWND window, const 
         issuedWindowKeys_.insert(cacheKey);
         return it->second.picture;
     }
-    // No picture (put away before Atrium started, or one that cannot be printed): its app's icon.
+    // No picture (put away before WuYou started, or one that cannot be printed): its app's icon.
     const std::wstring appKey = AppKeyOf(app);
     cacheKey = L"stage|p|" + appKey;
     issuedPlaceholderApps_.insert(appKey);
@@ -693,4 +693,4 @@ std::shared_ptr<const WindowPicture> StageManager::PictureOf(HWND window, const 
     return ph.picture;
 }
 
-} // namespace atrium
+} // namespace wuyou

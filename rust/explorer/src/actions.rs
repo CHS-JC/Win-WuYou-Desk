@@ -313,7 +313,7 @@ pub(super) fn drain_queued(h: HWND) {
 pub(super) fn in_zip() -> bool { zipx::split_zip(&cur_dir()).is_some() }
 
 pub(super) fn warn(h: HWND, text: &str) {
-    unsafe { MessageBoxW(h, w(text).as_ptr(), w("Atrium").as_ptr(), MB_ICONWARNING) };
+    unsafe { MessageBoxW(h, w(text).as_ptr(), w("WuYou").as_ptr(), MB_ICONWARNING) };
 }
 
 /// (archive, archive paths) when every one of `paths` is something inside one and the same .zip.
@@ -332,7 +332,7 @@ pub(super) fn zip_names(paths: &[PathBuf]) -> Option<(PathBuf, Vec<String>)> {
 /// Folders of earlier days are cleaned up here.
 pub(super) fn materialize(arc: &Path, names: &[String]) -> Result<Vec<PathBuf>, String> {
     static N: AtomicUsize = AtomicUsize::new(0);
-    let root = env::temp_dir().join("Atrium-zip");
+    let root = env::temp_dir().join("WuYou-zip");
     for e in fs::read_dir(&root).into_iter().flatten().flatten() {
         if e.path().is_dir() && e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a > std::time::Duration::from_secs(86_400)) {
             // a folder somebody has worked in stays: those edits exist nowhere else

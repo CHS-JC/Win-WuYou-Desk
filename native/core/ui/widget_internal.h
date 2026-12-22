@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 struct DesktopWidgets::Widget {
     WidgetKind kind = WidgetKind::Clock;
@@ -41,7 +41,7 @@ inline constexpr UINT kCaretMs = 530, kSaveMs = 800;
 inline constexpr UINT kSafetyNormalMs = 3000, kSafetyShowDesktopMs = 250, kFollowupFirstMs = 40, kFollowupSecondMs = 140;
 inline constexpr ULONGLONG kPhotoMs = 10 * 60 * 1000; // a new photo every ten minutes
 inline constexpr size_t kMaxNoteText = 8192, kMaxReminderText = 512;
-inline constexpr const wchar_t* kHostClass = L"AtriumWidgetsHost";
+inline constexpr const wchar_t* kHostClass = L"WuYouWidgetsHost";
 inline constexpr UINT WM_WIDGET_REMOVE = WM_APP + 1;    // lParam Widget*: removed once its own message is done
 inline constexpr UINT WM_WIDGET_RESTACK = WM_APP + 2;   // a burst of window events, one restack
 inline constexpr UINT WM_WIDGET_PHOTO = WM_APP + 3;     // lParam PhotoRead*: a photo was read
@@ -67,4 +67,4 @@ inline bool Resizable(WidgetKind k) { return WidgetSupports(k, WidgetSize::Mediu
 
 } // namespace widget_detail
 
-} // namespace atrium
+} // namespace wuyou

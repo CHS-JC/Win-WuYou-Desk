@@ -28,7 +28,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -79,8 +79,8 @@ TaskModel::Impl::Impl(HWND window, std::function<void()> changed, std::function<
       openExisting(std::move(opener)),
       comOwned(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))),
       shellHookMsg(RegisterWindowMessageW(L"SHELLHOOK")),
-      readyMsg(RegisterWindowMessageW(L"Atrium.TaskModel.Ready")),
-      restoreMsg(RegisterWindowMessageW(L"Atrium.TaskModel.PendingRestore")),
+      readyMsg(RegisterWindowMessageW(L"WuYou.TaskModel.Ready")),
+      restoreMsg(RegisterWindowMessageW(L"WuYou.TaskModel.PendingRestore")),
       shellHooked(RegisterShellHookWindow(window) != FALSE)
 {
     g_self = this;
@@ -264,8 +264,8 @@ bool TaskModel::Impl::AnswerMinRect(SHELLHOOKINFO* info)
     info->rc = *icon;
     if (!minRectLogged) {
         minRectLogged = true;
-        Log(L"tasks: Windows asked where a window minimizes to; its icon on the bar answers (%ld,%ld %ldx%ld)", icon->left, icon->top,
-            icon->right - icon->left, icon->bottom - icon->top);
+        Log(L"tasks: Windows asked where a window minimizes to; its icon on the bar answers (%ld,%ld %ldx%ld)", icon->left, icon->top, icon->right - icon->left,
+            icon->bottom - icon->top);
     }
     return true;
 }
@@ -766,4 +766,4 @@ void TaskModel::SetMinimizeTarget(MinimizeTarget target) { impl_->minimizeTarget
 
 void TaskModel::RenewShellHook() { impl_->RenewShellHook(); }
 
-} // namespace atrium
+} // namespace wuyou

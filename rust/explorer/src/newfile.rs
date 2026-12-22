@@ -6,7 +6,7 @@
 use super::*;
 use std::sync::Mutex;
 use windows_sys::Win32::Graphics::Gdi::*;
-use atrium_common::reg;
+use wuyou_common::reg;
 
 /// What making a new entry of a kind does.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,7 +90,7 @@ pub(super) unsafe fn icon_bitmap(kind: &Kind) -> HBITMAP {
 // IDs high above the other menu items (layouts use 1000+) so the two ranges never overlap.
 const NEW_ID: i32 = 5000; // New folder, the registry's ShellNew types and the text file fallback
 
-fn menu_label_for(kind: &Kind, key: atrium_common::shortcuts::Shortcut) -> String {
+fn menu_label_for(kind: &Kind, key: wuyou_common::shortcuts::Shortcut) -> String {
     if kind.is_folder() && !key.is_none() { format!("{}\t{}", kind.label, key.format()) } else { kind.label.clone() }
 }
 
@@ -102,7 +102,7 @@ pub(super) struct Choices {
 
 pub(super) unsafe fn populate(new: HMENU) -> Choices {
     let new_kinds = kinds();
-    let key = atrium_common::shortcuts::get(atrium_common::shortcuts::Action::ExplorerNewFolder);
+    let key = wuyou_common::shortcuts::get(wuyou_common::shortcuts::Action::ExplorerNewFolder);
     let mut new_icons = Vec::new();
     for (i, k) in new_kinds.iter().enumerate() {
         let label = menu_label_for(k, key);
@@ -354,9 +354,9 @@ mod tests {
 
     #[test]
     fn only_folder_shows_the_active_binding() {
-        use atrium_common::shortcuts::{Action::ExplorerNewFolder, MOD_ALT, MOD_CONTROL, NONE, Shortcut};
+        use wuyou_common::shortcuts::{Action::ExplorerNewFolder, MOD_ALT, MOD_CONTROL, NONE, Shortcut};
         let mut k = Kind { label: "Folder".into(), ext: String::new(), base: String::new(), action: Action::Directory };
-        assert_eq!(menu_label_for(&k, atrium_common::shortcuts::defaults()[ExplorerNewFolder as usize]), "Folder\tCtrl+Shift+N");
+        assert_eq!(menu_label_for(&k, wuyou_common::shortcuts::defaults()[ExplorerNewFolder as usize]), "Folder\tCtrl+Shift+N");
         let key = Shortcut::new(MOD_CONTROL | MOD_ALT, 0x4A);
         assert_eq!(menu_label_for(&k, key), "Folder\tCtrl+Alt+J");
         assert_eq!(menu_label_for(&k, NONE), "Folder");

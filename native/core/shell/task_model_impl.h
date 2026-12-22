@@ -17,7 +17,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 struct TaskMeta {
     detail::TaskIconSource source;
@@ -149,4 +149,4 @@ struct TaskModel::Impl {
     bool OpenFiles(const std::wstring& key, const std::vector<std::wstring>& files) const;
 };
 
-} // namespace atrium
+} // namespace wuyou

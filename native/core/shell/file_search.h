@@ -1,4 +1,4 @@
-// The search service AtriumSearch.exe (rust/search), kept running beside Atrium (fastSearch), and its answers to the
+// The search service WuYouSearch.exe (rust/search), kept running beside WuYou (fastSearch), and its answers to the
 // start menu: it knows every file's name on the PC's own drives, so an answer takes milliseconds.
 #pragma once
 
@@ -12,7 +12,7 @@
 #include <thread>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 struct FoundFile {
     std::wstring path;
@@ -24,14 +24,14 @@ namespace file_search_detail {
 bool ParseReply(std::string_view text, std::vector<FoundFile>& found);
 } // namespace file_search_detail
 
-// Starts the service and starts it again should it end, less and less often. It ends with Atrium by itself.
+// Starts the service and starts it again should it end, less and less often. It ends with WuYou by itself.
 class SearchService {
 public:
     SearchService();
     ~SearchService();
     SearchService(const SearchService&) = delete;
     SearchService& operator=(const SearchService&) = delete;
-    void Leave() { leave_ = true; } // Atrium quits: the service sees it, writes down what it knows and ends by itself
+    void Leave() { leave_ = true; } // WuYou quits: the service sees it, writes down what it knows and ends by itself
     static bool Installed();
 
 private:
@@ -64,4 +64,4 @@ private:
     std::thread thread_;
 };
 
-} // namespace atrium
+} // namespace wuyou

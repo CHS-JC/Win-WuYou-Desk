@@ -9,7 +9,7 @@
 #include <cmath>
 #include <cstddef>
 
-namespace atrium::notification {
+namespace wuyou::notification {
 
 struct PopupLayout {
     RECT rect;
@@ -68,4 +68,4 @@ void AddExternalId(Notice& notice, uint32_t externalId);
 // For `externalId != 0`, removes that id from `existing.externalIds` and returns true only once none remain.
 bool WithdrawNotice(Notice& existing, const Notice& withdrawal);
 
-} // namespace atrium::notification
+} // namespace wuyou::notification

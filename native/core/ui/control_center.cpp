@@ -11,7 +11,7 @@
 #include <cmath>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -84,13 +84,13 @@ void ControlCenter::OpenUri(const wchar_t* uri)
     ShellLaunchAsync(std::move(req));
 }
 
-ControlCenter::ControlCenter(HINSTANCE instance) : surface_(instance, L"Atrium Control Center", true), stopEvent_(CreateEventW(nullptr, TRUE, FALSE, nullptr))
+ControlCenter::ControlCenter(HINSTANCE instance) : surface_(instance, L"WuYou Control Center", true), stopEvent_(CreateEventW(nullptr, TRUE, FALSE, nullptr))
 {
     surface_.paint = [this](Canvas& c) { Paint(c); };
     surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT& r) { return Message(m, w, l, r); };
     surface_.onDismiss = [this] { Close(); };
     wchar_t privacy[8] = {};
-    private_ = GetEnvironmentVariableW(L"ATRIUM_PRIVACY", privacy, 8) && privacy[0] == L'1';
+    private_ = GetEnvironmentVariableW(L"WUYOU_PRIVACY", privacy, 8) && privacy[0] == L'1';
     ReadRadios(false); // the brightness (WMI is slow) before the first opening
 }
 
@@ -947,4 +947,4 @@ void ControlCenter::ResetLists(Page page)
         }
 }
 
-} // namespace atrium
+} // namespace wuyou

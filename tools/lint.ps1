@@ -121,7 +121,7 @@ function Test-SubCmakeNeedsFullRun([string]$Root, [string]$MergeBase, [string[]]
         if ($p) { [void]$tracked.Add(($p.Replace('\', '/') -replace '^\./', '')) }
     }
     $testsDisallowed = 'add_compile_options|add_compile_definitions|target_compile_options|target_compile_definitions|' +
-        'target_include_directories|FetchContent|ATRIUM_GTEST_URL|gtest_force_shared_crt|BUILD_GMOCK|include\(|CMAKE_CXX_'
+        'target_include_directories|FetchContent|WUYOU_GTEST_URL|gtest_force_shared_crt|BUILD_GMOCK|include\(|CMAKE_CXX_'
     $testsAllowed = '^(?:[A-Za-z0-9_./-]+\.(?:cpp|h)\)?|(?:add_executable|target_link_libraries|gtest_discover_tests|' +
         'DISCOVERY_MODE|TEST_LIST|EXTRA_ARGS|PROPERTIES|add_custom_command|COMMAND|file\(|set_property)\b.*|\))$'
     foreach ($rel in $subCmake) {
@@ -158,7 +158,7 @@ if ($Base) {
     $realIndex = if ($prevIndex) { $prevIndex } else {
         @((Invoke-Tool 'git' @('-C', $Root, 'rev-parse', '--path-format=absolute', '--git-path', 'index')).Lines)[0].Trim()
     }
-    $tmpIndex = Join-Path ([IO.Path]::GetTempPath()) "atrium-lint-$([Guid]::NewGuid().ToString('N')).index"
+    $tmpIndex = Join-Path ([IO.Path]::GetTempPath()) "wuyou-lint-$([Guid]::NewGuid().ToString('N')).index"
     try {
         if (Test-Path $realIndex) { Copy-Item $realIndex $tmpIndex -Force }
         $env:GIT_INDEX_FILE = $tmpIndex
@@ -293,7 +293,7 @@ foreach ($rel in $files | Where-Object { $_ -match '\.xaml$' }) {
 $csLayer = 'BarSettings.cs', 'BitsTransfer.cs', 'CoreClient.cs', 'CornerProfile.cs', 'DesktopDisplay.cs', 'GameFinder.cs',
     'GameFinder.Parsers.cs', 'GlassPreview.cs', 'LocalizationValidation.cs', 'Photo.cs', 'ReleaseInfo.cs',
     'ReleaseInstaller.cs', 'ReleaseValidation.cs', 'SettingsSession.cs', 'ShellIcons.cs'
-foreach ($rel in $files | Where-Object { $_ -match '^settings/Atrium\.Settings/.*\.cs$' }) {
+foreach ($rel in $files | Where-Object { $_ -match '^settings/WuYou\.Settings/.*\.cs$' }) {
     $name = [IO.Path]::GetFileName($rel)
     if ($csLayer -notcontains $name) { continue }
     $lines = [IO.File]::ReadAllLines((Join-Path $Root $rel))
@@ -308,7 +308,7 @@ foreach ($rel in $files | Where-Object { $_ -match '^settings/Atrium\.Settings/.
         }
     }
     if ($name -eq 'LocalizationValidation.cs' -and (-not $Paths -or (Test-Glob $rel $Paths))) {
-        $tmpDll = Join-Path ([IO.Path]::GetTempPath()) "atrium-loc-$([Guid]::NewGuid().ToString('N')).dll"
+        $tmpDll = Join-Path ([IO.Path]::GetTempPath()) "wuyou-loc-$([Guid]::NewGuid().ToString('N')).dll"
         try {
             $prelude = "#nullable enable`nglobal using System;`nglobal using System.Collections.Generic;`nglobal using System.Linq;`n"
             Add-Type -TypeDefinition ($prelude + ($lines -join "`n")) -OutputAssembly $tmpDll -ErrorAction Stop
@@ -392,10 +392,10 @@ function Get-NativeCodeLines([string[]]$lines) {
 
 # Who may include whom. Root headers are either foundation (anyone) or composition (root only).
 $foundation = 'bar_edge.h', 'clock.h', 'icon_image.h', 'localization.h', 'localization_format.h', 'log.h', 'motion.h', 'notice.h', 'posted.h', 'resource.h',
-    'pinned_app.h', 'settings.h', 'stage_excluded.h', 'status.h', 'win32_path.h'
+    'memory_trim.h', 'pinned_app.h', 'screen_state.h', 'settings.h', 'stage_excluded.h', 'status.h', 'win32_path.h'
 $layers = @{ render = @(); shell = @(); ui = @('render', 'shell') }
 # Configuration macros set before the headers that read them; any other value is a constexpr.
-$configMacros = 'SECURITY_WIN32', 'WIN32_LEAN_AND_MEAN', 'NOMINMAX', 'IDI_ATRIUM'
+$configMacros = 'SECURITY_WIN32', 'WIN32_LEAN_AND_MEAN', 'NOMINMAX', 'IDI_WUYOU'
 $rawBanned = [ordered]@{
     'todo'          = @('\b(TODO|FIXME|XXX|HACK)\b', 'open an issue instead')
     'include-guard' = @('^\s*#\s*ifndef\s+\w+_H\w*\s*$', 'use #pragma once')
@@ -495,7 +495,7 @@ foreach ($rel in $native) {
             }
         }
         if ($line -match '^\s*using\s+namespace\b' -and $rel -match '\.h$') { Fail $where 'using-in-header' 'qualify names in headers' }
-        if ($line -match '^\s*#\s*ifndef\s+(\w+)') { $ppStack.Add($(if ($Matches[1] -ne 'ATRIUM_DEVELOPMENT') { $Matches[1] } else { '' })) }
+        if ($line -match '^\s*#\s*ifndef\s+(\w+)') { $ppStack.Add($(if ($Matches[1] -ne 'WUYOU_DEVELOPMENT') { $Matches[1] } else { '' })) }
         elseif ($line -match '^\s*#\s*(?:if|ifdef)\b') { $ppStack.Add('') }
         elseif ($line -match '^\s*#\s*(?:else|elif)\b') { if ($ppStack.Count) { $ppStack[$ppStack.Count - 1] = '' } }
         elseif ($line -match '^\s*#\s*endif\b') { if ($ppStack.Count) { $ppStack.RemoveAt($ppStack.Count - 1) } }
@@ -504,7 +504,7 @@ foreach ($rel in $native) {
             $isConst = $line -cmatch '^\s*#\s*define\s+[A-Z][A-Z0-9_]*\b(?!\()'
             $guarded = $ppStack.Count -gt 0 -and $ppStack[-1]
             if (-not $isConst -or (-not $guarded -and $configMacros -notcontains $macro)) {
-                Fail $where 'define' 'use constexpr (only uppercase constant macros under non-ATRIUM_DEVELOPMENT #ifndef)'
+                Fail $where 'define' 'use constexpr (only uppercase constant macros under non-WUYOU_DEVELOPMENT #ifndef)'
             }
         }
         if ($coreRel -and $line -match '^\s*#\s*include\s*([<"])([^>"]+)[>"]') {
@@ -609,9 +609,9 @@ foreach ($h in ($headerEdges.Keys | Sort-Object)) { if (-not $cycleState.Contain
 # --- One version: the native project, the settings app, manifests and resource file ----------------------------
 $versionChecks = @(
     @{ File = 'native/CMakeLists.txt'; Pattern = 'project\(\w+ VERSION (\d+\.\d+\.\d+)'; Label = '' }
-    @{ File = 'settings/Atrium.Settings/Atrium.Settings.csproj'; Pattern = '<Version>(\d+\.\d+\.\d+)</Version>'; Label = '' }
-    @{ File = 'native/core/core.manifest'; Pattern = '<assemblyIdentity type="win32" name="Atrium" version="(\d+\.\d+\.\d+)\.0"'; Label = '' }
-    @{ File = 'settings/Atrium.Settings/app.manifest'; Pattern = '<assemblyIdentity version="(\d+\.\d+\.\d+)\.0"'; Label = '' }
+    @{ File = 'settings/WuYou.Settings/WuYou.Settings.csproj'; Pattern = '<Version>(\d+\.\d+\.\d+)</Version>'; Label = '' }
+    @{ File = 'native/core/core.manifest'; Pattern = '<assemblyIdentity type="win32" name="WuYou" version="(\d+\.\d+\.\d+)\.0"'; Label = '' }
+    @{ File = 'settings/WuYou.Settings/app.manifest'; Pattern = '<assemblyIdentity version="(\d+\.\d+\.\d+)\.0"'; Label = '' }
     @{ File = 'native/core/core.rc'; Pattern = '\bFILEVERSION\s+(\d+),(\d+),(\d+),0\b'; Label = 'FILEVERSION ' }
     @{ File = 'native/core/core.rc'; Pattern = '\bPRODUCTVERSION\s+(\d+),(\d+),(\d+),0\b'; Label = 'PRODUCTVERSION ' }
     @{ File = 'native/core/core.rc'; Pattern = '"FileVersion",\s*"(\d+\.\d+\.\d+)"'; Label = 'FileVersion ' }
@@ -667,7 +667,7 @@ if ($Tidy) {
 # --- C#: the projects built with .editorconfig's style rules and the recommended analyzers as errors ----------
 if ($DotNet) {
     foreach ($project in $projects) {
-        $configs = if ($project -like '*Atrium.Settings.csproj') { @('', '-p:AtriumDevelopment=false') } else { @('') }
+        $configs = if ($project -like '*WuYou.Settings.csproj') { @('', '-p:WuYouDevelopment=false') } else { @('') }
         foreach ($cfg in $configs) {
             $buildArgs = @('build', $project, '-c', 'Release', '-nologo') + $(if ($cfg) { @($cfg) } else { @() })
             $res = Invoke-Tool 'dotnet' $buildArgs -AllowNonZero

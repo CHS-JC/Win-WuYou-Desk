@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace atrium {
+namespace wuyou {
 namespace {
 
 constexpr float kW = 384, kGap = 10, kPeek = 10, kPill = 44;
@@ -478,7 +478,7 @@ void Notifications::PaintCardLayer(View& v, Canvas& c, const std::vector<const N
         const bool full = !f.stack || v.cards[shown[i]->id].content > 0.01f;
         const size_t hitsBefore = v.hits.size();
         PaintCard(c, *shown[i], r, int(i), v, full, f.alphas[i] * v.cards[shown[i]->id].content, f.hideBody);
-        if (&v == &popup_ && full && (!f.stack || int(i) == v.front) && shown[i]->source == L"atrium-update" && !leaving_.contains(shown[i]->id))
+        if (&v == &popup_ && full && (!f.stack || int(i) == v.front) && shown[i]->source == L"wuyou-update" && !leaving_.contains(shown[i]->id))
             paintedUpdateId = shown[i]->id;
         if (!f.stack)
             v.hits.push_back({r, L"card:" + std::to_wstring(i)});
@@ -552,4 +552,4 @@ void Notifications::Paint(Mode mode, Canvas& c)
     SyncToastRegion(v.surface->Hwnd(), v.regionTop, v.regionBottom, rr, regionTop, f.fromTop && !(f.dockTop && f.moving), f.bottom, c.scale);
 }
 
-} // namespace atrium
+} // namespace wuyou

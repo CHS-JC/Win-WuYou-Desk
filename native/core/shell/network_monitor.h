@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 constexpr size_t kNetworkPoints = 60; // a minute of history, one point a second
 
@@ -61,4 +61,4 @@ private:
     std::unordered_map<uint64_t, Traffic> last_; // every usable interface's counters at that reading
 };
 
-} // namespace atrium
+} // namespace wuyou

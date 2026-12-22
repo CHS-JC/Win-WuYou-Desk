@@ -16,13 +16,13 @@
 #include <thread>
 #include <vector>
 
-using namespace atrium;
+using namespace wuyou;
 
 namespace {
 
 std::wstring UniquePipe(const wchar_t* tag, uint64_t suffix)
 {
-    return L"\\\\.\\pipe\\Atrium.DesktopAgent.Test." + std::wstring(tag) + L"." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(suffix);
+    return L"\\\\.\\pipe\\WuYou.DesktopAgent.Test." + std::wstring(tag) + L"." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(suffix);
 }
 
 template<class Pred> bool WaitUntil(Pred&& pred, DWORD timeoutMs = 3000)
@@ -188,8 +188,8 @@ TEST(DesktopAgentTest, PipeNames)
 {
     const std::wstring cmd = DesktopAgentCommandPipeName(1, 4242, 7);
     const std::wstring evt = DesktopAgentEventPipeName(1, 4242, 7);
-    EXPECT_EQ(cmd, L"\\\\.\\pipe\\Atrium.DesktopAgent.Cmd.1.4242.7") << "command pipe name format";
-    EXPECT_EQ(evt, L"\\\\.\\pipe\\Atrium.DesktopAgent.Evt.1.4242.7") << "event pipe name format";
+    EXPECT_EQ(cmd, L"\\\\.\\pipe\\WuYou.DesktopAgent.Cmd.1.4242.7") << "command pipe name format";
+    EXPECT_EQ(evt, L"\\\\.\\pipe\\WuYou.DesktopAgent.Evt.1.4242.7") << "event pipe name format";
 }
 
 TEST(DesktopAgentTest, CommandSerialization)
@@ -604,7 +604,7 @@ TEST(DesktopAgentTest, OpTrackerNoReplaySyncBarsAndAckState)
     TrayAgentResetGuard resetGuard(&model);
     TrayIcon uncertainIcon;
     uncertainIcon.hostKey = L"test:uncertain";
-    uncertainIcon.tip = L"AtriumTestShouldNotFallback";
+    uncertainIcon.tip = L"WuYouTestShouldNotFallback";
     const DWORD beforeSynth = TrayModel::LastSyntheticInput();
     model.Click(uncertainIcon, false, RECT{0, 0, 20, 20});
     EXPECT_TRUE(uncertainCount.load() == 1 && TrayModel::LastSyntheticInput() == beforeSynth)
@@ -855,7 +855,7 @@ TEST(DesktopAgentTest, TrayModelSendHostedNoUntrustedRelay)
         return DefWindowProcW(hwnd, msg, wp, lp);
     };
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"AtriumTestNoRelayTarget";
+    wc.lpszClassName = L"WuYouTestNoRelayTarget";
     WindowClassGuard classGuard;
     classGuard.className = wc.lpszClassName;
     classGuard.instance = wc.hInstance;

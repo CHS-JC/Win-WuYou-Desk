@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -226,7 +226,7 @@ bool WidgetsAlreadyOrdered(const std::vector<StackWindow>& windows, const Widget
         if (plan.aboveDesktop.empty()) {
             // Only topmost windows sit above the desktop host; widgets must be below them all.
             for (size_t i = maxWidgetIdx; i-- > 0;)
-                if (!windows[i].widget && !windows[i].sentinel && windows[i].cls != L"AtriumWidgetsLayerHelper" && !windows[i].topmost)
+                if (!windows[i].widget && !windows[i].sentinel && windows[i].cls != L"WuYouWidgetsLayerHelper" && !windows[i].topmost)
                     return false;
             return true;
         }
@@ -240,7 +240,7 @@ bool WidgetsAlreadyOrdered(const std::vector<StackWindow>& windows, const Widget
     if (lowestOverallIdx < windows.size())
         return minWidgetIdx > lowestOverallIdx;
     return std::ranges::none_of(windows.begin() + ptrdiff_t(maxWidgetIdx + 1), windows.end(), [&](const StackWindow& w) {
-        return w.visible && !w.cloaked && !w.widget && !w.sentinel && w.cls != L"AtriumWidgetsLayerHelper";
+        return w.visible && !w.cloaked && !w.widget && !w.sentinel && w.cls != L"WuYouWidgetsLayerHelper";
     });
 }
 
@@ -290,7 +290,7 @@ WidgetStackPlan ComputeWidgetStackPlan(const std::vector<StackWindow>& windows, 
     // whichever windows count as apps (#145, a window minimized or restoring).
     for (size_t i = desktopIdx < windows.size() ? desktopIdx : 0; i-- > 0;) {
         const StackWindow& w = windows[i];
-        if (w.widget || w.sentinel || w.cls == L"AtriumWidgetsLayerHelper")
+        if (w.widget || w.sentinel || w.cls == L"WuYouWidgetsLayerHelper")
             continue;
         if (w.topmost) // the topmost band begins: nothing non-topmost above
             break;
@@ -386,4 +386,4 @@ void ApplyWidgetZOrder(const std::vector<HWND>& widgetHwnds, const WidgetStackPl
         *restoredVisibility = restored;
 }
 
-} // namespace atrium
+} // namespace wuyou

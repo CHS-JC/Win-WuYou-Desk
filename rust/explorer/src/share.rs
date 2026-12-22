@@ -10,7 +10,7 @@ use windows_sys::Win32::{
     Foundation::HWND,
     UI::{Shell::ShellExecuteW, WindowsAndMessaging::{CreatePopupMenu, HMENU, SW_SHOWNORMAL}},
 };
-use atrium_common::{reg, t, tf};
+use wuyou_common::{reg, t, tf};
 use crate::{menu, sh, w, warn};
 
 pub const MENU_SHARE_BASE: u32 = 0x9100;

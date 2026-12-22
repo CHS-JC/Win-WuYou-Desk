@@ -37,7 +37,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -776,4 +776,4 @@ void MediaSessionWatcher::SetCardVisible(bool visible) { impl_->SetCardVisible(v
 void MediaSessionWatcher::Command(MediaCommand command, int64_t positionUs) { impl_->Enqueue({QueuedAction::Kind::Command, command, positionUs, 0}); }
 void MediaSessionWatcher::CycleSession(int delta) { impl_->Enqueue({QueuedAction::Kind::Cycle, MediaCommand::NextSession, 0, delta}); }
 
-} // namespace atrium
+} // namespace wuyou

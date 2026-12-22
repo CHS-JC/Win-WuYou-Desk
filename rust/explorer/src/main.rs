@@ -1,14 +1,14 @@
-//! AtriumFiles.exe [path] [/select,file] [--new-window] [--bin]: the file manager.
+//! WuYouFiles.exe [path] [/select,file] [--new-window] [--bin]: the file manager.
 //!
 //! One native window: a virtual list (only the rows on screen are asked for text and icons), tabs, IFileOperation for
 //! copying and deleting (Recycle Bin, undo), the real shell context menu, OLE drag and drop, ZIP and 7z as folders.
 //! It is an ordinary program: it does not replace Windows' Explorer, registers nothing and writes only to
-//! %LOCALAPPDATA%\Atrium\files. Folders come to it because Atrium starts it (Win+E, the bar, stacks, search).
+//! %LOCALAPPDATA%\WuYou\files. Folders come to it because WuYou starts it (Win+E, the bar, stacks, search).
 //!
 //! It began as WinRust's rust-explorer (see NOTICE.md).
 #![windows_subsystem = "windows"]
 use std::{cell::RefCell, env, fs, os::windows::fs::MetadataExt, path::{Path, PathBuf}, ptr, sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed}};
-use atrium_common::{t, tf, THIS_PC, is_this_pc_address};
+use wuyou_common::{t, tf, THIS_PC, is_this_pc_address};
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::{ClientToScreen, GetStockObject, InvalidateRect, ScreenToClient}, System::LibraryLoader::GetModuleHandleW, UI::{Controls::*, HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::{GetCapture, GetFocus, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture, SetFocus}, Shell::*, WindowsAndMessaging::*}};
 
 mod handlers;
@@ -207,7 +207,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             if (wp & 0xffff) != WA_INACTIVE as usize { ui::nav_refresh_pins(); } else { ui::dismiss_tip(); }
         }
         // Windows switched between its light and its dark app theme, or its message font changed
-        let theme_changed = (m == WM_THEMECHANGED || (m == WM_SETTINGCHANGE && wp == 0)) && atrium_common::style::refresh_windows_look();
+        let theme_changed = (m == WM_THEMECHANGED || (m == WM_SETTINGCHANGE && wp == 0)) && wuyou_common::style::refresh_windows_look();
         if theme_changed || (m == WM_SETTINGCHANGE && wp == SPI_SETNONCLIENTMETRICS as usize) {
             ui::restyle(h);
             return 0;
@@ -248,11 +248,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             WM_SIZE => {
                 let (cw, ch) = ((lp & 0xFFFF) as i32, ((lp >> 16) & 0xFFFF) as i32);
                 static WAS_MINIMIZED: AtomicBool = AtomicBool::new(false);
-                ui::layout_children(cw, ch);
-                InvalidateRect(h, ptr::null(), 0);
+                // Minimized: nothing to lay out or draw. The window goes down, and comes back, as it was.
                 if wp == SIZE_MINIMIZED as usize {
                     WAS_MINIMIZED.store(true, Relaxed);
-                } else if WAS_MINIMIZED.swap(false, Relaxed) && ST.with_borrow(|st| !st.dir.as_os_str().is_empty()) {
+                    return 0;
+                }
+                ui::layout_children(cw, ch);
+                InvalidateRect(h, ptr::null(), 0);
+                if WAS_MINIMIZED.swap(false, Relaxed) && ST.with_borrow(|st| !st.dir.as_os_str().is_empty()) {
                     let dir = cur_dir();
                     maybe_auto_calc_folder_sizes(h, &dir);
                 }
@@ -268,7 +271,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                     let same = |a: &str, b: &str| a.trim_end_matches('\\').eq_ignore_ascii_case(b.trim_end_matches('\\'));
                     if ui::searching() || !same(&cur_dir().to_string_lossy(), s.trim_end_matches('\0')) { return 0; }
                     if IsIconic(h) != 0 { ShowWindow(h, SW_RESTORE); }
-                    atrium_common::fg::force(h);
+                    wuyou_common::fg::force(h);
                     return 1;
                 }
                 if c.dwData == TAB_MOVE_MAGIC {
@@ -291,7 +294,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 ui::clear_remote_tab_drag(h);
                 tab_insert(h, slot, dir, true);
                 if IsIconic(h) != 0 { ShowWindow(h, SW_RESTORE); }
-                atrium_common::fg::force(h);
+                wuyou_common::fg::force(h);
                 0
             }
             WM_TAB => {
@@ -301,7 +304,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                     load(h, dir);
                     if let Some(n) = name { select_row(&n); }
                     if IsIconic(h) != 0 { ShowWindow(h, SW_RESTORE); }
-                    atrium_common::fg::force(h); // a plain SetForegroundWindow is refused when the asking app is not in front (#272)
+                    wuyou_common::fg::force(h); // a plain SetForegroundWindow is refused when the asking app is not in front (#272)
                 }
                 0
             }
@@ -340,7 +343,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 else if let Some(undo) = done.undo { record(undo); }
                 reload(h);
                 ui::status_dirty(h);
-                if let Some(e) = done.err { MessageBoxW(h, w(&e).as_ptr(), w("Atrium").as_ptr(), MB_ICONWARNING); }
+                if let Some(e) = done.err { MessageBoxW(h, w(&e).as_ptr(), w("WuYou").as_ptr(), MB_ICONWARNING); }
                 if let Some(seq) = done.cut { actions::cut_arrived(seq); }
                 actions::drain_queued(h); // a paste that waited for this job
                 0
@@ -454,12 +457,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 SetFocus(list);
                 0
             }
-            atrium_common::touch::WM_GESTURENOTIFY => {
-                atrium_common::touch::allow_vertical_pan(h);
+            wuyou_common::touch::WM_GESTURENOTIFY => {
+                wuyou_common::touch::allow_vertical_pan(h);
                 DefWindowProcW(h, m, wp, lp)
             }
-            atrium_common::touch::WM_GESTURE => {
-                if let Some(steps) = atrium_common::touch::vertical_pan_steps(h, lp, 24) {
+            wuyou_common::touch::WM_GESTURE => {
+                if let Some(steps) = wuyou_common::touch::vertical_pan_steps(h, lp, 24) {
                     if steps != 0 {
                         let list = ST.with_borrow(|st| st.list);
                         if !list.is_null() {
@@ -591,7 +594,7 @@ fn main() {
         InitCommonControlsEx(&INITCOMMONCONTROLSEX { dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32, dwICC: ICC_LISTVIEW_CLASSES });
         if bin { sh::init(); return recycle::run(); } // OLE: for dragging out
         let inst = GetModuleHandleW(ptr::null());
-        let cls = w("AtriumFiles");
+        let cls = w("WuYouFiles");
         let bg = windows_sys::Win32::Graphics::Gdi::CreateSolidBrush(ui::pal().bg);
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(ui::proc), hInstance: inst, lpszClassName: w("RxChrome").as_ptr(), hCursor: LoadCursorW(0 as _, IDC_ARROW), ..std::mem::zeroed() });
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(ui::nav_proc), hInstance: inst, lpszClassName: w("RxNav").as_ptr(), hCursor: LoadCursorW(0 as _, IDC_ARROW), ..std::mem::zeroed() });
@@ -603,7 +606,7 @@ fn main() {
                 SORT_ASC.store(a, Relaxed);
             }
             // where it was last closed, maximized again if it was (#71); a first start gets the default size
-            let p = atrium_common::place::centered(ui::sc(1000), ui::sc(660));
+            let p = wuyou_common::place::centered(ui::sc(1000), ui::sc(660));
             let win = CreateWindowExW(0, cls.as_ptr(), ptr::null(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, p.x, p.y, p.w, p.h, 0 as _, 0 as _, inst, ptr::null());
             match saved_place() {
                 // the same API that saved it: rcNormalPosition is in work-area coordinates, which CreateWindow does not use
@@ -617,7 +620,7 @@ fn main() {
                 None => { ShowWindow(win, SW_SHOWNORMAL); }
             }
             // a folder opened from another app came up behind the window in front: Windows refused it the foreground (#272)
-            if IsIconic(win) == 0 && GetForegroundWindow() != win { atrium_common::fg::force(win); }
+            if IsIconic(win) == 0 && GetForegroundWindow() != win { wuyou_common::fg::force(win); }
             win
         };
         let mut msg = std::mem::zeroed();
@@ -629,9 +632,9 @@ fn main() {
             if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)
                 && !browser.is_null() && GetAncestor(msg.hwnd, GA_ROOT) == browser && IsWindowEnabled(browser) != 0
             {
-                let mods = atrium_common::shortcuts::current_mods();
+                let mods = wuyou_common::shortcuts::current_mods();
                 if handlers::allow_close_tab_globally(msg.hwnd == list, mods)
-                    && atrium_common::shortcuts::get(atrium_common::shortcuts::Action::ExplorerCloseTab).matches(mods, msg.wParam as u32)
+                    && wuyou_common::shortcuts::get(wuyou_common::shortcuts::Action::ExplorerCloseTab).matches(mods, msg.wParam as u32)
                 {
                     if msg.lParam & (1 << 30) == 0 { tab_close(browser); }
                     continue;
@@ -641,9 +644,9 @@ fn main() {
             if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN)
                 && !browser.is_null() && GetAncestor(msg.hwnd, GA_ROOT) == browser
             {
-                let mods = atrium_common::shortcuts::current_mods();
+                let mods = wuyou_common::shortcuts::current_mods();
                 let vk = msg.wParam as u32;
-                if atrium_common::shortcuts::get(atrium_common::shortcuts::Action::ExplorerFullscreen).matches(mods, vk)
+                if wuyou_common::shortcuts::get(wuyou_common::shortcuts::Action::ExplorerFullscreen).matches(mods, vk)
                     && handlers::allow_fullscreen_key(focus_is_text_input(browser), mods, vk)
                 {
                     if msg.lParam & (1 << 30) == 0 {
@@ -671,9 +674,9 @@ fn main() {
                 }
             }
             if msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN {
-                let mods = atrium_common::shortcuts::current_mods();
-                let is_undo = atrium_common::shortcuts::get(atrium_common::shortcuts::Action::ExplorerUndo).matches(mods, msg.wParam as u32);
-                let is_redo = atrium_common::shortcuts::get(atrium_common::shortcuts::Action::ExplorerRedo).matches(mods, msg.wParam as u32);
+                let mods = wuyou_common::shortcuts::current_mods();
+                let is_undo = wuyou_common::shortcuts::get(wuyou_common::shortcuts::Action::ExplorerUndo).matches(mods, msg.wParam as u32);
+                let is_redo = wuyou_common::shortcuts::get(wuyou_common::shortcuts::Action::ExplorerRedo).matches(mods, msg.wParam as u32);
                 if is_undo || is_redo {
                     let root = GetAncestor(msg.hwnd, GA_ROOT);
                     let target = if !browser.is_null() { browser } else { ptr::null_mut() };
@@ -691,23 +694,23 @@ fn main() {
             if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) && msg.wParam == 0x79 /* VK_F10 */
                 && msg.lParam & (1 << 30) == 0
             {
-                let mods = atrium_common::shortcuts::current_mods();
-                let shift_f10_free = !atrium_common::shortcuts::ALL.iter().any(|&a| {
-                    atrium_common::shortcuts::get(a).matches(atrium_common::shortcuts::MOD_SHIFT, 0x79)
+                let mods = wuyou_common::shortcuts::current_mods();
+                let shift_f10_free = !wuyou_common::shortcuts::ALL.iter().any(|&a| {
+                    wuyou_common::shortcuts::get(a).matches(wuyou_common::shortcuts::MOD_SHIFT, 0x79)
                 });
                 let root = GetAncestor(msg.hwnd, GA_ROOT);
-                if mods == atrium_common::shortcuts::MOD_SHIFT && shift_f10_free && (msg.hwnd == list || msg.hwnd == root) {
+                if mods == wuyou_common::shortcuts::MOD_SHIFT && shift_f10_free && (msg.hwnd == list || msg.hwnd == root) {
                     keyboard_menu(root, list);
                     continue;
                 }
             }
             if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) && msg.hwnd == list {
-                let mods = atrium_common::shortcuts::current_mods();
+                let mods = wuyou_common::shortcuts::current_mods();
                 if handlers::handle_list_key(GetAncestor(msg.hwnd, GA_ROOT), msg.wParam as u32, mods) {
                     continue;
                 }
                 if msg.message == WM_SYSKEYDOWN && msg.wParam == 0x26 {
-                    use atrium_common::shortcuts::{ALL, get, Action, MOD_ALT};
+                    use wuyou_common::shortcuts::{ALL, get, Action, MOD_ALT};
                     let alt_up_free = !ALL.iter().any(|&a| get(a).matches(MOD_ALT, 0x26));
                     if !get(Action::ExplorerParent).is_none() && mods == MOD_ALT && alt_up_free {
                         PostMessageW(GetAncestor(msg.hwnd, GA_ROOT), WM_NAV, 4, 0);
@@ -716,7 +719,7 @@ fn main() {
                 }
             } else if msg.message == WM_SYSKEYDOWN {
                 // Alt+Left / Right / Up / Enter / D arrive as WM_SYSKEYDOWN at the list, which never reports them: handle them here
-                use atrium_common::shortcuts::{ALL, current_mods, get, Action, MOD_ALT};
+                use wuyou_common::shortcuts::{ALL, current_mods, get, Action, MOD_ALT};
                 let (vk, mods) = (msg.wParam as u32, current_mods());
                 let alt_d_free = !ALL.iter().any(|&a| get(a).matches(MOD_ALT, 0x44));
                 let alt_up_free = !ALL.iter().any(|&a| get(a).matches(MOD_ALT, 0x26));

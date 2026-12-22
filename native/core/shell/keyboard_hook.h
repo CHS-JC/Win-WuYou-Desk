@@ -1,4 +1,4 @@
-// One low-level keyboard hook for the whole of Atrium, on a thread of its own:
+// One low-level keyboard hook for the whole of WuYou, on a thread of its own:
 // the UI thread never waits for a key, and the Windows key and the input method
 // watcher share this hook instead of each installing one. Windows silently
 // drops a hook that once answered too late, so it is set again now and then,
@@ -16,11 +16,11 @@
 #include <thread>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
-// The keys Atrium itself sends on (a replayed Win or Space); handlers let them
+// The keys WuYou itself sends on (a replayed Win or Space); handlers let them
 // through, and the input method watcher recognizes its own Win+Space replay.
-constexpr ULONG_PTR kAtriumSyntheticKey = 0x41545257; // "ATRW"
+constexpr ULONG_PTR kWuYouSyntheticKey = 0x41545257; // "ATRW"
 
 class KeyboardHook {
 public:
@@ -29,6 +29,8 @@ public:
     using Handler = bool (*)(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo);
 
     static KeyboardHook& Instance();
+    // For tests/desktop-lab (--debug-capturable): keys made by a program count as pressed by hand from now on.
+    static void TakeInjectedKeys();
 
     // The hook runs while at least one handler is registered. The token is for Remove.
     int Add(Handler handler, void* context);
@@ -92,4 +94,4 @@ private:
     std::atomic<bool> stop_{false};
 };
 
-} // namespace atrium
+} // namespace wuyou

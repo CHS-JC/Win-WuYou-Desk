@@ -14,7 +14,7 @@
 #include <optional>
 #include <unordered_map>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -23,7 +23,7 @@ constexpr USAGE kDigitizerPage = 0x0D, kTouchPad = 0x05, kTipSwitch = 0x42, kCon
 constexpr USAGE kDesktopPage = 0x01, kX = 0x30, kY = 0x31;
 constexpr UINT_PTR kIdleTimer = 1;
 constexpr UINT kIdleMs = 50;
-constexpr wchar_t kClass[] = L"AtriumTouchpad";
+constexpr wchar_t kClass[] = L"WuYouTouchpad";
 
 // mm a coordinate's physical range spans (its units a length: cm or inches, times ten to its exponent); 0 unknown.
 float SpanMm(const HIDP_VALUE_CAPS& c)
@@ -416,7 +416,7 @@ void TakeWindowsSwipes(bool take)
     // Swipes): 0 nothing, else its own actions. What they were is kept in WuYou's key, a value that was not
     // there as kMissing.
     constexpr wchar_t kPadKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\PrecisionTouchPad";
-    constexpr wchar_t kKeptKey[] = L"Software\\Atrium\\TouchpadSwipes";
+    constexpr wchar_t kKeptKey[] = L"Software\\WuYou\\TouchpadSwipes";
     constexpr const wchar_t* kValues[] = {L"ThreeFingerSlideEnabled", L"FourFingerSlideEnabled"};
     constexpr DWORD kMissing = 0xFFFFFFFF;
     static std::mutex mutex;
@@ -447,4 +447,4 @@ void TakeWindowsSwipes(bool take)
     SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>(L"PrecisionTouchPad"), SMTO_ABORTIFHUNG, 200, nullptr);
 }
 
-} // namespace atrium
+} // namespace wuyou

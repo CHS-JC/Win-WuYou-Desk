@@ -1,4 +1,4 @@
-//! What Atrium's Rust programs share: where their files are, the interface language, colours, keys, small Win32 helpers.
+//! What WuYou's Rust programs share: where their files are, the interface language, colours, keys, small Win32 helpers.
 //! Most of it began as WinRust's `common` crate (see NOTICE.md); everything of it that installs, writes the registry or
 //! changes Windows' settings was left out.
 use std::{path::PathBuf, sync::OnceLock};
@@ -15,19 +15,19 @@ pub mod style;
 pub mod touch;
 pub mod window_list;
 
-/// Atrium's own data folder, %LOCALAPPDATA%\Atrium. Everything these programs keep is in it, so deleting it (what
+/// WuYou's own data folder, %LOCALAPPDATA%\WuYou. Everything these programs keep is in it, so deleting it (what
 /// Uninstall.ps1 does) leaves nothing behind.
-pub fn atrium_dir() -> PathBuf {
+pub fn wuyou_dir() -> PathBuf {
     // tests and trials can use a folder of their own
-    if let Some(d) = std::env::var_os("ATRIUM_DATA_DIR") {
+    if let Some(d) = std::env::var_os("WUYOU_DATA_DIR") {
         return PathBuf::from(d);
     }
-    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Atrium")
+    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("WuYou")
 }
 
-/// The file manager's settings: %LOCALAPPDATA%\Atrium\files\`name`.
+/// The file manager's settings: %LOCALAPPDATA%\WuYou\files\`name`.
 pub fn files_dir() -> PathBuf {
-    atrium_dir().join("files")
+    wuyou_dir().join("files")
 }
 
 pub const THIS_PC: &str = "shell:MyComputerFolder";
@@ -80,12 +80,12 @@ impl Lang {
     }
 }
 
-/// The interface language: Atrium's `language` setting, else Windows' display language. Read once, at the first text.
+/// The interface language: WuYou's `language` setting, else Windows' display language. Read once, at the first text.
 /// In code that has unit tests use `lang!()` instead: it is always Russian under `cargo test`.
 pub fn lang() -> Lang {
     static LANG: OnceLock<Lang> = OnceLock::new();
     *LANG.get_or_init(|| {
-        let set = std::fs::read_to_string(atrium_dir().join("settings.json")).ok().and_then(|s| json::text(&s, "language"));
+        let set = std::fs::read_to_string(wuyou_dir().join("settings.json")).ok().and_then(|s| json::text(&s, "language"));
         match set.as_deref() {
             None | Some("" | "auto") => lang_of_langid(unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() }),
             Some(code) => Lang::parse(code),

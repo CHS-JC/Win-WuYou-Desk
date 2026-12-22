@@ -12,17 +12,17 @@
 
 namespace {
 
-using atrium::GlassParams;
-using atrium::GlassRenderer;
-using atrium::Gpu;
-using atrium::render_test::BgraImage;
-using atrium::render_test::BgraPixel;
-using atrium::render_test::MakeBgraTexture;
-using atrium::render_test::MakeCheckerBgraTexture;
-using atrium::render_test::MakeSolidBgraTexture;
-using atrium::render_test::MakeStepEdgeBgraTexture;
-using atrium::render_test::PollGlassReadback;
-using atrium::render_test::ReadbackBgra;
+using wuyou::GlassParams;
+using wuyou::GlassRenderer;
+using wuyou::Gpu;
+using wuyou::render_test::BgraImage;
+using wuyou::render_test::BgraPixel;
+using wuyou::render_test::MakeBgraTexture;
+using wuyou::render_test::MakeCheckerBgraTexture;
+using wuyou::render_test::MakeSolidBgraTexture;
+using wuyou::render_test::MakeStepEdgeBgraTexture;
+using wuyou::render_test::PollGlassReadback;
+using wuyou::render_test::ReadbackBgra;
 
 constexpr int kDefaultW = 256;
 constexpr int kDefaultH = 96;
@@ -333,7 +333,7 @@ TEST(GlassRenderTest, MeltedPartsAndCapsulesAndWaves)
     areaParams.shapeT = 12.0f;
     areaParams.shapeR = 244.0f;
     areaParams.shapeB = 84.0f;
-    areaParams.fromArea = atrium::EdgeFrame{atrium::BarEdge::Left, RECT{0, 0, kDefaultH, kDefaultW}}.FromAreaMatrix();
+    areaParams.fromArea = wuyou::EdgeFrame{wuyou::BarEdge::Left, RECT{0, 0, kDefaultH, kDefaultW}}.FromAreaMatrix();
     const BgraImage leftEdge = RenderOffscreen(gpu, leftGlass, bg.get(), 64, 64, areaParams);
     EXPECT_TRUE(leftEdge.AllPremultipliedValid());
     EXPECT_EQ(leftEdge.At(48, 128).a, 255);
@@ -448,7 +448,7 @@ TEST(GlassRenderTest, CompareRingBufferCoalescesBurst)
         EXPECT_TRUE(glass.Present(params, {}));
     }
 
-    std::optional<atrium::Readback> latest;
+    std::optional<wuyou::Readback> latest;
     for (int i = 0; i < 4; ++i) {
         if (const auto rb = PollGlassReadback(gpu, glass))
             latest = *rb;

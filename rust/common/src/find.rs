@@ -1,4 +1,4 @@
-//! Client of the search service (AtriumSearch.exe): one named pipe per user session, UTF-8 text both ways.
+//! Client of the search service (WuYouSearch.exe): one named pipe per user session, UTF-8 text both ways.
 //!
 //! Request: the typed words on the first line, then any of `limit N`, `in C:\folder`, `only files`, `only folders`, one per
 //! line. Reply: one line per hit, `D` or `F` and the path, best first; the last line is `# total files state`.
@@ -34,7 +34,7 @@ pub enum Only { #[default] All, Files, Folders }
 pub fn pipe_name() -> String {
     let mut session = 0;
     unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) };
-    format!(r"\\.\pipe\atrium-search-{session}")
+    format!(r"\\.\pipe\wuyou-search-{session}")
 }
 
 /// The user this process runs as: the bytes that hold the SID.

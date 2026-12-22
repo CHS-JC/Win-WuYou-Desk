@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 class FolderStackPopup {
 public:
@@ -78,4 +78,4 @@ private:
     std::map<int, motion::Follow> hoverAnim_;
 };
 
-} // namespace atrium
+} // namespace wuyou

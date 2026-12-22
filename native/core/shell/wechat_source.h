@@ -1,4 +1,4 @@
-// WeChat (Weixin) messages as Atrium cards. WeChat does not publish Windows
+// WeChat (Weixin) messages as WuYou cards. WeChat does not publish Windows
 // notifications, but its main window's chat list is readable through UI
 // Automation, read only: each row (mmui::ChatSessionCell) names the chat, the
 // unread count "[N条]", the newest message's summary and whether the chat is
@@ -34,7 +34,7 @@ struct IUIAutomation;
 struct IUIAutomationCacheRequest;
 struct IUIAutomationCondition;
 
-namespace atrium {
+namespace wuyou {
 
 struct WeChatRow {
     std::wstring chat;    // the chat's name
@@ -201,4 +201,4 @@ private:
     std::thread thread_;
 };
 
-} // namespace atrium
+} // namespace wuyou

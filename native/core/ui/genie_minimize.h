@@ -31,7 +31,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 // Ref-counted DWM transition-disable lease so nested holds/flights preserve the prior DWM state.
 class GenieTransitionLeases {
@@ -227,6 +227,9 @@ private:
         uint32_t pressGen = 0; // zoneGen at the last press
         POINT pressAt{};       // where the last press was
         HANDLE released = nullptr;
+        ButtonGate() = default;
+        ButtonGate(const ButtonGate&) = delete;
+        ButtonGate& operator=(const ButtonGate&) = delete;
         ~ButtonGate()
         {
             if (released)
@@ -268,6 +271,8 @@ private:
         bool framed = false;
         bool gated = false;     // over its window, unbent, until it goes down (its minimize button's release, the bar's click)
         bool confirmed = false; // ... and the window went down (else it is dropped: the app did not minimize)
+        double goingAtMs = 0.0; // ... Windows said that it goes down (Minimizing)
+        double goneAtMs = 0.0;  // ... and it was first seen off the screen (SettleCovered)
         double clearAtMs = 0.0; // a restore's picture stays at least until then (a bar going from under it)
         std::optional<GenieDirection> dock; // SetDock, at launch
         // A restore: when its window was told to come up, and whether it has been seen drawn since (a
@@ -281,6 +286,19 @@ private:
     static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
     void EnsureOverlayWindow();
     void DestroyOverlayWindow();
+    bool OnMessage(UINT m, WPARAM w, LPARAM l);
+    bool OnTimer(UINT_PTR id);
+    void DownByKey(HWND window, bool all);
+    void TakeSmaller(WindowSnapshots::Result& r);
+    void TakePicture(WindowSnapshots::Result& r); // WM_GENIE_PICTURE: kept, and whatever waited for it goes on
+    void NoteFront(const wchar_t* why) const;
+    HWND FrontWindow();
+    void SetFront(HWND root, ULONGLONG now);
+    void ForgetGone(HWND front);
+    void WatchButtons(HWND root, PictureMeta& meta, bool settled, ULONGLONG now);
+    void FreshPicture(HWND root, PictureMeta& meta, bool fits, ULONGLONG freshMs, bool nearButtons, ULONGLONG now);
+    void DownUnderPicture(HWND window);
+    void DownUnheld(HWND window);
     void Watch();                                              // kWatchTimer: the window in front, its picture, its animations
     void Release(HWND window, bool restoreTransitions = true); // its own animations back (unless another owner took it)
     void Hold(HWND window);                                    // its own animations off
@@ -303,6 +321,11 @@ private:
     std::vector<std::function<void()>> DrainHardwareFlights();
     void PublishHardwareFlights();
     void TickHardwareFlights(double nowMs);
+    void LookAtRestored(const std::vector<GenieFlightFrame>& frames, double nowMs);
+    void SettleCovered(double nowMs);
+    void NewPhase(HardwareFlight& hf, GenieFlightPhase phase, double nowMs, std::vector<uint64_t>& landed);
+    void NoteAsked(const std::vector<uint64_t>& landed, double nowMs);
+    bool DropLanded(const std::vector<GenieFlightFrame>& frames);
     void OnHardwareFramePresented(uint64_t flightId, uint64_t epoch, bool pourFinished);
     void OnHardwareDeviceLost(uint64_t epoch);
     void CancelHardwareFlights();
@@ -359,7 +382,8 @@ private:
     std::atomic<HWND> keyWindow_{nullptr};  // Win+Down on it is the genie's (OnKey); the hook thread reads it
     bool keyKept_ = false;                  // the arrow is down, kept from Windows; the hook thread's
     int keyToken_ = 0;
-    HWND seen_ = nullptr;                   // the window last seen in front, whichever (Watch's note on it)
+    HWND seen_ = nullptr;                   // the window last seen in front, whichever (NoteFront)
+    bool newSeen_ = false;                  // ... since the last watch
     ULONGLONG frontSince_ = 0;
     WindowPictureCache pictureCache_;
     std::unordered_map<HWND, PictureMeta> pictureMeta_;
@@ -401,4 +425,4 @@ private:
     UINT watchMs_ = 0;          // the watch timer's interval now: quicker with the pointer near the buttons
 };
 
-} // namespace atrium
+} // namespace wuyou

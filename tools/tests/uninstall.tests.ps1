@@ -4,7 +4,7 @@ $project = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $sourceUninstall = Join-Path $project 'tools\Uninstall.ps1'
 $ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$fixtureRoot = Join-Path ([IO.Path]::GetFullPath([IO.Path]::GetTempPath())) ('Atrium-uninstall-tests-' + [Guid]::NewGuid().ToString('N'))
+$fixtureRoot = Join-Path ([IO.Path]::GetFullPath([IO.Path]::GetTempPath())) ('WuYou-uninstall-tests-' + [Guid]::NewGuid().ToString('N'))
 $stubSourcePath = Join-Path $fixtureRoot 'UninstallStub.cs'
 $stubExe = Join-Path $fixtureRoot 'stub.exe'
 
@@ -12,16 +12,16 @@ function Write-TestManifest([string]$Dir, [string]$Version = '2.8.0') { Write-Sh
 function Populate-Install([string]$Dir, [hashtable]$Mode, [switch]$IncludeLegacyFiles) {
     $sDir = Join-Path $Dir 'Settings'; $lDir = Join-Path $Dir 'locales'
     New-Item -ItemType Directory -Path $sDir, $lDir -Force | Out-Null
-    Copy-Item -LiteralPath $stubExe -Destination (Join-Path $Dir 'Atrium.exe') -Force
-    Copy-Item -LiteralPath $stubExe -Destination (Join-Path $sDir 'Atrium.Settings.exe') -Force
+    Copy-Item -LiteralPath $stubExe -Destination (Join-Path $Dir 'WuYou.exe') -Force
+    Copy-Item -LiteralPath $stubExe -Destination (Join-Path $sDir 'WuYou.Settings.exe') -Force
     Copy-Item -LiteralPath $sourceUninstall -Destination (Join-Path $Dir 'Uninstall.ps1') -Force
     [void](Write-Utf8Bytes (Join-Path $Dir 'LICENSE') 'MIT')
     [void](Write-Utf8Bytes (Join-Path $lDir 'manifest.json') '{"source":"en"}')
     $modSample = Get-SharedModifiedOfficialSample
     [void](Write-Utf8Bytes (Join-Path $Dir $modSample.Path) $modSample.Official)
-    [void](Write-Utf8Bytes (Join-Path $sDir 'Atrium.Settings.dll') 'dll')
+    [void](Write-Utf8Bytes (Join-Path $sDir 'WuYou.Settings.dll') 'dll')
     [void](Write-Utf8Bytes (Join-Path $sDir 'Update.ps1') '# updater')
-    if ($IncludeLegacyFiles) { [void](Write-Utf8Bytes (Join-Path $Dir 'Atrium.Core.exe') 'legacy') }
+    if ($IncludeLegacyFiles) { [void](Write-Utf8Bytes (Join-Path $Dir 'WuYou.Core.exe') 'legacy') }
     $lines = foreach ($k in $Mode.Keys) { "$k=$($Mode[$k])" }
     [void](Write-Utf8Bytes (Join-Path $Dir 'mode.txt') ($lines -join "`r`n"))
     [void](Write-Utf8Bytes (Join-Path $sDir 'mode.txt') ($lines -join "`r`n"))
@@ -215,7 +215,7 @@ static class UninstallStub
                 return p.WaitForExit(10000) ? 0 : 1;
             }
         }
-        if (exe.Equals("Atrium.Settings.exe", StringComparison.OrdinalIgnoreCase))
+        if (exe.Equals("WuYou.Settings.exe", StringComparison.OrdinalIgnoreCase))
         {
             Log(m, tag + ":settings:start");
             var f = new SimpleForm(m, tag, Get(m, "ignore_close") == "1", Get(m, "unsaved") == "1");
@@ -235,7 +235,7 @@ static class UninstallStub
             lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_hostProc), lpszClassName = hostCls
         };
         RegisterClassEx(ref wc);
-        CreateWindowEx(0x80, hostCls, "Atrium", 0x80000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, inst, IntPtr.Zero);
+        CreateWindowEx(0x80, hostCls, "WuYou", 0x80000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, inst, IntPtr.Zero);
         Log(m, tag + ":core:ready");
         MSG message;
         while (GetMessage(out message, IntPtr.Zero, 0, 0) > 0) { TranslateMessage(ref message); DispatchMessage(ref message); }
@@ -246,12 +246,12 @@ static class UninstallStub
     [void](Write-Utf8Bytes $stubSourcePath $stubSource)
     & $csc /nologo /target:winexe /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:$stubExe $stubSourcePath
     if ($LASTEXITCODE -ne 0) { throw 'Failed to compile UninstallStub.exe.' }
-    $testHostClass = 'AtriumCoreHostTest_' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
+    $testHostClass = 'WuYouCoreHostTest_' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
 
     # Case 1: Manifest-driven uninstall keeps user files & modified official files, closes unsaved Settings via 0x8000+32
     $userSamples = Get-SharedUserFileSamples
     $modSample = Get-SharedModifiedOfficialSample
-    $cDir = Join-Path $fixtureRoot 'case1-manifest'; $inst = Join-Path $cDir 'Atrium'
+    $cDir = Join-Path $fixtureRoot 'case1-manifest'; $inst = Join-Path $cDir 'WuYou'
     $log = Join-Path $cDir 'events.log'; $tracked = New-Object System.Collections.ArrayList
     try {
         Populate-Install $inst @{ tag = 'c1'; host_class = $testHostClass; events_log = $log; unsaved = '1' }
@@ -261,14 +261,14 @@ static class UninstallStub
         $kept = @{}
         foreach ($rel in $userSamples.Keys) { $kept[$rel] = Write-Utf8Bytes (Join-Path $inst $rel) $userSamples[$rel] }
         $bCust = Write-Utf8Bytes (Join-Path $inst 'custom-dir\notes.txt') 'u-notes'
-        [void]$tracked.Add((Start-Process -FilePath (Join-Path $inst 'Atrium.exe') -WindowStyle Hidden -PassThru))
-        [void]$tracked.Add((Start-Process -FilePath (Join-Path $inst 'Settings\Atrium.Settings.exe') -WindowStyle Hidden -PassThru))
+        [void]$tracked.Add((Start-Process -FilePath (Join-Path $inst 'WuYou.exe') -WindowStyle Hidden -PassThru))
+        [void]$tracked.Add((Start-Process -FilePath (Join-Path $inst 'Settings\WuYou.Settings.exe') -WindowStyle Hidden -PassThru))
         Wait-Log $log 'c1:core:ready'; Wait-Log $log 'c1:settings:ready'
         $res = Invoke-Uninstaller $inst
         if ($res.ExitCode -ne 0) { throw "Case 1 failed (exit $($res.ExitCode)): $($res.Error)" }
         Wait-Log $log 'c1:close-for-uninstall'; Wait-Log $log 'c1:core:wm_close'
-        foreach ($gone in @('Atrium.exe', 'LICENSE', 'Uninstall.ps1', 'package-manifest.json', 'development.txt',
-            'Settings\Atrium.Settings.exe', 'Settings\Atrium.Settings.dll', 'locales\manifest.json')) {
+        foreach ($gone in @('WuYou.exe', 'LICENSE', 'Uninstall.ps1', 'package-manifest.json', 'development.txt',
+            'Settings\WuYou.Settings.exe', 'Settings\WuYou.Settings.dll', 'locales\manifest.json')) {
             if (Test-Path -LiteralPath (Join-Path $inst $gone)) { throw "Case 1: official file remained: $gone" }
         }
         Assert-SameBytes (Join-Path $inst $modSample.Path) $bMod 'Case 1 (modified official)'
@@ -278,9 +278,9 @@ static class UninstallStub
     Write-Host 'Uninstall Case 1 passed (manifest uninstall preserved user & modified official files).'
 
     # Case 2: Manifest-less uninstall requires exact legacy catalog; modified/unowned files kept, empty install removes root
-    $cDir = Join-Path $fixtureRoot 'case2-legacy'; $inst = Join-Path $cDir 'Atrium'
-    $instUnknown = Join-Path $cDir 'Atrium-unknown'; $instMismatch = Join-Path $cDir 'Atrium-mismatch'
-    $instEmpty = Join-Path $cDir 'Atrium-empty'; $log = Join-Path $cDir 'events.log'
+    $cDir = Join-Path $fixtureRoot 'case2-legacy'; $inst = Join-Path $cDir 'WuYou'
+    $instUnknown = Join-Path $cDir 'WuYou-unknown'; $instMismatch = Join-Path $cDir 'WuYou-mismatch'
+    $instEmpty = Join-Path $cDir 'WuYou-empty'; $log = Join-Path $cDir 'events.log'
     try {
         Populate-Install $inst @{ tag = 'c2'; host_class = $testHostClass; events_log = $log } -IncludeLegacyFiles
         $legacyCatalog = Join-Path $cDir 'legacy-manifests.json'
@@ -291,8 +291,8 @@ static class UninstallStub
         $bCust = Write-Utf8Bytes (Join-Path $inst 'custom-dir\notes.txt') 'legacy-u-notes'
         $res = Invoke-Uninstaller $inst $legacyCatalog
         if ($res.ExitCode -ne 0) { throw "Case 2a failed (exit $($res.ExitCode)): $($res.Error)" }
-        foreach ($gone in @('Atrium.exe', 'Atrium.Core.exe', 'LICENSE', 'Uninstall.ps1',
-            'Settings\Atrium.Settings.exe', 'Settings\Atrium.Settings.dll', 'locales\manifest.json')) {
+        foreach ($gone in @('WuYou.exe', 'WuYou.Core.exe', 'LICENSE', 'Uninstall.ps1',
+            'Settings\WuYou.Settings.exe', 'Settings\WuYou.Settings.dll', 'locales\manifest.json')) {
             if (Test-Path -LiteralPath (Join-Path $inst $gone)) { throw "Case 2a: legacy file remained: $gone" }
         }
         Assert-SameBytes (Join-Path $inst $modSample.Path) $bMod 'Case 2a (modified official)'
@@ -305,18 +305,18 @@ static class UninstallStub
         }
         $resUnknown = Invoke-Uninstaller $instUnknown
         if ($resUnknown.ExitCode -eq 0) { throw 'Case 2b: expected unverified manifest-less uninstall to refuse deletion' }
-        foreach ($rel in @('Atrium.exe', 'Settings\Atrium.Settings.exe')) {
+        foreach ($rel in @('WuYou.exe', 'Settings\WuYou.Settings.exe')) {
             if (!(Test-Path -LiteralPath (Join-Path $instUnknown $rel) -PathType Leaf)) { throw "Case 2b: removed $rel" }
         }
         foreach ($rel in $keptUnknown.Keys) { Assert-SameBytes (Join-Path $instUnknown $rel) $keptUnknown[$rel] 'Case 2b' }
         Populate-Install $instMismatch @{ tag = 'c2m'; host_class = $testHostClass; events_log = $log }
         $bMismatchUser = Write-Utf8Bytes (Join-Path $instMismatch 'Settings\Assets\my-photo.png') $userSamples['Settings\Assets\my-photo.png']
         $mismatchJson = ([ordered]@{ schema = 1; version = '2.8.0'
-            files = @([ordered]@{ path = 'Atrium.exe'; sha256 = ('0' * 64) }) } | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
+            files = @([ordered]@{ path = 'WuYou.exe'; sha256 = ('0' * 64) }) } | ConvertTo-Json -Depth 4) -replace "`r`n", "`n"
         $bMismatchManifest = Write-Utf8Bytes (Join-Path $instMismatch 'package-manifest.json') ($mismatchJson + "`n")
         $resMismatch = Invoke-Uninstaller $instMismatch
         if ($resMismatch.ExitCode -eq 0) { throw 'Case 2c: expected zero-verified manifest uninstall to refuse deletion' }
-        foreach ($rel in @('Atrium.exe', 'Settings\Atrium.Settings.exe')) {
+        foreach ($rel in @('WuYou.exe', 'Settings\WuYou.Settings.exe')) {
             if (!(Test-Path -LiteralPath (Join-Path $instMismatch $rel) -PathType Leaf)) { throw "Case 2c: removed $rel" }
         }
         Assert-SameBytes (Join-Path $instMismatch 'package-manifest.json') $bMismatchManifest 'Case 2c'
@@ -331,63 +331,63 @@ static class UninstallStub
     Write-Host 'Uninstall Case 2 passed (exact legacy hash ownership, unverified refusal & empty root removal).'
 
     # Case 3: Dual-directory coexistence (A running, B idle -> uninstall B does not disturb A)
-    $cDir = Join-Path $fixtureRoot 'case3-dual'; $instA = Join-Path $cDir 'Atrium-A'; $instB = Join-Path $cDir 'Atrium-B'
+    $cDir = Join-Path $fixtureRoot 'case3-dual'; $instA = Join-Path $cDir 'WuYou-A'; $instB = Join-Path $cDir 'WuYou-B'
     $log = Join-Path $cDir 'events.log'; $tracked = New-Object System.Collections.ArrayList
     try {
         Populate-Install $instA @{ tag = 'A'; host_class = $testHostClass; events_log = $log }
         Populate-Install $instB @{ tag = 'B'; host_class = $testHostClass; events_log = $log }
         Write-TestManifest $instA '2.8.0'; Write-TestManifest $instB '2.8.0'
-        $coreA = Start-Process -FilePath (Join-Path $instA 'Atrium.exe') -WindowStyle Hidden -PassThru
-        $setA = Start-Process -FilePath (Join-Path $instA 'Settings\Atrium.Settings.exe') -WindowStyle Hidden -PassThru
+        $coreA = Start-Process -FilePath (Join-Path $instA 'WuYou.exe') -WindowStyle Hidden -PassThru
+        $setA = Start-Process -FilePath (Join-Path $instA 'Settings\WuYou.Settings.exe') -WindowStyle Hidden -PassThru
         [void]$tracked.Add($coreA); [void]$tracked.Add($setA)
         Wait-Log $log 'A:core:ready'; Wait-Log $log 'A:settings:ready'
         $res = Invoke-Uninstaller $instB
         if ($res.ExitCode -ne 0) { throw "Case 3 failed (exit $($res.ExitCode)): $($res.Error)" }
         if ($coreA.HasExited -or $setA.HasExited) { throw 'Case 3: uninstalling idle B stopped running A' }
-        if ((Test-Path -LiteralPath (Join-Path $instB 'Atrium.exe')) -or
-            !(Test-Path -LiteralPath (Join-Path $instA 'Atrium.exe'))) { throw 'Case 3: wrong directory affected' }
+        if ((Test-Path -LiteralPath (Join-Path $instB 'WuYou.exe')) -or
+            !(Test-Path -LiteralPath (Join-Path $instA 'WuYou.exe'))) { throw 'Case 3: wrong directory affected' }
     } finally { Stop-CaseProcesses $cDir $tracked }
     Write-Host 'Uninstall Case 3 passed (uninstalling idle B did not affect running A).'
 
     # Case 4: Unresponsive Settings in B -> uninstall fails and keeps B files
-    $cDir = Join-Path $fixtureRoot 'case4-unresponsive'; $instB = Join-Path $cDir 'Atrium-B'
+    $cDir = Join-Path $fixtureRoot 'case4-unresponsive'; $instB = Join-Path $cDir 'WuYou-B'
     $log = Join-Path $cDir 'events.log'; $tracked = New-Object System.Collections.ArrayList
     try {
         Populate-Install $instB @{ tag = 'B'; host_class = $testHostClass; events_log = $log; ignore_close = '1' }
         Write-TestManifest $instB '2.8.0'
-        $setB = Start-Process -FilePath (Join-Path $instB 'Settings\Atrium.Settings.exe') -WindowStyle Hidden -PassThru
+        $setB = Start-Process -FilePath (Join-Path $instB 'Settings\WuYou.Settings.exe') -WindowStyle Hidden -PassThru
         [void]$tracked.Add($setB)
         Wait-Log $log 'B:settings:ready'
         $res = Invoke-Uninstaller $instB
         if ($res.ExitCode -eq 0) { throw 'Case 4: expected uninstall to fail when Settings is unresponsive' }
-        if (!(Test-Path -LiteralPath (Join-Path $instB 'Atrium.exe')) -or
-            !(Test-Path -LiteralPath (Join-Path $instB 'Settings\Atrium.Settings.exe'))) {
+        if (!(Test-Path -LiteralPath (Join-Path $instB 'WuYou.exe')) -or
+            !(Test-Path -LiteralPath (Join-Path $instB 'Settings\WuYou.Settings.exe'))) {
             throw 'Case 4: B files were deleted despite failure'
         }
     } finally { Stop-CaseProcesses $cDir $tracked }
     Write-Host 'Uninstall Case 4 passed (unresponsive Settings aborted uninstall and kept B files).'
 
     # Case 5: Uninstaller holding install mutex rejects concurrent Update.ps1 without spawning Settings, then completes cleanly
-    $cDir = Join-Path $fixtureRoot 'case5-uninstall-blocks-updater'; $inst = Join-Path $cDir 'Atrium'
+    $cDir = Join-Path $fixtureRoot 'case5-uninstall-blocks-updater'; $inst = Join-Path $cDir 'WuYou'
     $cache = Join-Path $cDir 'cache'; $pkg = Join-Path $cache 'package-background'
     $log = Join-Path $cDir 'events.log'; $uErrLog = Join-Path $cDir 'uninstall.err.log'
     $tracked = New-Object System.Collections.ArrayList
-    $releaseName = 'Local\Atrium.UninstallTest.Release.' + [Guid]::NewGuid().ToString('N')
+    $releaseName = 'Local\WuYou.UninstallTest.Release.' + [Guid]::NewGuid().ToString('N')
     $releaseEv = New-Object System.Threading.EventWaitHandle($false, [Threading.EventResetMode]::ManualReset, $releaseName)
     try {
         Populate-Install $inst @{ tag = 'c5'; host_class = $testHostClass; events_log = $log; unsaved = '1'; hold_close_event = $releaseName }
         Write-TestManifest $inst '2.8.0'
         $bKeep = Write-Utf8Bytes (Join-Path $inst 'user-keep.txt') 'keep-user'
         New-Item -ItemType Directory -Path (Join-Path $pkg 'Settings') -Force | Out-Null
-        Copy-Item -LiteralPath $stubExe -Destination (Join-Path $pkg 'Atrium.exe') -Force
-        Copy-Item -LiteralPath $stubExe -Destination (Join-Path $pkg 'Settings\Atrium.Settings.exe') -Force
+        Copy-Item -LiteralPath $stubExe -Destination (Join-Path $pkg 'WuYou.exe') -Force
+        Copy-Item -LiteralPath $stubExe -Destination (Join-Path $pkg 'Settings\WuYou.Settings.exe') -Force
         Write-TestManifest $pkg '2.9.0'
         $updateCopy = Join-Path $cache 'Update.ps1'
         Copy-Item -LiteralPath (Join-Path $project 'tools\Update.ps1') -Destination $updateCopy -Force
         $statePath = Join-Path $cache 'ready.json'; '{}' | Set-Content -LiteralPath $statePath -Encoding UTF8
         $resultPath = Join-Path $cache 'result.json'
-        $coreProc = Start-Process -FilePath (Join-Path $inst 'Atrium.exe') -WindowStyle Hidden -PassThru
-        $setProc = Start-Process -FilePath (Join-Path $inst 'Settings\Atrium.Settings.exe') -WindowStyle Hidden -PassThru
+        $coreProc = Start-Process -FilePath (Join-Path $inst 'WuYou.exe') -WindowStyle Hidden -PassThru
+        $setProc = Start-Process -FilePath (Join-Path $inst 'Settings\WuYou.Settings.exe') -WindowStyle Hidden -PassThru
         [void]$tracked.Add($coreProc); [void]$tracked.Add($setProc)
         Wait-Log $log 'c5:core:ready'; Wait-Log $log 'c5:settings:ready'
         $uScript = Join-Path $inst 'Uninstall.ps1'
@@ -415,7 +415,7 @@ static class UninstallStub
         $logText = Get-Content -LiteralPath $log -Raw
         $settingsStarts = ([regex]::Matches($logText, 'c5:settings:start')).Count
         if ($settingsStarts -ne 1) { throw "Case 5: expected exactly 1 Settings start, saw $settingsStarts" }
-        $settingsPath = Join-Path $inst 'Settings\Atrium.Settings.exe'
+        $settingsPath = Join-Path $inst 'Settings\WuYou.Settings.exe'
         $runningSettings = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
             try { $_.Path -and [string]::Equals($_.Path, $settingsPath, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
         })
@@ -431,7 +431,7 @@ static class UninstallStub
         Wait-Log $log 'c5:core:wm_close'
         $finalStarts = ([regex]::Matches((Get-Content -LiteralPath $log -Raw), 'c5:settings:start')).Count
         if ($finalStarts -ne 1) { throw "Case 5: Settings started after updater rejection ($finalStarts)" }
-        foreach ($gone in @('Atrium.exe', 'Settings\Atrium.Settings.exe', 'Uninstall.ps1', 'package-manifest.json')) {
+        foreach ($gone in @('WuYou.exe', 'Settings\WuYou.Settings.exe', 'Uninstall.ps1', 'package-manifest.json')) {
             if (Test-Path -LiteralPath (Join-Path $inst $gone)) { throw "Case 5: official file remained: $gone" }
         }
         Assert-SameBytes (Join-Path $inst 'user-keep.txt') $bKeep 'Case 5'
@@ -442,13 +442,13 @@ static class UninstallStub
     Write-Host 'Uninstall Case 5 passed (uninstaller holding mutex rejected updater without spawning Settings).'
 
     # Case 6: Interrupted uninstall leaves manifest + Uninstall.ps1 for successful retry after releasing file lock
-    $cDir = Join-Path $fixtureRoot 'case6-interrupted-retry'; $inst = Join-Path $cDir 'Atrium'
+    $cDir = Join-Path $fixtureRoot 'case6-interrupted-retry'; $inst = Join-Path $cDir 'WuYou'
     $log = Join-Path $cDir 'events.log'; $tracked = New-Object System.Collections.ArrayList
     $lockReady = Join-Path $cDir 'lock.ready'; $lockHelper = Join-Path $cDir 'locker.exe'
     try {
         Populate-Install $inst @{ tag = 'c6'; host_class = $testHostClass; events_log = $log }
         Write-TestManifest $inst '2.8.0'
-        $lockedDll = Join-Path $inst 'Settings\Atrium.Settings.dll'
+        $lockedDll = Join-Path $inst 'Settings\WuYou.Settings.dll'
         $bMod = Write-Utf8Bytes (Join-Path $inst $modSample.Path) $modSample.Modified
         $kept = @{}
         foreach ($rel in $userSamples.Keys) { $kept[$rel] = Write-Utf8Bytes (Join-Path $inst $rel) $userSamples[$rel] }
@@ -462,8 +462,8 @@ static class UninstallStub
 
         $first = Invoke-Uninstaller $inst
         if ($first.ExitCode -eq 0) { throw 'Case 6: expected first uninstall attempt to fail while DLL was locked' }
-        if (Test-Path -LiteralPath (Join-Path $inst 'Atrium.exe')) { throw 'Case 6: expected Atrium.exe to be deleted before locked DLL' }
-        foreach ($retained in @('Uninstall.ps1', 'package-manifest.json', 'Settings\Atrium.Settings.dll')) {
+        if (Test-Path -LiteralPath (Join-Path $inst 'WuYou.exe')) { throw 'Case 6: expected WuYou.exe to be deleted before locked DLL' }
+        foreach ($retained in @('Uninstall.ps1', 'package-manifest.json', 'Settings\WuYou.Settings.dll')) {
             if (!(Test-Path -LiteralPath (Join-Path $inst $retained) -PathType Leaf)) {
                 throw "Case 6: expected $retained to remain after partial uninstall"
             }
@@ -474,7 +474,7 @@ static class UninstallStub
         Stop-Process -Id $lockProc.Id -Force -ErrorAction SilentlyContinue; [void]$lockProc.WaitForExit(3000)
         $retry = Invoke-Uninstaller $inst
         if ($retry.ExitCode -ne 0) { throw "Case 6 retry failed (exit $($retry.ExitCode)): $($retry.Error)" }
-        foreach ($gone in @('Atrium.exe', 'Settings\Atrium.Settings.exe', 'Settings\Atrium.Settings.dll', 'Uninstall.ps1', 'package-manifest.json')) {
+        foreach ($gone in @('WuYou.exe', 'Settings\WuYou.Settings.exe', 'Settings\WuYou.Settings.dll', 'Uninstall.ps1', 'package-manifest.json')) {
             if (Test-Path -LiteralPath (Join-Path $inst $gone)) { throw "Case 6: official file remained after retry: $gone" }
         }
         Assert-SameBytes (Join-Path $inst $modSample.Path) $bMod 'Case 6 (after retry)'

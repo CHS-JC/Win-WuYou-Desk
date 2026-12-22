@@ -7,13 +7,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
-if (-not ('AtriumUninstallNative' -as [type])) {
+if (-not ('WuYouUninstallNative' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-public static class AtriumUninstallNative
+public static class WuYouUninstallNative
 {
     private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lparam);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc proc, IntPtr lparam);
@@ -169,27 +169,27 @@ $installMutexAcquired = $false
 $failed = $false
 try {
     $installRoot = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\')
-    $coreExe = Join-Path $installRoot 'Atrium.exe'
-    $settingsExe = Join-Path $installRoot 'Settings\Atrium.Settings.exe'
+    $coreExe = Join-Path $installRoot 'WuYou.exe'
+    $settingsExe = Join-Path $installRoot 'Settings\WuYou.Settings.exe'
     $manifestPath = Join-Path $installRoot 'package-manifest.json'
     if (!$installRoot -or $installRoot -eq [IO.Path]::GetPathRoot($installRoot).TrimEnd('\')) {
-        throw '请从 Atrium 安装目录运行卸载程序。'
+        throw '请从 WuYou 安装目录运行卸载程序。'
     }
     $hasBothExes = (Test-Path -LiteralPath $coreExe -PathType Leaf) -and (Test-Path -LiteralPath $settingsExe -PathType Leaf)
     $hasManifest = Test-Path -LiteralPath $manifestPath -PathType Leaf
 
     if (!$Confirmed) {
         if (!$hasBothExes -and !$hasManifest) {
-            throw '请从 Atrium 安装目录运行卸载程序。'
+            throw '请从 WuYou 安装目录运行卸载程序。'
         }
         $answer = [Windows.Forms.MessageBox]::Show(
-            '卸载 Atrium？个人设置和桌面小组件布局将会保留。',
-            'Atrium', 'YesNo', 'Question', 'Button2')
+            '卸载 WuYou？个人设置和桌面小组件布局将会保留。',
+            'WuYou', 'YesNo', 'Question', 'Button2')
         if ($answer -ne [Windows.Forms.DialogResult]::Yes) { exit 0 }
     }
 
     $installHash = Get-StringSha256Prefix ($installRoot.ToUpperInvariant())
-    $installMutex = New-Object System.Threading.Mutex($false, "Local\Atrium.Update.Install.$installHash")
+    $installMutex = New-Object System.Threading.Mutex($false, "Local\WuYou.Update.Install.$installHash")
     try {
         $installMutexAcquired = $installMutex.WaitOne(0)
     } catch [System.Threading.AbandonedMutexException] {
@@ -200,7 +200,7 @@ try {
     $hasBothExes = (Test-Path -LiteralPath $coreExe -PathType Leaf) -and (Test-Path -LiteralPath $settingsExe -PathType Leaf)
     $hasManifest = Test-Path -LiteralPath $manifestPath -PathType Leaf
     if (!$hasBothExes -and !$hasManifest) {
-        throw '请从 Atrium 安装目录运行卸载程序。'
+        throw '请从 WuYou 安装目录运行卸载程序。'
     }
 
     # Resolve and verify ownership by path + SHA-256 before stopping running apps or deleting files.
@@ -208,8 +208,8 @@ try {
     $seenFiles = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     if ($hasManifest) {
         $ownedHashes = Read-PackageManifest $installRoot '当前安装目录'
-        if (!$hasBothExes -and (!$ownedHashes.ContainsKey('Atrium.exe') -or !$ownedHashes.ContainsKey('Settings\Atrium.Settings.exe'))) {
-            throw '请从 Atrium 安装目录运行卸载程序。'
+        if (!$hasBothExes -and (!$ownedHashes.ContainsKey('WuYou.exe') -or !$ownedHashes.ContainsKey('Settings\WuYou.Settings.exe'))) {
+            throw '请从 WuYou 安装目录运行卸载程序。'
         }
     } else {
         $catalogCandidates = @((Join-Path $installRoot 'Settings\legacy-manifests.json'), (Join-Path $PSScriptRoot 'legacy-manifests.json'))
@@ -255,31 +255,31 @@ try {
     }
     if ($selfUninstall -and $seenFiles.Add($selfUninstall)) { $filesToDelete.Add($selfUninstall) }
 
-    $settings = @(Get-Process -Name 'Atrium.Settings' -ErrorAction SilentlyContinue | Where-Object {
+    $settings = @(Get-Process -Name 'WuYou.Settings' -ErrorAction SilentlyContinue | Where-Object {
         try { $_.Path -and [string]::Equals($_.Path, $settingsExe, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
     })
     foreach ($process in $settings) {
         try {
             if ($Confirmed) {
-                [AtriumUninstallNative]::PostCloseForUninstall($process.Id)
+                [WuYouUninstallNative]::PostCloseForUninstall($process.Id)
                 if (!$process.WaitForExit(1000)) {
                     [void]$process.CloseMainWindow()
-                    if (!$process.WaitForExit(9000)) { throw '请关闭 Atrium 设置中心后重试。' }
+                    if (!$process.WaitForExit(9000)) { throw '请关闭 WuYou 设置中心后重试。' }
                 }
             } else {
                 [void]$process.CloseMainWindow()
-                if (!$process.WaitForExit(10000)) { throw '请关闭 Atrium 设置中心后重试。' }
+                if (!$process.WaitForExit(10000)) { throw '请关闭 WuYou 设置中心后重试。' }
             }
         } finally { $process.Dispose() }
     }
     if (Test-Path -LiteralPath $coreExe -PathType Leaf) {
         $quit = Start-Process -FilePath $coreExe -ArgumentList '--exit' -WindowStyle Hidden -PassThru
         try {
-            if (!$quit.WaitForExit(15000) -or $quit.ExitCode -ne 0) { throw 'Atrium 未能退出，请关闭后重试。' }
+            if (!$quit.WaitForExit(15000) -or $quit.ExitCode -ne 0) { throw 'WuYou 未能退出，请关闭后重试。' }
         } finally { $quit.Dispose() }
     }
-    # The search service ends with Atrium; the file manager's windows are the user's own and are closed here.
-    foreach ($name in @('AtriumSearch', 'AtriumFiles')) {
+    # The search service ends with WuYou; the file manager's windows are the user's own and are closed here.
+    foreach ($name in @('WuYouSearch', 'WuYouFiles')) {
         $programExe = Join-Path $installRoot ($name + '.exe')
         foreach ($process in @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object {
             try { $_.Path -and [string]::Equals($_.Path, $programExe, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
@@ -291,31 +291,31 @@ try {
         }
     }
     # The search's index is only a copy of what is on the drives. Settings stay, as the question promised.
-    $ownData = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Atrium\search'
+    $ownData = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WuYou\search'
     if (Test-Path -LiteralPath $ownData -PathType Container) {
         try { Remove-Item -LiteralPath $ownData -Recurse -Force } catch { }
     }
 
     $shell = New-Object -ComObject WScript.Shell
     $programs = [Environment]::GetFolderPath('Programs')
-    foreach ($name in @('WuYou.lnk', 'Atrium.lnk', 'Atrium.Core.lnk')) {
+    foreach ($name in @('WuYou.lnk', 'WuYou.lnk', 'WuYou.Core.lnk')) {
         $shortcut = Join-Path $programs $name
         if (Test-Path -LiteralPath $shortcut) {
             $target = $shell.CreateShortcut($shortcut).TargetPath
-            if ($target -eq $coreExe -or $target -eq (Join-Path $installRoot 'Atrium.Core.exe')) {
+            if ($target -eq $coreExe -or $target -eq (Join-Path $installRoot 'WuYou.Core.exe')) {
                 Remove-Item -LiteralPath $shortcut -Force
             }
         }
     }
-    $taskName = 'Atrium Startup-' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $taskName = 'WuYou Startup-' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $task = Get-ScheduledTask -TaskPath '\' -TaskName $taskName -ErrorAction SilentlyContinue
     if ($task -and $task.Actions[0].Execute.Trim('"') -eq $coreExe) {
         Unregister-ScheduledTask -TaskPath '\' -TaskName $taskName -Confirm:$false
     }
     $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-    $startup = (Get-ItemProperty -LiteralPath $runKey -Name Atrium -ErrorAction SilentlyContinue).Atrium
-    if ($startup -eq ('"' + $coreExe + '"') -or $startup -eq ('"' + (Join-Path $installRoot 'Atrium.Core.exe') + '"')) {
-        Remove-ItemProperty -LiteralPath $runKey -Name Atrium
+    $startup = (Get-ItemProperty -LiteralPath $runKey -Name WuYou -ErrorAction SilentlyContinue).WuYou
+    if ($startup -eq ('"' + $coreExe + '"') -or $startup -eq ('"' + (Join-Path $installRoot 'WuYou.Core.exe') + '"')) {
+        Remove-ItemProperty -LiteralPath $runKey -Name WuYou
     }
 
     foreach ($file in $filesToDelete) {
@@ -327,7 +327,7 @@ try {
             try { [IO.Directory]::Delete($dir.FullName, $false) } catch { }
         }
     }
-    $appKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Atrium'
+    $appKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WuYou'
     if ((Get-ItemProperty -LiteralPath $appKey -ErrorAction SilentlyContinue).InstallLocation -eq $installRoot) {
         Remove-Item -LiteralPath $appKey -Recurse -Force
     }
@@ -342,7 +342,7 @@ catch {
     if ($Quiet) {
         [Console]::Error.WriteLine($_.Exception.Message)
     } else {
-        [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Atrium', 'OK', 'Error')
+        [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, 'WuYou', 'OK', 'Error')
     }
 }
 finally {

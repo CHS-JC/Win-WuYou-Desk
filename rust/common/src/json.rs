@@ -1,4 +1,4 @@
-//! One value of Atrium's settings.json (a flat object the core and the settings app write) without a JSON library.
+//! One value of WuYou's settings.json (a flat object the core and the settings app write) without a JSON library.
 
 /// Where the value of `key` starts: after the first `"key" :` that is a key, not text inside a value.
 fn value<'a>(json: &'a str, key: &str) -> Option<&'a str> {

@@ -3,12 +3,12 @@
 
 #include <gtest/gtest.h>
 
-using atrium::RefitWidgetGrid;
-using atrium::ShouldSampleDisk;
-using atrium::WidgetGridSlot;
-using atrium::WidgetKind;
-using atrium::WidgetNeedsMinuteRefresh;
-using atrium::WidgetSize;
+using wuyou::RefitWidgetGrid;
+using wuyou::ShouldSampleDisk;
+using wuyou::WidgetGridSlot;
+using wuyou::WidgetKind;
+using wuyou::WidgetNeedsMinuteRefresh;
+using wuyou::WidgetSize;
 
 namespace {
 
@@ -58,9 +58,9 @@ TEST(WidgetRefreshTest, RefitWidgetGridShrinkOverflowAndRestore)
     for (const auto& s : slots) {
         ASSERT_FALSE(s.overflowHidden) << "all three fit within 7x4 laptop grid";
         EXPECT_GE(s.col, 0);
-        EXPECT_LE(s.col + atrium::WidgetCols(s.size), 7);
+        EXPECT_LE(s.col + wuyou::WidgetCols(s.size), 7);
         EXPECT_GE(s.row, 0);
-        EXPECT_LE(s.row + atrium::WidgetRows(s.size), 4);
+        EXPECT_LE(s.row + wuyou::WidgetRows(s.size), 4);
     }
     EXPECT_EQ(slots[0].savedCol, 7) << "savedCol preserves external-monitor position";
     EXPECT_EQ(slots[2].savedCol, 7) << "savedCol preserves external-monitor position";

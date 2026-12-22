@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 inline std::wstring ModulePath(HMODULE module = nullptr)
 {
@@ -442,4 +442,4 @@ inline std::wstring BestEffortProcessImagePath(DWORD pid)
     return path;
 }
 
-} // namespace atrium
+} // namespace wuyou

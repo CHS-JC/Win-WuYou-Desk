@@ -8,7 +8,7 @@
 
 #include <cstdint>
 
-using namespace atrium;
+using namespace wuyou;
 
 namespace {
 

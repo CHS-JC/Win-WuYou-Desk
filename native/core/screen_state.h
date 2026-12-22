@@ -1,5 +1,5 @@
 // Whether anyone can see this session's screen. Off (Windows turned the display off for this session)
-// or locked, nothing Atrium draws or watches is seen: the render threads stop drawing and polling the
+// or locked, nothing WuYou draws or watches is seen: the render threads stop drawing and polling the
 // screen, and the watches look seldom, until it is back. Set on the host window from Windows'
 // notifications (GUID_SESSION_DISPLAY_STATUS, WM_WTSSESSION_CHANGE).
 //
@@ -12,7 +12,7 @@
 
 #include <atomic>
 
-namespace atrium {
+namespace wuyou {
 
 inline std::atomic<bool> g_displayOff{false}, g_sessionLocked{false};
 inline std::atomic<DWORD> g_screenSleptAt{0}; // GetTickCount when it last went to sleep
@@ -33,4 +33,4 @@ inline bool ScreenAsleep()
     return GetLastInputInfo(&input) && LONG(input.dwTime - g_screenSleptAt.load(std::memory_order_relaxed)) <= 1000;
 }
 
-} // namespace atrium
+} // namespace wuyou

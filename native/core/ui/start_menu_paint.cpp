@@ -12,7 +12,7 @@
 #include <cmath>
 #include <set>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -778,4 +778,4 @@ void StartMenu::PaintShelf(Canvas& c, const Theme& t)
     PaintShelfAccount(c, t, shelf.left + edge, x, cy, bh, shelf);
 }
 
-} // namespace atrium
+} // namespace wuyou

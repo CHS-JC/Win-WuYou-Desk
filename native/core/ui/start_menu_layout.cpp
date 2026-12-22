@@ -12,7 +12,7 @@
 #include <cmath>
 #include <ranges>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -623,4 +623,4 @@ void StartMenu::EndResize()
     surface_.Invalidate();
 }
 
-} // namespace atrium
+} // namespace wuyou

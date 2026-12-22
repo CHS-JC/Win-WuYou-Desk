@@ -13,7 +13,7 @@
 #include <cmath>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 using namespace widget_detail;
 
@@ -23,7 +23,7 @@ DesktopWidgets* g_widgets = nullptr; // the WinEvent hook's way back
 
 HWND CreateLayerHelper(HINSTANCE instance, DWORD exStyle, const wchar_t* title)
 {
-    constexpr wchar_t kClass[] = L"AtriumWidgetsLayerHelper";
+    constexpr wchar_t kClass[] = L"WuYouWidgetsLayerHelper";
     WNDCLASSEXW wc{sizeof(wc)};
     wc.lpfnWndProc = DefWindowProcW;
     wc.hInstance = instance;
@@ -43,10 +43,10 @@ DesktopWidgets::DesktopWidgets(HINSTANCE instance)
           wc.lpszClassName = kHostClass;
           RegisterClassExW(&wc);
           // A hidden top-level window: timers, display changes, the menu's owner.
-          return CreateWindowExW(WS_EX_TOOLWINDOW, kHostClass, L"Atrium Widgets", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
+          return CreateWindowExW(WS_EX_TOOLWINDOW, kHostClass, L"WuYou Widgets", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
       }()),
-      zSentinel_(CreateLayerHelper(instance, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Atrium Z Sentinel")),
-      topmostFloor_(CreateLayerHelper(instance, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST, L"Atrium Topmost Floor")),
+      zSentinel_(CreateLayerHelper(instance, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"WuYou Z Sentinel")),
+      topmostFloor_(CreateLayerHelper(instance, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST, L"WuYou Topmost Floor")),
       weather_(std::make_unique<WeatherSource>(host_, WM_WIDGET_WEATHER)),
       bluetooth_(std::make_unique<BluetoothBatteries>(host_, WM_WIDGET_BLUETOOTH)),
       network_(std::make_unique<NetworkMonitor>())
@@ -277,7 +277,7 @@ void DesktopWidgets::Build()
         if (w.surface)
             continue;
         // Notes and reminders take the keyboard: their windows can be activated.
-        w.surface = std::make_unique<Surface>(instance_, L"Atrium Widget", Editable(w.kind), 14.f, true);
+        w.surface = std::make_unique<Surface>(instance_, L"WuYou Widget", Editable(w.kind), 14.f, true);
         w.surface->SetRadius(kWidgetRadius);
         w.surface->SetGlassless(material_ == WidgetMaterial::Color); // its own face, no glass under it
         w.surface->paint = [this, &w](Canvas& c) { Paint(w, c); };
@@ -778,4 +778,4 @@ void DesktopWidgets::Paint(Widget& w, Canvas& c)
         PlaceImeWindow(w);
 }
 
-} // namespace atrium
+} // namespace wuyou

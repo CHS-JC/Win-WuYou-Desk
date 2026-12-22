@@ -1,0 +1,208 @@
+<p align="center">
+  <img src="assets/wuyou-256.png" alt="WuYou" width="96">
+</p>
+
+<h1 align="center">Win-WuYou-Desk</h1>
+
+<p align="center">
+  <b>更快、更好看的 Windows 桌面。</b><br>
+  像 Mac 一样的台前调度、边输入边找文件、快速的文件管理器，还有玻璃质感的任务栏。
+</p>
+
+<p align="center">
+  <a href="#安装"><b>安装</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="#最初五分钟"><b>开始使用</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="#卸载"><b>卸载</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="README.md"><b>Deutsch</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="README_EN.md"><b>English</b></a>
+</p>
+
+<p align="center">
+  <img src="docs/images/readme/hero.jpg" alt="使用 WuYou 的桌面" width="100%">
+</p>
+
+程序名叫 **WuYou**，它的文件和文件夹也是。3.2 及更早版本仍沿用其来源项目的名称；新版首次启动时会接管这样的安装并保留全部设置。
+
+## 安装
+
+**系统要求：** Windows 11（推荐），或 Windows 10 2004（内部版本 19041）及以上，64 位（x64）。WuYou 不需要管理员权限。
+
+有两种方式。[Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases) 页面里有 ZIP 文件就用方式 A；页面是空的就用方式 B。
+
+### 方式 A：现成的 ZIP 文件
+
+不需要再安装别的东西，所需的都在 ZIP 里。
+
+1. 在 [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases) 下载 `WuYou-<版本>-win-x64.zip`。仓库是私有的时候，需要先登录 GitHub。
+2. 右键点击 ZIP 文件 › **全部解压缩…**，选一个以后不再移动的文件夹，例如 `C:\Users\<用户名>\Apps`。不要直接在 ZIP 里运行。
+3. 打开解压出来的 `WuYou` 文件夹，运行 **`WuYou.exe`**。
+
+屏幕底部会出现新的任务栏。第一次启动时，它会导入固定在 Windows 任务栏上的应用。如果 Windows 弹出警告，请看[Windows 阻止启动时](#windows-阻止启动时)。
+
+### 方式 B：自己构建
+
+需要一次性安装几个开发工具，约 10 GB 可用空间，还要一点耐心。
+
+**1. 安装工具。** 打开 **PowerShell**（开始菜单 › “PowerShell”），逐行运行下面的命令。安装 Visual Studio 时，Windows 会要求管理员权限。
+
+```powershell
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --add Microsoft.VisualStudio.Component.Windows11SDK.26100"
+```
+
+```powershell
+winget install Microsoft.DotNet.SDK.10 --version 10.0.403
+```
+
+```powershell
+winget install Rustlang.Rustup
+```
+
+```powershell
+winget install Kitware.CMake
+```
+
+```powershell
+winget install Ninja-build.Ninja
+```
+
+| 工具 | 用途 |
+| --- | --- |
+| Visual Studio 生成工具（含 C++ 和 Windows SDK） | 任务栏、台前调度和动画 |
+| .NET SDK 10.0.4xx（10.0.403 或更新） | 设置 |
+| Rust | 文件管理器和文件搜索 |
+| CMake 和 Ninja | 执行构建 |
+
+**2. 获取源代码。** 在本页顶部点击 **Code** › **Download ZIP**，然后解压，最好放在 `C:\WuYou` 这样的短路径下。
+
+**3. 构建。** 打开一个**新的** PowerShell 窗口，这样它才能找到新装的工具。进入本 README 所在的文件夹：
+
+```powershell
+cd C:\WuYou\Win-WuYou-Desk-main
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
+```
+
+最后会显示 `dist ready`。程序在 `dist\WuYou`，ZIP 文件在 `dist`。
+
+**4. 启动。** 按方式 A 第 2 步起的说明解压 `dist` 里的 ZIP，然后运行 `WuYou.exe`。
+
+## 最初五分钟
+
+**双击 WuYou 的托盘图标**（任务栏右侧的小图标）即可打开设置。有些功能默认是关闭的：
+
+| 想要的功能 | 在哪里打开 | 默认 |
+| --- | --- | --- |
+| **台前调度** | 右键点击任务栏空白处 › 台前调度 | 关 |
+| 最小化时的**神奇效果** | 设置 › 任务栏 › 神奇效果 | 关 |
+| 用 **Win 键**打开 WuYou 开始菜单 | 设置 › 系统 › Win 键打开 WuYou 开始菜单 | 关 |
+| 屏幕顶部的**菜单栏** | 设置 › 菜单栏 | 关 |
+| 开始菜单里的**文件搜索** | 设置 › 系统 › 即时查找文件 | 开 |
+| Win+E 打开 WuYou 的**文件管理器** | 设置 › 系统 › 用 WuYou 文件管理器打开文件夹 | 开 |
+
+界面语言有简体中文、英语、俄语和土耳其语（设置 › 系统 › 语言）。
+
+## 使用方法
+
+### 台前调度
+
+<p align="center">
+  <img src="docs/images/readme/stage.jpg" alt="一个窗口在中间，其他窗口是左侧的倾斜卡片" width="100%">
+</p>
+
+正在使用的窗口在中间，其他窗口以小卡片的形式在边上等待。
+
+- **切换：** 点击卡片。
+- **组成一组：** 把卡片拖到中间，或把窗口拖到卡片上。按住 Shift 点击卡片也可以。
+- **临时拆开一组：** **Ctrl+Alt+G**，再按一次就恢复。
+- **关闭卡片里的窗口：** 指向卡片，点击叉号。
+
+关闭台前调度或退出 WuYou 后，所有窗口都会回到原来的位置。
+
+### 查找和打开文件
+
+- **搜索：** 打开 WuYou 的开始菜单，直接输入。应用下面会列出所有内置硬盘上匹配的文件。第一次启动后，WuYou 需要一点时间来读取全部文件名。
+- **文件管理器：** 按 **Win+E** 打开。支持标签页、边输入边搜索，可以打开 ZIP 和 7z。
+- **换回资源管理器：** Windows 资源管理器仍然保留，没有改动。用上表中的开关可以让 Win+E 重新打开它。
+
+搜索只在本机进行，文件名不会离开你的电脑。
+
+### 任务栏和桌面
+
+- 指向一个应用，可以看到它的窗口预览。右键显示最近的文件和更多命令。
+- **Alt+Tab** 和 **Win+Tab** 有自己的界面，显示窗口的实时画面。
+- 点击右侧的圆环，可以调整 Wi‑Fi、蓝牙、音量和亮度。
+- 右键点击任务栏 › **添加小组件…** 可以添加小组件。
+
+## WuYou 会改动 Windows 的哪些地方
+
+WuYou 不替换系统文件，不侵入其他程序，也不安装服务。它只改动当前用户账户的以下内容：
+
+| 改动 | 何时恢复 |
+| --- | --- |
+| 隐藏 Windows 任务栏 | 退出 WuYou 后立即恢复 |
+| 关闭系统通知横幅 | 退出 WuYou 后立即恢复 |
+| 随 Windows 启动（可关闭） | 关闭该选项或卸载时 |
+| 开始菜单和已安装应用列表中的条目 | 卸载时 |
+| 其他程序的文件夹也用 WuYou 打开（仅在你开启后） | 关闭该选项、退出 WuYou 或注销时 |
+
+设置和文件索引保存在 `%LOCALAPPDATA%\WuYou`。
+
+**退出：** 右键点击任务栏空白处或 WuYou 图标 › **退出 WuYou**，Windows 任务栏随即恢复。
+
+## 更新
+
+WuYou 会自动在 [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases) 检查新版本，但只有仓库公开时才有效。仓库私有时请手动更新：
+
+1. 退出 WuYou。
+2. 把新的 ZIP 解压到一个新的空文件夹。
+3. 运行其中的 `WuYou.exe`，原来的设置会保留。
+4. 删除旧文件夹。
+
+## 卸载
+
+打开 **Windows 设置 › 应用 › 安装的应用 › WuYou › 卸载**，然后确认。
+
+程序、开机启动项、Windows 中的条目和文件索引都会被删除。个人设置会保留，供以后重新安装时使用。如果也想删除设置，请再删除文件夹 `%LOCALAPPDATA%\WuYou`。
+
+## 遇到问题
+
+### Windows 阻止启动时
+
+WuYou 没有数字签名，所以 Windows 不认识这些文件。请只运行来自本仓库或你自己构建的文件。
+
+- **“Windows 已保护你的电脑”：** **更多信息** › **仍要运行**。
+- **“应用程序控制策略已阻止此文件”：** 这是智能应用控制或公司策略。智能应用控制可以在 Windows 安全中心 › 应用和浏览器控制 中关闭。在某些 Windows 版本上，关闭后只有重装 Windows 才能重新打开，请先考虑清楚。
+
+### 其他情况
+
+| 问题 | 解决办法 |
+| --- | --- |
+| WuYou 已经不在运行，但 Windows 任务栏没有出现 | 再运行一次 `WuYou.exe`，然后用 **退出 WuYou** 退出。还不行就在任务管理器里重启“Windows 资源管理器”。 |
+| 远程控制或录屏里看不到 WuYou | 打开 设置 › 系统 › 远程控制兼容 |
+| `build.ps1` 提示 `Rust is missing` 或找不到 `cmake` | 关闭 PowerShell，重新打开后再构建 |
+| `build.ps1` 提示 `dist/WuYou is in use` | WuYou 正从 `dist` 文件夹运行，请先退出再构建。 |
+| 其他问题 | [提交 Issue](https://github.com/CHS-JC/Win-WuYou-Desk/issues) 并描述经过。附上 `%LOCALAPPDATA%\WuYou\logs\core.log` 会很有帮助，上传前请先检查里面有没有隐私内容。 |
+
+## 已知限制
+
+- 尚未充分测试：多显示器、HDR、高刷新率和睡眠唤醒。
+- 网络驱动器和 U 盘不在文件索引中，文件管理器会直接搜索当前打开的文件夹。
+- 程序自己最小化时，神奇效果下面可能会短暂露出 Windows 自带的动画。
+- 双显卡笔记本第一次启动后，需要重启一次 WuYou。
+
+## 开发者
+
+核心是 C++20（Win32、Direct3D 11、DirectComposition），设置是 C# 和 WinUI 3，文件管理器和文件搜索是 Rust。
+
+- [CONTRIBUTING.md](CONTRIBUTING.md)：结构、规则和测试
+- [docs/RUST.md](docs/RUST.md)：文件管理器和搜索
+- [docs/DESIGN.md](docs/DESIGN.md)：设计规范
+- [SECURITY.md](SECURITY.md)：报告安全问题
+
+## 来源与许可
+
+许可证：[MIT](LICENSE)。
+
+- 基于 [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop)（MIT）。
+- 文件管理器来自 [WinRust](https://github.com/HuhDept/WinRust)（MIT / Apache-2.0），采用和修改的内容见 [rust/NOTICE.md](rust/NOTICE.md)。
+- 台前调度参考了 [CueStage](https://github.com/XXLDinosaur/CueStage-releases) 的思路，不包含它的代码。
+
+WuYou 与 Apple、Microsoft 无关。<sub>图片按 WuYou 的真实尺寸和材质渲染，图标和内容均为虚构。</sub>

@@ -15,7 +15,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 struct StageDisplayTarget {
     std::wstring id;
@@ -319,4 +319,4 @@ inline StageResumePlan PlanStageResume(const StageDisplaySavedState& saved, cons
     return plan;
 }
 
-} // namespace atrium
+} // namespace wuyou

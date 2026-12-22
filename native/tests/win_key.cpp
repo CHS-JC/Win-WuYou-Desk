@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-using namespace atrium;
+using namespace wuyou;
 
 namespace {
 
@@ -20,16 +20,16 @@ TEST(WinKeyTest, SoloWinAndCombinations)
     EXPECT_EQ(s.key, DWORD(VK_LWIN)) << "physical Win down passes";
     EXPECT_TRUE(Passed(key(VK_LWIN, true, true))) << "physical Win repeat passes";
     auto a = key(VK_LWIN, false, true);
-    EXPECT_TRUE(a.notify) << "solo Win opens Atrium after a masked release";
-    EXPECT_TRUE(a.maskRelease) << "solo Win opens Atrium after a masked release";
-    EXPECT_EQ(s.key, 0u) << "solo Win opens Atrium after a masked release";
+    EXPECT_TRUE(a.notify) << "solo Win opens WuYou after a masked release";
+    EXPECT_TRUE(a.maskRelease) << "solo Win opens WuYou after a masked release";
+    EXPECT_EQ(s.key, 0u) << "solo Win opens WuYou after a masked release";
 
     for (const DWORD vk : {DWORD('V'), DWORD('E'), DWORD('L')}) {
         s = {};
         EXPECT_TRUE(Passed(key(VK_RWIN, true, false))) << "right Win down passes";
         EXPECT_TRUE(Passed(key(vk, true, true))) << "physical combination reaches downstream hooks";
         EXPECT_TRUE(Passed(key(vk, false, true))) << "physical combination reaches downstream hooks";
-        EXPECT_TRUE(Passed(key(VK_RWIN, false, true))) << "combination release passes without opening Atrium";
+        EXPECT_TRUE(Passed(key(VK_RWIN, false, true))) << "combination release passes without opening WuYou";
     }
 
     s = {};
@@ -81,8 +81,8 @@ TEST(WinKeyTest, DigitHotkeysAndPassThroughModes)
     EXPECT_TRUE(a.swallow) << "digit repeats stay suppressed";
     EXPECT_FALSE(a.notify) << "digit repeats stay suppressed";
     a = key(VK_LWIN, false, true);
-    EXPECT_TRUE(a.maskRelease) << "Win+digit masks the system menu without opening Atrium Start";
-    EXPECT_FALSE(a.notify) << "Win+digit masks the system menu without opening Atrium Start";
+    EXPECT_TRUE(a.maskRelease) << "Win+digit masks the system menu without opening WuYou Start";
+    EXPECT_FALSE(a.notify) << "Win+digit masks the system menu without opening WuYou Start";
     EXPECT_TRUE(key('1', false, false).swallow) << "digit release stays suppressed when Win is released first";
 
     s = {};
@@ -102,22 +102,22 @@ TEST(WinKeyTest, DigitHotkeysAndPassThroughModes)
     s = {};
     EXPECT_TRUE(Passed(key(VK_LWIN, true, false, true))) << "passThrough Win down passes";
     a = key(VK_LWIN, false, true, true);
-    EXPECT_FALSE(a.notify) << "passThrough solo Win tap passes through without opening Atrium Start";
-    EXPECT_FALSE(a.maskRelease) << "passThrough solo Win tap passes through without opening Atrium Start";
-    EXPECT_FALSE(a.swallow) << "passThrough solo Win tap passes through without opening Atrium Start";
+    EXPECT_FALSE(a.notify) << "passThrough solo Win tap passes through without opening WuYou Start";
+    EXPECT_FALSE(a.maskRelease) << "passThrough solo Win tap passes through without opening WuYou Start";
+    EXPECT_FALSE(a.swallow) << "passThrough solo Win tap passes through without opening WuYou Start";
 }
 
 TEST(WinKeyTest, IntegrityAndStartMenuProcessNames)
 {
     EXPECT_FALSE(IsHigherIntegrityRid(SECURITY_MANDATORY_HIGH_RID, SECURITY_MANDATORY_HIGH_RID))
-        << "same high integrity is not higher (UAC off / elevated Atrium)";
+        << "same high integrity is not higher (UAC off / elevated WuYou)";
     EXPECT_TRUE(IsHigherIntegrityRid(SECURITY_MANDATORY_MEDIUM_RID, SECURITY_MANDATORY_HIGH_RID)) << "high integrity is higher than medium";
     EXPECT_TRUE(IsHigherIntegrityRid(SECURITY_MANDATORY_HIGH_RID, SECURITY_MANDATORY_SYSTEM_RID)) << "system integrity is higher than high";
     EXPECT_FALSE(IsHigherIntegrityRid(SECURITY_MANDATORY_HIGH_RID, SECURITY_MANDATORY_MEDIUM_RID)) << "medium integrity is not higher than high";
 
     for (const wchar_t* name : {L"StartMenuExperienceHost.exe", L"startmenuexperiencehost.exe", L"SearchHost.exe", L"SearchApp.exe", L"SearchUI.exe"})
         EXPECT_TRUE(IsSystemStartMenuProcessName(name)) << "recognizes system Start menu host process name";
-    for (const wchar_t* name : {L"ShellExperienceHost.exe", L"explorer.exe", L"Atrium.exe", L""})
+    for (const wchar_t* name : {L"ShellExperienceHost.exe", L"explorer.exe", L"WuYou.exe", L""})
         EXPECT_FALSE(IsSystemStartMenuProcessName(name)) << "does not misclassify non-Start-menu process name";
 }
 
@@ -155,5 +155,5 @@ TEST(WinKeyTest, WinTabOpensTheOverview)
 
     s = {};
     key(VK_LWIN, true, false);
-    EXPECT_TRUE(Passed(key(VK_TAB, true, true, false, true))) << "an injected Tab passes (Atrium's own Task View request)";
+    EXPECT_TRUE(Passed(key(VK_TAB, true, true, false, true))) << "an injected Tab passes (WuYou's own Task View request)";
 }

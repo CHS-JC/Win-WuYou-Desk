@@ -16,7 +16,7 @@
 #include <numbers>
 #include <string>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -632,4 +632,4 @@ void Canvas::EndGroup()
     groups_.pop_back();
 }
 
-} // namespace atrium
+} // namespace wuyou

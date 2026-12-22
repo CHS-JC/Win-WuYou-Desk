@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-using namespace atrium;
+using namespace wuyou;
 
 namespace {
 
@@ -186,7 +186,7 @@ TEST(LaunchpadCategoriesTest, FalsePositivesAndUnknown)
     const CatalogApp weread = MakeExeApp(L"微信读书", L"C:\\Program Files\\WeRead\\weread.exe");
     EXPECT_EQ(ClassifyLaunchpadPreset(weread), L"office") << "WeRead classifies as office, not social";
 
-    const CatalogApp arcPwa = MakeExeApp(L"Linear", L"Arc\\arc.exe", L"--app=https://github.com/atrium", L"");
+    const CatalogApp arcPwa = MakeExeApp(L"Linear", L"Arc\\arc.exe", L"--app=https://github.com/wuyou", L"");
     EXPECT_EQ(ClassifyLaunchpadPreset(arcPwa), L"dev") << "Arc PWA classifies GitHub to dev";
 }
 

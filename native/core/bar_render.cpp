@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -329,7 +329,7 @@ struct BarRender {
             PreferPowerSavingGpu();
         const auto reason = elsewhere ? CapturePolicy::DuplicationFailure::Elsewhere : CapturePolicy::DuplicationFailure::Transient;
         bar.capturePolicy_.OnDuplicationUnavailable(GetTickCount64(), reason, monitorId, captureGeneration);
-        Log(L"render: desktop duplication unavailable (0x%08X); Windows.Graphics.Capture, Atrium kept out of screenshots", static_cast<unsigned>(why));
+        Log(L"render: desktop duplication unavailable (0x%08X); Windows.Graphics.Capture, WuYou kept out of screenshots", static_cast<unsigned>(why));
         return DuplicationOpenOutcome::Fallback;
     }
 
@@ -936,4 +936,4 @@ Bar::SessionEnd Bar::RenderSession()
     return session.Run();
 }
 
-} // namespace atrium
+} // namespace wuyou

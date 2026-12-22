@@ -1,6 +1,6 @@
 // Pass the physical Windows key down to the next hook so third-party shortcuts
 // can see it. If it comes up alone, mask the system Start menu and release the
-// key before opening Atrium Start. Ordinary combinations stay physical.
+// key before opening WuYou Start. Ordinary combinations stay physical.
 #pragma once
 
 #include <windows.h>
@@ -10,7 +10,7 @@
 #include <atomic>
 #include <string_view>
 
-namespace atrium {
+namespace wuyou {
 
 enum class WinKeyUse { Alone, Forwarded, BarDigit };
 
@@ -49,12 +49,12 @@ inline bool IsSystemStartMenuProcessName(std::wstring_view name)
 
 bool IsSystemStartMenuWindow(HWND window);
 // Windows' own Task View, as Win+Tab opens it with winTabOverview off (its virtual desktops): the keys sent as
-// Atrium's own, which no hook of Atrium's keeps. A Windows key held now is used as it is.
+// WuYou's own, which no hook of WuYou's keeps. A Windows key held now is used as it is.
 void OpenSystemTaskView();
 
 inline bool IsWindowsKey(DWORD vk) { return vk == VK_LWIN || vk == VK_RWIN; }
 
-// The notification's wParam for Win+Tab (winTabOverview): Atrium's overview of the windows.
+// The notification's wParam for Win+Tab (winTabOverview): WuYou's overview of the windows.
 constexpr WPARAM kWinTabParam = 11;
 // And for Win+E (filesExplorer): a window of the file manager in use.
 constexpr WPARAM kWinFilesParam = 12;
@@ -112,7 +112,7 @@ inline WinKeyAction StepWinKey(WinKeyState& s, DWORD vk, bool down, bool winAsyn
         s.digit = vk;
         return {.swallow = true, .notify = true, .notifyParam = kWinFilesParam};
     }
-    // KwikPaste can consume the physical V before Atrium sees it. Its Start
+    // KwikPaste can consume the physical V before WuYou sees it. Its Start
     // suppression key is also a non-Win key and cancels a pending solo tap here.
     s.use = WinKeyUse::Forwarded;
     return {};
@@ -127,7 +127,7 @@ public:
     ~WinKey();
     WinKey(const WinKey&) = delete;
     WinKey& operator=(const WinKey&) = delete;
-    // While Atrium's Start menu is open, the Windows key toggles it even if an elevated window still holds focus.
+    // While WuYou's Start menu is open, the Windows key toggles it even if an elevated window still holds focus.
     void SetStartMenuOpen(bool open);
 
 private:
@@ -140,4 +140,4 @@ private:
     int keyToken_ = 0; // the shared hook's registration
 };
 
-} // namespace atrium
+} // namespace wuyou

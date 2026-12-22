@@ -16,7 +16,7 @@
 #include <cmath>
 #include <optional>
 
-namespace atrium {
+namespace wuyou {
 
 class ImeBubbleModel {
 public:
@@ -115,4 +115,4 @@ private:
     double last_ = 0, swapStart_ = -1e9;
 };
 
-} // namespace atrium
+} // namespace wuyou

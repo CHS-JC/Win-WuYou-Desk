@@ -4,7 +4,7 @@
 
 #include <windows.h>
 
-namespace atrium {
+namespace wuyou {
 
 inline double ClockMs()
 {
@@ -18,4 +18,4 @@ inline double ClockMs()
     return double(now.QuadPart) * 1000.0 / double(kFreq.QuadPart);
 }
 
-} // namespace atrium
+} // namespace wuyou

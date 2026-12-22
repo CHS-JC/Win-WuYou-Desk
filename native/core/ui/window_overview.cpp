@@ -15,7 +15,7 @@
 #include <cmath>
 #include <unordered_map>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -85,7 +85,7 @@ bool Cloaked(HWND h)
 } // namespace
 
 WindowOverview::WindowOverview(HINSTANCE instance, std::function<std::vector<SwitchWindow>()> windows, std::function<IconImage(const std::wstring&, int)> icon)
-    : layer_(instance, L"Atrium Overview", true, 0, false, false),
+    : layer_(instance, L"WuYou Overview", true, 0, false, false),
       windows_(std::move(windows)),
       icon_(std::move(icon))
 {
@@ -908,4 +908,4 @@ bool WindowOverview::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
     }
 }
 
-} // namespace atrium
+} // namespace wuyou

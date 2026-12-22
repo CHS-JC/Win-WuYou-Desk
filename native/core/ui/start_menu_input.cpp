@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -258,4 +258,4 @@ bool StartMenu::HandleChar(WPARAM w, LRESULT& result)
     return true;
 }
 
-} // namespace atrium
+} // namespace wuyou

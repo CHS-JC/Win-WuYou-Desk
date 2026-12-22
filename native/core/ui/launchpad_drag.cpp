@@ -11,7 +11,7 @@
 #include <cmath>
 #include <unordered_map>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -579,4 +579,4 @@ void Launchpad::PaintLifted(Canvas& c, const Theme& t)
     tilePos_.erase(liftedId_);
 }
 
-} // namespace atrium
+} // namespace wuyou

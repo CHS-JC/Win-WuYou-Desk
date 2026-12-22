@@ -4,7 +4,7 @@
 
 #include <vector>
 
-using namespace atrium;
+using namespace wuyou;
 
 TEST(FileSearchTest, TheServicesAnswerIsRead)
 {

@@ -11,7 +11,7 @@
 #include <set>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -772,4 +772,4 @@ void Launchpad::PaintHoverTip(Canvas& c, const Theme& /*t*/)
     c.halo = halo;
 }
 
-} // namespace atrium
+} // namespace wuyou

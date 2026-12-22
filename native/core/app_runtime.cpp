@@ -59,11 +59,11 @@
 #include <string>
 #include <unordered_set>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
-// Atrium's tray panel and control centre open above their entries on the
+// WuYou's tray panel and control centre open above their entries on the
 // bar; a click on the entry while one is open closes it (and must not reopen
 // it: the press that deactivated it is the same click).
 template<class Panel, class OpenFn> void TogglePopup(Panel& panel, OpenFn open)
@@ -336,7 +336,7 @@ void InitializeDesktopAgent()
         } else {
             ClearAgentPid();
             if (g_app.host)
-                PostMessageW(g_app.host, WM_ATRIUM_AGENT_DRAG_LEAVE, 0, 0);
+                PostMessageW(g_app.host, WM_WUYOU_AGENT_DRAG_LEAVE, 0, 0);
         }
     };
     cb.onTrayChanged = [] {
@@ -366,7 +366,7 @@ void InitializeDesktopAgent()
             g_app.remoteDragOver.key.clear();
         }
         DWORD_PTR answer = 0;
-        if (!SendMessageTimeoutW(host, WM_ATRIUM_AGENT_DRAG_OVER, static_cast<WPARAM>(seq), 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 250, &answer))
+        if (!SendMessageTimeoutW(host, WM_WUYOU_AGENT_DRAG_OVER, static_cast<WPARAM>(seq), 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 250, &answer))
             return {};
         std::lock_guard g(g_app.remoteDragOver.mutex);
         if (seq != g_app.remoteDragOver.seq || !g_app.remoteDragOver.done || !g_app.desktopAgent || !g_app.desktopAgent->IsActiveEpoch(epoch))
@@ -375,14 +375,14 @@ void InitializeDesktopAgent()
     };
     cb.onDragLeaveEpoch = [](uint64_t epoch) {
         if (!g_app.desktopAgentStopping.load() && g_app.host && g_app.desktopAgent && g_app.desktopAgent->IsActiveEpoch(epoch))
-            PostMessageW(g_app.host, WM_ATRIUM_AGENT_DRAG_LEAVE, static_cast<WPARAM>(epoch), 0);
+            PostMessageW(g_app.host, WM_WUYOU_AGENT_DRAG_LEAVE, static_cast<WPARAM>(epoch), 0);
     };
     cb.onDropFilesAcceptedEpoch = [](const std::wstring& key, const std::vector<std::wstring>& paths, uint64_t epoch) -> bool {
         if (g_app.desktopAgentStopping.load() || !g_app.host || key.empty() || paths.empty() || !g_app.desktopAgent ||
             !g_app.desktopAgent->IsActiveEpoch(epoch)) {
             return false;
         }
-        return PostOwned(g_app.host, WM_ATRIUM_AGENT_DROP_FILES, 0, std::make_unique<RemoteDropPayload>(RemoteDropPayload{key, paths, epoch}));
+        return PostOwned(g_app.host, WM_WUYOU_AGENT_DROP_FILES, 0, std::make_unique<RemoteDropPayload>(RemoteDropPayload{key, paths, epoch}));
     };
     DesktopAgentClientOptions opts;
     opts.corePid = GetCurrentProcessId();
@@ -411,7 +411,7 @@ void AddTrayIcon()
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
     nid.uCallbackMessage = WM_TRAY;
     nid.hIcon = static_cast<HICON>(
-        LoadImageW(g_app.instance, MAKEINTRESOURCEW(IDI_ATRIUM), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+        LoadImageW(g_app.instance, MAKEINTRESOURCEW(IDI_WUYOU), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
     wcscpy_s(nid.szTip, L"WuYou");
     bool modifiedExisting = false;
     DWORD addErr = 0;
@@ -437,7 +437,7 @@ void AddTrayIcon()
             const bool hosting = g_app.tray && g_app.tray->Hosting();
             const bool yielded = g_app.tray && g_app.tray->HostYielded();
             const auto reason = g_app.tray ? g_app.tray->HostYieldReason() : TrayHostYieldReason::None;
-            Log(L"tray: could not add Atrium's notification icon (err=%lu first=0x%p host=%d yielded=%d reason=%s); will retry", err, static_cast<void*>(first),
+            Log(L"tray: could not add WuYou's notification icon (err=%lu first=0x%p host=%d yielded=%d reason=%s); will retry", err, static_cast<void*>(first),
                 hosting ? 1 : 0, yielded ? 1 : 0, YieldReasonName(reason));
             LogShellTrayWindows();
         }
@@ -447,7 +447,7 @@ void AddTrayIcon()
     nid.uVersion = NOTIFYICON_VERSION_4;
     if (!Shell_NotifyIconW(NIM_SETVERSION, &nid))
         Log(L"tray: could not set notification icon version");
-    Log(modifiedExisting ? L"tray: Atrium notification icon updated (already registered)" : L"tray: Atrium notification icon added");
+    Log(modifiedExisting ? L"tray: WuYou notification icon updated (already registered)" : L"tray: WuYou notification icon added");
 }
 
 void RemoveTrayIcon()
@@ -948,4 +948,4 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     CloseHandle(mutex);
 }
 
-} // namespace atrium
+} // namespace wuyou

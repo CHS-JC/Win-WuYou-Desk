@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-using namespace atrium;
+using namespace wuyou;
 
 namespace {
 
@@ -267,19 +267,19 @@ TEST(IconCacheTest, SquircleMask)
 TEST(IconCacheTest, ExpandEnvPath)
 {
     EXPECT_TRUE(ExpandEnvPath(L"").empty()) << "ExpandEnvPath handles empty path";
-    const std::wstring plain = L"C:\\Program Files\\Atrium\\app.exe";
+    const std::wstring plain = L"C:\\Program Files\\WuYou\\app.exe";
     EXPECT_EQ(ExpandEnvPath(plain), plain) << "ExpandEnvPath returns path without '%' unchanged";
 
     const std::wstring explorer = ExpandEnvPath(L"%SystemRoot%\\explorer.exe");
     EXPECT_TRUE(explorer.find(L'%') == std::wstring::npos && EndsWithInsensitive(explorer, L"\\explorer.exe") && HasEmbeddedExeIcon(explorer))
         << "ExpandEnvPath expands %SystemRoot%\\explorer.exe";
 
-    const std::wstring unset = L"%ATRIUM_UNSET_ENV_VAR_XYZ_987%\\app.exe";
+    const std::wstring unset = L"%WUYOU_UNSET_ENV_VAR_XYZ_987%\\app.exe";
     EXPECT_EQ(ExpandEnvPath(unset), unset) << "ExpandEnvPath leaves unset env placeholder intact";
 
     const std::wstring longVal(900, L'A');
-    ScopedEnvVar env(L"ATRIUM_TEST_LONG_ENV", longVal.c_str());
-    const std::wstring expandedLong = ExpandEnvPath(L"%ATRIUM_TEST_LONG_ENV%\\sub\\app.exe");
+    ScopedEnvVar env(L"WUYOU_TEST_LONG_ENV", longVal.c_str());
+    const std::wstring expandedLong = ExpandEnvPath(L"%WUYOU_TEST_LONG_ENV%\\sub\\app.exe");
     EXPECT_EQ(expandedLong, longVal + L"\\sub\\app.exe") << "ExpandEnvPath dynamically expands strings longer than MAX_PATH * 2";
 }
 
@@ -325,7 +325,7 @@ TEST(IconCacheTest, ShellLinkAndPinUsability)
     wchar_t tempDir[MAX_PATH]{};
     const DWORD dirLen = GetTempPathW(ARRAYSIZE(tempDir), tempDir);
     if (dirLen > 0 && dirLen < ARRAYSIZE(tempDir)) {
-        const std::wstring base = std::wstring(tempDir) + L"atrium_icon_test_" + std::to_wstring(GetCurrentProcessId());
+        const std::wstring base = std::wstring(tempDir) + L"wuyou_icon_test_" + std::to_wstring(GetCurrentProcessId());
         ScopedTempFile lnkWithTarget{base + L"_target.lnk"};
         if (WriteTempShortcut(lnkWithTarget.path, L"%SystemRoot%\\explorer.exe", L"%SystemRoot%\\System32\\imageres.dll", -109)) {
             const ShellLinkInfo info = ReadShellLinkInfo(lnkWithTarget.path);

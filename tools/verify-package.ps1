@@ -22,13 +22,13 @@ if (!(Test-Path -LiteralPath $ZipPath -PathType Leaf)) { throw "Package zip not 
 $cmake = Get-Content -LiteralPath (Join-Path $Root 'native/CMakeLists.txt') -Raw
 if ($cmake -notmatch 'VERSION\s+(\d+\.\d+\.\d+)') { throw 'Missing version in CMakeLists.txt.' }
 $expectedVersion = $Matches[1]
-$temp = Join-Path ([IO.Path]::GetFullPath([IO.Path]::GetTempPath())) ('Atrium-verify-' + [Guid]::NewGuid().ToString('N'))
+$temp = Join-Path ([IO.Path]::GetFullPath([IO.Path]::GetTempPath())) ('WuYou-verify-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temp | Out-Null
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $temp)
-    $pkg = Join-Path $temp 'Atrium'; if (!(Test-Path -LiteralPath $pkg -PathType Container)) { $pkg = $temp }
-    $required = @('Atrium.exe', 'AtriumFiles.exe', 'AtriumSearch.exe', 'Settings\Atrium.Settings.exe', 'Settings\Atrium.Settings.dll',
+    $pkg = Join-Path $temp 'WuYou'; if (!(Test-Path -LiteralPath $pkg -PathType Container)) { $pkg = $temp }
+    $required = @('WuYou.exe', 'WuYouFiles.exe', 'WuYouSearch.exe', 'Settings\WuYou.Settings.exe', 'Settings\WuYou.Settings.dll',
         'Settings\Update.ps1', 'Uninstall.ps1', 'LICENSE', 'locales\manifest.json', 'package-manifest.json')
     foreach ($rel in $required) {
         if (!(Test-Path -LiteralPath (Join-Path $pkg $rel) -PathType Leaf)) { throw "Missing package file: $rel" }
@@ -82,12 +82,12 @@ try {
     if ($testLocales.Count -gt 0) { throw "Test locale files found in package: $($testLocales.Name -join ', ')" }
     $manifest = Get-Content -LiteralPath (Join-Path $pkg 'locales\manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($lang in @($manifest.languages)) { if ($lang.tag -like 'x-*') { throw "Test locale tag found in manifest: $($lang.tag)" } }
-    foreach ($bin in @('Atrium.exe', 'Settings\Atrium.Settings.dll')) {
+    foreach ($bin in @('WuYou.exe', 'Settings\WuYou.Settings.dll')) {
         $info = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $pkg $bin))
         if ("$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)" -ne $expectedVersion) { throw "$bin version != $expectedVersion." }
     }
-    $exeBytes = (Get-Item -LiteralPath (Join-Path $pkg 'Atrium.exe')).Length
-    if ($exeBytes -gt 6MB) { throw "Atrium.exe exceeds 6 MB limit: $exeBytes bytes." }
+    $exeBytes = (Get-Item -LiteralPath (Join-Path $pkg 'WuYou.exe')).Length
+    if ($exeBytes -gt 6MB) { throw "WuYou.exe exceeds 6 MB limit: $exeBytes bytes." }
     $zipBytes = (Get-Item -LiteralPath $ZipPath).Length
     if ($zipBytes -gt 120MB) { throw "Package zip exceeds 120 MB limit: $zipBytes bytes." }
     if ($SmokeStart) {
@@ -132,22 +132,22 @@ try {
             return $arg
         }
         if (!$SkipRunningProcessCheck) {
-            $running = @(Get-Process -Name Atrium -ErrorAction SilentlyContinue)
+            $running = @(Get-Process -Name WuYou -ErrorAction SilentlyContinue)
             if ($running.Count -gt 0) {
-                throw "Atrium is already running (PID: $($running.Id -join ', ')); stop it before -SmokeStart."
+                throw "WuYou is already running (PID: $($running.Id -join ', ')); stop it before -SmokeStart."
             }
-            $runningSettings = @(Get-Process -Name 'Atrium.Settings' -ErrorAction SilentlyContinue)
+            $runningSettings = @(Get-Process -Name 'WuYou.Settings' -ErrorAction SilentlyContinue)
             if ($runningSettings.Count -gt 0) {
-                throw "Atrium.Settings is already running (PID: $($runningSettings.Id -join ', ')); stop it before -SmokeStart."
+                throw "WuYou.Settings is already running (PID: $($runningSettings.Id -join ', ')); stop it before -SmokeStart."
             }
         }
-        if (!('AtriumVerify.NativeHost' -as [type])) {
+        if (!('WuYouVerify.NativeHost' -as [type])) {
             Add-Type -Language CSharp -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace AtriumVerify
+namespace WuYouVerify
 {
     public static class NativeHost
     {
@@ -239,7 +239,7 @@ namespace AtriumVerify
                 if (wpid != (uint)pid) return true;
                 StringBuilder sb = new StringBuilder(64);
                 GetClassNameW(hwnd, sb, sb.Capacity);
-                if (sb.ToString() == "AtriumCoreHost" || GetProp(hwnd, "Atrium.Core.Host") != IntPtr.Zero) { found = hwnd; return false; }
+                if (sb.ToString() == "WuYouCoreHost" || GetProp(hwnd, "WuYou.Core.Host") != IntPtr.Zero) { found = hwnd; return false; }
                 return true;
             }, IntPtr.Zero);
             return found;
@@ -257,7 +257,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace AtriumVerify
+namespace WuYouVerify
 {
     internal static class UiaProbe
     {
@@ -482,22 +482,22 @@ namespace AtriumVerify
         $smokeSettingsPath = [IO.Path]::GetFullPath((Join-Path $smokeDataDir 'settings.json'))
         $logPath = Join-Path $smokeDataDir 'logs\core.log'
         $settingsLogPath = Join-Path $smokeDataDir 'logs\settings.log'
-        $core = Join-Path $pkgFull 'Atrium.exe'
-        $settingsExe = Join-Path $pkgFull 'Settings\Atrium.Settings.exe'
-        $eventName = 'Local\Atrium.Update.Core.' + [Guid]::NewGuid().ToString('N')
+        $core = Join-Path $pkgFull 'WuYou.exe'
+        $settingsExe = Join-Path $pkgFull 'Settings\WuYou.Settings.exe'
+        $eventName = 'Local\WuYou.Update.Core.' + [Guid]::NewGuid().ToString('N')
         $ready = New-Object System.Threading.EventWaitHandle($false, [Threading.EventResetMode]::ManualReset, $eventName)
         $beforeSaveHandle = $null
         if ($BeforeSaveResumeEvent) {
             $beforeSaveHandle = New-Object System.Threading.EventWaitHandle($false, [Threading.EventResetMode]::ManualReset, $BeforeSaveResumeEvent)
         }
         $job = [IntPtr]::Zero
-        $job = [AtriumVerify.NativeHost]::CreateKillOnCloseJob()
+        $job = [WuYouVerify.NativeHost]::CreateKillOnCloseJob()
         $proc = $null
         $settingsProcs = New-Object 'System.Collections.Generic.List[Diagnostics.Process]'
         $settingsWaitHandles = New-Object 'System.Collections.Generic.List[System.Threading.EventWaitHandle]'
         function Add-JobProcess([IntPtr]$jobHandle, [Diagnostics.Process]$p) {
             try {
-                if ($p -and !$p.HasExited) { [AtriumVerify.NativeHost]::AssignProcess($jobHandle, $p.Handle) }
+                if ($p -and !$p.HasExited) { [WuYouVerify.NativeHost]::AssignProcess($jobHandle, $p.Handle) }
             } catch [InvalidOperationException] { }
         }
         function Invoke-UiaStep([string]$StepName, [string]$ControlId, [IntPtr]$Hwnd, [string[]]$ProbeArgs) {
@@ -546,9 +546,9 @@ namespace AtriumVerify
             $readyOk = $ready.WaitOne(15000)
             $exited = $proc.HasExited
             if (!$readyOk -or $exited) {
-                throw "Atrium.exe failed smoke startup (ready=$readyOk, exited=$exited" + $(if ($exited) { ", exitCode=$($proc.ExitCode)" } else { '' }) + ').'
+                throw "WuYou.exe failed smoke startup (ready=$readyOk, exited=$exited" + $(if ($exited) { ", exitCode=$($proc.ExitCode)" } else { '' }) + ').'
             }
-            $effectivePipe = if ($PipeName) { $PipeName } else { "Atrium.Core.$([Diagnostics.Process]::GetCurrentProcess().SessionId)" }
+            $effectivePipe = if ($PipeName) { $PipeName } else { "WuYou.Core.$([Diagnostics.Process]::GetCurrentProcess().SessionId)" }
             $pipe = New-Object System.IO.Pipes.NamedPipeClientStream('.', $effectivePipe, [System.IO.Pipes.PipeDirection]::InOut)
             try {
                 $pipe.Connect(5000)
@@ -615,7 +615,7 @@ namespace AtriumVerify
             } finally {
                 $pipe2.Dispose()
             }
-            $sEvent1 = 'Local\Atrium.Update.Settings.' + [Guid]::NewGuid().ToString('N')
+            $sEvent1 = 'Local\WuYou.Update.Settings.' + [Guid]::NewGuid().ToString('N')
             $sReady1 = New-Object System.Threading.EventWaitHandle($false, [Threading.EventResetMode]::ManualReset, $sEvent1)
             $settingsWaitHandles.Add($sReady1)
             $sArgs1 = "--development --data-dir $(Format-ProcessArg $smokeDataDir) --page clock --require-core-ready --ready-event $sEvent1"
@@ -623,9 +623,9 @@ namespace AtriumVerify
             $sProc1 = Start-Process -FilePath $settingsExe -ArgumentList $sArgs1 -WorkingDirectory $temp -PassThru
             $settingsProcs.Add($sProc1)
             Add-JobProcess $job $sProc1
-            if (!$sReady1.WaitOne(20000) -or $sProc1.HasExited) { throw 'Atrium.Settings.exe failed first smoke startup.' }
-            $hwnd1Text = Invoke-UiaStep 'first-find-window' 'Atrium.Settings.Window' ([IntPtr]::Zero) `
-                @('find-window', "$($sProc1.Id)", 'Atrium.Settings.Window')
+            if (!$sReady1.WaitOne(20000) -or $sProc1.HasExited) { throw 'WuYou.Settings.exe failed first smoke startup.' }
+            $hwnd1Text = Invoke-UiaStep 'first-find-window' 'WuYou.Settings.Window' ([IntPtr]::Zero) `
+                @('find-window', "$($sProc1.Id)", 'WuYou.Settings.Window')
             $hwnd1 = [IntPtr]([int64]$hwnd1Text)
             [void](Invoke-UiaStep 'first-wait-toggle' 'ClockSecondsSwitch' $hwnd1 @('wait-toggle', "$($hwnd1.ToInt64())", 'ClockSecondsSwitch', '0'))
             [void](Invoke-UiaStep 'first-toggle' 'ClockSecondsSwitch' $hwnd1 @('toggle', "$($hwnd1.ToInt64())", 'ClockSecondsSwitch'))
@@ -653,9 +653,9 @@ namespace AtriumVerify
                 }
             } "Saved settings.json missing showClockSeconds=true: $smokeSettingsPath"
             [void](Invoke-UiaStep 'first-wait-disabled' 'SaveButton' $hwnd1 @('wait-disabled', "$($hwnd1.ToInt64())", 'SaveButton'))
-            if (![AtriumVerify.NativeHost]::PostClose($hwnd1)) { throw 'PostMessage(WM_CLOSE) failed on first Settings window.' }
+            if (![WuYouVerify.NativeHost]::PostClose($hwnd1)) { throw 'PostMessage(WM_CLOSE) failed on first Settings window.' }
             if (!$sProc1.WaitForExit(15000) -or $sProc1.ExitCode -ne 0) {
-                throw "First Atrium.Settings.exe did not exit cleanly (exited=$($sProc1.HasExited), exitCode=$($sProc1.ExitCode))."
+                throw "First WuYou.Settings.exe did not exit cleanly (exited=$($sProc1.HasExited), exitCode=$($sProc1.ExitCode))."
             }
             $pipe3 = New-Object System.IO.Pipes.NamedPipeClientStream('.', $effectivePipe, [System.IO.Pipes.PipeDirection]::InOut)
             try {
@@ -668,7 +668,7 @@ namespace AtriumVerify
             } finally {
                 $pipe3.Dispose()
             }
-            $sEvent2 = 'Local\Atrium.Update.Settings.' + [Guid]::NewGuid().ToString('N')
+            $sEvent2 = 'Local\WuYou.Update.Settings.' + [Guid]::NewGuid().ToString('N')
             $sReady2 = New-Object System.Threading.EventWaitHandle($false, [Threading.EventResetMode]::ManualReset, $sEvent2)
             $settingsWaitHandles.Add($sReady2)
             $sArgs2 = "--development --data-dir $(Format-ProcessArg $smokeDataDir) --page clock --require-core-ready --ready-event $sEvent2"
@@ -676,24 +676,24 @@ namespace AtriumVerify
             $sProc2 = Start-Process -FilePath $settingsExe -ArgumentList $sArgs2 -WorkingDirectory $temp -PassThru
             $settingsProcs.Add($sProc2)
             Add-JobProcess $job $sProc2
-            if (!$sReady2.WaitOne(20000) -or $sProc2.HasExited) { throw 'Atrium.Settings.exe failed second smoke startup.' }
-            $hwnd2Text = Invoke-UiaStep 'second-find-window' 'Atrium.Settings.Window' ([IntPtr]::Zero) `
-                @('find-window', "$($sProc2.Id)", 'Atrium.Settings.Window')
+            if (!$sReady2.WaitOne(20000) -or $sProc2.HasExited) { throw 'WuYou.Settings.exe failed second smoke startup.' }
+            $hwnd2Text = Invoke-UiaStep 'second-find-window' 'WuYou.Settings.Window' ([IntPtr]::Zero) `
+                @('find-window', "$($sProc2.Id)", 'WuYou.Settings.Window')
             $hwnd2 = [IntPtr]([int64]$hwnd2Text)
             [void](Invoke-UiaStep 'second-wait-toggle' 'ClockSecondsSwitch' $hwnd2 @('wait-toggle', "$($hwnd2.ToInt64())", 'ClockSecondsSwitch', '1'))
-            if (![AtriumVerify.NativeHost]::PostClose($hwnd2)) { throw 'PostMessage(WM_CLOSE) failed on second Settings window.' }
+            if (![WuYouVerify.NativeHost]::PostClose($hwnd2)) { throw 'PostMessage(WM_CLOSE) failed on second Settings window.' }
             if (!$sProc2.WaitForExit(15000) -or $sProc2.ExitCode -ne 0) {
-                throw "Second Atrium.Settings.exe did not exit cleanly (exited=$($sProc2.HasExited), exitCode=$($sProc2.ExitCode))."
+                throw "Second WuYou.Settings.exe did not exit cleanly (exited=$($sProc2.HasExited), exitCode=$($sProc2.ExitCode))."
             }
             $seenSettings = [Collections.Generic.HashSet[int]]::new()
-            foreach ($p in @(Get-Process -Name 'Atrium.Settings' -ErrorAction SilentlyContinue)) { [void]$seenSettings.Add($p.Id) }
+            foreach ($p in @(Get-Process -Name 'WuYou.Settings' -ErrorAction SilentlyContinue)) { [void]$seenSettings.Add($p.Id) }
             foreach ($sp in $settingsProcs) { [void]$seenSettings.Add($sp.Id) }
-            $coreHost = [AtriumVerify.NativeHost]::FindHostWindow($proc.Id)
+            $coreHost = [WuYouVerify.NativeHost]::FindHostWindow($proc.Id)
             if ($coreHost -eq [IntPtr]::Zero) { throw 'Core host window not found.' }
-            if (![AtriumVerify.NativeHost]::PostTrayOpen($coreHost)) { throw 'PostTrayOpen failed.' }
+            if (![WuYouVerify.NativeHost]::PostTrayOpen($coreHost)) { throw 'PostTrayOpen failed.' }
             $tray = @{ Pid = 0; Cmd = '' }
             Wait-Until 15000 {
-                foreach ($w in @(Get-CimInstance Win32_Process -Filter "Name='Atrium.Settings.exe'" -ErrorAction SilentlyContinue)) {
+                foreach ($w in @(Get-CimInstance Win32_Process -Filter "Name='WuYou.Settings.exe'" -ErrorAction SilentlyContinue)) {
                     $wpid = [int]$w.ProcessId
                     if (!$seenSettings.Contains($wpid) -and
                         [string]::Equals([string]$w.ExecutablePath, $settingsExe, [StringComparison]::OrdinalIgnoreCase)) {
@@ -701,7 +701,7 @@ namespace AtriumVerify
                     }
                 }
                 return $false
-            } 'Atrium.Settings.exe did not launch from Core tray open.'
+            } 'WuYou.Settings.exe did not launch from Core tray open.'
             $trayProc = Get-Process -Id $tray.Pid
             $settingsProcs.Add($trayProc)
             Add-JobProcess $job $trayProc
@@ -710,12 +710,12 @@ namespace AtriumVerify
                     throw "Tray-launched Settings missing '$tok' in CommandLine: $($tray.Cmd)"
                 }
             }
-            $hwndTrayText = Invoke-UiaStep 'tray-find-window' 'Atrium.Settings.Window' ([IntPtr]::Zero) `
-                @('find-window', "$($tray.Pid)", 'Atrium.Settings.Window')
+            $hwndTrayText = Invoke-UiaStep 'tray-find-window' 'WuYou.Settings.Window' ([IntPtr]::Zero) `
+                @('find-window', "$($tray.Pid)", 'WuYou.Settings.Window')
             $hwndTray = [IntPtr]([int64]$hwndTrayText)
-            if (![AtriumVerify.NativeHost]::PostClose($hwndTray)) { throw 'PostMessage(WM_CLOSE) failed on tray Settings window.' }
+            if (![WuYouVerify.NativeHost]::PostClose($hwndTray)) { throw 'PostMessage(WM_CLOSE) failed on tray Settings window.' }
             if (!$trayProc.WaitForExit(15000) -or $trayProc.ExitCode -ne 0) {
-                throw "Tray Atrium.Settings.exe did not exit cleanly (exited=$($trayProc.HasExited), exitCode=$($trayProc.ExitCode))."
+                throw "Tray WuYou.Settings.exe did not exit cleanly (exited=$($trayProc.HasExited), exitCode=$($trayProc.ExitCode))."
             }
             $exitArgs = '--exit'
             if ($PipeName) { $exitArgs += " --pipe-name $(Format-ProcessArg $PipeName)" }
@@ -725,7 +725,7 @@ namespace AtriumVerify
                 $exitDone = $exit.WaitForExit(15000)
                 $exitCode = if ($exitDone) { $exit.ExitCode } else { 'timeout' }
                 if (!$exitDone -or $exitCode -ne 0 -or !$proc.WaitForExit(15000)) {
-                    throw "Atrium.exe --exit failed (exitCode=$exitCode, exited=$($proc.HasExited))."
+                    throw "WuYou.exe --exit failed (exitCode=$exitCode, exited=$($proc.HasExited))."
                 }
             } finally {
                 $exit.Dispose()
@@ -743,7 +743,7 @@ namespace AtriumVerify
             $settingsText = Read-LogText $settingsLogPath
             throw "$($_.Exception.Message)`ncore.log:`n$coreText`nsettings.log:`n$settingsText"
         } finally {
-            if ($job -ne [IntPtr]::Zero) { [AtriumVerify.NativeHost]::CloseJob($job) }
+            if ($job -ne [IntPtr]::Zero) { [WuYouVerify.NativeHost]::CloseJob($job) }
             foreach ($sp in $settingsProcs) {
                 if (!$sp.HasExited) {
                     Stop-Process -Id $sp.Id -Force -ErrorAction SilentlyContinue

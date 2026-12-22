@@ -21,7 +21,7 @@
 #include <thread>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -49,12 +49,12 @@ uint64_t ParseGuardGenerationFromCommandLine()
     return generation;
 }
 
-struct AtriumWindowInfo {
+struct WuYouWindowInfo {
     DWORD pid = 0;
     std::wstring imagePath;
 };
 
-AtriumWindowInfo VerifiedAtriumWindowInfo(HWND window)
+WuYouWindowInfo VerifiedWuYouWindowInfo(HWND window)
 {
     if (!window)
         return {};
@@ -65,7 +65,7 @@ AtriumWindowInfo VerifiedAtriumWindowInfo(HWND window)
     const std::wstring image = ProcessImagePath(pid);
     const size_t slash = image.find_last_of(L"\\/");
     const std::wstring base = slash == std::wstring::npos ? image : image.substr(slash + 1);
-    if (!image.empty() && FoldCase(base) == L"atrium.exe")
+    if (!image.empty() && FoldCase(base) == L"wuyou.exe")
         return {pid, image};
     return {};
 }
@@ -90,7 +90,7 @@ bool SignalOtherOpenSettings(HWND other)
         return false;
     const std::wstring selfExe = ModulePath();
     const bool sameOrUnknown = !other || SameExecutableWindow(other, selfExe);
-    const AtriumWindowInfo otherInfo = VerifiedAtriumWindowInfo(other);
+    const WuYouWindowInfo otherInfo = VerifiedWuYouWindowInfo(other);
     if (!sameOrUnknown && otherInfo.imagePath.empty())
         return false;
     LifecycleReply reply;
@@ -99,7 +99,7 @@ bool SignalOtherOpenSettings(HWND other)
 
 bool QuitOtherInstance(HWND other, DWORD timeoutMs, const std::wstring& expectedExePath = {})
 {
-    const AtriumWindowInfo otherInfo = VerifiedAtriumWindowInfo(other);
+    const WuYouWindowInfo otherInfo = VerifiedWuYouWindowInfo(other);
     DWORD pid = otherInfo.pid;
     if (!pid) {
         LifecycleReply ping;
@@ -142,9 +142,9 @@ bool QuitOtherInstance(HWND other, DWORD timeoutMs, const std::wstring& expected
 void OpenSettingsImpl(const wchar_t* page, bool showErrorUi)
 {
     const std::wstring dir = ExeDir();
-    std::vector<std::wstring> candidates = {dir + L"\\Settings\\Atrium.Settings.exe", dir + L"\\Atrium.Settings.exe"};
+    std::vector<std::wstring> candidates = {dir + L"\\Settings\\WuYou.Settings.exe", dir + L"\\WuYou.Settings.exe"};
     // A development build (native\build\win-x64\Release): the packaged settings app of the same repository.
-    for (std::wstring up = dir; IsDevelopmentBuild(); candidates.push_back(up + L"\\dist\\Development\\Atrium\\Settings\\Atrium.Settings.exe")) {
+    for (std::wstring up = dir; IsDevelopmentBuild(); candidates.push_back(up + L"\\dist\\Development\\WuYou\\Settings\\WuYou.Settings.exe")) {
         const size_t pos = up.find_last_of(L'\\');
         if (pos == std::wstring::npos || pos <= 2)
             break;
@@ -167,9 +167,9 @@ void OpenSettingsImpl(const wchar_t* page, bool showErrorUi)
         Log(L"settings: could not launch %s (outcome=%d, err=%lu)", exe.c_str(), int(result.outcome), result.error);
         return;
     }
-    Log(L"settings: Atrium.Settings.exe not found next to %s", dir.c_str());
+    Log(L"settings: WuYou.Settings.exe not found next to %s", dir.c_str());
     if (showErrorUi) {
-        MessageBoxW(nullptr, Tr(L"Atrium.Settings.exe was not found. Make sure the Settings folder in the installation directory is complete."), L"WuYou",
+        MessageBoxW(nullptr, Tr(L"WuYou.Settings.exe was not found. Make sure the Settings folder in the installation directory is complete."), L"WuYou",
                     MB_ICONWARNING);
     }
 }
@@ -237,7 +237,7 @@ bool ReplaceOtherInstanceIfConfirmed(HWND other, bool same, const std::wstring& 
     }
     if (same || !other)
         return QuitOtherInstance(other, 15000, selfExe);
-    const AtriumWindowInfo otherInfo = VerifiedAtriumWindowInfo(other);
+    const WuYouWindowInfo otherInfo = VerifiedWuYouWindowInfo(other);
     if (!otherInfo.imagePath.empty())
         return QuitOtherInstance(other, 15000, otherInfo.imagePath);
     Log(L"core: refusing to replace other instance because its executable path could not be verified");
@@ -303,4 +303,4 @@ HANDLE AcquireInstanceMutex(int& exitCode, bool replace)
     return mutex;
 }
 
-} // namespace atrium
+} // namespace wuyou

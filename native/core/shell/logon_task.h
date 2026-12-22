@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <string>
 
-namespace atrium {
+namespace wuyou {
 
 enum class StartupMode { Run, Task };
 
@@ -30,6 +30,8 @@ StartupMode ParseStartupMode(const std::wstring& mode);
 // The program the Task Scheduler task starts, empty when there is no task.
 std::wstring LogonTaskProgram();
 bool RemoveLogonTask();
+// The task WuYou made under its earlier name, if it starts `program` (shell/earlier_install.h).
+void RemoveEarlierLogonTask(const std::wstring& program);
 // Updates Windows logon registration (HKCU Run or Task Scheduler logon task).
 bool UpdateLogonTask(bool startOnLogin, StartupMode mode);
 bool UpdateLogonTask(bool startOnLogin, const std::wstring& mode);
@@ -41,4 +43,4 @@ bool IsStartupApprovedDisabled(const uint8_t* data, size_t size);
 bool ShouldSyncStartupOnLaunch(bool development, bool registeredNow, bool startOnLogin, bool startupTurnedOff);
 StartupPlan PlanStartupChange(const StartupState& state, bool enabled, StartupMode mode = StartupMode::Run);
 
-} // namespace atrium
+} // namespace wuyou

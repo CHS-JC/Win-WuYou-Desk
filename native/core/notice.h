@@ -7,11 +7,11 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 struct Notice {
     uint64_t id = 0;
-    std::wstring source;     // "test", "atrium", "windows"
+    std::wstring source;     // "test", "wuyou", "windows"
     std::wstring app;        // sender's display name
     std::wstring appId;      // sender's AUMID, used to activate it
     std::wstring title, body;
@@ -26,4 +26,4 @@ struct Notice {
     std::wstring trayHostKey;      // hosted tray icon key when originated from a tray flash
 };
 
-} // namespace atrium
+} // namespace wuyou

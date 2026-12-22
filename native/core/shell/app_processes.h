@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace atrium {
+namespace wuyou {
 
 struct AppProcessIdentity {
     std::wstring exePath;
@@ -19,4 +19,4 @@ bool CanTerminateApp(const AppProcessIdentity& app);
 bool IsSharedAppFolder(std::wstring_view folder);
 bool TerminateAppProcesses(std::span<const AppProcessIdentity> apps);
 
-} // namespace atrium
+} // namespace wuyou

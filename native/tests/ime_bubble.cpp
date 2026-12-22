@@ -4,7 +4,7 @@
 
 #include <optional>
 
-using namespace atrium;
+using namespace wuyou;
 using Box = ImeBubbleModel::Box;
 
 namespace {

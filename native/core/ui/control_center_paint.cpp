@@ -12,7 +12,7 @@
 #include <numbers>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -781,4 +781,4 @@ void ControlCenter::RehoverAfterScroll()
         hover_ = std::move(h), surface_.Invalidate();
 }
 
-} // namespace atrium
+} // namespace wuyou

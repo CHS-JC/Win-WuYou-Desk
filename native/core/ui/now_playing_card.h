@@ -20,7 +20,7 @@
 #include <optional>
 #include <string>
 
-namespace atrium {
+namespace wuyou {
 
 class NowPlayingCard {
 public:
@@ -97,4 +97,4 @@ private:
     std::map<Part, motion::Follow> hoverAnim_;
 };
 
-} // namespace atrium
+} // namespace wuyou

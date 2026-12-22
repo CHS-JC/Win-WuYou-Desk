@@ -39,7 +39,8 @@ namespace Lab
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr p, IntPtr a, string cls, string title);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfoW(uint a, uint n, ref ANIMATIONINFO p, uint f);
         [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool SpiPtr(uint a, uint n, IntPtr p, uint f);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")] static extern bool SpiRect(uint a, uint n, ref RECT p, uint f);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SystemParametersInfoW")]
+        static extern bool SpiRect(uint a, uint n, ref RECT p, uint f);
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int n);
@@ -104,7 +105,11 @@ namespace Lab
         public static void Down() { Mouse(2); }
         public static void Up() { Mouse(4); }
         public static void Click(int x, int y, int settle = 250) { Glide(x, y, 180); Thread.Sleep(settle); Down(); Thread.Sleep(60); Up(); }
-        public static void Drag(int x0, int y0, int x1, int y1, int ms) { Glide(x0, y0, 180); Thread.Sleep(200); Down(); Thread.Sleep(120); Glide(x1, y1, ms); Thread.Sleep(250); Up(); }
+        public static void Drag(int x0, int y0, int x1, int y1, int ms)
+        {
+            Glide(x0, y0, 180); Thread.Sleep(200); Down(); Thread.Sleep(120);
+            Glide(x1, y1, ms); Thread.Sleep(250); Up();
+        }
 
         public static void Keys(params int[] vks)
         {
@@ -177,7 +182,12 @@ namespace Lab
         {
             var frames = new List<KeyValuePair<long, Bitmap>>();
             var sw = Stopwatch.StartNew();
-            while (sw.ElapsedMilliseconds < ms && frames.Count < 60) { long t = sw.ElapsedMilliseconds; frames.Add(new KeyValuePair<long, Bitmap>(t, Grab())); Thread.Sleep(8); }
+            while (sw.ElapsedMilliseconds < ms && frames.Count < 60)
+            {
+                long t = sw.ElapsedMilliseconds;
+                frames.Add(new KeyValuePair<long, Bitmap>(t, Grab()));
+                Thread.Sleep(8);
+            }
             int n = Math.Min(16, frames.Count), w = 480, h = w * ScreenH / ScreenW;
             using (var sheet = new Bitmap(w * 4, h * ((n + 3) / 4), PixelFormat.Format24bppRgb))
             using (var g = Graphics.FromImage(sheet))

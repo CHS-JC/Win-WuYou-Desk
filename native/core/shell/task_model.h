@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 struct TaskItem {
     std::wstring key;   // stable grouping key: lowercase AUMID if known, else lowercase exe path
@@ -130,7 +130,7 @@ public:
     using MinimizeTarget = std::function<std::optional<RECT>(HWND)>;
     void SetMinimizeTarget(MinimizeTarget target);
     // The shell restarted (TaskbarCreated): its taskbar has registered its shell hook again, after ours.
-    // Registering again puts Atrium's answer to HSHELL_GETMINRECT after the taskbar's.
+    // Registering again puts WuYou's answer to HSHELL_GETMINRECT after the taskbar's.
     void RenewShellHook();
 
     // Forwarded from the UI window procedure; returns true if handled, with the procedure's result in
@@ -234,4 +234,4 @@ private:
 
 } // namespace detail
 
-} // namespace atrium
+} // namespace wuyou

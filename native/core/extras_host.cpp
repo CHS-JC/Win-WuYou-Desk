@@ -5,7 +5,7 @@
 #include "posted.h"
 #include "settings.h"
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -13,7 +13,7 @@ namespace {
 constexpr UINT WM_MEDIA_STATE = WM_APP + 1; // lParam: MediaSnapshot*
 constexpr UINT WM_STACKS_READY = WM_APP + 2;
 constexpr UINT WM_MEDIA_WAKE = WM_APP + 3;
-constexpr wchar_t kWindowClass[] = L"AtriumExtras";
+constexpr wchar_t kWindowClass[] = L"WuYouExtras";
 
 // nowPlayingMotion as the bars' reach.
 float Intensity(const std::wstring& motion)
@@ -301,4 +301,4 @@ void ExtrasHost::Shutdown()
     media_.reset();
 }
 
-} // namespace atrium
+} // namespace wuyou

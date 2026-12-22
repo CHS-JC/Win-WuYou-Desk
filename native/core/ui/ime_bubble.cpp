@@ -9,9 +9,9 @@
 #include <algorithm>
 #include <cmath>
 
-namespace atrium {
+namespace wuyou {
 
-ImeBubble::ImeBubble(HINSTANCE instance) : bubble_(instance, L"Atrium IME Bubble", false, 12, false, true)
+ImeBubble::ImeBubble(HINSTANCE instance) : bubble_(instance, L"WuYou IME Bubble", false, 12, false, true)
 {
     bubble_.SetRadius(ImeBubbleModel::kDiameter / 2); // a circle: the glass's radius is half its side
     bubble_.paint = [this](Canvas& c) { Paint(c); };
@@ -111,4 +111,4 @@ void ImeBubble::Paint(Canvas& c)
         c.Continue();
 }
 
-} // namespace atrium
+} // namespace wuyou

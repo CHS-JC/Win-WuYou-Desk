@@ -23,7 +23,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 class Bar;
 class CalendarPanel;
@@ -110,7 +110,7 @@ struct AppState {
     std::function<bool()> onRestartStandard;
     std::unique_ptr<TaskModel> tasks;
     std::unique_ptr<AppCatalog> catalog;
-    std::unique_ptr<SearchService> search; // AtriumSearch.exe, while fastSearch
+    std::unique_ptr<SearchService> search; // WuYouSearch.exe, while fastSearch
     std::unique_ptr<StartMenu> start;
     std::unique_ptr<Notifications> notes;
     std::unique_ptr<NotificationListener> listener;
@@ -220,7 +220,7 @@ void ResumeFromGamePause();
 void ClearGamePauseWatch();
 // The tray host and the system taskbar's chrome, which wait for Explorer (g_app.shellReady).
 void ApplyShellSettings(const Settings& s);
-// Signing in, a logon task starts Atrium before Explorer: taking the tray and hiding the taskbar
+// Signing in, a logon task starts WuYou before Explorer: taking the tray and hiding the taskbar
 // then would race Explorer starting. They wait for its TaskbarCreated (ShellIsReady), for its
 // taskbar up a while, or at most a minute.
 void WaitForShell();
@@ -239,8 +239,8 @@ void HandleAgentDropFilesMessage(LPARAM l);
 
 void InitializeSubsystems(HINSTANCE instance, Settings& settings);
 void InitializeMenuBar(HINSTANCE instance); // app_bars.cpp
-// The settings app asked Launchpad to choose apps (WM_ATRIUM_PICK_APPS); the answer goes to the server.
+// The settings app asked Launchpad to choose apps (WM_WUYOU_PICK_APPS); the answer goes to the server.
 void PickAppsForSettings(uint64_t id, PickPurpose purpose);
 void ShutdownApp(HANDLE mutex, std::thread& startupThread);
 
-} // namespace atrium
+} // namespace wuyou

@@ -14,7 +14,7 @@
 #include <cstring>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -750,4 +750,4 @@ bool GlassRenderer::PresentSpan(std::span<const GlassParams> shapes, const std::
     return false;
 }
 
-} // namespace atrium
+} // namespace wuyou

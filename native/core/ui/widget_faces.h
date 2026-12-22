@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 enum class WidgetKind { Clock, Calendar, Battery, Digital, System, Notes, Reminders, Photos, Weather, Bluetooth, Network };
 enum class WidgetSize { Small, Medium, Large };
@@ -204,4 +204,4 @@ void PaintWeatherSymbol(Canvas& c, int code, bool day, float cx, float cy, float
 void PaintWidget(Canvas& c, WidgetKind kind, WidgetSize size, WidgetMaterial material, WidgetContent& content, const WidgetWorld& world,
                  std::vector<WidgetHit>& hits);
 
-} // namespace atrium
+} // namespace wuyou

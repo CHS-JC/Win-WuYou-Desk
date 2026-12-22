@@ -21,7 +21,7 @@
 #include <algorithm>
 #include <ranges>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -30,7 +30,7 @@ using namespace start_menu_detail;
 } // namespace
 
 StartMenu::StartMenu(HINSTANCE instance, TaskModel& tasks, AppCatalog& catalog)
-    : surface_(instance, L"Atrium Start", true),
+    : surface_(instance, L"WuYou Start", true),
       tasks_(tasks),
       catalog_(catalog),
       layout_(LoadStartLayout()),
@@ -107,10 +107,10 @@ void StartMenu::LoadAccount()
 {
     if (!userName_.empty())
         return;
-    // Screenshots and screen recordings: ATRIUM_PRIVACY=1 shows neither the
+    // Screenshots and screen recordings: WUYOU_PRIVACY=1 shows neither the
     // account's name and picture nor the network's name.
     wchar_t privacy[8] = {};
-    private_ = GetEnvironmentVariableW(L"ATRIUM_PRIVACY", privacy, 8) && privacy[0] == L'1';
+    private_ = GetEnvironmentVariableW(L"WUYOU_PRIVACY", privacy, 8) && privacy[0] == L'1';
     if (private_) {
         userName_ = Tr(L"User"); // 用户
         return;
@@ -695,4 +695,4 @@ bool StartMenu::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
     }
 }
 
-} // namespace atrium
+} // namespace wuyou

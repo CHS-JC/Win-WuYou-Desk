@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 bool FrameOf(HWND h, RECT& r)
 {
@@ -168,4 +168,4 @@ void DrawShadow(Canvas& c, D2D1_RECT_F r, float alpha)
                             D2D1::RectF(xs[i] / s, ys[j] / s, xs[i + 1] / s, ys[j + 1] / s), alpha);
 }
 
-} // namespace atrium
+} // namespace wuyou

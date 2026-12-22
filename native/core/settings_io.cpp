@@ -25,7 +25,7 @@
 
 namespace json = winrt::Windows::Data::Json;
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -270,7 +270,7 @@ DataDirState ResolveDataDirState()
         std::wstring custom;
         bool specified = false;
         if (!ParseDataDirArgument(args, custom, specified)) {
-            WriteDebugMessage(L"atrium: invalid --data-dir argument; expected a fully qualified absolute path\n");
+            WriteDebugMessage(L"wuyou: invalid --data-dir argument; expected a fully qualified absolute path\n");
             ExitProcess(2);
         }
         if (specified) {
@@ -281,7 +281,7 @@ DataDirState ResolveDataDirState()
     if (state.dir.empty()) {
         PWSTR base = nullptr;
         if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &base)) && base)
-            state.dir = std::wstring(base) + L"\\Atrium";
+            state.dir = std::wstring(base) + L"\\WuYou";
         CoTaskMemFree(base);
     }
     if (!state.dir.empty()) {
@@ -435,7 +435,7 @@ Settings LoadSettings() { return LoadSettingsFrom(SettingsPath()); }
 
 bool IsDevelopmentBuild()
 {
-#ifdef ATRIUM_DEVELOPMENT
+#ifdef WUYOU_DEVELOPMENT
     return true;
 #else
     static const bool kDevelopment = [] {
@@ -517,7 +517,7 @@ bool SaveSettingsTo(const std::wstring& path, const Settings& s, std::wstring* e
             // Below medium integrity (an executable carrying a Low label) nothing in the profile is writable.
             if (LowIntegrity())
                 *error += Tr(
-                    L"\nWuYou is running at low integrity and cannot write to your profile. Unzip it to an ordinary folder (such as D:\\\\WuYou), make sure Atrium.exe has no Low integrity label, then start it again.");
+                    L"\nWuYou is running at low integrity and cannot write to your profile. Unzip it to an ordinary folder (such as D:\\\\WuYou), make sure WuYou.exe has no Low integrity label, then start it again.");
         }
         return false;
     }
@@ -528,4 +528,4 @@ bool SaveSettingsTo(const std::wstring& path, const Settings& s, std::wstring* e
 
 bool SaveSettings(const Settings& s, std::wstring* error, bool* startupChangedOut) { return SaveSettingsTo(SettingsPath(), s, error, {}, startupChangedOut); }
 
-} // namespace atrium
+} // namespace wuyou

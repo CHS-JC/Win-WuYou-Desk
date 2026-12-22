@@ -1,4 +1,4 @@
-# WuYou（Atrium 分支）改动汇总
+# WuYou 改动汇总
 
 > 整理日期：2026-12-12　·　覆盖范围：2026-12-07 至 2026-12-11 的全部 47 个提交（1108d66 … 3ba3486）
 
@@ -6,12 +6,12 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 仓库 | `CHS-JC/atrium-desktop-main`（私有 fork；从不推送到上游 `wynter-yaxley/atrium-desktop`） |
-| 产品名 | **WuYou**（原 Atrium）。`Atrium.exe`、数据文件夹和内部名称没变，旧设置可以直接沿用 |
+| 仓库 | `CHS-JC/Win-WuYou-Desk`（原名 `atrium-desktop-main`；私有 fork；从不推送到上游 `wynter-yaxley/atrium-desktop`） |
+| 产品名 | **WuYou**（原 Atrium）。自 3.3 起程序文件、数据文件夹和内部名称也都叫 WuYou；首次启动会接管旧名称下的安装和设置 |
 | 出 ZIP 的分支 | `claude/motion-continuity-zip`：推送后 GitHub Actions 的 `package-zip` 工作流自动打包 |
 | 同步分支 | `claude/motion-continuity`：内容相同，只是没有 `package-zip.yml`；每个提交都会 cherry-pick 过去 |
-| 最新安装包 | 运行 [48811170131](https://github.com/CHS-JC/atrium-desktop-main/actions/runs/48811170131) → 构件 [WuYou-win-x64-motion-continuity](https://github.com/CHS-JC/atrium-desktop-main/actions/runs/48811170131/artifacts/16537562496)（约 89 MB，2027-03-11 过期）。仓库是私有的，需要先登录 GitHub 才能下载 |
-| 日志 | `%LOCALAPPDATA%\Atrium\logs\core.log` |
+| 安装包 | 2026-12-07 至 12-11 的旧构件已于 2026-12-22 删除；安装方法见 [README_ZH.md](../README_ZH.md) |
+| 日志 | `%LOCALAPPDATA%\WuYou\logs\core.log` |
 
 **测试情况**：所有改动都是在 Linux 容器里写的，做过的检查如下：
 

@@ -19,7 +19,7 @@
 #include <initializer_list>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 // The keys pressed in turn and let go the other way round, marked as WuYou's (its own keyboard hooks let them by
 // to Windows): Win+D, Ctrl+Win+arrow, Alt+Tab.
@@ -77,6 +77,7 @@ private:
     void Paint(Canvas& c);
     bool Message(UINT m, WPARAM w, LPARAM l, LRESULT& result);
     bool Done(double now, bool moving); // released: whether the layer can go
+    void ReleaseDesktops(bool commit, float velocity);
     void Send();                        // Windows asked to do it (unless it already has)
     bool Switched(bool whole) const;    // desktops: Windows shows the desktop switched to
     void Finish();
@@ -100,4 +101,4 @@ private:
     double toAt_ = -1;                         // when (a swipe again right after: from there)
 };
 
-} // namespace atrium
+} // namespace wuyou

@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 inline constexpr int kGenieGridCols = 24;
 inline constexpr int kGenieGridRows = 64;
@@ -771,4 +771,4 @@ private:
     uint64_t nextId_ = 0;
 };
 
-} // namespace atrium
+} // namespace wuyou

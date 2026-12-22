@@ -9,7 +9,7 @@
 
 #include <string>
 
-namespace atrium {
+namespace wuyou {
 
 // Its frame as it looks: without the invisible resize borders (DWM's extended frame bounds).
 bool FrameOf(HWND h, RECT& r);
@@ -35,4 +35,4 @@ void DrawShadow(Canvas& c, D2D1_RECT_F r, float alpha);
 constexpr int kShadowReach = 42, kShadowPart = 2 * kShadowReach; // 3 standard deviations; a corner part
 const IconImage& ShadowImage();
 
-} // namespace atrium
+} // namespace wuyou

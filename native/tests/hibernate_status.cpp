@@ -8,7 +8,7 @@
 
 namespace {
 
-using namespace atrium;
+using namespace wuyou;
 
 struct LanguageScopeGuard {
     std::wstring previousTag = LanguageTag();

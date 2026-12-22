@@ -1,4 +1,4 @@
-// Windows notifications as Atrium cards, through UserNotificationListener
+// Windows notifications as WuYou cards, through UserNotificationListener
 // (on by default since v0.6, D24). Unpackaged processes cannot subscribe to its
 // NotificationChanged event, so a worker thread watches WPN's database
 // directory for changes and only polls on change (plus a low-frequency fallback),
@@ -25,7 +25,7 @@
 #include <thread>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 inline constexpr DWORD kWpnDebounceMs = 200;
 inline constexpr ULONGLONG kWpnSelfEchoMs = 400;
@@ -179,4 +179,4 @@ private:
     std::thread thread_;
 };
 
-} // namespace atrium
+} // namespace wuyou

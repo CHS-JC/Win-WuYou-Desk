@@ -112,12 +112,12 @@ jobs:
             Invoke-WebRequest -Uri 'https://github.com/google/googletest/archive/refs/tags/v1.18.0.zip' -OutFile $tmp
             Move-Item -LiteralPath $tmp -Destination $zip -Force
           }
-          "ATRIUM_GTEST_URL=$($zip.Replace('\', '/'))" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "WUYOU_GTEST_URL=$($zip.Replace('\', '/'))" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Cache clang-tidy results
         if: github.event_name != 'schedule'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: ${{ runner.temp }}/atrium-tidy-cache
+          path: ${{ runner.temp }}/wuyou-tidy-cache
           key: tidy-v1-${{ hashFiles('.clang-tidy') }}-${{ github.sha }}
           restore-keys: |
             tidy-v1-${{ hashFiles('.clang-tidy') }}-
@@ -137,7 +137,7 @@ jobs:
           GH_BEFORE: ${{ github.event.before }}
           CHANGES_FULL: ${{ needs.changes.outputs.full }}
           FORCE_FULL: ${{ inputs.force_full }}
-          ATRIUM_TIDY_CACHE_DIR: ${{ github.event_name != 'schedule' && format('{0}/atrium-tidy-cache', runner.temp) || '' }}
+          WUYOU_TIDY_CACHE_DIR: ${{ github.event_name != 'schedule' && format('{0}/wuyou-tidy-cache', runner.temp) || '' }}
         # Normal main pushes and non-full PRs pass a verified -Base (lint.ps1 still escalates to full tidy on global config edits).
         run: |
           $baseArgs = @{}
@@ -209,7 +209,7 @@ jobs:
             Invoke-WebRequest -Uri 'https://github.com/google/googletest/archive/refs/tags/v1.18.0.zip' -OutFile $tmp
             Move-Item -LiteralPath $tmp -Destination $zip -Force
           }
-          "ATRIUM_GTEST_URL=$($zip.Replace('\', '/'))" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "WUYOU_GTEST_URL=$($zip.Replace('\', '/'))" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Build native, settings, the tests and the portable package
         if: env.FULL_PACKAGE == 'true'
         shell: pwsh
@@ -221,7 +221,7 @@ jobs:
       - name: Build Settings
         if: env.FULL_PACKAGE != 'true'
         shell: pwsh
-        run: dotnet build settings/Atrium.Settings/Atrium.Settings.csproj -c Release
+        run: dotnet build settings/WuYou.Settings/WuYou.Settings.csproj -c Release
       - name: Test the file manager and the search service
         if: env.FULL_PACKAGE == 'true'
         shell: pwsh
@@ -287,7 +287,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: WuYou-symbols-win-x64
-          path: native/build/win-x64/Atrium.pdb
+          path: native/build/win-x64/WuYou.pdb
           if-no-files-found: error
 
   asan:
@@ -320,7 +320,7 @@ jobs:
             Invoke-WebRequest -Uri 'https://github.com/google/googletest/archive/refs/tags/v1.18.0.zip' -OutFile $tmp
             Move-Item -LiteralPath $tmp -Destination $zip -Force
           }
-          "ATRIUM_GTEST_URL=$($zip.Replace('\', '/'))" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "WUYOU_GTEST_URL=$($zip.Replace('\', '/'))" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Configure MSVC x64 and ASan runtime path
         shell: pwsh
         run: |
@@ -351,7 +351,7 @@ jobs:
           $asanDir | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
       - name: Configure native with AddressSanitizer
         shell: pwsh
-        run: cmake -G Ninja -S native -B native/build/asan -DCMAKE_BUILD_TYPE=Release -DATRIUM_ASAN=ON -DATRIUM_BUILD_TESTS=ON -DATRIUM_DEVELOPMENT=ON
+        run: cmake -G Ninja -S native -B native/build/asan -DCMAKE_BUILD_TYPE=Release -DWUYOU_ASAN=ON -DWUYOU_BUILD_TESTS=ON -DWUYOU_DEVELOPMENT=ON
       - name: Build native with AddressSanitizer
         shell: pwsh
         run: cmake --build native/build/asan
@@ -413,7 +413,7 @@ jobs:
             Invoke-WebRequest -Uri 'https://github.com/google/googletest/archive/refs/tags/v1.18.0.zip' -OutFile $tmp
             Move-Item -LiteralPath $tmp -Destination $zip -Force
           }
-          "ATRIUM_GTEST_URL=$($zip.Replace('\', '/'))" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "WUYOU_GTEST_URL=$($zip.Replace('\', '/'))" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Configure MSVC x64
         shell: pwsh
         run: |
@@ -437,7 +437,7 @@ jobs:
           }
       - name: Configure native Debug
         shell: pwsh
-        run: cmake -G Ninja -S native -B native/build/debug -DCMAKE_BUILD_TYPE=Debug -DATRIUM_BUILD_TESTS=ON -DATRIUM_DEVELOPMENT=ON
+        run: cmake -G Ninja -S native -B native/build/debug -DCMAKE_BUILD_TYPE=Debug -DWUYOU_BUILD_TESTS=ON -DWUYOU_DEVELOPMENT=ON
       - name: Build native Debug
         shell: pwsh
         run: cmake --build native/build/debug

@@ -5,9 +5,9 @@
 
 #include <vector>
 
-using atrium::DesktopBackdropTarget;
-using atrium::DesktopHostCandidate;
-using atrium::SelectDesktopBackdropTarget;
+using wuyou::DesktopBackdropTarget;
+using wuyou::DesktopHostCandidate;
+using wuyou::SelectDesktopBackdropTarget;
 
 namespace {
 
@@ -138,31 +138,31 @@ TEST(DesktopBackdropTargetTest, SkipFailedWorkerAndMissingDesktop)
 TEST(DesktopBackdropTargetTest, BoundedAsyncRetirementBudget)
 {
     // Allocation failure prevents starting a session that would lack a guaranteed async retirement slot.
-    auto failSlot = atrium::AsyncWorkSlot::Create([](PTP_WORK_CALLBACK, PVOID) -> PTP_WORK { return nullptr; });
+    auto failSlot = wuyou::AsyncWorkSlot::Create([](PTP_WORK_CALLBACK, PVOID) -> PTP_WORK { return nullptr; });
     EXPECT_FALSE(failSlot) << "failed preallocated work creation must abort cleanly without leaking";
 
     EventHandle releaseEvent;
     ASSERT_NE(releaseEvent.handle, nullptr) << "create release event";
-    auto slot = atrium::AsyncWorkSlot::Create();
+    auto slot = wuyou::AsyncWorkSlot::Create();
     ASSERT_TRUE(slot != nullptr && slot->DoneEvent() != nullptr) << "preallocate async retirement slot";
     slot->Retire([h = releaseEvent.handle] { WaitForSingleObject(h, 5000); });
     const ULONGLONG t0 = GetTickCount64();
-    const bool completedInBudget = atrium::WaitBoundedHandles({slot->DoneEvent()}, 250);
+    const bool completedInBudget = wuyou::WaitBoundedHandles({slot->DoneEvent()}, 250);
     const ULONGLONG elapsed = GetTickCount64() - t0;
     SetEvent(releaseEvent.handle);
-    const bool completedAfterRelease = atrium::WaitBoundedHandles({slot->DoneEvent()}, 2000);
+    const bool completedAfterRelease = wuyou::WaitBoundedHandles({slot->DoneEvent()}, 2000);
     EXPECT_TRUE(!completedInBudget && elapsed < 1000 && completedAfterRelease && slot->Finished())
         << "stalled async close must time out within 250ms budget without blocking caller";
 }
 
 TEST(DesktopBackdropTargetTest, RetryBackoffCurve)
 {
-    EXPECT_EQ(atrium::ComputeDesktopBackdropRetryDelayMs(0), 2000.0) << "Progman hard failure retry backoff follows 2s -> 10s -> 60s -> 300s cap";
-    EXPECT_EQ(atrium::ComputeDesktopBackdropRetryDelayMs(1), 2000.0) << "Progman hard failure retry backoff follows 2s -> 10s -> 60s -> 300s cap";
-    EXPECT_EQ(atrium::ComputeDesktopBackdropRetryDelayMs(2), 10000.0) << "Progman hard failure retry backoff follows 2s -> 10s -> 60s -> 300s cap";
-    EXPECT_EQ(atrium::ComputeDesktopBackdropRetryDelayMs(3), 60000.0) << "Progman hard failure retry backoff follows 2s -> 10s -> 60s -> 300s cap";
-    EXPECT_EQ(atrium::ComputeDesktopBackdropRetryDelayMs(4), 300000.0) << "Progman hard failure retry backoff follows 2s -> 10s -> 60s -> 300s cap";
-    EXPECT_EQ(atrium::ComputeDesktopBackdropRetryDelayMs(10), 300000.0) << "Progman hard failure retry backoff follows 2s -> 10s -> 60s -> 300s cap";
+    EXPECT_EQ(wuyou::ComputeDesktopBackdropRetryDelayMs(0), 2000.0) << "Progman hard failure retry backoff follows 2s -> 10s -> 60s -> 300s cap";
+    EXPECT_EQ(wuyou::ComputeDesktopBackdropRetryDelayMs(1), 2000.0) << "Progman hard failure retry backoff follows 2s -> 10s -> 60s -> 300s cap";
+    EXPECT_EQ(wuyou::ComputeDesktopBackdropRetryDelayMs(2), 10000.0) << "Progman hard failure retry backoff follows 2s -> 10s -> 60s -> 300s cap";
+    EXPECT_EQ(wuyou::ComputeDesktopBackdropRetryDelayMs(3), 60000.0) << "Progman hard failure retry backoff follows 2s -> 10s -> 60s -> 300s cap";
+    EXPECT_EQ(wuyou::ComputeDesktopBackdropRetryDelayMs(4), 300000.0) << "Progman hard failure retry backoff follows 2s -> 10s -> 60s -> 300s cap";
+    EXPECT_EQ(wuyou::ComputeDesktopBackdropRetryDelayMs(10), 300000.0) << "Progman hard failure retry backoff follows 2s -> 10s -> 60s -> 300s cap";
 }
 
 } // namespace

@@ -9,7 +9,7 @@
 #include <map>
 #include <string>
 
-namespace atrium {
+namespace wuyou {
 
 enum class StageAdoptAction { Up, Adopt, Wait, Drop };
 
@@ -96,4 +96,4 @@ private:
     std::map<std::wstring, uint64_t> apps_;
 };
 
-} // namespace atrium
+} // namespace wuyou

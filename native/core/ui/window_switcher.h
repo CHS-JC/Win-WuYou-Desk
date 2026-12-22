@@ -1,4 +1,4 @@
-// Alt+Tab, Atrium's (SwitchKey, altTabSwitcher). The open windows, most recently used first, in a piece of
+// Alt+Tab, WuYou's (SwitchKey, altTabSwitcher). The open windows, most recently used first, in a piece of
 // glass in the middle of the screen: each one as it looks (a DWM thumbnail; minimized, as it last looked;
 // with none from DWM, the picture the genie or Stage Manager kept of it) under its app's icon and title. The
 // choice is a plate that glides from card to card; resting on one shows nothing (no peek): only letting Alt
@@ -24,7 +24,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 struct SwitchWindow {
     HWND window = nullptr;
@@ -160,4 +160,4 @@ private:
     RECT layerRect_{};
 };
 
-} // namespace atrium
+} // namespace wuyou

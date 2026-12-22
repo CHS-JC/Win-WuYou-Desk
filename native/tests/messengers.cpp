@@ -14,7 +14,7 @@
 #include <map>
 #include <vector>
 
-using namespace atrium;
+using namespace wuyou;
 
 namespace {
 
@@ -278,7 +278,7 @@ TEST(MessengersTest, WeChatThrottle)
         const auto out = EvaluateWeChatThrottle(in);
         EXPECT_TRUE(out.waitMs == 1000 && out.clearReadingAndBaseline) << "foreground with zero unread does not poll UIA";
     }
-    // ForegroundShown with unread > 0 debounces at 2s so reading inside WeChat clears Atrium's badge.
+    // ForegroundShown with unread > 0 debounces at 2s so reading inside WeChat clears WuYou's badge.
     {
         WeChatThrottleInput soon{WeChatBusyState::ForegroundShown, true, 3, 2500, 1000, 0, true, false, 0};
         const auto waitSoon = EvaluateWeChatThrottle(soon);
@@ -512,8 +512,8 @@ TEST(MessengersTest, NoticeSourceGate)
         << "Other apps enables generic Windows toasts without bypassing per-messenger toggles";
 
     const NoticeSourceSettings barOff{.bar = false, .notifyListener = true, .notifyQQ = true};
-    EXPECT_TRUE(NoticeSourceEnabled(L"atrium", Messenger::None, dingOnly) && !NoticeSourceEnabled(L"atrium", Messenger::None, barOff))
-        << "atrium notices follow bar visibility";
+    EXPECT_TRUE(NoticeSourceEnabled(L"wuyou", Messenger::None, dingOnly) && !NoticeSourceEnabled(L"wuyou", Messenger::None, barOff))
+        << "wuyou notices follow bar visibility";
 }
 
 TEST(MessengersTest, WeChatDbHelpers)

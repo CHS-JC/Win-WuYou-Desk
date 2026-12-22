@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -60,7 +60,7 @@ void LogThumbFailure(std::unordered_set<HWND>& logged, HWND window, const wchar_
 
 } // namespace
 
-WindowPreview::WindowPreview(HINSTANCE instance) : surface_(instance, L"Atrium Window Previews", false), peek_(instance)
+WindowPreview::WindowPreview(HINSTANCE instance) : surface_(instance, L"WuYou Window Previews", false), peek_(instance)
 {
     surface_.paint = [this](Canvas& c) { Paint(c); };
     surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT& r) { return Message(m, w, l, r); };
@@ -493,4 +493,4 @@ bool WindowPreview::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
     return false;
 }
 
-} // namespace atrium
+} // namespace wuyou

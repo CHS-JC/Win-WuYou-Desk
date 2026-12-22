@@ -1,4 +1,4 @@
-// Atrium's motion vocabulary (docs/DESIGN.md, Motion): one ease-out curve for
+// WuYou's motion vocabulary (docs/DESIGN.md, Motion): one ease-out curve for
 // fades and short slides, an exponential approach for states that follow the
 // pointer (hover, press), and springs for whatever moves into place. Springs
 // are given the way Apple gives them: `response`, the period in seconds of the
@@ -10,7 +10,7 @@
 #include <cmath>
 #include <string_view>
 
-namespace atrium::motion {
+namespace wuyou::motion {
 
 // Cubic ease-out over t in 0..1: fast start, soft landing.
 inline float EaseOut(float t)
@@ -102,4 +102,4 @@ inline float SpeedPace(std::wstring_view speed)
 constexpr Spring kPop{0.36f, 0.62f};    // popups opening: quick, a hint of overshoot
 constexpr Spring kSmooth{0.48f, 0.77f}; // levels and indicators (the status ring)
 
-} // namespace atrium::motion
+} // namespace wuyou::motion

@@ -14,7 +14,7 @@
 #include <thread>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 bool AudioIdentityMatches(const AppProcessIdentity& session, std::span<const AppProcessIdentity> targets)
 {
@@ -202,4 +202,4 @@ std::optional<TaskbarAudioResult> TaskbarAudio::TakeResult()
     return std::exchange(impl_->result, std::nullopt);
 }
 
-} // namespace atrium
+} // namespace wuyou

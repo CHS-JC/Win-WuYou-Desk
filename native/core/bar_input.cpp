@@ -14,7 +14,7 @@
 #include <cmath>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 LRESULT CALLBACK Bar::InputProc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
@@ -805,4 +805,4 @@ void Bar::SetVisible(bool visible)
         onTuckChanged();
 }
 
-} // namespace atrium
+} // namespace wuyou

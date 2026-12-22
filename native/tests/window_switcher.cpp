@@ -3,7 +3,7 @@
 
 #include <gtest/gtest.h>
 
-using namespace atrium;
+using namespace wuyou;
 
 namespace {
 
@@ -23,7 +23,7 @@ TEST(SwitchKeyTest, AltTabBeginsStepsAndCommits)
     Keys k;
     EXPECT_TRUE(Passed(k.Press(VK_LMENU))) << "Alt goes to the app";
     const auto begin = k.Press(VK_TAB);
-    EXPECT_TRUE(begin.swallow && begin.mask && begin.command == SwitchCommand::Begin) << "Tab with Alt: Atrium's, masked once";
+    EXPECT_TRUE(begin.swallow && begin.mask && begin.command == SwitchCommand::Begin) << "Tab with Alt: WuYou's, masked once";
     EXPECT_TRUE(k.Release(VK_TAB).swallow) << "its release is kept too";
     const auto next = k.Press(VK_TAB);
     EXPECT_TRUE(next.swallow && !next.mask && next.command == SwitchCommand::Next) << "Tab again steps on, no second mask";
@@ -63,7 +63,7 @@ TEST(SwitchKeyTest, KeysWhileSwitchingNeverReachTheApp)
     EXPECT_EQ(k.Press(VK_DELETE).command, SwitchCommand::Close);
     EXPECT_TRUE(k.Release(VK_LMENU).command == SwitchCommand::Commit);
     EXPECT_TRUE(k.Release('F').swallow) << "a key kept from the app keeps its release after Alt is up";
-    EXPECT_TRUE(Passed(k.Release('G'))) << "a release never pressed through Atrium passes";
+    EXPECT_TRUE(Passed(k.Release('G'))) << "a release never pressed through WuYou passes";
 }
 
 TEST(SwitchKeyTest, ModifiersPassAndAMissedReleaseIsForgotten)

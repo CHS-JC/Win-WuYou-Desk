@@ -4,7 +4,7 @@
 
 #include <chrono>
 
-using namespace atrium;
+using namespace wuyou;
 
 namespace {
 

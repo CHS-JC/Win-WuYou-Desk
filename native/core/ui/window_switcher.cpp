@@ -16,7 +16,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -83,8 +83,8 @@ bool Cloaked(HWND h)
 } // namespace
 
 WindowSwitcher::WindowSwitcher(HINSTANCE instance, std::function<std::vector<SwitchWindow>()> windows, std::function<IconImage(const std::wstring&, int)> icon)
-    : glass_(instance, L"Atrium Switcher", false),
-      layer_(instance, L"Atrium Switch", false, 0, false, true),
+    : glass_(instance, L"WuYou Switcher", false),
+      layer_(instance, L"WuYou Switch", false, 0, false, true),
       windows_(std::move(windows)),
       icon_(std::move(icon))
 {
@@ -659,7 +659,7 @@ void WindowSwitcher::Commit()
         FlyFromCard(chosen_);
         return;
     }
-    // Only an app's window fades over (not the desktop, nor one of Atrium's own).
+    // Only an app's window fades over (not the desktop, nor one of WuYou's own).
     const bool listed = std::ranges::any_of(cards_, [this](const Card& c) { return c.window == front_; });
     CloseGlass();
     FadeOver(listed ? front_ : nullptr, target);
@@ -964,4 +964,4 @@ void WindowSwitcher::Raise(HWND window)
     TaskModel::ActivateWindow(window);
 }
 
-} // namespace atrium
+} // namespace wuyou

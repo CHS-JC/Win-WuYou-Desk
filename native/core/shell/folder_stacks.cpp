@@ -25,7 +25,7 @@
 #include <string_view>
 #include <unordered_set>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -441,7 +441,7 @@ void FolderStackModel::Worker()
             if (OpenInFilesProgram(openJob.path, !openJob.forceNewWindow))
                 continue;
             // Explorer's windows are asked only while it answers: a hung shell never holds this thread
-            // (nor Atrium's exit, which joins it).
+            // (nor WuYou's exit, which joins it).
             const bool tryFocus = !openJob.forceNewWindow && !IsRemotePath(openJob.path) && ShellResponsive(GetShellWindow(), 300, false);
             if (!tryFocus || !TryFocusOpenExplorer(openJob.path))
                 LaunchExplorer(openJob.path);
@@ -483,4 +483,4 @@ void FolderStackModel::ResolveBatch(const std::vector<std::wstring>& folders, co
         PostMessageW(notify, msg, 0, 0);
 }
 
-} // namespace atrium
+} // namespace wuyou

@@ -1,6 +1,7 @@
 #include "shell/file_search.h"
 
 #include "log.h"
+#include "shell/process_integrity.h"
 #include "shell/shell_launch.h"
 #include "win32_path.h"
 
@@ -9,7 +10,7 @@
 #include <algorithm>
 #include <cwctype>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -19,7 +20,7 @@ std::wstring ServicePath()
 {
     const std::wstring exe = ModulePath();
     const size_t slash = exe.find_last_of(L'\\');
-    return slash == std::wstring::npos ? std::wstring{} : exe.substr(0, slash + 1) + L"AtriumSearch.exe";
+    return slash == std::wstring::npos ? std::wstring{} : exe.substr(0, slash + 1) + L"WuYouSearch.exe";
 }
 
 std::string Narrow(const std::wstring& text)
@@ -59,13 +60,13 @@ HANDLE OpenService()
 {
     DWORD session = 0;
     ProcessIdToSessionId(GetCurrentProcessId(), &session);
-    const std::wstring name = L"\\\\.\\pipe\\atrium-search-" + std::to_wstring(session);
+    const std::wstring name = L"\\\\.\\pipe\\wuyou-search-" + std::to_wstring(session);
     for (int tries = 0; tries < 40; ++tries) {
         HANDLE pipe =
             CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
         if (pipe != INVALID_HANDLE_VALUE || GetLastError() != ERROR_PIPE_BUSY)
             return pipe;
-        Sleep(5);
+        WaitNamedPipeW(name.c_str(), 50);
     }
     return INVALID_HANDLE_VALUE;
 }
@@ -124,14 +125,16 @@ void SearchService::Run() const
     req.target = ServicePath();
     req.parameters = L"--parent " + std::to_wstring(GetCurrentProcessId());
     req.kind = LaunchTargetKind::Executable;
-    req.privilege = LaunchPrivilege::RequireMedium; // it finds what the user may see, never more
     req.captureProcess = true;
     DWORD pause = 2000;
     do {
+        // It finds what the user may see, never more. With User Account Control off, all of the user's programs have full rights.
+        req.privilege = CurrentPrivilegeMode() == PrivilegeMode::ElevatedUnified ? LaunchPrivilege::ShellDefault : LaunchPrivilege::RequireMedium;
         const LaunchResult started = ShellLaunch(req);
         if (started.outcome != LaunchOutcome::Succeeded || !started.process) {
-            Log(L"search: AtriumSearch.exe did not start (%lu)", started.error);
-            return;
+            pause = std::min<DWORD>(pause * 2, 600'000); // Explorer may not be there yet at sign-in
+            Log(L"search: WuYouSearch.exe did not start (%lu), again in %lu s", started.error, pause / 1000);
+            continue;
         }
         const ULONGLONG since = GetTickCount64();
         const HANDLE both[] = {stop_, started.process};
@@ -141,9 +144,9 @@ void SearchService::Run() const
         CloseHandle(started.process);
         if (stopped)
             return;
-        // One of an Atrium just replaced may still be there: this one left at once, and is wanted soon.
+        // One of an WuYou just replaced may still be there: this one left at once, and is wanted soon.
         pause = GetTickCount64() - since > 600'000 ? 2000 : std::min<DWORD>(pause * 2, 600'000);
-        Log(L"search: AtriumSearch.exe ended, again in %lu s", pause / 1000);
+        Log(L"search: WuYouSearch.exe ended, again in %lu s", pause / 1000);
     } while (WaitForSingleObject(stop_, pause) == WAIT_TIMEOUT);
 }
 
@@ -158,7 +161,7 @@ FileFinder::~FileFinder()
         return;
     const HANDLE thread = thread_.native_handle();
     while (WaitForSingleObject(thread, 20) == WAIT_TIMEOUT)
-        CancelSynchronousIo(thread); // a service that does not answer never holds Atrium's exit
+        CancelSynchronousIo(thread); // a service that does not answer never holds WuYou's exit
     thread_.join();
 }
 
@@ -205,4 +208,4 @@ void FileFinder::Run()
     }
 }
 
-} // namespace atrium
+} // namespace wuyou

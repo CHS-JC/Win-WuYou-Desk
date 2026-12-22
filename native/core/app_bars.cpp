@@ -57,7 +57,7 @@
 #include <algorithm>
 #include <optional>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -180,7 +180,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
             g_app.overview->Stop(); // Win+Tab is Windows' again: an open overview goes, nothing changed
         g_app.winTab = keyTab;
     }
-    // Alt+Tab: Atrium's switcher, or Windows' again (an open one goes, nothing switched).
+    // Alt+Tab: WuYou's switcher, or Windows' again (an open one goes, nothing switched).
     if (const bool altTab = s.altTabSwitcher && !LowIntegrity(); altTab != bool(g_app.switchKey)) {
         g_app.switchKey = altTab ? std::make_unique<SwitchKey>(g_app.host, WM_SWITCH_KEY) : nullptr;
         if (!altTab)
@@ -202,7 +202,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     if (s.remoteVisible != RemoteVisible()) {
         SetRemoteVisible(s.remoteVisible);
         RefreshCaptureExclusion();
-        Log(L"core: remote-control mode %s", s.remoteVisible ? L"on: Atrium shows in every capture, the glass shows the wallpaper" : L"off");
+        Log(L"core: remote-control mode %s", s.remoteVisible ? L"on: WuYou shows in every capture, the glass shows the wallpaper" : L"off");
     }
 }
 
@@ -507,13 +507,13 @@ void SyncGamePause(bool manualResume, bool fromTimer)
 
     ScopedFlag updating(g_app.gamePauseUpdating);
     if (step.action == GamePauseAction::EnterPause) {
-        Log(L"game-pause: pausing Atrium for game pid %lu", static_cast<unsigned long>(g_app.gamePause.gamePid));
+        Log(L"game-pause: pausing WuYou for game pid %lu", static_cast<unsigned long>(g_app.gamePause.gamePid));
         PrepareForGamePauseTransition();
         ApplyEffectiveSettings(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), false);
     } else {
         const bool refresh = g_app.displayChangedWhilePaused;
         g_app.displayChangedWhilePaused = false;
-        Log(L"game-pause: resuming Atrium%s", manualResume ? L" (manual)" : L" (game exited)");
+        Log(L"game-pause: resuming WuYou%s", manualResume ? L" (manual)" : L" (game exited)");
         ApplyEffectiveSettings(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), refresh);
         FinishGamePauseResume();
     }
@@ -560,10 +560,10 @@ void ApplySettings(const Settings& s)
     SetUserGames(s.stageExcluded);
     const GamePauseStep step = StepAndWatchGamePause(false, false);
     if (step.action == GamePauseAction::EnterPause) {
-        Log(L"game-pause: pausing Atrium for game pid %lu", static_cast<unsigned long>(g_app.gamePause.gamePid));
+        Log(L"game-pause: pausing WuYou for game pid %lu", static_cast<unsigned long>(g_app.gamePause.gamePid));
         PrepareForGamePauseTransition();
     } else if (step.action == GamePauseAction::ExitPause) {
-        Log(L"game-pause: resuming Atrium (settings)");
+        Log(L"game-pause: resuming WuYou (settings)");
     }
     const bool refresh = !g_app.gamePause.paused && g_app.displayChangedWhilePaused;
     if (!g_app.gamePause.paused)
@@ -852,7 +852,7 @@ void PickAppsForSettings(uint64_t id, PickPurpose purpose)
     });
 }
 
-// The menu bar (ui/menu_bar.h) wired to the host: Atrium opens the settings, and the entries open the
+// The menu bar (ui/menu_bar.h) wired to the host: WuYou opens the settings, and the entries open the
 // same panels as the bar's, below it.
 void InitializeMenuBar(HINSTANCE instance)
 {
@@ -865,7 +865,7 @@ void InitializeMenuBar(HINSTANCE instance)
     bar.onWifi = control(ControlCenter::Panel::Wifi);
     bar.onBluetooth = control(ControlCenter::Panel::Bluetooth);
     bar.onClock = [](RECT anchor, RECT strip) { TogglePanel(*g_app.calendar, [&] { g_app.calendar->Open(anchor, strip); }); };
-    bar.onAtrium = [] { OpenSettings(); }; // as macOS's apple menu opens the system's settings
+    bar.onWuYou = [] { OpenSettings(); }; // as macOS's apple menu opens the system's settings
     bar.onApp = OpenKeptApp;
     bar.appIdentity = KeptAppIdentity;
     bar.trayIconFor = KeptAppTrayIcon;
@@ -902,4 +902,4 @@ void InitializeMenuBar(HINSTANCE instance)
     bar.SetStatus(g_app.lastStatus);
 }
 
-} // namespace atrium
+} // namespace wuyou

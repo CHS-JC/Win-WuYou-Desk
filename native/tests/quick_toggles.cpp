@@ -7,7 +7,7 @@
 #include <optional>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 struct EnergySaverInput {
     bool on = false;
@@ -32,9 +32,9 @@ struct EnergySaverPlan {
 
 EnergySaverPlan PlanEnergySaver(const EnergySaverInput& in);
 
-} // namespace atrium
+} // namespace wuyou
 
-using namespace atrium;
+using namespace wuyou;
 
 namespace {
 

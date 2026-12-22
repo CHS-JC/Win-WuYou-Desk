@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 // What the weather's symbols are drawn over: light ink (clear glass, a sky), dark ink (bright
 // glass: grey clouds, a gold moon), or the dimmed glass, where everything is white.
@@ -25,4 +25,4 @@ inline D2D1_COLOR_F WidgetAlpha(D2D1_COLOR_F c, float a) { return D2D1::ColorF(c
 void PaintWeatherFace(Canvas& c, WidgetSize size, const WidgetWorld& world, const WidgetPal& p, float fw, float fh);
 std::pair<uint32_t, uint32_t> WeatherSkyFace(const Weather& w);
 
-} // namespace atrium
+} // namespace wuyou

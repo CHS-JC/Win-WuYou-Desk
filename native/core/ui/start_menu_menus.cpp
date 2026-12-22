@@ -12,7 +12,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -514,4 +514,4 @@ void StartMenu::PaintPower(Canvas& c, const Theme& t)
     c.EndGroup();
 }
 
-} // namespace atrium
+} // namespace wuyou

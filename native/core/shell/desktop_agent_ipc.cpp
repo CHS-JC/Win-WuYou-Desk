@@ -26,7 +26,7 @@
 
 namespace json = winrt::Windows::Data::Json;
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -725,4 +725,4 @@ bool SendNamedPipeOneShot(const std::wstring& pipeName, const std::string& reque
     return SendPipeRequestOverlapped(pipe.get(), request, replyOut, remaining, quitEvent);
 }
 
-} // namespace atrium
+} // namespace wuyou

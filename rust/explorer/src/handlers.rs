@@ -472,18 +472,18 @@ pub(super) unsafe fn keyboard_menu(h: HWND, list: HWND) {
 }
 
 pub(super) fn allow_close_tab_globally(on_list: bool, mods: u32) -> bool {
-    on_list || mods & (atrium_common::shortcuts::MOD_CONTROL | atrium_common::shortcuts::MOD_ALT | atrium_common::shortcuts::MOD_WIN) != 0
+    on_list || mods & (wuyou_common::shortcuts::MOD_CONTROL | wuyou_common::shortcuts::MOD_ALT | wuyou_common::shortcuts::MOD_WIN) != 0
 }
 
 pub(super) fn allow_fullscreen_key(in_text_input: bool, mods: u32, vk: u32) -> bool {
     !in_text_input
-        || mods & (atrium_common::shortcuts::MOD_CONTROL | atrium_common::shortcuts::MOD_ALT | atrium_common::shortcuts::MOD_WIN) != 0
+        || mods & (wuyou_common::shortcuts::MOD_CONTROL | wuyou_common::shortcuts::MOD_ALT | wuyou_common::shortcuts::MOD_WIN) != 0
         || matches!(vk, 0x70..=0x87)
 }
 
 /// Resolves a key press in the file list to a configurable Explorer action (or legacy Ctrl+N / F3 / F4 / Alt+D fallback).
-fn resolve_explorer_shortcut(table: &atrium_common::shortcuts::Table, vk: u32, mods: u32, is_this_pc: bool) -> Option<atrium_common::shortcuts::Action> {
-    use atrium_common::shortcuts::{ALL, Action, MOD_ALT, MOD_CONTROL};
+fn resolve_explorer_shortcut(table: &wuyou_common::shortcuts::Table, vk: u32, mods: u32, is_this_pc: bool) -> Option<wuyou_common::shortcuts::Action> {
+    use wuyou_common::shortcuts::{ALL, Action, MOD_ALT, MOD_CONTROL};
     let is = |a: Action| table[a as usize].matches(mods, vk);
     for a in [
         Action::ExplorerParent,
@@ -531,7 +531,7 @@ fn resolve_explorer_shortcut(table: &atrium_common::shortcuts::Table, vk: u32, m
 
 /// Handles configurable shortcuts and fixed list keys for the file list. Returns true when consumed.
 pub(super) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
-    use atrium_common::shortcuts::{self as sc, Action};
+    use wuyou_common::shortcuts::{self as sc, Action};
     if sc::is_modifier_vk(vk) {
         return false;
     }
@@ -659,7 +659,7 @@ pub(super) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
 mod tests {
     #[test]
     fn ctrl_n_opens_tab_and_ctrl_shift_n_creates_folder_by_default() {
-        use atrium_common::shortcuts::{defaults, Action, Shortcut, MOD_CONTROL, MOD_SHIFT};
+        use wuyou_common::shortcuts::{defaults, Action, Shortcut, MOD_CONTROL, MOD_SHIFT};
         let t = defaults();
         assert_eq!(defaults()[Action::ExplorerNewFolder as usize], Shortcut::new(MOD_CONTROL | MOD_SHIFT, 0x4E));
         assert_eq!(defaults()[Action::ExplorerNewTab as usize], Shortcut::new(MOD_CONTROL, 0x54));
@@ -681,12 +681,12 @@ mod tests {
 
         // F3 -> Search, Alt+D -> Address bar
         assert_eq!(super::resolve_explorer_shortcut(&t, 0x72, 0, false), Some(Action::ExplorerSearch));
-        assert_eq!(super::resolve_explorer_shortcut(&t, 0x44, atrium_common::shortcuts::MOD_ALT, false), Some(Action::ExplorerAddress));
+        assert_eq!(super::resolve_explorer_shortcut(&t, 0x44, wuyou_common::shortcuts::MOD_ALT, false), Some(Action::ExplorerAddress));
     }
 
     #[test]
     fn delete_and_copy_path_are_configurable() {
-        use atrium_common::shortcuts::{defaults, Action, Shortcut, MOD_CONTROL, MOD_SHIFT};
+        use wuyou_common::shortcuts::{defaults, Action, Shortcut, MOD_CONTROL, MOD_SHIFT};
         let t = defaults();
         assert_eq!(super::resolve_explorer_shortcut(&t, 0x2E, 0, false), Some(Action::ExplorerDelete));
         assert_eq!(super::resolve_explorer_shortcut(&t, 0x43, MOD_CONTROL | MOD_SHIFT, false), Some(Action::ExplorerCopyPath));
@@ -702,7 +702,7 @@ mod tests {
 
     #[test]
     fn ctrl_d_delete_fallback_respects_disable_and_override() {
-        use atrium_common::shortcuts::{defaults, Action, Shortcut, MOD_CONTROL, NONE};
+        use wuyou_common::shortcuts::{defaults, Action, Shortcut, MOD_CONTROL, NONE};
         let t = defaults();
         assert_eq!(super::resolve_explorer_shortcut(&t, 0x44, MOD_CONTROL, false), Some(Action::ExplorerDelete));
 
@@ -717,7 +717,7 @@ mod tests {
 
     #[test]
     fn close_tab_requires_a_modifier_outside_the_file_list() {
-        use atrium_common::shortcuts::{MOD_CONTROL, MOD_SHIFT};
+        use wuyou_common::shortcuts::{MOD_CONTROL, MOD_SHIFT};
         assert!(super::allow_close_tab_globally(true, 0));
         assert!(!super::allow_close_tab_globally(false, 0));
         assert!(!super::allow_close_tab_globally(false, MOD_SHIFT));
@@ -726,7 +726,7 @@ mod tests {
 
     #[test]
     fn fullscreen_key_allows_function_keys_and_modifiers_in_text_input() {
-        use atrium_common::shortcuts::{MOD_ALT, MOD_CONTROL};
+        use wuyou_common::shortcuts::{MOD_ALT, MOD_CONTROL};
         assert!(super::allow_fullscreen_key(true, 0, 0x7A)); // F11 works in edit boxes
         assert!(super::allow_fullscreen_key(true, MOD_CONTROL, b'F' as u32));
         assert!(super::allow_fullscreen_key(true, MOD_ALT, b'F' as u32));

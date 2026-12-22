@@ -11,7 +11,7 @@
 #include <cstring>
 #include <cmath>
 
-namespace atrium {
+namespace wuyou {
 
 using namespace widget_detail;
 
@@ -779,4 +779,4 @@ void DesktopWidgets::Menu(Widget& w)
     });
 }
 
-} // namespace atrium
+} // namespace wuyou

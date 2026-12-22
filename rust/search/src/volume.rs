@@ -43,6 +43,11 @@ fn skipped(below_root: &str) -> bool {
     SKIP.iter().any(|s| l.strip_prefix(s).is_some_and(|r| r.is_empty() || r.starts_with('\\')))
 }
 
+/// The first pass over a drive: people's own files first, Windows' last.
+fn turn(top: &str) -> u8 {
+    match top.to_ascii_lowercase().as_str() { "users" => 0, "windows" => 2, _ => 1 }
+}
+
 /// Fixed drives inside the PC. A USB disk calls itself fixed too, but an open watch would keep it from being ejected.
 pub fn indexable(letter: char) -> Option<u64> {
     unsafe {
@@ -95,15 +100,23 @@ fn list(dir: &str) -> Vec<Item> {
     out
 }
 
+/// How much of the PC a pass over the drive may take: people wait for it, they do something else, or nobody waits.
+#[derive(Clone, Copy, PartialEq)]
+enum Pace { Full, Beside, Quiet }
+
 /// Adds everything below `top` (an entry of `ix` for the folder `path`), several folders at a time.
-fn walk(ix: &Mutex<&mut Index>, top: u32, path: String, threads: usize, quiet: bool, stop: &AtomicBool) {
+fn walk(ix: &Mutex<&mut Index>, top: u32, path: String, threads: usize, pace: Pace, stop: &AtomicBool) {
     let queue = Mutex::new(vec![(top, path)]);
     let busy = AtomicUsize::new(0);
     let more = Condvar::new();
     std::thread::scope(|s| {
         for _ in 0..threads {
             s.spawn(|| {
-                if quiet { unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) }; } // also lowers its disk priority
+                match pace {
+                    Pace::Full => {}
+                    Pace::Beside => unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); },
+                    Pace::Quiet => unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN); }, // also lowers its disk priority
+                }
                 loop {
                     let (id, dir) = {
                         let mut q = queue.lock().unwrap();
@@ -158,17 +171,20 @@ impl Volume {
         if first {
             // nothing to answer with yet: fill the visible index folder by folder, so early searches find what is there
             let mut fresh = Index::new(&format!("{}:", self.letter));
-            for it in list(&format!("{}:", self.letter)) {
+            let mut tops = list(&format!("{}:", self.letter));
+            tops.sort_by_key(|it| turn(&it.name));
+            for it in tops {
                 if it.dir && skipped(&it.name) { continue; }
                 let Some(id) = fresh.insert(ROOT, &it.name, it.dir, it.hidden) else { continue };
-                if it.enter { walk(&Mutex::new(&mut fresh), id, format!("{}:\\{}", self.letter, it.name), threads, quiet, &self.gone); }
-                if fresh.len() > 50_000 { self.index.write().unwrap().clone_from(&fresh); }
+                let (threads, pace) = if turn(&it.name) == 0 { (threads, Pace::Full) } else { (threads.div_ceil(2), Pace::Beside) };
+                if it.enter { walk(&Mutex::new(&mut fresh), id, format!("{}:\\{}", self.letter, it.name), threads, pace, &self.gone); }
+                if fresh.len() > 50_000 || turn(&it.name) == 0 { self.index.write().unwrap().clone_from(&fresh); }
             }
             fresh.shrink();
             *self.index.write().unwrap() = fresh;
         } else {
             let mut fresh = Index::new(&format!("{}:", self.letter));
-            walk(&Mutex::new(&mut fresh), ROOT, format!("{}:\\", self.letter), threads, quiet, &self.gone);
+            walk(&Mutex::new(&mut fresh), ROOT, format!("{}:\\", self.letter), threads, if quiet { Pace::Quiet } else { Pace::Beside }, &self.gone);
             // a drive that vanished half way reads as nearly empty: keep what is known then
             if self.gone.load(SeqCst) || fresh.len() == 0 { return; }
             fresh.shrink();
@@ -254,7 +270,7 @@ impl Volume {
         }
         // a folder that came with contents is read before the index is locked: searches go on meanwhile
         let mut inside = Index::new(name);
-        if is_dir && !now.as_ref().is_some_and(|m| m.file_type().is_symlink()) { walk(&Mutex::new(&mut inside), ROOT, path.to_string_lossy().into_owned(), 1, false, &self.gone); }
+        if is_dir && !now.as_ref().is_some_and(|m| m.file_type().is_symlink()) { walk(&Mutex::new(&mut inside), ROOT, path.to_string_lossy().into_owned(), 1, Pace::Full, &self.gone); }
         let mut ix = self.index.write().unwrap();
         if ix.lookup(parent) != Some(dir_entry) { return; } // replaced meanwhile: the replay does it
         if let Some((o, ..)) = old { ix.remove(o); }
@@ -324,7 +340,7 @@ mod tests {
     /// A real folder on the real drive: new, renamed, moved and deleted things are found by looking.
     #[test]
     fn settling_follows_the_drive() {
-        let base = fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("atrium-ix-{}", std::process::id()));
+        let base = fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("wuyou-ix-{}", std::process::id()));
         let base = PathBuf::from(base.to_string_lossy().trim_start_matches(r"\\?\"));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("eins")).unwrap();

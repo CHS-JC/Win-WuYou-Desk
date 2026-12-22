@@ -1,11 +1,11 @@
-// AtriumFiles.exe, the file manager beside Atrium.exe (rust/explorer): it opens where Atrium opened File Explorer
+// WuYouFiles.exe, the file manager beside WuYou.exe (rust/explorer): it opens where WuYou opened File Explorer
 // (filesExplorer), and, if asked for, where other programs open a folder (filesDefault). Not there: Explorer as ever.
 #pragma once
 
 #include <string>
 #include <string_view>
 
-namespace atrium {
+namespace wuyou {
 
 void UseFilesProgram(bool on);
 // Its path while it is in use and there, else empty.
@@ -21,8 +21,8 @@ bool OpenInFilesProgram(const std::wstring& target = {}, bool reuse = false);
 void ShowItemInFolder(const std::wstring& item);
 
 // Folders and drives opened by other programs and on the desktop (the "open" verb, for this user only). The key is a
-// volatile one: Windows forgets it at the next sign-out by itself, even if Atrium never runs again. Another file
+// volatile one: Windows forgets it at the next sign-out by itself, even if WuYou never runs again. Another file
 // manager's own is left as it is.
 void SetFolderVerb(bool on);
 
-} // namespace atrium
+} // namespace wuyou

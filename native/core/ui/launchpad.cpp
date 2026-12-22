@@ -11,7 +11,7 @@
 #include <set>
 #include <string_view>
 
-namespace atrium {
+namespace wuyou {
 
 namespace launchpad {
 
@@ -35,7 +35,7 @@ D2D1_COLOR_F Alpha(D2D1_COLOR_F c, float a) { return D2D1::ColorF(c.r, c.g, c.b,
 
 } // namespace
 
-Launchpad::Launchpad(HINSTANCE instance, AppCatalog& catalog) : surface_(instance, L"Atrium Launchpad", true, 0), catalog_(catalog)
+Launchpad::Launchpad(HINSTANCE instance, AppCatalog& catalog) : surface_(instance, L"WuYou Launchpad", true, 0), catalog_(catalog)
 {
     surface_.paint = [this](Canvas& c) { Paint(c); };
     surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT& r) { return Message(m, w, l, r); };
@@ -275,7 +275,7 @@ void Launchpad::Finish()
         wchar_t cls[64] = {};
         if (fg && fg != surface_.Hwnd())
             GetClassNameW(fg, cls, int(std::size(cls)));
-        if (!fg || fg == surface_.Hwnd() || std::wstring_view(cls) == L"AtriumBarInput")
+        if (!fg || fg == surface_.Hwnd() || std::wstring_view(cls) == L"WuYouBarInput")
             SetForegroundWindow(previous_);
     }
 }
@@ -826,4 +826,4 @@ void Launchpad::PaintDragEdgeArrows(Canvas& c, const Theme& t)
     drawSide(1, rightVis, rightCx);
 }
 
-} // namespace atrium
+} // namespace wuyou

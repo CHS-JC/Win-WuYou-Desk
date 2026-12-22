@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 using StageKeys = std::vector<std::wstring>;
 
@@ -96,4 +96,4 @@ inline StageKeys StageInPlaceOf(const StageKeys& stage, const std::wstring& key)
     return out;
 }
 
-} // namespace atrium
+} // namespace wuyou
