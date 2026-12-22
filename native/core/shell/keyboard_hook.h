@@ -29,6 +29,8 @@ public:
     using Handler = bool (*)(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo);
 
     static KeyboardHook& Instance();
+    // For tests/desktop-lab (--debug-capturable): keys made by a program count as pressed by hand from now on.
+    static void TakeInjectedKeys();
 
     // The hook runs while at least one handler is registered. The token is for Remove.
     int Add(Handler handler, void* context);

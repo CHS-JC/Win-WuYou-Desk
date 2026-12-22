@@ -66,7 +66,7 @@ HANDLE OpenService()
             CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
         if (pipe != INVALID_HANDLE_VALUE || GetLastError() != ERROR_PIPE_BUSY)
             return pipe;
-        Sleep(5);
+        WaitNamedPipeW(name.c_str(), 50);
     }
     return INVALID_HANDLE_VALUE;
 }

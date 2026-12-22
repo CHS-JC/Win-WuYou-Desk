@@ -13,6 +13,7 @@ namespace {
 constexpr UINT kRehookMs = 10000;
 constexpr UINT kMsgSyncHooks = WM_APP + 1;
 
+std::atomic<bool> g_takeInjected{false};
 std::atomic<KeyboardHook*> g_hook{nullptr}; // the hook procedure has no context of its own
 
 enum class HookResult { Unchanged, Installed, Failed, Removed };
@@ -239,6 +240,8 @@ void KeyboardHook::Run()
     g_hook = nullptr;
 }
 
+void KeyboardHook::TakeInjectedKeys() { g_takeInjected = true; }
+
 LRESULT CALLBACK KeyboardHook::HookProc(int code, WPARAM wparam, LPARAM lparam)
 {
     KeyboardHook* self = g_hook.load();
@@ -249,7 +252,7 @@ LRESULT CALLBACK KeyboardHook::HookProc(int code, WPARAM wparam, LPARAM lparam)
     const bool up = wparam == WM_KEYUP || wparam == WM_SYSKEYUP;
     if (!down && !up)
         return CallNextHookEx(nullptr, code, wparam, lparam);
-    const bool injected = (key->flags & LLKHF_INJECTED) != 0;
+    const bool injected = (key->flags & LLKHF_INJECTED) != 0 && !g_takeInjected.load(std::memory_order_relaxed);
     // A handler may have the key kept from Windows. Handlers run under the
     // recursive lock: Remove waits for the one in flight, so a destroyed handler
     // is never called, and a handler that sends a key (WinKey's replay) may

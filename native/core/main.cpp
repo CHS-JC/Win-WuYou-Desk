@@ -16,6 +16,7 @@
 #include "settings.h"
 #include "settings_server.h"
 #include "shell/app_registration.h"
+#include "shell/keyboard_hook.h"
 #include "shell/system_chrome.h"
 #include "shell/task_model.h"
 #include "shell/tray_model.h"
@@ -110,6 +111,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
         Log(L"core: imported %zu Windows taskbar pins", settings.pins->size());
     }
     g_app.capturable = launch.debugCapturable;
+    if (launch.debugCapturable)
+        KeyboardHook::TakeInjectedKeys();
     SetRemoteVisible(settings.remoteVisible);
     if (settings.remoteVisible)
         Log(L"core: remote-control mode on: Atrium shows in every capture, the glass shows the wallpaper");

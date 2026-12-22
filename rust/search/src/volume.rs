@@ -43,6 +43,11 @@ fn skipped(below_root: &str) -> bool {
     SKIP.iter().any(|s| l.strip_prefix(s).is_some_and(|r| r.is_empty() || r.starts_with('\\')))
 }
 
+/// The first pass over a drive: people's own files first, Windows' last.
+fn turn(top: &str) -> u8 {
+    match top.to_ascii_lowercase().as_str() { "users" => 0, "windows" => 2, _ => 1 }
+}
+
 /// Fixed drives inside the PC. A USB disk calls itself fixed too, but an open watch would keep it from being ejected.
 pub fn indexable(letter: char) -> Option<u64> {
     unsafe {
@@ -158,11 +163,13 @@ impl Volume {
         if first {
             // nothing to answer with yet: fill the visible index folder by folder, so early searches find what is there
             let mut fresh = Index::new(&format!("{}:", self.letter));
-            for it in list(&format!("{}:", self.letter)) {
+            let mut tops = list(&format!("{}:", self.letter));
+            tops.sort_by_key(|it| turn(&it.name));
+            for it in tops {
                 if it.dir && skipped(&it.name) { continue; }
                 let Some(id) = fresh.insert(ROOT, &it.name, it.dir, it.hidden) else { continue };
                 if it.enter { walk(&Mutex::new(&mut fresh), id, format!("{}:\\{}", self.letter, it.name), threads, quiet, &self.gone); }
-                if fresh.len() > 50_000 { self.index.write().unwrap().clone_from(&fresh); }
+                if fresh.len() > 50_000 || turn(&it.name) == 0 { self.index.write().unwrap().clone_from(&fresh); }
             }
             fresh.shrink();
             *self.index.write().unwrap() = fresh;

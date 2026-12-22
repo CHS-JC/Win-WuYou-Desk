@@ -200,4 +200,4 @@ Core 未运行时，Settings 直接读写设置文件，Core 下次启动生效�
 | `--replace` | 启动时若同一目录已有实例在运行，先请求其退出并接管（如重启为管理员权限时使用） |
 | `--development` / development.txt | 显式开发身份：不注册正式卸载项、快捷方式或 Windows 自启。本地 CMake / dotnet 构建默认也是开发身份；tools/build.ps1 -Development 输出至 dist/Development/Atrium，正式打包显式关闭开发编译标记 |
 | `--ready-event <name>` | 更新启动握手；核心在 UI 消息循环和管道就绪后确认，设置中心在窗口加载后确认；更新保持核心运行时，设置中心还必须成功读取对应核心的 state |
-| `--debug-capturable` | 仅开发：不排除捕获并冻结背景，用于截取真实画面 |
+| `--debug-capturable` | 仅开发：不排除捕获并冻结背景，用于截取真实画面；程序发送的按键视为手动按下（`tests/desktop-lab`） |
