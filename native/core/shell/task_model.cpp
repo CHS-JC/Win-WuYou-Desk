@@ -264,8 +264,8 @@ bool TaskModel::Impl::AnswerMinRect(SHELLHOOKINFO* info)
     info->rc = *icon;
     if (!minRectLogged) {
         minRectLogged = true;
-        Log(L"tasks: Windows asked where a window minimizes to; its icon on the bar answers (%ld,%ld %ldx%ld)", icon->left, icon->top,
-            icon->right - icon->left, icon->bottom - icon->top);
+        Log(L"tasks: Windows asked where a window minimizes to; its icon on the bar answers (%ld,%ld %ldx%ld)", icon->left, icon->top, icon->right - icon->left,
+            icon->bottom - icon->top);
     }
     return true;
 }

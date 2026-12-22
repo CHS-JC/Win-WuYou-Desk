@@ -13,6 +13,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <limits>
+#include <ranges>
 #include <string>
 
 namespace atrium {
@@ -58,7 +59,7 @@ bool ClassIs(HWND h, std::initializer_list<const wchar_t*> names)
     wchar_t cls[32] = {};
     if (!GetClassNameW(h, cls, int(std::size(cls))))
         return false;
-    return std::any_of(names.begin(), names.end(), [&](const wchar_t* n) { return wcscmp(cls, n) == 0; });
+    return std::ranges::any_of(names, [&](const wchar_t* n) { return wcscmp(cls, n) == 0; });
 }
 
 bool IsDesktopWindow(HWND h) { return ClassIs(h, {L"Progman", L"WorkerW"}); }
@@ -199,8 +200,8 @@ void SendShortcut(std::initializer_list<WORD> keys)
     };
     for (WORD vk : keys)
         add(vk, false);
-    for (auto it = std::rbegin(keys); it != std::rend(keys); ++it)
-        add(*it, true);
+    for (const WORD vk : std::views::reverse(keys))
+        add(vk, true);
     SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
 }
 
@@ -240,7 +241,7 @@ bool DesktopGestures::BeginDesktops()
         const HWND root = fg ? GetAncestor(fg, GA_ROOT) : nullptr;
         GUID id{};
         if (root && CloakOf(root) == 0 && !IsDesktopWindow(root) && SUCCEEDED(desktops_->GetWindowDesktopId(root, &id)) &&
-            std::find(ids.begin(), ids.end(), id) != ids.end()) {
+            std::ranges::find(ids, id) != ids.end()) {
             current = id;
             known = true;
         }
@@ -249,7 +250,7 @@ bool DesktopGestures::BeginDesktops()
         known = CurrentDesktopId(current);
     current_ = known ? current : GUID{};
     hasLeft_ = hasRight_ = false;
-    const auto at = known ? std::find(ids.begin(), ids.end(), current) : ids.end();
+    const auto at = known ? std::ranges::find(ids, current) : ids.end();
     if (at != ids.end()) {
         if (at != ids.begin()) {
             left_ = *(at - 1);
@@ -332,8 +333,7 @@ void DesktopGestures::Register()
             sides.push_back(1);
     }
     for (int side : sides)
-        for (auto it = stack.rbegin(); it != stack.rend(); ++it) {
-            const HWND h = *it;
+        for (const HWND h : std::views::reverse(stack)) {
             RECT r{}, on{};
             if (!UnderAll(h, self) || !GetWindowRect(h, &r) || !IntersectRect(&on, &r, &screen_))
                 continue;
@@ -346,8 +346,7 @@ void DesktopGestures::Register()
             backdrops_.push_back(b);
         }
     size_t index = 0;
-    for (auto it = stack.rbegin(); it != stack.rend(); ++it) {
-        const HWND h = *it;
+    for (const HWND h : std::views::reverse(stack)) {
         if (!Slides(h))
             continue;
         int side = 0;
@@ -458,21 +457,7 @@ void DesktopGestures::Release(bool commit, float velocity)
     releasedAt_ = ClockMs();
     velocity = std::clamp(velocity, -12.f, 12.f); // the spring goes on at the fingers' speed
     if (mode_ == Mode::Desktops) {
-        v_ = velocity;
-        const float way = grab_ != 0 ? grab_ : velocity;
-        const int dir = way > 0 ? 1 : way < 0 ? -1 : 0;
-        if (commit && ((dir > 0 && hasRight_) || (dir < 0 && hasLeft_))) {
-            target_ = float(dir);
-            to_ = dir > 0 ? right_ : left_;
-        } else {
-            target_ = 0;
-        }
-        Log(L"desktops: let go at %.2f screen(s), %.1f/s: %s", double(grab_), double(velocity),
-            target_ > 0                      ? L"to the one on the right" :
-            target_ < 0                      ? L"to the one on the left" :
-            dir == 0                         ? L"back" :
-            (dir > 0 ? hasRight_ : hasLeft_) ? L"back (short of half)" :
-                                               L"back (none that way)");
+        ReleaseDesktops(commit, velocity);
     } else {
         v_ = showing_ ? velocity : -velocity;
         target_ = commit ? 1 - start_ : start_;
@@ -480,6 +465,26 @@ void DesktopGestures::Release(bool commit, float velocity)
     }
     SetTimer(layer_.Hwnd(), kSafetyTimer, kReleasedMs, nullptr);
     layer_.Invalidate();
+}
+
+// On to the desktop the fingers were heading for, or back.
+void DesktopGestures::ReleaseDesktops(bool commit, float velocity)
+{
+    v_ = velocity;
+    const float way = grab_ != 0 ? grab_ : velocity;
+    const int dir = way > 0 ? 1 : way < 0 ? -1 : 0;
+    if (commit && ((dir > 0 && hasRight_) || (dir < 0 && hasLeft_))) {
+        target_ = float(dir);
+        to_ = dir > 0 ? right_ : left_;
+    } else {
+        target_ = 0;
+    }
+    Log(L"desktops: let go at %.2f screen(s), %.1f/s: %s", double(grab_), double(velocity),
+        target_ > 0                      ? L"to the one on the right" :
+        target_ < 0                      ? L"to the one on the left" :
+        dir == 0                         ? L"back" :
+        (dir > 0 ? hasRight_ : hasLeft_) ? L"back (short of half)" :
+                                           L"back (none that way)");
 }
 
 void DesktopGestures::Stop()
@@ -560,7 +565,7 @@ void DesktopGestures::Paint(Canvas& c)
         RECT dest = b.dest;
         OffsetRect(&dest, offset(b.side), 0);
         const D2D1_RECT_F d = D2D1::RectF(float(dest.left) / s, float(dest.top) / s, float(dest.right) / s, float(dest.bottom) / s);
-        const bool hidden = std::any_of(tiles_.begin(), tiles_.end(), [&](const Tile& t) { return t.opaque && t.side == b.side && Covers(t.shown, d); });
+        const bool hidden = std::ranges::any_of(tiles_, [&](const Tile& t) { return t.opaque && t.side == b.side && Covers(t.shown, d); });
         push(b.thumb, dest, b.source, hidden);
     }
     for (size_t i = 0; i < tiles_.size(); ++i) {

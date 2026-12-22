@@ -77,6 +77,7 @@ private:
     void Paint(Canvas& c);
     bool Message(UINT m, WPARAM w, LPARAM l, LRESULT& result);
     bool Done(double now, bool moving); // released: whether the layer can go
+    void ReleaseDesktops(bool commit, float velocity);
     void Send();                        // Windows asked to do it (unless it already has)
     bool Switched(bool whole) const;    // desktops: Windows shows the desktop switched to
     void Finish();

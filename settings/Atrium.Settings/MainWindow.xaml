@@ -599,8 +599,8 @@
                                         <RadioButton x:Name="GenieQualitySharp" GroupName="geniequality" Content="Desktop PC" Tag="sharp"
                                                      Style="{StaticResource SegmentStyle}" Checked="OnGenieQualityChecked" />
                                     </local:SegmentTrack>
-                                    <TextBlock Text="Laptop: pictures of the windows in the background are kept smaller, for less memory. Desktop PC: they are kept at full resolution, sharper on a 4K screen, for a little more memory. Auto picks Desktop PC on a computer without a battery."
-                                               Style="{StaticResource RowNoteStyle}" />
+                                    <TextBlock Style="{StaticResource RowNoteStyle}"
+                                               Text="Laptop: pictures of the windows in the background are kept smaller, for less memory. Desktop PC: they are kept at full resolution, sharper on a 4K screen, for a little more memory. Auto picks Desktop PC on a computer without a battery." />
                                 </StackPanel>
                                 <StackPanel Style="{StaticResource FlatRowStyle}">
                                     <TextBlock Text="Text color" Style="{StaticResource RowTitleStyle}" />

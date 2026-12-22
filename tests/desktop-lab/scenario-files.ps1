@@ -53,7 +53,8 @@ CloseFiles
 [Lab.Native]::Keys(0x5B); Start-Sleep -Milliseconds 1500
 [System.Windows.Forms.SendKeys]::SendWait('ledger lab'); Start-Sleep -Milliseconds 1500
 Shot 'start-search'
-[System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 400; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 800
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 400
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 800
 
 # A folder opened by another program: the plain way, and by the verb's name.
 foreach ($way in '', 'open') {

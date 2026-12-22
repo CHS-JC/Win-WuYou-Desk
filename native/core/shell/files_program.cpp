@@ -24,12 +24,12 @@ std::atomic<bool> g_on{false};
 
 const std::wstring& ProgramPath()
 {
-    static const std::wstring path = [] {
+    static const std::wstring kPath = [] {
         const std::wstring exe = ModulePath();
         const size_t slash = exe.find_last_of(L'\\');
         return slash == std::wstring::npos ? std::wstring{} : exe.substr(0, slash + 1) + kProgram;
     }();
-    return path;
+    return kPath;
 }
 
 // What the program takes for `target`; empty: only Explorer can show it.

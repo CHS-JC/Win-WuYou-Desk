@@ -167,8 +167,10 @@ bool KeyboardHook::HasMouseWatchers()
 
 void KeyboardHook::SetLeftButtonGate(LeftButtonGate gate)
 {
-    if (!gate)
-        return ClearLeftButtonGate();
+    if (!gate) {
+        ClearLeftButtonGate();
+        return;
+    }
     const std::lock_guard lifecycle(lifecycleMutex_);
     bool first = false;
     {

@@ -227,6 +227,9 @@ private:
         uint32_t pressGen = 0; // zoneGen at the last press
         POINT pressAt{};       // where the last press was
         HANDLE released = nullptr;
+        ButtonGate() = default;
+        ButtonGate(const ButtonGate&) = delete;
+        ButtonGate& operator=(const ButtonGate&) = delete;
         ~ButtonGate()
         {
             if (released)
@@ -281,6 +284,19 @@ private:
     static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
     void EnsureOverlayWindow();
     void DestroyOverlayWindow();
+    bool OnMessage(UINT m, WPARAM w, LPARAM l);
+    bool OnTimer(UINT_PTR id);
+    void DownByKey(HWND window, bool all);
+    void TakeSmaller(WindowSnapshots::Result& r);
+    void TakePicture(WindowSnapshots::Result& r); // WM_GENIE_PICTURE: kept, and whatever waited for it goes on
+    void NoteFront(const wchar_t* why) const;
+    HWND FrontWindow();
+    void SetFront(HWND root, ULONGLONG now);
+    void ForgetGone(HWND front);
+    void WatchButtons(HWND root, PictureMeta& meta, bool settled, ULONGLONG now);
+    void FreshPicture(HWND root, PictureMeta& meta, bool fits, ULONGLONG freshMs, bool nearButtons, ULONGLONG now);
+    void DownUnderPicture(HWND window);
+    void DownUnheld(HWND window);
     void Watch();                                              // kWatchTimer: the window in front, its picture, its animations
     void Release(HWND window, bool restoreTransitions = true); // its own animations back (unless another owner took it)
     void Hold(HWND window);                                    // its own animations off
@@ -303,6 +319,11 @@ private:
     std::vector<std::function<void()>> DrainHardwareFlights();
     void PublishHardwareFlights();
     void TickHardwareFlights(double nowMs);
+    void LookAtRestored(const std::vector<GenieFlightFrame>& frames, double nowMs);
+    void SettleCovered(double nowMs);
+    void NewPhase(HardwareFlight& hf, GenieFlightPhase phase, double nowMs, std::vector<uint64_t>& landed);
+    void NoteAsked(const std::vector<uint64_t>& landed, double nowMs);
+    bool DropLanded(const std::vector<GenieFlightFrame>& frames);
     void OnHardwareFramePresented(uint64_t flightId, uint64_t epoch, bool pourFinished);
     void OnHardwareDeviceLost(uint64_t epoch);
     void CancelHardwareFlights();
@@ -359,7 +380,8 @@ private:
     std::atomic<HWND> keyWindow_{nullptr};  // Win+Down on it is the genie's (OnKey); the hook thread reads it
     bool keyKept_ = false;                  // the arrow is down, kept from Windows; the hook thread's
     int keyToken_ = 0;
-    HWND seen_ = nullptr;                   // the window last seen in front, whichever (Watch's note on it)
+    HWND seen_ = nullptr;                   // the window last seen in front, whichever (NoteFront)
+    bool newSeen_ = false;                  // ... since the last watch
     ULONGLONG frontSince_ = 0;
     WindowPictureCache pictureCache_;
     std::unordered_map<HWND, PictureMeta> pictureMeta_;

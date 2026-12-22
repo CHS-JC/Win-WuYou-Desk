@@ -385,8 +385,8 @@ void Bar::Raise()
 // raised again (shown for the flight, or back over another topmost window) does not cover the flight.
 void Bar::KeepGenieOverlayOnTop()
 {
-    if (genieOverlayOnTop_ && IsWindowVisible(genieOverlayOnTop_))
-        SetWindowPos(genieOverlayOnTop_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    if (g_genieOverlayOnTop && IsWindowVisible(g_genieOverlayOnTop))
+        SetWindowPos(g_genieOverlayOnTop, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }
 
 Bar::TopWindowScan Bar::ScanAboveVisual(const RECT& area, HWND tray, bool allowFullscreenRaise) const

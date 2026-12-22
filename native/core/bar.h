@@ -377,7 +377,7 @@ private:
     ULONGLONG expectCoverUntil_ = 0; // ExpectCover
     ULONGLONG giveWayUntil_ = 0;     // GiveWay: until then the pointer on the bar does not keep it up as it is covered
     // The genie's layer (SetGenieOverlay, the primary bar's): drawn over every bar, kept there as one rises.
-    static inline HWND genieOverlayOnTop_ = nullptr;
+    static inline HWND g_genieOverlayOnTop = nullptr;
     static void KeepGenieOverlayOnTop();
     std::map<std::wstring, CachedIcon> icons_;
     uint64_t nextIconId_ = 1;

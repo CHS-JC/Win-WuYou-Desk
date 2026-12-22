@@ -620,7 +620,7 @@ void Bar::SetPanel(const GlassPanel& panel)
 
 void Bar::SetGenieOverlay(HWND hwnd, uint64_t epoch)
 {
-    genieOverlayOnTop_ = hwnd;
+    g_genieOverlayOnTop = hwnd;
     {
         std::lock_guard g(genieLock_);
         genieOverlay_ = hwnd;

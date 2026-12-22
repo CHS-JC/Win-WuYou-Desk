@@ -134,7 +134,9 @@ add_library(atrium_core_lib STATIC
     ui/widget_storage.cpp
     ui/widget_stacking.cpp
     ui/folder_stack_popup.cpp
+    ui/genie_flights.cpp
     ui/genie_minimize.cpp
+    ui/genie_windows.cpp
     ui/glass_menu.cpp
     ui/menu_bar.cpp
     ui/ime_bubble.cpp
