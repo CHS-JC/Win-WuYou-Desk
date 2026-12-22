@@ -212,12 +212,9 @@ void StartMenu::HandleReturnKey()
         if (sel_ >= 0)
             Activate(L"fapp:" + std::to_wstring(sel_));
     } else if (Listing()) {
-        const auto& rows = RowsShown();
         int i = sel_;
         if (i < 0 && !query_.empty())
-            for (int k = 0; k < int(rows.size()) && i < 0; ++k)
-                if (!rows[size_t(k)].letter)
-                    i = k;
+            i = FirstRow();
         if (i >= 0)
             Activate(L"row:" + std::to_wstring(i));
     } else if (sel_ >= 0) {
@@ -238,7 +235,7 @@ bool StartMenu::HandleChar(WPARAM w, LRESULT& result)
     } else if (ch == 8) {
         if (!query_.empty()) {
             query_.pop_back();
-            results_ = Results();
+            Search();
             if (query_.empty())
                 Restage();
         }
@@ -251,7 +248,7 @@ bool StartMenu::HandleChar(WPARAM w, LRESULT& result)
         if (query_.empty())
             Restage();
         query_ += ch;
-        results_ = Results();
+        Search();
         sel_ = -1;
         scroll_ = scrollTarget_ = 0;
         powerOpen_ = false;

@@ -172,7 +172,8 @@ void StartMenu::PaintSearch(Canvas& c, const Theme& t)
     const float maxW = field.right - field.left - 2;
     caretX_ = field.left + std::min(c.TextWidth(query_ + composition_, 15), maxW) + 1;
     const bool empty = query_.empty() && composition_.empty();
-    c.Text(empty ? Tr(L"Search apps and folders") : query_ + composition_, field, 15, empty ? t.faint : t.text);
+    const wchar_t* hint = findFiles_ ? Tr(L"Search apps and files") : Tr(L"Search apps and folders");
+    c.Text(empty ? hint : query_ + composition_, field, 15, empty ? t.faint : t.text);
     if (!composition_.empty()) {
         const float x0 = field.left + std::min(c.TextWidth(query_, 15), maxW);
         if (caretX_ - 1 > x0)
@@ -400,7 +401,9 @@ void StartMenu::PaintDots(Canvas& c, const Theme& t, int pages, float current, f
 void StartMenu::PaintRowHeading(Canvas& c, const Theme& t, D2D1_RECT_F r, wchar_t letter)
 {
     // A letter's heading (or the hidden apps').
-    const std::wstring label = letter == kStartMenuHiddenHead ? Tr(L"Hidden") : std::wstring(1, letter);
+    const std::wstring label = letter == kStartMenuHiddenHead ? Tr(L"Hidden") :
+                               letter == kStartMenuFilesHead  ? Tr(L"Files and folders") :
+                                                                std::wstring(1, letter);
     const float tw = std::max(c.TextWidth(label, 13, DWRITE_FONT_WEIGHT_SEMI_BOLD), 10.f);
     D2D1_RECT_F chip = D2D1::RectF(r.left + 6, r.top + 6, r.left + 6 + tw + 20, r.bottom - 4);
     c.Fill(chip, (chip.bottom - chip.top) / 2, Alpha(t.hover, 0.35f));
@@ -411,7 +414,7 @@ void StartMenu::PaintRowItem(Canvas& c, const Theme& t, const Row& row, D2D1_REC
 {
     const double now = c.now;
     const std::wstring id = L"row:" + std::to_wstring(index);
-    const bool selected = int(index) == sel_ || (firstIsDefault && index == 0);
+    const bool selected = int(index) == sel_ || (firstIsDefault && int(index) == FirstRow());
     float hv = Hover(c, id, hover_ == id || selected);
     D2D1_RECT_F plate = D2D1::RectF(r.left, r.top + 2, r.right, r.bottom - 2);
     const float pr = (plate.bottom - plate.top) / 2;
@@ -426,7 +429,7 @@ void StartMenu::PaintRowItem(Canvas& c, const Theme& t, const Row& row, D2D1_REC
     float iy = (r.top + r.bottom) / 2 - kRowIcon / 2;
     D2D1_RECT_F ir = D2D1::RectF(r.left + 14, iy, r.left + 14 + kRowIcon, iy + kRowIcon);
     c.BeginGroup(1, pressed_ == id ? 0.94f : 1 + 0.06f * hv, (ir.left + ir.right) / 2, (ir.top + ir.bottom) / 2);
-    std::wstring name, note;
+    std::wstring name, note, where;
     if (row.folder >= 0) {
         const Tile& f = tiles_[size_t(row.folder)];
         c.Fill(ir, 8, t.cardHot);
@@ -439,12 +442,23 @@ void StartMenu::PaintRowItem(Canvas& c, const Theme& t, const Row& row, D2D1_REC
         }
         name = f.name;
         note = TrFormat(L"%d apps", int(f.apps.size()));
+    } else if (!row.file.path.empty()) {
+        const size_t slash = row.file.path.find_last_of(L'\\');
+        name = slash == std::wstring::npos ? row.file.path : row.file.path.substr(slash + 1);
+        where = slash == std::wstring::npos ? L"" : row.file.path.substr(0, std::max<size_t>(slash, 3));
+        DrawIcon(c, row.file.path, rowPx, ir, 7, name);
     } else {
         DrawIcon(c, row.app.id, rowPx, ir, 7, row.app.name);
         name = row.app.name;
     }
     c.EndGroup();
-    c.Text(name, D2D1::RectF(r.left + 56, r.top, r.right - 100, r.bottom), 14, t.text);
+    if (where.empty()) {
+        c.Text(name, D2D1::RectF(r.left + 56, r.top, r.right - 100, r.bottom), 14, t.text);
+    } else {
+        const float mid = (r.top + r.bottom) / 2;
+        c.Text(name, D2D1::RectF(r.left + 56, mid - 19, r.right - 100, mid + 1), 14, t.text);
+        c.Text(where, D2D1::RectF(r.left + 56, mid + 1, r.right - 100, mid + 17), 11, t.faint);
+    }
     if (selected && !query_.empty())
         note = Tr(L"Enter to open");
     if (!note.empty())
@@ -464,7 +478,7 @@ void StartMenu::PaintRows(Canvas& c, const Theme& t, const std::vector<Row>& row
     scrollTarget_ = std::clamp(scrollTarget_, 0.f, std::max(0.f, contentH_ - viewH));
     scroll_ = std::clamp(scroll_, 0.f, std::max(0.f, contentH_ - viewH));
     if (rows.empty()) {
-        std::wstring msg = !query_.empty() ? Tr(L"No apps found") : catalog_.Loaded() ? Tr(L"No apps") : Tr(L"Reading…");
+        std::wstring msg = !query_.empty() ? findFiles_ ? Tr(L"Nothing found") : Tr(L"No apps found") : catalog_.Loaded() ? Tr(L"No apps") : Tr(L"Reading…");
         c.Text(msg, D2D1::RectF(kSearchX, kGridTop + 60, w - kSearchX, kGridTop + 90), 13, Alpha(t.subtext, shown), DWRITE_FONT_WEIGHT_NORMAL, 1);
         return;
     }

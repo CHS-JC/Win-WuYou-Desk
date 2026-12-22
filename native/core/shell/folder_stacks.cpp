@@ -3,6 +3,7 @@
 
 #include "shell/folder_stacks.h"
 
+#include "shell/files_program.h"
 #include "shell/jump_list.h"
 #include "shell/shell_icon.h"
 #include "shell/shell_launch.h"
@@ -437,6 +438,8 @@ void FolderStackModel::Worker()
                 OpenFile(openJob.path);
                 continue;
             }
+            if (OpenInFilesProgram(openJob.path, !openJob.forceNewWindow))
+                continue;
             // Explorer's windows are asked only while it answers: a hung shell never holds this thread
             // (nor Atrium's exit, which joins it).
             const bool tryFocus = !openJob.forceNewWindow && !IsRemotePath(openJob.path) && ShellResponsive(GetShellWindow(), 300, false);

@@ -1,6 +1,7 @@
 // Window identity, taskbar window filtering, shortcut reading, and pin resolution.
 
 #include "shell/task_model.h"
+#include "shell/files_program.h"
 #include "shell/shell_icon.h"
 #include "shell/task_rules.h"
 
@@ -194,6 +195,8 @@ TaskWinInfo ComputeTaskWinInfo(HWND h, DWORD pid, const wchar_t* cls)
         if (wi.exePath.empty())
             wi.exePath = ProcessImagePathFromSystemPid(pid);
         if (wi.aumid.empty() && !wi.exePath.empty() && wcscmp(cls, L"CabinetWClass") == 0 && Lower(PathFindFileNameW(wi.exePath.c_str())) == L"explorer.exe")
+            wi.aumid = L"Microsoft.Windows.Explorer";
+        else if (IsFilesProgram(wi.exePath)) // the same icon in the bar as File Explorer, whose place it takes
             wi.aumid = L"Microsoft.Windows.Explorer";
     }
     if (proc) {

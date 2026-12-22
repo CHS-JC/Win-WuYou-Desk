@@ -1,6 +1,7 @@
 // Windows Win+X quick link menu items and their launch actions (quick_links.h).
 #include "shell/quick_links.h"
 
+#include "shell/files_program.h"
 #include "localization.h"
 #include "shell/shell_launch.h"
 #include "shell/system_status.h"
@@ -125,6 +126,8 @@ void RunQuickLink(int id, HWND notifyHost, UINT noticeMsg)
         DispatchShellOpen(TerminalTarget(), LaunchTargetKind::Executable, id == TerminalAdmin);
         return;
     }
+    if (id == FileExplorer && OpenInFilesProgram())
+        return;
     struct LaunchSpec {
         int id;
         const wchar_t* target;

@@ -1,6 +1,7 @@
 // TaskModel launch, activation, window restore, termination, and Windows pin import actions.
 
 #include "shell/task_model_impl.h"
+#include "shell/files_program.h"
 #include "shell/games.h"
 #include "shell/messengers.h"
 #include "shell/task_rules.h"
@@ -68,6 +69,11 @@ void TaskModel::Impl::Launch(const std::wstring& key)
             Log(L"tasks: %s runs, its tray icon not reached: not started again", PathFindFileNameW(m->second.source.exePath.c_str()));
             return;
         }
+    }
+    if (IsExplorerKey(key)) {
+        const auto pin = pinByKey.find(key);
+        if ((pin == pinByKey.end() || pin->second >= pins.size() || pins[pin->second].app.args.empty()) && OpenInFilesProgram())
+            return;
     }
     if (auto plan = PlanFor(key)) {
         auto m = meta.find(key);

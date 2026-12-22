@@ -59,6 +59,10 @@ public sealed partial class SystemPage : UserControl
         HideBannersSwitch.IsOn = s.HideBanners;
         WinKeySwitch.IsOn = s.WinKeyStart;
         WinNumbersSwitch.IsOn = s.WinNumbers;
+        FastSearchSwitch.IsOn = s.FastSearch;
+        FilesExplorerSwitch.IsOn = s.FilesExplorer;
+        FilesDefaultSwitch.IsOn = s.FilesDefault;
+        ShowFilesDefault();
         RemoteVisibleSwitch.IsOn = s.RemoteVisible;
         PauseDuringGamesSwitch.IsOn = s.PauseDuringGames;
         StartupSwitch.IsOn = s.StartOnLogin;
@@ -155,6 +159,18 @@ public sealed partial class SystemPage : UserControl
     private void OnHideBannersToggled(object sender, RoutedEventArgs e) => Apply(s => s.HideBanners = HideBannersSwitch.IsOn);
     private void OnWinKeyToggled(object sender, RoutedEventArgs e) => Apply(s => s.WinKeyStart = WinKeySwitch.IsOn);
     private void OnWinNumbersToggled(object sender, RoutedEventArgs e) => Apply(s => s.WinNumbers = WinNumbersSwitch.IsOn);
+    private void OnFastSearchToggled(object sender, RoutedEventArgs e) => Apply(s => s.FastSearch = FastSearchSwitch.IsOn);
+    private void OnFilesExplorerToggled(object sender, RoutedEventArgs e)
+    {
+        ShowFilesDefault();
+        Apply(s => s.FilesExplorer = FilesExplorerSwitch.IsOn);
+    }
+    private void OnFilesDefaultToggled(object sender, RoutedEventArgs e) => Apply(s => s.FilesDefault = FilesDefaultSwitch.IsOn);
+
+    // Other programs' folders can only go where WuYou's own do.
+    private void ShowFilesDefault() =>
+        FilesDefaultSwitch.Visibility = FilesExplorerSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
+
     private void OnRemoteVisibleToggled(object sender, RoutedEventArgs e) => Apply(s => s.RemoteVisible = RemoteVisibleSwitch.IsOn);
     private void OnPauseDuringGamesToggled(object sender, RoutedEventArgs e) => Apply(s => s.PauseDuringGames = PauseDuringGamesSwitch.IsOn);
     private void OnAdminActionClicked(object sender, RoutedEventArgs e) => AdminActionClicked?.Invoke(sender, e);

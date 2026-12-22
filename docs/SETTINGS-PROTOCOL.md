@@ -144,6 +144,9 @@
 | `remoteVisible` | bool | | false | “远程控制兼容”：Atrium 的窗口不再从屏幕采集（含 DXGI 桌面复制）中排除，UU 远程、ToDesk、向日葵等远控和录屏软件能看到任务栏、开始菜单和小组件；此时玻璃映出桌面壁纸，而不是实时的屏幕内容。切换后立即生效 |
 | `pauseDuringGames` | bool | | false | “游戏期间暂停 Atrium”：检测到正在运行的已识别游戏（全屏 Direct3D 或已识别的游戏窗口）时自动挂起 Atrium 的任务栏、顶部菜单栏、Stage、小组件、正在播放监听、系统托盘接管（`trayHost`）、Windows 键接管与通知拦截并恢复 Windows 原生任务栏与横幅；在游戏进程退出（或从托盘菜单手动恢复）后自动重新启用 |
 | `winNumbers` | bool | | false | Win + 1…9、0 打开栏上第 1…10 个应用，和点按它一样（没开就启动，开着就切换过去）。与 `winKeyStart` 共用同一个键盘钩子；只开这一项时，单独按 Win 仍交给 Windows。带 Shift、Ctrl、Alt 的组合照常交给 Windows。需要打开 `bar` |
+| `fastSearch` | bool | | true | 即时查找文件：`AtriumSearch.exe`（`rust/search`）随 Atrium 运行，开始菜单的搜索和文件管理器边输入边列出本机磁盘上的文件；不装服务、不要管理员权限，随 Atrium 退出 |
+| `filesExplorer` | bool | | true | Atrium 自己打开文件夹时（Win+E、栏上的文件资源管理器、文件夹堆叠、菜单栏、开始菜单）用 `AtriumFiles.exe`（`rust/explorer`）；关闭或文件不存在时用 Windows 的文件资源管理器 |
+| `filesDefault` | bool | | false | 桌面和其他程序打开的文件夹、磁盘也用它。只写当前用户的 `HKCU\Software\Classes\{Directory,Drive}\shell\open`，且为易失性键：关闭此项、退出 Atrium 时删除，注销后 Windows 自动忘记；已有其他文件管理器的设置时不动。需要打开 `filesExplorer` |
 | `startOnLogin` | bool | | true | 当前用户开机自启。正式安装每次启动时，若此值为开且未在任务管理器“启动应用”里被关闭，会按 `startupMode` 同步开机项并移除本安装的另一种模式旧项；关闭此项或卸载时同时移除本安装的登录任务与 Run 项，不触碰其他安装位置的开机项；开发构建不修改开机项 |
 | `startupMode` | string | `run` / `task` | `run` | 开机自启方式：`run` 写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 `Atrium` 项（默认，并检查 `StartupApproved\Run\Atrium`）；`task` 创建当前用户的标准权限计划任务 `Atrium Startup-<SID>`（同样不触发 UAC 弹窗） |
 | `autoUpdate` | bool | | true | 启动或运行时自动检查新版本并准备更新 |

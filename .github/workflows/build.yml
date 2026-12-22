@@ -222,6 +222,11 @@ jobs:
         if: env.FULL_PACKAGE != 'true'
         shell: pwsh
         run: dotnet build settings/Atrium.Settings/Atrium.Settings.csproj -c Release
+      - name: Test the file manager and the search service
+        if: env.FULL_PACKAGE == 'true'
+        shell: pwsh
+        working-directory: rust
+        run: cargo test --workspace --locked --no-fail-fast
       - name: Run native tests
         shell: pwsh
         run: |

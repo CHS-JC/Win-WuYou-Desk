@@ -158,6 +158,9 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"pauseDuringGames", s.pauseDuringGames);
     flag(L"winKeyStart", s.winKeyStart);
     flag(L"winNumbers", s.winNumbers);
+    flag(L"fastSearch", s.fastSearch);
+    flag(L"filesExplorer", s.filesExplorer);
+    flag(L"filesDefault", s.filesDefault);
     flag(L"startOnLogin", s.startOnLogin);
     flag(L"autoUpdate", s.autoUpdate);
 }
@@ -479,6 +482,9 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"pauseDuringGames", s.pauseDuringGames);
     flag(L"winKeyStart", s.winKeyStart);
     flag(L"winNumbers", s.winNumbers);
+    flag(L"fastSearch", s.fastSearch);
+    flag(L"filesExplorer", s.filesExplorer);
+    flag(L"filesDefault", s.filesDefault);
     flag(L"startOnLogin", s.startOnLogin);
     str(L"startupMode", s.startupMode);
     flag(L"autoUpdate", s.autoUpdate);

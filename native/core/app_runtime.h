@@ -53,6 +53,7 @@ class SwitchKey;
 class TouchpadInput;
 class WeChatSource;
 class WinKey;
+class SearchService;
 class WindowPreview;
 class WindowOverview;
 class WindowSwitcher;
@@ -108,6 +109,7 @@ struct AppState {
     std::function<bool()> onRestartStandard;
     std::unique_ptr<TaskModel> tasks;
     std::unique_ptr<AppCatalog> catalog;
+    std::unique_ptr<SearchService> search; // AtriumSearch.exe, while fastSearch
     std::unique_ptr<StartMenu> start;
     std::unique_ptr<Notifications> notes;
     std::unique_ptr<NotificationListener> listener;
@@ -153,7 +155,7 @@ struct AppState {
     bool imeOn = true;                      // the "show the input language" setting, as last applied
     bool imeBubble = true;                  // imeBubble, as last applied
     HANDLE guard = nullptr;                 // the guard process (EnsureGuard)
-    bool winKeyStart = false, winNumbers = false, winTab = false; // what it watches
+    bool winKeyStart = false, winNumbers = false, winTab = false, winFiles = false; // what it watches
     bool widgetsOn = false;
     std::wstring desktopDisplay; // effective setting, also available during display broadcasts
     Settings userSettings;

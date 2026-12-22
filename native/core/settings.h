@@ -189,6 +189,9 @@ struct Settings {
     bool hideBanners = true;         // Do Not Disturb: no system banners, the notifications still become cards (with access to them)
     bool winKeyStart = false;        // the Windows key alone opens Atrium's start menu instead of Windows'
     bool winNumbers = false;         // Win + 1..9, 0 open the bar's apps
+    bool fastSearch = true;          // AtriumSearch.exe runs beside Atrium: the start menu and the file manager find files at once
+    bool filesExplorer = true;       // Atrium opens folders (Win+E too) in AtriumFiles.exe instead of File Explorer
+    bool filesDefault = false;       // other programs' folders and the desktop's as well (shell/files_program.h SetFolderVerb)
     bool trayHost = true;            // Atrium receives the apps' tray icons itself (shell/tray_host.h)
     bool remoteVisible = false;      // remote-control apps see Atrium; the glass shows the wallpaper
     bool pauseDuringGames = false;   // suspend Atrium while a game runs; resume when it exits

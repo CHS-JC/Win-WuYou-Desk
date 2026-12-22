@@ -12,7 +12,7 @@ pub(super) fn start_target() -> (PathBuf, Option<String>) {
 pub(super) fn parse_start_target(args: impl Iterator<Item = String>) -> (PathBuf, Option<String>) {
     let mut explicit_select = false;
     let mut rest: Vec<String> = Vec::new();
-    for raw in args.filter(|arg| arg != "--new-window") {
+    for raw in args.filter(|arg| arg != "--new-window" && arg != "--reuse") {
         if !rest.is_empty() {
             let t = raw.trim().trim_matches('"');
             if !t.is_empty() {
@@ -60,11 +60,11 @@ pub(super) fn parse_start_target(args: impl Iterator<Item = String>) -> (PathBuf
         }
     }
     if rest.is_empty() {
-        return (PathBuf::from("C:\\"), None);
+        return (THIS_PC.into(), None);
     }
     let p = normalize_launch_path(&rest.join(" "));
     if p.as_os_str().is_empty() {
-        return (PathBuf::from("C:\\"), None);
+        return (THIS_PC.into(), None);
     }
     if explicit_select {
         if let (Some(d), Some(name)) = (p.parent(), p.file_name()) {
@@ -110,6 +110,28 @@ pub(super) fn give_to_open_window() -> bool {
         let c = COPYDATASTRUCT { dwData: TAB_MAGIC, cbData: (text.len() * 2) as u32, lpData: text.as_ptr() as *mut _ };
         let mut r = 0usize;
         SendMessageTimeoutW(open, WM_COPYDATA, 0, &c as *const _ as isize, SMTO_ABORTIFHUNG, 3000, &mut r) != 0 && r == 1
+    }
+}
+
+/// `--reuse`: a window that shows this folder already comes to the front; false = there is none.
+pub(super) fn show_open_window() -> bool {
+    use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
+    let (dir, name) = window_target();
+    if name.is_some() { return false; }
+    let text = w(&dir.to_string_lossy());
+    let class = w("AtriumFiles");
+    unsafe {
+        let mut h = ptr::null_mut();
+        loop {
+            h = FindWindowExW(ptr::null_mut(), h, class.as_ptr(), ptr::null());
+            if h.is_null() { return false; }
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, &mut pid);
+            AllowSetForegroundWindow(pid);
+            let c = COPYDATASTRUCT { dwData: REUSE_MAGIC, cbData: (text.len() * 2) as u32, lpData: text.as_ptr() as *mut _ };
+            let mut r = 0usize;
+            if SendMessageTimeoutW(h, WM_COPYDATA, 0, &c as *const _ as isize, SMTO_ABORTIFHUNG, 500, &mut r) != 0 && r == 1 { return true; }
+        }
     }
 }
 

@@ -12,8 +12,8 @@ Check 'the strip is out' ([Lab.Native]::Visible($strip)) ''
 $f = [Lab.Native]::Frame($strip)
 $cx = $f.Left + [int](($f.Right - $f.Left) * 0.45); $mid = [int](($f.Top + $f.Bottom) / 2)
 Note "strip $($f.Left),$($f.Top) $($f.Right),$($f.Bottom)"
-# Two cards, one above the middle and one below it: the lower one waits longest (Red).
-[Lab.Native]::Glide($cx, $mid + 74, 200); Start-Sleep -Milliseconds 500; Shot 'hover-lower-card'
+# Two cards, one above the middle and one below it: the upper one waits longest (Red).
+[Lab.Native]::Glide($cx, $mid - 74, 200); Start-Sleep -Milliseconds 500; Shot 'hover-upper-card'
 [Lab.Native]::Down(); Start-Sleep -Milliseconds 60; [Lab.Native]::Up()
 Burst 'pick-red' 900
 [void](Until { -not [Lab.Native]::IsMinimized($red) }); Start-Sleep -Milliseconds 700
@@ -30,11 +30,12 @@ Check 'an app brought up another way takes the stage' ((State) -eq 'Blue=strip G
 Start-Sleep -Milliseconds 1800; Shot 'group-of-two'
 $up = @($w.Values | Where-Object { -not [Lab.Native]::IsMinimized($_) }).Count
 Check 'a card dragged onto the stage joins it' ($up -eq 2) (State)
-# Minimize by its button: into the strip.
-$r = [Lab.Native]::Frame($green)
-[Lab.Native]::Click($r.Right - 118, $r.Top + 14, 700); Burst 'minimize-green' 900; Start-Sleep -Milliseconds 700
-Shot 'green-minimized'
-Check 'minimized on the stage, it goes to the strip' ([Lab.Native]::IsMinimized($green)) (State)
+# Minimize by its button: into the strip. The one that joined last is in front of the other.
+$front = [Lab.Native]::Foreground()
+$r = [Lab.Native]::Frame($front)
+[Lab.Native]::Click($r.Right - 118, $r.Top + 14, 700); Burst 'minimize-front' 900; Start-Sleep -Milliseconds 700
+Shot 'front-minimized'
+Check 'minimized on the stage, it goes to the strip' ([Lab.Native]::IsMinimized($front)) (State)
 # All quit: every window back.
 Stop-Atrium
 $left = @($w.Values | Where-Object { [Lab.Native]::IsMinimized($_) }).Count

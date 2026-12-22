@@ -172,6 +172,9 @@ internal sealed partial class BarSettings
     public bool PauseDuringGames { get; set; }         // suspend Atrium while a game runs; resume when it exits
     public bool WinKeyStart { get; set; }              // the Windows key alone opens Atrium's start menu
     public bool WinNumbers { get; set; }               // Win + 1..9, 0 open the bar's apps
+    public bool FastSearch { get; set; } = true;       // the search service runs: the start menu and the file manager find files at once
+    public bool FilesExplorer { get; set; } = true;    // WuYou opens folders (Win+E too) in its own file manager
+    public bool FilesDefault { get; set; }             // other programs' folders and the desktop's as well
     public bool StartOnLogin { get; set; } = true;
     public string StartupMode { get; set; } = "run";   // run | task
     public bool AutoUpdate { get; set; } = true;
@@ -284,6 +287,7 @@ internal sealed partial class BarSettings
         HideBanners == o.HideBanners &&
         RemoteVisible == o.RemoteVisible && PauseDuringGames == o.PauseDuringGames &&
         WinKeyStart == o.WinKeyStart && WinNumbers == o.WinNumbers &&
+        FastSearch == o.FastSearch && FilesExplorer == o.FilesExplorer && FilesDefault == o.FilesDefault &&
         StartOnLogin == o.StartOnLogin && StartupMode == o.StartupMode && AutoUpdate == o.AutoUpdate &&
         DockDisplayMode == o.DockDisplayMode && DockDisplayDelay == o.DockDisplayDelay && DockDisplay == o.DockDisplay && DesktopDisplay == o.DesktopDisplay &&
         TaskbarApps == o.TaskbarApps && TaskbarRightPrimaryOnly == o.TaskbarRightPrimaryOnly &&

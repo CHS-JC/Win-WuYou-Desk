@@ -1,5 +1,6 @@
 #include "shell/app_catalog.h"
 
+#include "shell/files_program.h"
 #include "log.h"
 #include "shell/app_catalog_rules.h"
 #include "shell/shell_icon.h"
@@ -444,6 +445,10 @@ void AppCatalog::Worker()
 
 bool AppCatalog::Launch(const CatalogApp& app)
 {
+    // File Explorer, and Windows' places (Downloads, This PC): the file manager in use.
+    if (app.args.empty() && (IsExplorerKey(app.id) || (app.searchOnly && app.id.starts_with(L"shell:"))) &&
+        OpenInFilesProgram(app.searchOnly ? app.id : std::wstring{}))
+        return true;
     const LaunchResult result = ShellLaunch(CatalogLaunchRequest(app));
     if (result.outcome != LaunchOutcome::Succeeded) {
         Log(L"catalog: launch of %s failed (%lu)", app.id.c_str(), result.error);

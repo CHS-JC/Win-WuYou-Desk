@@ -31,6 +31,8 @@
 #include "shell/wechat_source.h"
 #include "shell/switch_key.h"
 #include "shell/touchpad_input.h"
+#include "shell/file_search.h"
+#include "shell/files_program.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
 #include "ui/control_center.h"
@@ -148,17 +150,25 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     g_app.widgets->SetEnabled(s.widgets);
     g_app.widgetsOn = s.widgets;
 
+    UseFilesProgram(s.filesExplorer);
+    SetFolderVerb(s.filesDefault);
+    if (const bool search = s.fastSearch && SearchService::Installed(); search != bool(g_app.search))
+        g_app.search = search ? std::make_unique<SearchService>() : nullptr;
+    g_app.start->SetFindFiles(bool(g_app.search));
+
     const bool keyStart = s.bar && s.winKeyStart && !LowIntegrity(), keyNumbers = s.bar && s.winNumbers && !LowIntegrity();
-    const bool keyTab = s.winTabOverview && !LowIntegrity();
-    if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || keyTab != g_app.winTab || bool(g_app.winKey) != (keyStart || keyNumbers || keyTab)) {
+    const bool keyTab = s.winTabOverview && !LowIntegrity(), keyFiles = !FilesProgram().empty() && !LowIntegrity();
+    if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || keyTab != g_app.winTab || keyFiles != g_app.winFiles ||
+        bool(g_app.winKey) != (keyStart || keyNumbers || keyTab || keyFiles)) {
         g_app.winKey.reset();
-        if (keyStart || keyNumbers || keyTab) {
-            g_app.winKey = std::make_unique<WinKey>(g_app.host, WM_WIN_KEY, keyStart, keyNumbers, keyTab);
+        if (keyStart || keyNumbers || keyTab || keyFiles) {
+            g_app.winKey = std::make_unique<WinKey>(g_app.host, WM_WIN_KEY, keyStart, keyNumbers, keyTab, keyFiles);
             if (g_app.start)
                 g_app.winKey->SetStartMenuOpen(g_app.start->Visible());
         }
         g_app.winKeyStart = keyStart;
         g_app.winNumbers = keyNumbers;
+        g_app.winFiles = keyFiles;
         if (!keyTab && g_app.overview)
             g_app.overview->Stop(); // Win+Tab is Windows' again: an open overview goes, nothing changed
         g_app.winTab = keyTab;
@@ -869,7 +879,9 @@ void InitializeMenuBar(HINSTANCE instance)
         req.kind = LaunchTargetKind::Uri;
         ShellLaunchAsync(std::move(req));
     };
-    bar.onFiles = [] { // File Explorer, a new window
+    bar.onFiles = [] { // the file manager in use, a new window
+        if (OpenInFilesProgram())
+            return;
         LaunchRequest req;
         req.target = L"explorer.exe";
         req.kind = LaunchTargetKind::Executable;

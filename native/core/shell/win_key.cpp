@@ -68,16 +68,17 @@ void OpenSystemTaskView()
         Log(L"winkey: Windows' Task View could not be asked for (%lu)", GetLastError());
 }
 
-WinKey::WinKey(HWND notify, UINT msg, bool alone, bool numbers, bool tab)
+WinKey::WinKey(HWND notify, UINT msg, bool alone, bool numbers, bool tab, bool files)
     : notify_(notify),
       msg_(msg),
       alone_(alone),
       numbers_(numbers),
       tab_(tab),
+      files_(files),
       keyToken_(KeyboardHook::Instance().Add(&WinKey::OnKey, this))
 {
-    Log(L"winkey: watching the Windows key (%s%s%s%s)", alone_ ? L"start menu" : L"", alone_ && numbers_ ? L", " : L"", numbers_ ? L"Win + digits" : L"",
-        tab_ ? L", Win+Tab" : L"");
+    Log(L"winkey: watching the Windows key (%s%s%s%s%s)", alone_ ? L"start menu" : L"", alone_ && numbers_ ? L", " : L"", numbers_ ? L"Win + digits" : L"",
+        tab_ ? L", Win+Tab" : L"", files_ ? L", Win+E" : L"");
 }
 
 WinKey::~WinKey() { KeyboardHook::Instance().Remove(keyToken_); }
@@ -95,9 +96,9 @@ bool WinKey::OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down
     const bool startOpen = self->startMenuOpen_.load(std::memory_order_acquire);
     const HWND fg = (freshWin && !startOpen) ? GetForegroundWindow() : nullptr;
     const bool passThrough = fg != nullptr && (WindowHasHigherIntegrity(fg) || IsSystemStartMenuWindow(fg));
-    const bool modified = (freshWin || (down && state.key && ((vk >= '0' && vk <= '9') || vk == VK_TAB))) &&
+    const bool modified = (freshWin || (down && state.key && ((vk >= '0' && vk <= '9') || vk == VK_TAB || vk == 'E'))) &&
                           ((GetAsyncKeyState(VK_SHIFT) | GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU)) & 0x8000) != 0;
-    const WinKeyAction action = StepWinKey(state, vk, down, winAsync, passThrough, modified, injected, self->alone_, self->numbers_, self->tab_);
+    const WinKeyAction action = StepWinKey(state, vk, down, winAsync, passThrough, modified, injected, self->alone_, self->numbers_, self->tab_, self->files_);
     if (action.maskRelease) {
         // Keep the placeholder and release in a single batch. If Windows blocks
         // SendInput (for example after a focus change), pass the physical release.

@@ -4,6 +4,7 @@
 #include "desktop_helpers.h"
 #include "host_messages.h"
 #include "localization.h"
+#include "shell/files_program.h"
 #include "log.h"
 #include "settings.h"
 #include "settings_server.h"
@@ -141,6 +142,8 @@ void LaunchJumpItem(const JumpItem& item)
     if (!item.program.empty()) {
         LaunchShellAsync(L"open", item.program, item.args);
     } else if (item.folder && !item.target.empty()) {
+        if (OpenInFilesProgram(item.target))
+            return;
         if (const std::wstring arg = FormatExplorerFolderArg(item.target); !arg.empty())
             LaunchShellAsync(L"open", L"explorer.exe", arg);
     } else if (!item.target.empty()) {
@@ -191,12 +194,7 @@ void ExecuteAppMenuCommand(const AppCommandContext& ctx, int cmd)
         });
         break;
     }
-    case CmdOpenLocation:
-        if (PIDLIST_ABSOLUTE id = ILCreateFromPathW(ctx.target.location.c_str())) {
-            SHOpenFolderAndSelectItems(id, 0, nullptr, 0);
-            ILFree(id);
-        }
-        break;
+    case CmdOpenLocation: ShowItemInFolder(ctx.target.location); break;
     case CmdRunAs:
         if (!ctx.appPath.empty()) {
             const bool link = IsLink(ctx.appPath);

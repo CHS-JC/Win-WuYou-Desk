@@ -136,6 +136,9 @@ internal sealed partial class BarSettings
             ["pauseDuringGames"] = PauseDuringGames,
             ["winKeyStart"] = WinKeyStart,
             ["winNumbers"] = WinNumbers,
+            ["fastSearch"] = FastSearch,
+            ["filesExplorer"] = FilesExplorer,
+            ["filesDefault"] = FilesDefault,
             ["startOnLogin"] = StartOnLogin,
             ["startupMode"] = StartupMode,
             ["autoUpdate"] = AutoUpdate,
@@ -309,6 +312,9 @@ internal sealed partial class BarSettings
         s.PauseDuringGames = Flag("pauseDuringGames", f.PauseDuringGames);
         s.WinKeyStart = Flag("winKeyStart", f.WinKeyStart);
         s.WinNumbers = Flag("winNumbers", f.WinNumbers);
+        s.FastSearch = Flag("fastSearch", f.FastSearch);
+        s.FilesExplorer = Flag("filesExplorer", f.FilesExplorer);
+        s.FilesDefault = Flag("filesDefault", f.FilesDefault);
         s.StartOnLogin = Flag("startOnLogin", f.StartOnLogin);
         s.StartupMode = Str("startupMode", f.StartupMode) == "task" ? "task" : "run";
         s.AutoUpdate = Flag("autoUpdate", f.AutoUpdate);

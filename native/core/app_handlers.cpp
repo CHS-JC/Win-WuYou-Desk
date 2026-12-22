@@ -16,6 +16,7 @@
 #include "settings_server.h"
 #include "shell/displays.h"
 #include "shell/feishu_source.h"
+#include "shell/files_program.h"
 #include "shell/games.h"
 #include "shell/ime_status.h"
 #include "shell/notification_listener.h"
@@ -175,6 +176,12 @@ void HandleWinKeyMessage(WPARAM w)
             return;
         }
         g_app.overview->Toggle();
+        return;
+    }
+    if (w == kWinFilesParam) {
+        const ForegroundAttach attach(GetForegroundWindow());
+        if (!OpenInFilesProgram())
+            Log(L"winkey: Win+E with no file manager to open");
         return;
     }
     Bar* bar = WinKeyBar();

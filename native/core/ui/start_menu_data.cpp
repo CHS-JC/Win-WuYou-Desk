@@ -199,7 +199,40 @@ std::vector<StartMenu::Row> StartMenu::Results() const
     DeduplicateSystemSearchResults(apps);
     for (CatalogApp& a : apps)
         out.push_back({0, -1, std::move(a)});
+    if (!files_.empty())
+        out.push_back({kStartMenuFilesHead, -1, {}});
+    for (const FoundFile& f : files_)
+        out.push_back({0, -1, {}, f});
     return out;
+}
+
+void StartMenu::Search()
+{
+    if (query_.empty())
+        files_.clear(); // else the last ones stay until the new answer, a few milliseconds later: no flicker
+    if (findFiles_)
+        finder_.Ask(surface_.Hwnd(), WM_START_FILES, query_);
+    results_ = Results();
+}
+
+void StartMenu::FilesFound()
+{
+    std::vector<FoundFile> found;
+    if (query_.empty() || !finder_.Take(query_, found))
+        return;
+    files_ = std::move(found);
+    const bool onFile = sel_ >= 0 && sel_ < int(results_.size()) && !results_[size_t(sel_)].file.path.empty();
+    results_ = Results();
+    if (onFile || sel_ >= int(results_.size()))
+        sel_ = -1; // another file stands there now
+    surface_.Invalidate();
+}
+
+int StartMenu::FirstRow() const
+{
+    const auto& rows = RowsShown();
+    const auto it = std::ranges::find_if(rows, [](const Row& row) { return !row.letter; });
+    return it == rows.end() ? -1 : int(it - rows.begin());
 }
 
 std::vector<StartMenu::Row> StartMenu::AllApps() const
@@ -264,6 +297,7 @@ void StartMenu::ShowHidden()
     allApps_ = true;
     query_.clear();
     results_.clear();
+    files_.clear();
     list_ = AllApps();
     sel_ = -1;
     float top = 0;

@@ -14,11 +14,12 @@
 // size inside it. Typing searches all apps and folders, by name or by
 // initials ("wx" for 微信); the button next to the field lists them all from
 // A to Z, with the letters down the left to jump through the list.
-// No recommendations, recent files or file search. Tiles lift under the
+// No recommendations or recent files; under the apps found come the PC's files (shell/file_search.h). Tiles lift under the
 // pointer, presses ripple.
 #pragma once
 
 #include "motion.h"
+#include "shell/file_search.h"
 #include "shell/app_catalog.h"
 #include "shell/start_layout.h"
 #include "shell/system_status.h"
@@ -70,6 +71,8 @@ public:
     void SetCentered(bool on) { centered_ = on; }
     // Hide app and folder names under grid tiles (setting startHideLabels).
     void SetHideLabels(bool on);
+    // The search finds the PC's files too (setting fastSearch, its service installed).
+    void SetFindFiles(bool on) { findFiles_ = on; }
     // The menu's size and its icons' size (settings startSize and startIcon: small,
     // medium, large, xlarge; empty leaves the menu as it is).
     void SetPreferredSize(const std::wstring& name);
@@ -92,7 +95,7 @@ public:
 
 private:
     static constexpr UINT_PTR kStatusTimer = 1, kDragTimer = 2, kCaretTimer = 3;
-    static constexpr UINT WM_START_MOUSE_DOWN = WM_APP + 0x60;
+    static constexpr UINT WM_START_MOUSE_DOWN = WM_APP + 0x60, WM_START_FILES = WM_APP + 0x61;
     static constexpr float kPowerRowH = 44, kPowerPad = 12;
     static constexpr motion::Spring kFolderClose{0.30f, 1.f};
     struct Hit {
@@ -112,6 +115,7 @@ private:
         wchar_t letter = 0; // a heading of the list (no app)
         int folder = -1;    // a folder: its tile
         CatalogApp app;
+        FoundFile file{}; // a file or folder of the PC (path empty: an app)
     };
     struct PowerRow {
         const wchar_t* glyph;
@@ -181,7 +185,11 @@ private:
     void BuildDefaultTiles();
     void BuildCustomTiles(const std::map<std::wstring, const CatalogApp*>& known);
     void SyncWindowsPins();            // tiles_ from the layout (or the Windows pins) and the catalog
-    std::vector<Row> Results() const; // search matches, best first
+    std::vector<Row> Results() const; // search matches, best first; then the files found (files_)
+    void Search();                    // the words typed: the apps at once, the files as soon as they are found
+    void FilesFound();
+    void OpenFile(const FoundFile& file);
+    int FirstRow() const; // what Enter opens with nothing selected
     std::vector<Row> AllApps() const; // the A-Z list with its headings
     int PerPage() const { return cols_ * rows_; }
     int Pages() const;
@@ -300,6 +308,9 @@ private:
     } pendingSync_;
     std::vector<Tile> tiles_;
     std::vector<Row> results_, list_;
+    FileFinder finder_;
+    bool findFiles_ = false; // SetFindFiles
+    std::vector<FoundFile> files_;
     std::vector<std::pair<std::wstring, int>> visibleIcons_, askedIcons_;
     std::wstring query_;
     std::wstring composition_;

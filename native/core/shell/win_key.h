@@ -56,13 +56,15 @@ inline bool IsWindowsKey(DWORD vk) { return vk == VK_LWIN || vk == VK_RWIN; }
 
 // The notification's wParam for Win+Tab (winTabOverview): Atrium's overview of the windows.
 constexpr WPARAM kWinTabParam = 11;
+// And for Win+E (filesExplorer): a window of the file manager in use.
+constexpr WPARAM kWinFilesParam = 12;
 
 // Ignore the current key-up when checking for stale state: the low-level hook
 // runs before Windows applies that event to its asynchronous key state.
 inline bool LostWindowsKey(const WinKeyState& s, DWORD vk, bool down, bool winAsyncDown) { return s.key != 0 && (vk != s.key || down) && !winAsyncDown; }
 
 inline WinKeyAction StepWinKey(WinKeyState& s, DWORD vk, bool down, bool winAsyncDown, bool passThrough, bool modified, bool injected, bool alone, bool numbers,
-                               bool tab = false)
+                               bool tab = false, bool files = false)
 {
     const bool win = IsWindowsKey(vk);
     if (win && injected)
@@ -105,6 +107,11 @@ inline WinKeyAction StepWinKey(WinKeyState& s, DWORD vk, bool down, bool winAsyn
         s.digit = vk;
         return {.swallow = true, .notify = true, .notifyParam = kWinTabParam};
     }
+    if (files && vk == 'E' && !modified && !injected) {
+        s.use = WinKeyUse::BarDigit;
+        s.digit = vk;
+        return {.swallow = true, .notify = true, .notifyParam = kWinFilesParam};
+    }
     // KwikPaste can consume the physical V before Atrium sees it. Its Start
     // suppression key is also a non-Win key and cancels a pending solo tap here.
     s.use = WinKeyUse::Forwarded;
@@ -114,8 +121,9 @@ inline WinKeyAction StepWinKey(WinKeyState& s, DWORD vk, bool down, bool winAsyn
 class WinKey {
 public:
     // Posts `msg` to `notify`: wParam 0 when the Windows key was pressed alone
-    // (if `alone`), 1..10 for Win + 1..9, 0 (if `numbers`), kWinTabParam for Win+Tab (if `tab`).
-    WinKey(HWND notify, UINT msg, bool alone, bool numbers, bool tab = false);
+    // (if `alone`), 1..10 for Win + 1..9, 0 (if `numbers`), kWinTabParam for Win+Tab (if `tab`),
+    // kWinFilesParam for Win+E (if `files`).
+    WinKey(HWND notify, UINT msg, bool alone, bool numbers, bool tab = false, bool files = false);
     ~WinKey();
     WinKey(const WinKey&) = delete;
     WinKey& operator=(const WinKey&) = delete;
@@ -126,7 +134,7 @@ private:
     static bool OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo);
     HWND notify_;
     UINT msg_;
-    bool alone_, numbers_, tab_;
+    bool alone_, numbers_, tab_, files_;
     std::atomic<bool> startMenuOpen_{false};
     WinKeyState state_;
     int keyToken_ = 0; // the shared hook's registration

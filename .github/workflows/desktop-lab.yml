@@ -31,7 +31,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: cargo test --workspace --no-fail-fast
-      - run: cargo build --release --workspace
 
   lab:
     runs-on: windows-2025
@@ -44,11 +43,63 @@ jobs:
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - shell: pwsh
         run: ./tools/build.ps1 -Ninja -NoPackage
+      - run: cargo build --release --workspace
+        working-directory: rust
       - shell: pwsh
         run: |
           New-Item -ItemType Directory -Force lab/Atrium/Settings/Fonts | Out-Null
-          Copy-Item native/build/win-x64/Atrium.exe lab/Atrium
+          Copy-Item native/build/win-x64/Atrium.exe, rust/target/release/AtriumFiles.exe, rust/target/release/AtriumSearch.exe lab/Atrium
           Copy-Item locales lab/Atrium -Recurse
           Copy-Item assets/fonts/*.otf lab/Atrium/Settings/Fonts
       - shell: powershell
         run: ./tests/desktop-lab/lab.ps1 -AtriumDir lab/Atrium -OutDir lab-out -ToLog
+
+  # The whole package, the unit tests, and putting it in and taking it out again. Only when asked for ("[package]" in the
+  # commit's title): it takes as long as the rest together.
+  package:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[package]')
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      SCCACHE_GHA_ENABLED: 'true'
+      CMAKE_CXX_COMPILER_LAUNCHER: sccache
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - id: build
+        run: ./tools/build.ps1 -Zip -Tests -Ninja
+      - name: Localization tables, classifier
+        if: always()
+        run: |
+          ./tools/check-localization.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tools/tests/classify-changes.tests.ps1
+      - name: Native tests
+        if: always() && steps.build.outcome == 'success'
+        run: ctest --test-dir native/build/win-x64 -j 4 --output-on-failure --timeout 60
+      - name: Settings and localization checks
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          dotnet run --project tests/SettingsChecks/SettingsChecks.csproj -c Release -- --core-normalizer native/build/win-x64/tests/display_settings_tests.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet run --project tests/LocalizationChecks/LocalizationChecks.csproj -c Release
+      - name: Uninstaller
+        if: always() && steps.build.outcome == 'success'
+        run: ./tools/tests/uninstall.tests.ps1
+      - name: Package
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          $zips = @(Get-ChildItem -LiteralPath dist -Filter 'WuYou-*-win-x64.zip')
+          if ($zips.Count -ne 1) { throw "Expected 1 package zip in dist/, found $($zips.Count)." }
+          Write-Host "$($zips[0].Name): $([int]($zips[0].Length / 1MB)) MB"
+          ./tools/tests/verify-package.tests.ps1 -CandidateZipPath $zips[0].FullName -RequireRealPackage
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tools/verify-package.ps1 -SmokeStart

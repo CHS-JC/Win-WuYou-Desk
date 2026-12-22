@@ -137,6 +137,7 @@ static SORT_ASC: AtomicBool = AtomicBool::new(true);
 static SHOW_HIDDEN: AtomicBool = AtomicBool::new(false); // Ctrl+H
 static NAV: AtomicBool = AtomicBool::new(false); // loading from the back / forward trail: do not record it again
 const TAB_MAGIC: usize = 0x5258_5441; // WM_COPYDATA's dwData for it
+const REUSE_MAGIC: usize = 0x5258_5255; // WM_COPYDATA's dwData for `--reuse`: a folder; 1 = shown here, in front now
 const TAB_MOVE_MAGIC: usize = 0x5258_544D; // WM_COPYDATA's dwData for the folder of a moved tab: "slot\0folder"
 
 fn row(name: String, m: Option<&fs::Metadata>) -> Row {
@@ -260,9 +261,16 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             WM_PAINT => { ui::paint_status(h); 0 }
             WM_COPYDATA => {
                 let c = &*(lp as *const windows_sys::Win32::System::DataExchange::COPYDATASTRUCT);
-                if (c.dwData != TAB_MAGIC && c.dwData != TAB_MOVE_MAGIC) || c.lpData.is_null() { return 0; }
+                if !matches!(c.dwData, TAB_MAGIC | TAB_MOVE_MAGIC | REUSE_MAGIC) || c.lpData.is_null() { return 0; }
                 let s: Vec<u16> = std::slice::from_raw_parts(c.lpData as *const u8, c.cbData as usize).as_chunks::<2>().0.iter().map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
                 let s = String::from_utf16_lossy(&s);
+                if c.dwData == REUSE_MAGIC {
+                    let same = |a: &str, b: &str| a.trim_end_matches('\\').eq_ignore_ascii_case(b.trim_end_matches('\\'));
+                    if ui::searching() || !same(&cur_dir().to_string_lossy(), s.trim_end_matches('\0')) { return 0; }
+                    if IsIconic(h) != 0 { ShowWindow(h, SW_RESTORE); }
+                    atrium_common::fg::force(h);
+                    return 1;
+                }
                 if c.dwData == TAB_MOVE_MAGIC {
                     let Some((slot, dir)) = parse_tab_move(&s) else { return 0 };
                     // later: a slow folder must not hold up the sender
@@ -567,6 +575,7 @@ fn main() {
     }
     let new_window = env::args().skip(1).any(|arg| arg == "--new-window");
     if !bin && !new_window && single_marker().exists() && give_to_open_window() { return; }
+    if !bin && env::args().any(|arg| arg == "--reuse") && show_open_window() { return; }
     sh::init();
     if !bin { pins::import_explorer_once(&pins::known_folders()); }
     unsafe {
@@ -765,7 +774,7 @@ mod tests {
     fn new_window_keeps_the_default_folder_and_file_selection() {
         use std::path::PathBuf;
         let parse = |args: &[&str]| super::parse_start_target(args.iter().map(|a| (*a).to_string()));
-        assert_eq!(parse(&["--new-window"]), (PathBuf::from(r"C:\"), None));
+        assert_eq!(parse(&["--new-window"]), (super::THIS_PC.into(), None));
         assert_eq!(parse(&[r"D:\my folder", "--new-window"]), (PathBuf::from(r"D:\my folder"), None));
         assert_eq!(parse(&["--select", "Cargo.toml", "--new-window"]),
             (PathBuf::new(), Some("Cargo.toml".into())));

@@ -10,7 +10,7 @@
 param(
     [Parameter(Mandatory)][string]$AtriumDir,
     [Parameter(Mandatory)][string]$OutDir,
-    [string[]]$Scenario = @('stage', 'stage-maximized', 'genie'),
+    [string[]]$Scenario = @('stage', 'stage-maximized', 'genie', 'files'),
     [switch]$ReportOnly,
     # Pictures and logs go into the job's log too (artifact storage may be full): tests/desktop-lab/unpack-log.py.
     [switch]$ToLog
@@ -69,7 +69,7 @@ function Open-App([string]$name, [int]$x, [int]$y, [int]$w, [int]$h, [string]$st
     Start-Sleep -Milliseconds 1400
     return $hwnd
 }
-function Close-Apps { Get-Process -Name 'Lab*', notepad -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 400 }
+function Close-Apps { Get-Process -Name 'Lab*', notepad, AtriumFiles -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 400 }
 
 function Start-Atrium([hashtable]$settings) {
     if (Test-Path $data) { Remove-Item $data -Recurse -Force }
