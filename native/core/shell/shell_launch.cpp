@@ -2,8 +2,10 @@
 #include "shell/shell_launch.h"
 
 #include "log.h"
+#include "posted.h"
 #include "shell/process_integrity.h"
 #include "shell/shell_taskbar.h"
+#include "shell/windows_settings.h"
 
 #include <objbase.h>
 #include <ole2.h>
@@ -18,6 +20,7 @@
 
 #include <winrt/base.h>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -519,6 +522,19 @@ ShellLauncher& LauncherInstance()
     return instance;
 }
 
+std::atomic<HWND> g_settingsTo{nullptr};
+std::atomic<UINT> g_settingsMessage{0};
+std::atomic<WPARAM> g_settingsParam{0};
+
+bool HandedOn(const LaunchRequest& request)
+{
+    const HWND to = g_settingsTo.load(std::memory_order_acquire);
+    if (!to)
+        return false;
+    auto settings = AsWindowsSettings(request);
+    return settings && PostOwned(to, g_settingsMessage, g_settingsParam, std::make_unique<LaunchRequest>(std::move(*settings)));
+}
+
 LaunchResult WaitForLaunch(const std::shared_ptr<LaunchWaitState>& state, DWORD timeoutMs)
 {
     std::unique_lock lock(state->mutex);
@@ -651,10 +667,19 @@ void StartShellLaunch() { LauncherInstance().Start(); }
 
 void StopShellLaunch() { LauncherInstance().Stop(); }
 
+void RouteWindowsSettings(HWND to, UINT msg, WPARAM wParam)
+{
+    g_settingsMessage = msg;
+    g_settingsParam = wParam;
+    g_settingsTo.store(to, std::memory_order_release);
+}
+
 LaunchResult ShellLaunch(const LaunchRequest& request, DWORD timeoutMs)
 {
     if (request.target.empty())
         return LaunchResult{LaunchOutcome::Failed, ERROR_INVALID_PARAMETER, nullptr};
+    if (HandedOn(request))
+        return LaunchResult{LaunchOutcome::Succeeded, 0, nullptr};
 
     PrivilegeMode mode = PrivilegeMode::Unknown;
     const LaunchRoute route = ResolveRuntimeLaunchRoute(request, mode);
@@ -684,7 +709,7 @@ LaunchResult ShellLaunch(const LaunchRequest& request, DWORD timeoutMs)
 
 void ShellLaunchAsync(LaunchRequest request)
 {
-    if (request.target.empty())
+    if (request.target.empty() || HandedOn(request))
         return;
 
     PrivilegeMode mode = PrivilegeMode::Unknown;

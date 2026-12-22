@@ -124,11 +124,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
         Notice notice;
         notice.source = L"explorer";
         notice.app = L"WuYou";
-        notice.title = Tr(L"Windows Explorer stays open for now");
-        notice.body = why == ExplorerWait::InUse    ? Tr(L"It closes once no folder and no app from the Store is open, minimized ones included.") :
-                      why == ExplorerWait::Elevated ? Tr(L"WuYou runs as administrator. Start it without those rights to have Explorer closed.") :
-                      why == ExplorerWait::Started  ? Tr(L"Windows or a program has started it again. WuYou leaves it alone until its next start.") :
-                                                      Tr(L"WuYou's own desktop did not come up, so nothing was changed.");
+        notice.title = why == ExplorerWait::Settings ? Tr(L"Windows Explorer is back for Settings") : Tr(L"Windows Explorer stays open for now");
+        notice.body =
+            why == ExplorerWait::InUse    ? Tr(L"It closes once no folder and no app from the Store is open, minimized ones included.") :
+            why == ExplorerWait::Elevated ? Tr(L"WuYou runs as administrator. Start it without those rights to have Explorer closed.") :
+            why == ExplorerWait::Started  ? Tr(L"Windows or a program has started it again. WuYou leaves it alone until its next start.") :
+            why == ExplorerWait::Settings ? Tr(L"Windows' Settings do not open without it here. It closes again by itself once you have closed them.") :
+                                            Tr(L"WuYou's own desktop did not come up, so nothing was changed.");
         g_app.notes->Post(std::move(notice));
     };
     g_app.explorer->onRefused = [] {

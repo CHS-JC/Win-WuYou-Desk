@@ -70,6 +70,11 @@ While it is closed, `native/core/shell/shell_stand_in.h` stands in its place:
   `desktop-icons.txt` (where they are here) and `desktop-clear.txt` (where the bar comes up). Explorer's own arrangement is only read.
 - **Store apps**: Windows' `ShellAppRuntime.exe`, which offers them the services of a shell. It is in a job that ends with WuYou, for
   Explorer takes the desktop only where no other shell is. It may end by itself and is looked for every 30 seconds.
+- **Windows' Settings** (`native/core/shell/windows_settings.h`): a Store app that keeps a sleeping process, which under another shell
+  than its own swallows every start and shows nothing. It and Windows' frame around Store apps are ended whenever the shell changes and
+  no Store app is open. Whatever WuYou starts of Settings is then looked for on the screen. If it does not come up within some seconds,
+  Explorer is brought back for it, with a card that says so, and closes again by itself once Settings are closed and it has been there
+  for 90 seconds. For the rest of WuYou's run it comes back at once for them then. `core.log` has a line `settings:` for each time.
 - **The edges of the screen**: Explorer keeps them free for bars otherwise. `native/core/shell/own_app_bars.h` answers WuYou's own
   bars and sets the work area, which Windows does not keep beyond the session. Bars of other programs get no place meanwhile.
 - **Windows, shortcuts and media keys** (`native/core/shell/shell_duties.h`): minimized windows go out of sight, dialogs come up on

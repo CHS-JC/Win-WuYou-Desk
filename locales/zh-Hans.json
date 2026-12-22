@@ -1103,6 +1103,8 @@
   "It closes once no folder and no app from the Store is open, minimized ones included.": "所有文件夹和商店应用（包括最小化的）都关闭后，它就会关闭。",
   "WuYou runs as administrator. Start it without those rights to have Explorer closed.": "WuYou 正以管理员身份运行。请以普通权限启动它，才能关闭资源管理器。",
   "WuYou's own desktop did not come up, so nothing was changed.": "WuYou 自己的桌面没有显示出来，因此未做任何更改。",
+  "Windows Explorer is back for Settings": "Windows 资源管理器已为“设置”恢复",
+  "Windows' Settings do not open without it here. It closes again by itself once you have closed them.": "在这台电脑上，没有它就打不开 Windows 设置。关闭设置后，它会自动再次关闭。",
   "Windows or a program has started it again. WuYou leaves it alone until its next start.": "Windows 或某个程序又启动了它。WuYou 在下次启动之前不再处理它。",
   "Rust tools": "Rust 工具",
   "Use WuYou's task manager": "使用 WuYou 的任务管理器",

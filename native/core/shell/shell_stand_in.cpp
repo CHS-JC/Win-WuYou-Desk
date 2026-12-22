@@ -227,6 +227,7 @@ void ShellStandIn::StartAppRuntime()
         Log(L"stand-in: Store apps stay without a shell, the startup apps would start twice");
         return;
     }
+    EndIdleStoreApps(); // what an earlier one left asleep
     if (!job_)
         job_ = MakeJob();
     PROCESS_INFORMATION pi{};

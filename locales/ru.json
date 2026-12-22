@@ -1103,6 +1103,8 @@
   "It closes once no folder and no app from the Store is open, minimized ones included.": "Он закроется, когда не будет открыто ни одной папки и ни одного приложения из Store, в том числе свёрнутых.",
   "WuYou runs as administrator. Start it without those rights to have Explorer closed.": "WuYou запущен от имени администратора. Запустите его без этих прав, чтобы Проводник закрывался.",
   "WuYou's own desktop did not come up, so nothing was changed.": "Собственный рабочий стол WuYou не появился, поэтому ничего не изменено.",
+  "Windows Explorer is back for Settings": "Проводник Windows вернулся ради Параметров",
+  "Windows' Settings do not open without it here. It closes again by itself once you have closed them.": "Параметры Windows здесь без него не открываются. Когда вы их закроете, он снова закроется сам.",
   "Windows or a program has started it again. WuYou leaves it alone until its next start.": "Windows или какая-то программа снова запустила его. WuYou не будет его трогать до своего следующего запуска.",
   "Rust tools": "Инструменты на Rust",
   "Use WuYou's task manager": "Использовать диспетчер задач WuYou",

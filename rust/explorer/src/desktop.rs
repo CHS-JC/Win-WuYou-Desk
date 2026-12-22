@@ -259,8 +259,13 @@ pub(super) unsafe fn menu(h: HWND, at: Option<POINT>) {
     if id != 0 { reload(h); }
 }
 
+/// WuYou opens it while Explorer is closed: it sees to the shell that Settings needs, and to Settings being seen.
 fn open_settings(h: HWND, uri: &str) {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    const WINDOWS_SETTINGS: u32 = 0x8000 + 35; // WM_WINDOWS_SETTINGS, native/core/host_messages.h
+    let host = unsafe { FindWindowW(w("WuYouCoreHost").as_ptr(), ptr::null()) };
+    let page = if uri.ends_with("display") { 1 } else { 2 };
+    if !host.is_null() && unsafe { PostMessageW(host, WINDOWS_SETTINGS, page, 0) } != 0 { return; }
     let r = unsafe { ShellExecuteW(h, w("open").as_ptr(), w(uri).as_ptr(), ptr::null(), ptr::null(), SW_SHOWNORMAL) } as isize;
     if r <= 32 { warn(h, &std::io::Error::last_os_error().to_string()); }
 }

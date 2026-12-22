@@ -53,6 +53,12 @@ public:
     void Stop();
     bool DesktopUp() const;
     bool DesktopFailed() const; // it keeps ending
+    // The Store apps' shell, now rather than with the next look.
+    void NeedAppShell()
+    {
+        if (on_)
+            StartAppRuntime();
+    }
     // Strips of the screen the icons leave free besides the work area (desktopIconsAvoid).
     void KeepClear(const std::vector<RECT>& strips);
 

@@ -16,11 +16,13 @@
 #pragma once
 
 #include "shell/explorer_question.h"
+#include "shell/shell_launch.h"
 #include "shell/shell_stand_in.h"
 
 #include <windows.h>
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -53,7 +55,7 @@ struct ExplorerNow {
 };
 
 // What it waits for before it closes Explorer, or why it does not at all. The user is told from InUse on.
-enum class ExplorerWait { Nothing, SignIn, BarOff, InUse, Elevated, NoDesktop, Started };
+enum class ExplorerWait { Nothing, SignIn, BarOff, InUse, Elevated, NoDesktop, Started, Settings };
 
 inline ExplorerWait WhyNotYet(const ExplorerNow& now)
 {
@@ -72,8 +74,8 @@ inline bool MayCloseExplorer(ExplorerMode mode, ExplorerState state, bool tried,
     return mode == ExplorerMode::Off && state == ExplorerState::In && !tried && WhyNotYet(now) == ExplorerWait::Nothing;
 }
 
-// What has come from the background, the message's wParam.
-enum class ExplorerNews { IconsNoted, Ended, NotEnded, Back, NotBack, Keep, BringBack };
+// What has come from the background, the message's wParam. With SettingsWanted its lParam is a LaunchRequest*.
+enum class ExplorerNews { IconsNoted, Ended, NotEnded, Back, NotBack, Keep, BringBack, SettingsWanted, SettingsShown, SettingsNotShown };
 
 class ExplorerRest {
 public:
@@ -91,7 +93,7 @@ public:
     // `before` runs once Out() holds: it puts the taskbar back as Windows had it.
     void Close(const std::function<void()>& before);
     // The message has come. True: who keeps the strips of the screen has changed, the shell's settings apply anew.
-    bool OnNews(ExplorerNews news);
+    bool OnNews(ExplorerNews news, LPARAM l = 0);
     void OnTaskbarCreated(); // perhaps Explorer's
     // Ended by WuYou or about to be: nothing of Windows' taskbar is to be hidden meanwhile.
     bool Out() const { return state_ != ExplorerState::In && state_ != ExplorerState::Preparing; }
@@ -105,6 +107,12 @@ public:
     std::function<void()> onRefused;   // everything does not work without it: the setting goes back
 
 private:
+    void To(ExplorerState state);
+    // Windows' Settings are wanted while Explorer is out: without it if they show, else it comes back for them, and
+    // goes again some time after they were closed.
+    void OpenSettings(const LaunchRequest& request);
+    void ShowOnWorker(const LaunchRequest& request);
+    void LendExplorer();
     void Trim();
     void Waiting(ExplorerWait why);
     void Prepare();
@@ -122,6 +130,10 @@ private:
     ULONGLONG preparedAt_ = 0, steadySince_ = 0, lookedAt_ = 0, returnedAt_ = 0;
     HANDLE stop_ = nullptr; // WuYou quits
     std::thread worker_;
+    std::thread settingsWorker_;
+    HANDLE settingsStop_ = nullptr;
+    std::optional<LaunchRequest> settings_; // wanted, and not on the screen yet
+    bool settingsBusy_ = false, settingsNeedExplorer_ = false, lent_ = false;
     ShellStandIn standIn_;
     ExplorerQuestion question_;
 };

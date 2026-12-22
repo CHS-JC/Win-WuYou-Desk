@@ -334,10 +334,18 @@ internal static class ReleaseInstaller
         if (string.IsNullOrEmpty(corePath)) return;
         string lifecyclePipe = "WuYou.Lifecycle." + Process.GetCurrentProcess().SessionId;
         if (TryNotifyReadyViaPipe(lifecyclePipe, corePath)) return;
+        AskCore(0x8000 + 11, 0);
+    }
+
+    // Posts a message of host_messages.h to our own WuYou. False: it does not run.
+    [SupportedOSPlatform("windows")]
+    internal static bool AskCore(uint message, uint what)
+    {
+        string? corePath = CoreClient.CoreExe();
         IntPtr host = FindWindow("WuYouCoreHost", null);
-        if (host == IntPtr.Zero || GetWindowThreadProcessId(host, out uint pid) == 0) return;
-        if (string.Equals(CoreClient.TryGetProcessPath((int)pid), corePath, StringComparison.OrdinalIgnoreCase))
-            PostMessage(host, 0x8000 + 11, UIntPtr.Zero, IntPtr.Zero);
+        if (string.IsNullOrEmpty(corePath) || host == IntPtr.Zero || GetWindowThreadProcessId(host, out uint pid) == 0) return false;
+        return string.Equals(CoreClient.TryGetProcessPath((int)pid), corePath, StringComparison.OrdinalIgnoreCase)
+            && PostMessage(host, message, what, IntPtr.Zero);
     }
 
     private static void ValidatePackage(string directory, Version expected, Func<string, Version>? versionReader = null) =>

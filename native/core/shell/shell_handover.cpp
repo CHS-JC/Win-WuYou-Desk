@@ -117,6 +117,8 @@ std::vector<DWORD> ShellExplorers()
         const winrt::handle process{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, p.pid)};
         if (!process || WaitForSingleObject(process.get(), 0) == WAIT_OBJECT_0)
             continue;
+        if (DWORD code = 0; GetExitCodeProcess(process.get(), &code) && code != STILL_ACTIVE)
+            continue; // on its way out it no longer says what it was started with
         // One that cannot be told counts: a folder window less is better than a second shell beside the first.
         if (const std::wstring line = CommandLineOf(process.get()); line.empty() || IsShellCommandLine(line))
             found.push_back(p.pid);
@@ -149,13 +151,10 @@ bool End(const std::vector<DWORD>& pids, DWORD patience)
     return all;
 }
 
-// Windows' frame around Store apps belongs to the shell it was started under: under the next one what it shows stays
-// invisible. One without an open window is ended, and Windows starts another when it is needed.
-void EndIdleAppFrames()
+void EndStoreAppHosts()
 {
-    if (!OpenStoreApp())
-        for (const Process& p : ProcessesHere(L"ApplicationFrameHost.exe"))
-            End({p.pid}, 1000);
+    for (const wchar_t* name : {L"SystemSettings.exe", L"ApplicationFrameHost.exe"})
+        EndProcessesNamed(name);
 }
 
 std::wstring SessionKey(const wchar_t* name)
@@ -197,7 +196,7 @@ public:
     }
     bool StartExplorer() override
     {
-        EndIdleAppFrames();
+        EndIdleStoreApps();
         // It would start the apps of the sign-in once more.
         MarkSession(L"RunStuffHasBeenRun"), MarkSession(L"StartupHasBeenRun");
         PROCESS_INFORMATION pi{};
@@ -328,6 +327,26 @@ ULONGLONG ExplorerQuietMs(DWORD pid)
     return quiet;
 }
 
+std::vector<DWORD> ProcessesNamed(const wchar_t* name)
+{
+    std::vector<DWORD> pids;
+    for (const Process& p : ProcessesHere(name))
+        pids.push_back(p.pid);
+    return pids;
+}
+
+void EndProcessesNamed(const wchar_t* name)
+{
+    if (const auto pids = ProcessesNamed(name); !pids.empty() && !End(pids, 1000))
+        Log(L"stand-in: %s does not end", name);
+}
+
+void EndIdleStoreApps()
+{
+    if (!OpenStoreApp())
+        EndStoreAppHosts();
+}
+
 bool MarkSession(const wchar_t* name)
 {
     HKEY key = nullptr;
@@ -357,11 +376,14 @@ bool ExplorerNotedOut()
 bool EndExplorer()
 {
     const Turn turn;
+    // Looked for before: Explorer hides the windows of sleeping Store apps, and nobody does once it has gone.
+    const bool idle = !OpenStoreApp();
     // Before it goes: a crash from here on is put right by the guard.
     if (!turn || !NoteExplorerOut(true))
         return false;
     const bool ended = RealShell(nullptr).EndExplorers(kExplorerEndMs);
-    EndIdleAppFrames();
+    if (idle)
+        EndStoreAppHosts();
     return ended;
 }
 

@@ -1204,11 +1204,18 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
     case WM_TOUCHPAD: HandleTouchpadMessage(); return true;
     case WM_TASK_KEY: OpenTaskManager(); return true;
     case WM_EXPLORER_NEWS:
-        if (g_app.explorer && g_app.explorer->OnNews(ExplorerNews(w))) {
+        if (g_app.explorer && g_app.explorer->OnNews(ExplorerNews(w), l)) {
             ApplyShellSettings(g_app.displaySettings);
             KeepStripsAgain();
         }
         return true;
+    case WM_WINDOWS_SETTINGS: {
+        LaunchRequest request;
+        request.target = w == 1 ? L"ms-settings:display" : w == 2 ? L"ms-settings:personalization" : L"ms-settings:";
+        request.kind = LaunchTargetKind::Uri;
+        ShellLaunchAsync(std::move(request));
+        return true;
+    }
     case WM_JUMP_LIST_READY: HandleAppMenuJumpListReady(l); return true;
     default: return false;
     }

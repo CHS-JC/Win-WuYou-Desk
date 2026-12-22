@@ -1,6 +1,7 @@
 // Explorer brought back as the shell, with a Windows that does what it did, or might, on a real PC.
 #include "shell/shell_duties.h"
 #include "shell/shell_handover.h"
+#include "shell/windows_settings.h"
 
 #include <gtest/gtest.h>
 
@@ -153,8 +154,90 @@ TEST(ExplorerHandoverTest, TellsTheShellFromFolderWindows)
     for (const wchar_t* other :
          {L"C:\\Windows\\explorer.exe /factory,{75dff2b7-6936-4c06-a8bb-676a7b00b24b} -Embedding", L"\"C:\\Windows\\explorer.exe\" C:\\Users",
           L"explorer.exe /select,C:\\a.txt", L"explorer.exe ::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", L"explorer.exe shell:Downloads",
-          L"C:\\Tools\\notepad.exe", L"\"C:\\Windows\\explorer.exe", L""})
+          L"\"C:\\Windows\\explorer.exe\" ms-settings:display", L"C:\\Tools\\notepad.exe", L"\"C:\\Windows\\explorer.exe", L""})
         EXPECT_FALSE(IsShellCommandLine(other)) << other;
+}
+
+class FakeSettings final : public SettingsWorld {
+public:
+    ULONGLONG now = 0, shellAt = 0, shownAt = ~0ULL, stopAt = ~0ULL;
+    int showsAt = 0; // the attempt that brings them; -1: none
+    bool asleep = false;
+    int opened = 0, raised = 0, ended = 0;
+
+    bool ShellUp() override { return now >= shellAt; }
+    bool Showing() override { return now >= shownAt; }
+    void EndUnseen() override { asleep = false, ++ended; }
+    void Open(int attempt) override
+    {
+        ++opened;
+        if (attempt == showsAt && !asleep && ShellUp())
+            shownAt = now + 1500;
+    }
+    void Raise() override { ++raised; }
+    bool Pause(DWORD ms) override { return (now += ms) < stopAt; }
+};
+
+TEST(WindowsSettingsTest, AreSeenOrExplorerIsNeeded)
+{
+    FakeSettings sleeping;
+    sleeping.asleep = true;
+    sleeping.shellAt = 900;
+    EXPECT_TRUE(ShowSettings(sleeping)) << "one that sleeps would swallow the start";
+    EXPECT_EQ(sleeping.opened, 1);
+    EXPECT_GT(sleeping.raised, 0);
+
+    FakeSettings second;
+    second.showsAt = 1;
+    EXPECT_TRUE(ShowSettings(second));
+    EXPECT_EQ(second.opened, 2);
+
+    FakeSettings open;
+    open.shownAt = 0;
+    EXPECT_TRUE(ShowSettings(open));
+    EXPECT_EQ(open.ended, 0) << "what the user sees is left alone, and takes the new page";
+    EXPECT_EQ(open.opened, 1);
+
+    FakeSettings never;
+    never.showsAt = -1;
+    EXPECT_FALSE(ShowSettings(never));
+    EXPECT_LE(never.now, 15000u);
+
+    FakeSettings noShell;
+    noShell.shellAt = 60000;
+    EXPECT_FALSE(ShowSettings(noShell));
+    EXPECT_EQ(noShell.opened, 0);
+
+    FakeSettings stopped;
+    stopped.showsAt = -1;
+    stopped.stopAt = 1000;
+    EXPECT_FALSE(ShowSettings(stopped));
+    EXPECT_LE(stopped.now, 1200u) << "WuYou quits: at once";
+}
+
+TEST(WindowsSettingsTest, KnowsItsRequests)
+{
+    const auto as = [](const wchar_t* target, const wchar_t* verb = L"") {
+        LaunchRequest request;
+        request.target = target;
+        request.verb = verb;
+        const auto settings = AsWindowsSettings(request);
+        return settings ? settings->target : std::wstring{};
+    };
+    EXPECT_EQ(as(L"ms-settings:display"), L"ms-settings:display");
+    EXPECT_EQ(as(L"MS-Settings:"), L"MS-Settings:");
+    EXPECT_EQ(as(L"ms-availablenetworks:"), L"ms-settings:network-wifi");
+    EXPECT_EQ(as(L"ms-settings-connectabledevices:devicediscovery"), L"ms-settings:connecteddevices");
+    EXPECT_FALSE(as(L"windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel").empty());
+    EXPECT_FALSE(as(L"shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", L"open").empty());
+    for (const wchar_t* other :
+         {L"", L"C:\\", L"C:\\Windows\\", L"https://example.org/ms-settings:", L"Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", L"ms-settingsx:"})
+        EXPECT_TRUE(as(other).empty()) << other;
+    EXPECT_TRUE(as(L"ms-settings:display", L"runas").empty());
+
+    EXPECT_TRUE(PlainSettingsAddress(L"ms-settings:defaultapps?registeredAppMachine=A%26B"));
+    for (const wchar_t* other : {L"ms-settings:a b", L"ms-settings:\"", L"ms-settings:a,b", L"ms-settings:a/b", L"C:\\a", L""})
+        EXPECT_FALSE(PlainSettingsAddress(other)) << other;
 }
 
 TEST(ShellDutiesTest, PlacesWindows)

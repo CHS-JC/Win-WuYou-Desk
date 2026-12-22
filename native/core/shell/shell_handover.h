@@ -12,6 +12,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace wuyou {
 
@@ -47,6 +48,14 @@ DWORD ExplorerPid();
 bool ExplorerThere(); // an Explorer that is the shell or was started to be, ready or not
 // How long Explorer has started no program that still runs, ms: it starts the apps of the sign-in one after the other.
 ULONGLONG ExplorerQuietMs(DWORD pid);
+
+// Of this session.
+std::vector<DWORD> ProcessesNamed(const wchar_t* name);
+void EndProcessesNamed(const wchar_t* name);
+
+// Windows' frame around Store apps belongs to the shell it was started under, and so does what sleeps in it, Settings
+// above all: under the next shell none of it shows. Ended while no Store app has a window, Windows starts them anew.
+void EndIdleStoreApps();
 
 // A key of this session under Explorer's own; Windows forgets it at the sign-out.
 bool MarkSession(const wchar_t* name);

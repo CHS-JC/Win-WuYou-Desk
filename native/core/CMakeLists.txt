@@ -121,6 +121,7 @@ add_library(wuyou_core_lib STATIC
     shell/shell_handover.cpp
     shell/own_app_bars.cpp
     shell/shell_stand_in.cpp
+    shell/windows_settings.cpp
     shell/desktop_icons.cpp
     shell/desktop_shelf.cpp
     shell/wechat_source.cpp

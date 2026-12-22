@@ -1103,6 +1103,8 @@
   "It closes once no folder and no app from the Store is open, minimized ones included.": "Simge durumundakiler dahil hiçbir klasör ve Store uygulaması açık olmadığında kapanır.",
   "WuYou runs as administrator. Start it without those rights to have Explorer closed.": "WuYou yönetici olarak çalışıyor. Gezgin'in kapatılması için onu bu haklar olmadan başlatın.",
   "WuYou's own desktop did not come up, so nothing was changed.": "WuYou'nun kendi masaüstü görünmedi, bu yüzden hiçbir şey değiştirilmedi.",
+  "Windows Explorer is back for Settings": "Windows Gezgini Ayarlar için geri geldi",
+  "Windows' Settings do not open without it here. It closes again by itself once you have closed them.": "Windows Ayarları burada onsuz açılmıyor. Ayarları kapattığınızda kendiliğinden yeniden kapanır.",
   "Windows or a program has started it again. WuYou leaves it alone until its next start.": "Windows veya bir program onu yeniden başlattı. WuYou, bir sonraki başlangıcına kadar ona dokunmaz.",
   "Rust tools": "Rust araçları",
   "Use WuYou's task manager": "WuYou'un görev yöneticisini kullan",
