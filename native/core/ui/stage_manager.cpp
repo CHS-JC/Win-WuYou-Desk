@@ -282,6 +282,15 @@ void StageManager::SetMonitor(HMONITOR monitor, bool refresh)
         Watch();
 }
 
+void StageManager::ForgetWindowPicture(HWND window)
+{
+    if (auto it = pictures_.find(window); it != pictures_.end()) {
+        if (it->second.gen)
+            ForgetImages(L"stage|w|" + std::to_wstring(reinterpret_cast<uintptr_t>(window)) + L"|" + std::to_wstring(it->second.gen), true);
+        pictures_.erase(it);
+    }
+}
+
 void StageManager::ReleaseWindow(HWND window)
 {
     if (!window)

@@ -3,6 +3,7 @@
 #include "clock.h"
 #include "localization.h"
 #include "log.h"
+#include "shell/files_program.h"
 #include "shell/media_session.h"
 #include "shell/shell_launch.h"
 #include "shell/shell_taskbar.h"
