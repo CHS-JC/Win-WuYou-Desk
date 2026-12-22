@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-  Builds Atrium and assembles a portable folder: dist/Atrium/.
+  Builds WuYou and assembles a portable folder: dist/WuYou/.
 
 .DESCRIPTION
   native (CMake, MSVC) -> file manager and search (cargo) -> settings (dotnet publish, self-contained WinUI 3) -> dist.
   Layout:
-    dist/Atrium/Atrium.exe
-    dist/Atrium/AtriumFiles.exe, AtriumSearch.exe (rust/)
-    dist/Atrium/Settings/Fonts/ (MiSans, D40; the core reads it from there)
-    dist/Atrium/Settings/Atrium.Settings.exe (+ runtime)
+    dist/WuYou/WuYou.exe
+    dist/WuYou/WuYouFiles.exe, WuYouSearch.exe (rust/)
+    dist/WuYou/Settings/Fonts/ (MiSans, D40; the core reads it from there)
+    dist/WuYou/Settings/WuYou.Settings.exe (+ runtime)
   -Zip also writes dist/WuYou-<version>-win-x64.zip; -Tests also builds the native tests (ctest).
   -Ninja builds the native core with Ninja (exporting compile_commands.json).
   -NoPackage builds only the native targets and skips settings publish and dist/ packaging.
@@ -24,7 +24,7 @@ param(
 $ErrorActionPreference = "Stop"
 if ($Zip -and $NoPackage) { throw 'build: -Zip cannot be combined with -NoPackage' }
 $root = Split-Path -Parent $PSScriptRoot
-$dist = Join-Path $root $(if ($Development) { "dist/Development/Atrium" } else { "dist/Atrium" })
+$dist = Join-Path $root $(if ($Development) { "dist/Development/WuYou" } else { "dist/WuYou" })
 $buildDirectory = if ($Development) { 'native/build/development' } else { 'native/build/win-x64' }
 $developmentFlag = if ($Development) { 'ON' } else { 'OFF' }
 $testsFlag = if ($Tests) { 'ON' } else { 'OFF' }
@@ -62,13 +62,13 @@ try {
     }
     if ($Ninja) {
         cmake --preset win-x64-ninja -S native -B $buildDirectory "-DCMAKE_BUILD_TYPE=$Configuration" `
-            "-DATRIUM_DEVELOPMENT=$developmentFlag" "-DATRIUM_BUILD_TESTS=$testsFlag"
+            "-DWUYOU_DEVELOPMENT=$developmentFlag" "-DWUYOU_BUILD_TESTS=$testsFlag"
         if ($LASTEXITCODE) { throw "cmake configure failed" }
         cmake --build $buildDirectory
         if ($LASTEXITCODE) { throw "native build failed" }
     } else {
         cmake --preset win-x64 -S native -B $buildDirectory `
-            "-DATRIUM_DEVELOPMENT=$developmentFlag" "-DATRIUM_BUILD_TESTS=$testsFlag"
+            "-DWUYOU_DEVELOPMENT=$developmentFlag" "-DWUYOU_BUILD_TESTS=$testsFlag"
         if ($LASTEXITCODE) { throw "cmake configure failed" }
         cmake --build $buildDirectory --config $Configuration
         if ($LASTEXITCODE) { throw "native build failed" }
@@ -88,25 +88,25 @@ try {
     }
 
     if (Test-Path $dist) {
-        # A running Atrium (or its settings window) locks files: stop before deleting anything.
+        # A running WuYou (or its settings window) locks files: stop before deleting anything.
         $full = (Resolve-Path $dist).Path
-        $expected = [IO.Path]::GetFullPath((Join-Path $root $(if ($Development) { 'dist/Development/Atrium' } else { 'dist/Atrium' })))
+        $expected = [IO.Path]::GetFullPath((Join-Path $root $(if ($Development) { 'dist/Development/WuYou' } else { 'dist/WuYou' })))
         if (![string]::Equals($full, $expected, [StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected distribution path' }
         $busy = @(Get-Process -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -and $_.Path.StartsWith($full + '\', [StringComparison]::OrdinalIgnoreCase) })
-        if ($busy) { throw "dist/Atrium is in use by $(($busy | ForEach-Object { "$($_.Name) ($($_.Id))" }) -join ', '); close it first" }
+        if ($busy) { throw "dist/WuYou is in use by $(($busy | ForEach-Object { "$($_.Name) ($($_.Id))" }) -join ', '); close it first" }
         Remove-Item -Recurse -Force $dist
     }
     New-Item -ItemType Directory -Force $dist | Out-Null
     Copy-Item (Join-Path $root "locales") $dist -Recurse
     $developmentBuild = $Development.IsPresent.ToString().ToLowerInvariant()
-    dotnet publish settings/Atrium.Settings/Atrium.Settings.csproj -c $Configuration -p:AtriumDevelopment=$developmentBuild -o (Join-Path $dist "Settings")
+    dotnet publish settings/WuYou.Settings/WuYou.Settings.csproj -c $Configuration -p:WuYouDevelopment=$developmentBuild -o (Join-Path $dist "Settings")
     if ($LASTEXITCODE) { throw "settings publish failed" }
 
-    $exe = if ($Ninja) { Join-Path $buildDirectory 'Atrium.exe' } else { Join-Path "$buildDirectory/$Configuration" 'Atrium.exe' }
+    $exe = if ($Ninja) { Join-Path $buildDirectory 'WuYou.exe' } else { Join-Path "$buildDirectory/$Configuration" 'WuYou.exe' }
     Copy-Item $exe $dist
     $rustTarget = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'rust/target' }
-    foreach ($program in 'AtriumFiles.exe', 'AtriumSearch.exe') { Copy-Item (Join-Path $rustTarget "release/$program") $dist }
+    foreach ($program in 'WuYouFiles.exe', 'WuYouSearch.exe') { Copy-Item (Join-Path $rustTarget "release/$program") $dist }
     if ($Development) {
         Set-Content -LiteralPath (Join-Path $dist 'development.txt') -Value 'Development distribution: does not register or change Windows startup.'
     }

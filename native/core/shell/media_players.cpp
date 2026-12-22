@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <array>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -82,4 +82,4 @@ bool QqMusicSeek(int64_t positionUs)
     return ShellLaunch(req).outcome == LaunchOutcome::Succeeded;
 }
 
-} // namespace atrium
+} // namespace wuyou

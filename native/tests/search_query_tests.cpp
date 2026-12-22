@@ -10,15 +10,15 @@ namespace {
 
 class LanguageGuard {
 public:
-    explicit LanguageGuard(const std::wstring& lang) { atrium::SetLanguage(lang); }
-    ~LanguageGuard() { atrium::SetLanguage(L"auto"); }
+    explicit LanguageGuard(const std::wstring& lang) { wuyou::SetLanguage(lang); }
+    ~LanguageGuard() { wuyou::SetLanguage(L"auto"); }
     LanguageGuard(const LanguageGuard&) = delete;
     LanguageGuard& operator=(const LanguageGuard&) = delete;
 };
 
 TEST(SearchQueryTest, PreparedQueryParityAndMatching)
 {
-    using namespace atrium;
+    using namespace wuyou;
     const LanguageGuard guard(L"en");
 
     const std::vector<CatalogApp> apps = {

@@ -20,7 +20,7 @@
 #include <cwctype>
 #include <string_view>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -589,4 +589,4 @@ bool AppCatalog::MatchesPrepared(const CatalogApp& app, const PreparedQuery& que
 
 bool AppCatalog::Matches(const CatalogApp& app, const std::wstring& query) { return MatchesPrepared(app, PrepareQuery(query)); }
 
-} // namespace atrium
+} // namespace wuyou

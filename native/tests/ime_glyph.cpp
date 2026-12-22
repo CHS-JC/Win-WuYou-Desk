@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-using namespace atrium;
+using namespace wuyou;
 
 namespace {
 

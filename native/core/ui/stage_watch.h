@@ -7,7 +7,7 @@
 #include <cmath>
 #include <cstdlib>
 
-namespace atrium {
+namespace wuyou {
 
 struct StageEdgeResult {
     bool atEdge = false;
@@ -84,4 +84,4 @@ inline bool StepStageDesktopStow(StageDesktopStowState& state, bool atDesktop, b
     return trigger;
 }
 
-} // namespace atrium
+} // namespace wuyou

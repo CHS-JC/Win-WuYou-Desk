@@ -9,35 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "atrium-common"
-version = "1.0.0"
-dependencies = [
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "atrium-files"
-version = "1.0.0"
-dependencies = [
- "atrium-common",
- "embed-resource",
- "sevenz-rust2",
- "windows",
- "windows-core",
- "windows-sys 0.61.2",
- "zip",
-]
-
-[[package]]
-name = "atrium-search"
-version = "1.0.0"
-dependencies = [
- "atrium-common",
- "memchr",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -655,6 +626,35 @@ checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "wuyou-common"
+version = "1.0.0"
+dependencies = [
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "wuyou-files"
+version = "1.0.0"
+dependencies = [
+ "embed-resource",
+ "sevenz-rust2",
+ "windows",
+ "windows-core",
+ "windows-sys 0.61.2",
+ "wuyou-common",
+ "zip",
+]
+
+[[package]]
+name = "wuyou-search"
+version = "1.0.0"
+dependencies = [
+ "memchr",
+ "windows-sys 0.61.2",
+ "wuyou-common",
 ]
 
 [[package]]

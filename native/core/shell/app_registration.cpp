@@ -10,7 +10,7 @@
 
 #include <winrt/base.h>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -23,7 +23,7 @@ std::wstring ReadRegString(HKEY key, const wchar_t* name)
 
 std::wstring SyncUninstallRegistry(const std::wstring& directory, const std::wstring& exe)
 {
-    constexpr auto kRegistration = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Atrium";
+    constexpr auto kRegistration = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\WuYou";
     const std::pair<const wchar_t*, std::wstring> fields[] = {
         {L"DisplayName", L"WuYou"},
         {L"Publisher", L"WuYou contributors"},
@@ -59,38 +59,18 @@ std::wstring SyncUninstallRegistry(const std::wstring& directory, const std::wst
         for (const wchar_t* name : {L"NoModify", L"NoRepair"})
             ok &= RegSetValueExW(key, name, 0, REG_DWORD, reinterpret_cast<const BYTE*>(&one), sizeof(one)) == ERROR_SUCCESS;
         RegCloseKey(key);
-        Log(ok ? L"app: registered Atrium in Installed apps (%s)" : L"app: could not write all application information (%s)", directory.c_str());
+        Log(ok ? L"app: registered WuYou in Installed apps (%s)" : L"app: could not write all application information (%s)", directory.c_str());
     } else {
-        Log(L"app: could not register Atrium in Installed apps");
+        Log(L"app: could not register WuYou in Installed apps");
     }
     return previousDirectory;
-}
-
-void MigrateLegacyShortcut(IShellLinkW& link, const std::wstring& legacy, const std::wstring& directory, const std::wstring& exe,
-                           const std::wstring& previousDirectory)
-{
-    // Migrate the old shortcut only when it belongs to this same distribution.
-    winrt::com_ptr<IPersistFile> file;
-    if (FAILED(link.QueryInterface(IID_PPV_ARGS(file.put()))) || FAILED(file->Load(legacy.c_str(), STGM_READ)))
-        return;
-    wchar_t target[MAX_PATH]{};
-    link.GetPath(target, MAX_PATH, nullptr, SLGP_RAWPATH);
-    const bool earlier = !previousDirectory.empty() && (_wcsicmp(target, (previousDirectory + L"\\Atrium.exe").c_str()) == 0 ||
-                                                        _wcsicmp(target, (previousDirectory + L"\\Atrium.Core.exe").c_str()) == 0);
-    if (earlier || _wcsicmp(target, (directory + L"\\Atrium.Core.exe").c_str()) == 0 || _wcsicmp(target, exe.c_str()) == 0) {
-        if (DeleteFileW(legacy.c_str()))
-            SHChangeNotify(SHCNE_DELETE, SHCNF_PATHW, legacy.c_str(), nullptr);
-    }
 }
 
 void SyncStartMenuShortcut(const std::wstring& directory, const std::wstring& exe, const std::wstring& previousDirectory)
 {
     PWSTR programs = nullptr;
     HRESULT hr = SHGetKnownFolderPath(FOLDERID_Programs, KF_FLAG_DEFAULT, nullptr, &programs);
-    // The shortcut's name is what the Start menu shows: WuYou's, the earlier ones' (Atrium, Atrium.Core) put away.
     std::wstring shortcut = programs ? std::wstring(programs) + L"\\WuYou.lnk" : L"";
-    std::wstring legacy = programs ? std::wstring(programs) + L"\\Atrium.Core.lnk" : L"";
-    std::wstring named = programs ? std::wstring(programs) + L"\\Atrium.lnk" : L"";
     CoTaskMemFree(programs);
     winrt::com_ptr<IShellLinkW> link;
     if (SUCCEEDED(hr))
@@ -102,11 +82,8 @@ void SyncStartMenuShortcut(const std::wstring& directory, const std::wstring& ex
         link->GetPath(oldTarget, MAX_PATH, nullptr, SLGP_RAWPATH);
         if (_wcsicmp(oldTarget, exe.c_str()) == 0)
             return; // leave the user's shortcut exactly as it is
-        bool ours = (!previousDirectory.empty() && (_wcsicmp(oldTarget, (previousDirectory + L"\\Atrium.exe").c_str()) == 0 ||
-                                                    _wcsicmp(oldTarget, (previousDirectory + L"\\Atrium.Core.exe").c_str()) == 0)) ||
-                    _wcsicmp(oldTarget, (directory + L"\\Atrium.Core.exe").c_str()) == 0;
-        if (!ours)
-            return;
+        if (previousDirectory.empty() || _wcsicmp(oldTarget, (previousDirectory + L"\\WuYou.exe").c_str()) != 0)
+            return; // another program's
         hr = link.as<IPersistFile>()->Load(shortcut.c_str(), STGM_READWRITE);
         link->GetWorkingDirectory(workingDirectory, MAX_PATH);
         link->GetIconLocation(iconPath, MAX_PATH, &iconIndex);
@@ -134,8 +111,6 @@ void SyncStartMenuShortcut(const std::wstring& directory, const std::wstring& ex
         return;
     }
     SHChangeNotify(existing ? SHCNE_UPDATEITEM : SHCNE_CREATE, SHCNF_PATHW, shortcut.c_str(), nullptr);
-    MigrateLegacyShortcut(*link, legacy, directory, exe, previousDirectory);
-    MigrateLegacyShortcut(*link, named, directory, exe, previousDirectory);
 }
 
 } // namespace
@@ -144,8 +119,8 @@ bool IsRegisteredApplication(const std::wstring& directory)
 {
     wchar_t value[32768]{};
     DWORD bytes = sizeof(value);
-    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Atrium", L"InstallLocation", RRF_RT_REG_SZ, nullptr,
-                        value, &bytes) == ERROR_SUCCESS &&
+    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\WuYou", L"InstallLocation", RRF_RT_REG_SZ, nullptr, value,
+                        &bytes) == ERROR_SUCCESS &&
            _wcsicmp(value, directory.c_str()) == 0;
 }
 
@@ -153,14 +128,14 @@ void RegisterApplication(const std::wstring& directory)
 {
     if (IsDevelopmentBuild())
         return;
-    const std::wstring exe = directory + L"\\Atrium.exe";
+    const std::wstring exe = directory + L"\\WuYou.exe";
     const std::wstring uninstall = directory + L"\\Uninstall.ps1";
     if (GetFileAttributesW(uninstall.c_str()) == INVALID_FILE_ATTRIBUTES ||
-        GetFileAttributesW((directory + L"\\Settings\\Atrium.Settings.exe").c_str()) == INVALID_FILE_ATTRIBUTES)
+        GetFileAttributesW((directory + L"\\Settings\\WuYou.Settings.exe").c_str()) == INVALID_FILE_ATTRIBUTES)
         return; // a native-only development build is not an installed app
 
     const std::wstring previousDirectory = SyncUninstallRegistry(directory, exe);
     SyncStartMenuShortcut(directory, exe, previousDirectory);
 }
 
-} // namespace atrium
+} // namespace wuyou

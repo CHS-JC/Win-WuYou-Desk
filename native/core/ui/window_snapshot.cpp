@@ -15,7 +15,7 @@
 #include <thread>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -615,4 +615,4 @@ std::vector<WindowSnapshots::Result> WindowSnapshots::Take()
     return std::exchange(done_, {});
 }
 
-} // namespace atrium
+} // namespace wuyou

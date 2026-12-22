@@ -24,7 +24,7 @@
 
 namespace json = winrt::Windows::Data::Json;
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -366,7 +366,7 @@ std::string WeatherSource::State::Get(const std::wstring& url, bool direct)
     u.dwExtraInfoLength = 2048;
     if (!WinHttpCrackUrl(url.c_str(), 0, 0, &u))
         return {};
-    const HINTERNET session = WinHttpOpen(L"Atrium", direct ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+    const HINTERNET session = WinHttpOpen(L"WuYou", direct ? WINHTTP_ACCESS_TYPE_NO_PROXY : WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
                                           WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC);
     if (!session)
         return {};
@@ -1055,4 +1055,4 @@ bool WeatherSource::State::Fetch(bool english)
     return true;
 }
 
-} // namespace atrium
+} // namespace wuyou

@@ -11,13 +11,13 @@
 
 #include <atomic>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
-constexpr wchar_t kProgram[] = L"AtriumFiles.exe";
+constexpr wchar_t kProgram[] = L"WuYouFiles.exe";
 constexpr wchar_t kThisPc[] = L"shell:MyComputerFolder";
-constexpr wchar_t kOurDefault[] = L"AtriumDefault"; // beside the default action: Atrium set it
+constexpr wchar_t kOurDefault[] = L"WuYouDefault"; // beside the default action: WuYou set it
 constexpr const wchar_t* kFolderClasses[] = {L"Software\\Classes\\Directory", L"Software\\Classes\\Drive"};
 
 std::atomic<bool> g_on{false};
@@ -211,4 +211,4 @@ void SetFolderVerb(bool on)
     Log(L"files: folders of other programs open in %s", program.empty() ? L"File Explorer again" : kProgram);
 }
 
-} // namespace atrium
+} // namespace wuyou

@@ -5,7 +5,7 @@
 //! needs; folders have no size field. Text can be selected with the mouse and copied (Ctrl+C / Ctrl+A), captions
 //! excluded; overflowing content
 //! scrolls with the wheel. Toggled from the toolbar (ui.rs `SIDE`); its state is remembered in
-//! %LOCALAPPDATA%\Atrium\files\details-pane. The left edge is a drag grip that resizes the pane like the navigation pane's
+//! %LOCALAPPDATA%\WuYou\files\details-pane. The left edge is a drag grip that resizes the pane like the navigation pane's
 //! splitter.
 #![allow(unsafe_op_in_unsafe_fn)]
 use super::*;

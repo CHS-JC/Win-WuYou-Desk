@@ -34,10 +34,10 @@ $expectPkgFixture = @{ full = $false; lint = $true; native = $false; settings = 
 Assert-Flags $pkgFixture $expectPkgFixture 'packaging-fixture-pr'
 
 # 4. Settings publish config change marks settings, packaging, and lint true
-$settingsPkg = Get-ChangeClassification -EventName 'pull_request' -ChangedFiles @('settings/Atrium.Settings/Atrium.Settings.csproj')
+$settingsPkg = Get-ChangeClassification -EventName 'pull_request' -ChangedFiles @('settings/WuYou.Settings/WuYou.Settings.csproj')
 $expectSettingsPkg = @{ full = $false; lint = $true; native = $false; settings = $true; locales = $false; tools = $false; packaging = $true }
 Assert-Flags $settingsPkg $expectSettingsPkg 'settings-csproj-pr'
-$settingsManifest = Get-ChangeClassification -EventName 'pull_request' -ChangedFiles @('settings/Atrium.Settings/app.manifest')
+$settingsManifest = Get-ChangeClassification -EventName 'pull_request' -ChangedFiles @('settings/WuYou.Settings/app.manifest')
 Assert-Flags $settingsManifest $expectSettingsPkg 'settings-manifest-pr'
 $rust = Get-ChangeClassification -EventName 'pull_request' -ChangedFiles @('rust/search/src/main.rs')
 Assert-Flags $rust @{ full = $false; lint = $true; native = $false; settings = $false; locales = $false; tools = $false; packaging = $true } 'rust-pr'
@@ -50,7 +50,7 @@ Assert-Flags $releaseCall $allTrue 'force-full'
 
 # 6 & 7. Real temporary git repo: moving a file out of native/ into docs/ still marks native=true (--no-renames),
 #        and missing base ref falls back to full=true.
-$tempRoot = Join-Path ([IO.Path]::GetFullPath([IO.Path]::GetTempPath())) ('Atrium-classify-tests-' + [Guid]::NewGuid().ToString('N'))
+$tempRoot = Join-Path ([IO.Path]::GetFullPath([IO.Path]::GetTempPath())) ('WuYou-classify-tests-' + [Guid]::NewGuid().ToString('N'))
 try {
     $bare = Join-Path $tempRoot 'origin.git'
     $work = Join-Path $tempRoot 'work'

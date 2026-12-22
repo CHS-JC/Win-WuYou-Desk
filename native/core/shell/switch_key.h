@@ -1,5 +1,5 @@
-// Alt+Tab, Atrium's own (altTabSwitcher): while Alt is held, Tab (Shift+Tab back) steps through the open
-// windows in Atrium's switcher (WindowSwitcher) instead of Windows' own; releasing Alt switches. The keys
+// Alt+Tab, WuYou's own (altTabSwitcher): while Alt is held, Tab (Shift+Tab back) steps through the open
+// windows in WuYou's switcher (WindowSwitcher) instead of Windows' own; releasing Alt switches. The keys
 // pressed while switching never reach the app in front (Alt+F would open its File menu), nor do their
 // releases; a key already down before passes as it was. One placeholder key (the menu mask key) is sent as
 // switching begins, so that neither the Alt release (the app's menu bar) nor Alt+Shift (the input language)
@@ -11,7 +11,7 @@
 
 #include <bitset>
 
-namespace atrium {
+namespace wuyou {
 
 // What a key asks of the switcher (the posted message's wParam).
 enum class SwitchCommand : unsigned {
@@ -125,4 +125,4 @@ private:
 // fills its screen with no frame (a game or a video, which Windows' switcher minimizes as it goes).
 bool KeepsSystemSwitcher(HWND foreground);
 
-} // namespace atrium
+} // namespace wuyou

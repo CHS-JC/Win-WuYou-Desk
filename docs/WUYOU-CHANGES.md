@@ -1,4 +1,4 @@
-# WuYou（Atrium 分支）改动汇总
+# WuYou（WuYou 分支）改动汇总
 
 > 整理日期：2026-12-12　·　覆盖范围：2026-12-07 至 2026-12-11 的全部 47 个提交（1108d66 … 3ba3486）
 
@@ -7,11 +7,11 @@
 | 项目 | 内容 |
 | --- | --- |
 | 仓库 | `CHS-JC/Win-WuYou-Desk`（原名 `atrium-desktop-main`；私有 fork；从不推送到上游 `wynter-yaxley/atrium-desktop`） |
-| 产品名 | **WuYou**（原 Atrium）。`Atrium.exe`、数据文件夹和内部名称没变，旧设置可以直接沿用 |
+| 产品名 | **WuYou**（原 WuYou）。`WuYou.exe`、数据文件夹和内部名称没变，旧设置可以直接沿用 |
 | 出 ZIP 的分支 | `claude/motion-continuity-zip`：推送后 GitHub Actions 的 `package-zip` 工作流自动打包 |
 | 同步分支 | `claude/motion-continuity`：内容相同，只是没有 `package-zip.yml`；每个提交都会 cherry-pick 过去 |
 | 安装包 | 2026-12-07 至 12-11 的旧构件已于 2026-12-22 删除；安装方法见 [README_ZH.md](../README_ZH.md) |
-| 日志 | `%LOCALAPPDATA%\Atrium\logs\core.log` |
+| 日志 | `%LOCALAPPDATA%\WuYou\logs\core.log` |
 
 **测试情况**：所有改动都是在 Linux 容器里写的，做过的检查如下：
 

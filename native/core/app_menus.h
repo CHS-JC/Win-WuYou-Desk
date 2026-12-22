@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 class SettingsServer;
 class StageHost;
@@ -64,4 +64,4 @@ void ShowCatalogAppMenu(const AppMenuEnv& env, const CatalogApp& app, POINT pt, 
 void ShowOverflowAppsMenu(const AppMenuEnv& env, const std::vector<std::wstring>& keys, RECT anchor);
 void ReorderBarTask(const AppMenuEnv& env, const std::wstring& key, int to);
 
-} // namespace atrium
+} // namespace wuyou

@@ -10,7 +10,7 @@
 
 #include <string>
 
-namespace atrium {
+namespace wuyou {
 
 class BarExtrasPainter {
 public:
@@ -32,4 +32,4 @@ private:
     winrt::com_ptr<ID2D1SolidColorBrush> logoSheen_;
 };
 
-} // namespace atrium
+} // namespace wuyou

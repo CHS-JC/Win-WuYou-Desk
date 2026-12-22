@@ -17,7 +17,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -1158,4 +1158,4 @@ void StageManager::PictureTaken()
     surface_.Invalidate();
 }
 
-} // namespace atrium
+} // namespace wuyou

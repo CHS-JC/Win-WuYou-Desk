@@ -52,7 +52,7 @@
 #include <optional>
 #include <tuple>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -166,7 +166,7 @@ void HandleTrayCallback(WPARAM w, LPARAM l)
 void HandleWinKeyMessage(WPARAM w)
 {
     if (w == kWinTabParam) {
-        // Win+Tab: Atrium's overview; Windows' Task View over a full-screen game (which a picture of would not
+        // Win+Tab: WuYou's overview; Windows' Task View over a full-screen game (which a picture of would not
         // show, and which an overview would take out of full screen).
         if (!g_app.overview)
             return;
@@ -199,7 +199,7 @@ void HandleWinKeyMessage(WPARAM w)
     } else {
         HWND fg = GetForegroundWindow();
         if (IsSystemStartMenuWindow(fg)) {
-            Log(L"winkey: system start menu is foreground; not opening Atrium start");
+            Log(L"winkey: system start menu is foreground; not opening WuYou start");
             return;
         }
         g_app.activeBar = bar;
@@ -527,7 +527,7 @@ void HandleTrayIconsMessage(HWND h, WPARAM w)
         if (g_app.notes && (!lastTrayNotice || now - lastTrayNotice >= 30000)) {
             lastTrayNotice = now;
             Notice notice;
-            notice.source = L"atrium";
+            notice.source = L"wuyou";
             notice.app = L"WuYou";
             notice.title = Tr(w == 2 ? L"Use the Windows notification area" : L"Windows notification area is unavailable");
             notice.body = Tr(w == 2 ? L"Select the icon in the Windows hidden icons panel." :
@@ -706,7 +706,7 @@ void NoteScreen(std::atomic<bool>& flag, bool asleep, const wchar_t* what)
     if (flag.load(std::memory_order_relaxed) == asleep)
         return;
     NoteScreenSleep(flag, asleep);
-    Log(L"core: %s; Atrium %s", what, ScreenAsleep() ? L"rests" : L"goes on");
+    Log(L"core: %s; WuYou %s", what, ScreenAsleep() ? L"rests" : L"goes on");
     if (!asleep) {
         ForBars([](Bar& bar) { bar.WakeRender(); });
         UpdateStatus();
@@ -875,13 +875,13 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
         return true;
     case WM_STATUS: HandleStatusMessage(l); return true;
     case WM_TRAY_ICONS: HandleTrayIconsMessage(h, w); return true;
-    case WM_ATRIUM_ADD_WIDGET: result = HandleAddWidgetMessage(w, l); return true;
-    case WM_ATRIUM_PICK_APPS: PickAppsForSettings(uint64_t(w), PickPurpose(l)); return true;
-    case WM_ATRIUM_SETTINGS: ApplySettings(g_app.server->Current()); return true;
-    case WM_ATRIUM_SERVER_READY: TrySignalReadyEvent(h); return true;
-    case WM_ATRIUM_AGENT_DRAG_OVER: HandleAgentDragOverMessage(w); return true;
-    case WM_ATRIUM_AGENT_DRAG_LEAVE: HandleAgentDragLeaveMessage(w); return true;
-    case WM_ATRIUM_AGENT_DROP_FILES: HandleAgentDropFilesMessage(l); return true;
+    case WM_WUYOU_ADD_WIDGET: result = HandleAddWidgetMessage(w, l); return true;
+    case WM_WUYOU_PICK_APPS: PickAppsForSettings(uint64_t(w), PickPurpose(l)); return true;
+    case WM_WUYOU_SETTINGS: ApplySettings(g_app.server->Current()); return true;
+    case WM_WUYOU_SERVER_READY: TrySignalReadyEvent(h); return true;
+    case WM_WUYOU_AGENT_DRAG_OVER: HandleAgentDragOverMessage(w); return true;
+    case WM_WUYOU_AGENT_DRAG_LEAVE: HandleAgentDragLeaveMessage(w); return true;
+    case WM_WUYOU_AGENT_DROP_FILES: HandleAgentDropFilesMessage(l); return true;
     case WM_LISTENER_ACCESS: ApplyShellSettings(g_app.displaySettings); return true;
     case WM_GAME_WATCH: SyncGamePause(); return true;
     case WM_SWITCH_KEY:
@@ -946,4 +946,4 @@ void CancelTouchpadGesture()
     g_pad = PadSwipe{};
 }
 
-} // namespace atrium
+} // namespace wuyou

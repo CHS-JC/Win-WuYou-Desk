@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 // The windows' sizes given (DIP, as they are on the screen): each one's place in `area`, all of them as large
 // as they fit (at most `maxScale` of their size, one scale for all, so that their sizes keep telling them
@@ -109,4 +109,4 @@ inline size_t SpreadToward(const std::vector<D2D1_RECT_F>& places, size_t from, 
     return best;
 }
 
-} // namespace atrium
+} // namespace wuyou

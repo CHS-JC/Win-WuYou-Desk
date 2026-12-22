@@ -1,4 +1,4 @@
-// Atrium: the resident process. Owns the glass bar, its popups, the desktop
+// WuYou: the resident process. Owns the glass bar, its popups, the desktop
 // widgets, the tray icon and the settings pipe. Explorer's taskbar stays
 // unless the user hides it (setting hideTaskbar, shell/system_chrome.h; D37).
 
@@ -16,6 +16,7 @@
 #include "settings.h"
 #include "settings_server.h"
 #include "shell/app_registration.h"
+#include "shell/earlier_install.h"
 #include "shell/keyboard_hook.h"
 #include "shell/system_chrome.h"
 #include "shell/task_model.h"
@@ -35,7 +36,7 @@
 #include <thread>
 #include <vector>
 
-using namespace atrium;
+using namespace wuyou;
 
 namespace {
 
@@ -61,9 +62,9 @@ void CreateHostWindow(HINSTANCE instance)
     wc.hInstance = instance;
     wc.lpfnWndProc = HostProc;
     wc.lpszClassName = kHostClass;
-    wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(IDI_ATRIUM));
+    wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(IDI_WUYOU));
     RegisterClassExW(&wc);
-    g_app.host = CreateWindowExW(WS_EX_TOOLWINDOW, kHostClass, L"Atrium", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
+    g_app.host = CreateWindowExW(WS_EX_TOOLWINDOW, kHostClass, L"WuYou", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
     g_app.taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     ChangeWindowMessageFilterEx(g_app.host, g_app.taskbarCreated, MSGFLT_ALLOW, nullptr);
 }
@@ -81,7 +82,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     auto* startupArguments = CommandLineToArgvW(GetCommandLineW(), &argumentCount);
     std::vector<std::wstring> args(startupArguments, startupArguments + (startupArguments ? argumentCount : 0));
     LocalFree(static_cast<HLOCAL>(startupArguments));
-    const atrium::CoreLaunchOptions launch = atrium::ParseCoreLaunchOptions(args);
+    const wuyou::CoreLaunchOptions launch = wuyou::ParseCoreLaunchOptions(args);
     g_app.readyEvent = launch.readyEvent;
     if (const std::optional<int> code = HandleLaunchCommand(launch, instance))
         return *code;
@@ -91,12 +92,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
         return instanceExit;
 
     winrt::init_apartment(winrt::apartment_type::single_threaded);
+    if (!TakeOverEarlierInstall()) {
+        MessageBoxW(nullptr, Tr(L"The earlier version of WuYou is still running. Quit it, then start this one again."), L"WuYou",
+                    MB_ICONWARNING | MB_SETFOREGROUND);
+        return 1;
+    }
     SetCurrentProcessExplicitAppUserModelID(kAppId);
     g_app.instance = instance;
     Log(L"core: starting");
     LowerMemoryPriority();
     if (LowIntegrity())
-        Log(L"core: running at low integrity (Atrium.exe has a Low label?): settings cannot be saved, the Windows key is left alone");
+        Log(L"core: running at low integrity (WuYou.exe has a Low label?): settings cannot be saved, the Windows key is left alone");
     RegisterApplication(ExeDir());
     InstallCrashHandlers(&SystemChrome::EmergencyRestore);
     g_app.chrome = std::make_unique<SystemChrome>();
@@ -115,13 +121,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
         KeyboardHook::TakeInjectedKeys();
     SetRemoteVisible(settings.remoteVisible);
     if (settings.remoteVisible)
-        Log(L"core: remote-control mode on: Atrium shows in every capture, the glass shows the wallpaper");
+        Log(L"core: remote-control mode on: WuYou shows in every capture, the glass shows the wallpaper");
 
     InitializeSubsystems(instance, settings);
     AddTrayIcon();
     UpdateStatus();
     g_app.brightnessNotify = RegisterPowerSettingNotification(g_app.host, &kBrightnessSetting, DEVICE_NOTIFY_WINDOW_HANDLE);
-    // The screen off or the session locked: Atrium rests meanwhile (screen_state.h).
+    // The screen off or the session locked: WuYou rests meanwhile (screen_state.h).
     g_app.displayNotify = RegisterPowerSettingNotification(g_app.host, &kSessionDisplaySetting, DEVICE_NOTIFY_WINDOW_HANDLE);
     g_app.sessionNotify = WTSRegisterSessionNotification(g_app.host, NOTIFY_FOR_THIS_SESSION) != FALSE;
     DEV_BROADCAST_DEVICEINTERFACE_W volumeInterface{sizeof(DEV_BROADCAST_DEVICEINTERFACE_W)};
@@ -134,7 +140,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     g_app.tray->Refresh();
     if (!g_app.readyEvent.empty()) {
         SetTimer(g_app.host, kReadyTimer, 50, nullptr);
-        PostMessageW(g_app.host, WM_ATRIUM_SERVER_READY, 0, 0);
+        PostMessageW(g_app.host, WM_WUYOU_SERVER_READY, 0, 0);
     }
 
     MSG msg;

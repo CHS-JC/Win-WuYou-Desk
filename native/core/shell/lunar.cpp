@@ -8,7 +8,7 @@
 
 #include <algorithm>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -156,4 +156,4 @@ std::wstring ChineseCalendar::DayLabel(int y, int m, int d, bool* festival) cons
     return ld == 1 ? LunarMonth(lm, leap) : LunarDay(ld);
 }
 
-} // namespace atrium
+} // namespace wuyou

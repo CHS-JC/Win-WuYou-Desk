@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium::genie {
+namespace wuyou::genie {
 
 namespace {
 
@@ -215,4 +215,4 @@ bool Minimizable(HWND h)
     return h && IsWindowVisible(h) && !IsIconic(h) && (style & WS_CAPTION) == WS_CAPTION && !(exStyle & WS_EX_TOOLWINDOW) && !GetWindow(h, GW_OWNER);
 }
 
-} // namespace atrium::genie
+} // namespace wuyou::genie

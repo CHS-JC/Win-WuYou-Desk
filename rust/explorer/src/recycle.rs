@@ -5,7 +5,7 @@
 use super::{icon_of, menu, name_key, put, size_text, sort_by, ui, w, warn, SORT_ASC, SORT_COL};
 use std::{cell::{Cell, RefCell}, collections::{HashMap, HashSet}, fs, io, path::{Path, PathBuf}, ptr, sync::atomic::{AtomicU8, AtomicUsize, Ordering::Relaxed}};
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, System::LibraryLoader::GetModuleHandleW, UI::{Controls::*, Input::KeyboardAndMouse::{GetFocus, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT}, Shell::*, WindowsAndMessaging::*}};
-use atrium_common::{style::mix, t, tf};
+use wuyou_common::{style::mix, t, tf};
 
 #[derive(Clone)]
 pub struct Item { pub info: PathBuf, pub data: PathBuf, pub orig: PathBuf, pub size: u64, pub deleted: u64, pub dir: bool, icon: i32 }
@@ -313,7 +313,7 @@ fn title() -> &'static str { t!("Корзина", "Recycle Bin", ja: "ごみ箱"
 
 fn fonts() -> [HFONT; 4] {
     if FONTS.get()[0] == 0 {
-        FONTS.set([ui::font(22, 600, ui::ui_face()), ui::font(14, 500, ui::ui_face()), ui::font(13, 400, ui::ui_face()), ui::font(14, 400, atrium_common::style::icon_face())]);
+        FONTS.set([ui::font(22, 600, ui::ui_face()), ui::font(14, 500, ui::ui_face()), ui::font(13, 400, ui::ui_face()), ui::font(14, 400, wuyou_common::style::icon_face())]);
     }
     FONTS.get().map(|f| f as HFONT)
 }
@@ -479,7 +479,7 @@ unsafe fn draw(lp: LPARAM) -> LRESULT {
                 ui::text(dc, &progress_text(), rc(0, mid - ui::sc(10), cr.right, mid + ui::sc(14)), pal.dim, DT_CENTER);
                 SelectObject(dc, of);
             } else if count() == 0 {
-                let big = ui::font(44, 400, atrium_common::style::icon_face()) as HFONT;
+                let big = ui::font(44, 400, wuyou_common::style::icon_face()) as HFONT;
                 SetBkMode(dc, TRANSPARENT as i32);
                 let mid = cr.bottom / 3;
                 let of = SelectObject(dc, big as _);
@@ -555,7 +555,7 @@ pub fn run() {
         let inst = GetModuleHandleW(ptr::null());
         let cls = w("RxBin");
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: cls.as_ptr(), hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW), hIcon: LoadIconW(inst, 1 as _), hbrBackground: CreateSolidBrush(ui::pal().bg), ..std::mem::zeroed() });
-        let p = atrium_common::place::centered(ui::sc(1040), ui::sc(640));
+        let p = wuyou_common::place::centered(ui::sc(1040), ui::sc(640));
         let h = CreateWindowExW(0, cls.as_ptr(), w(title()).as_ptr(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, p.x, p.y, p.w, p.h, ptr::null_mut(), ptr::null_mut(), inst, ptr::null());
         ui::dark_title(h);
         ShowWindow(h, SW_SHOWNORMAL);
@@ -754,7 +754,7 @@ unsafe fn hit(h: HWND, lp: LPARAM) -> usize {
 }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    let look = (m == WM_THEMECHANGED || (m == WM_SETTINGCHANGE && wp == 0)) && atrium_common::style::refresh_windows_look();
+    let look = (m == WM_THEMECHANGED || (m == WM_SETTINGCHANGE && wp == 0)) && wuyou_common::style::refresh_windows_look();
     if look || (m == WM_SETTINGCHANGE && wp == SPI_SETNONCLIENTMETRICS as usize) {
         let old = FONTS.replace([0; 4]);
         for f in old.into_iter().filter(|&f| f != 0) { DeleteObject(f as _); }
@@ -850,7 +850,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                     InvalidateRect(put(list, LVM_GETHEADER, 0, 0) as HWND, ptr::null(), 0);
                 }
                 LVN_KEYDOWN => {
-                    use atrium_common::shortcuts::{current_mods, get, Action};
+                    use wuyou_common::shortcuts::{current_mods, get, Action};
                     let vk = (*(lp as *const NMLVKEYDOWN)).wVKey as u32;
                     let mods = current_mods();
                     if get(Action::ExplorerRefresh).matches(mods, vk) {
@@ -861,7 +861,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                         match vk {
                             0x2E => command(h, DELETE),
                             0x0D => command(h, RESTORE),
-                            0x41 if mods == atrium_common::shortcuts::MOD_CONTROL => {
+                            0x41 if mods == wuyou_common::shortcuts::MOD_CONTROL => {
                                 let mut all: LVITEMW = std::mem::zeroed();
                                 (all.stateMask, all.state) = (LVIS_SELECTED, LVIS_SELECTED);
                                 put(list, LVM_SETITEMSTATE, usize::MAX, &all as *const _ as isize);

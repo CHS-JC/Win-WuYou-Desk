@@ -13,7 +13,7 @@
 #include <cmath>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -58,13 +58,13 @@ std::optional<size_t> TrayPanel::IconIndex(std::wstring_view id)
     return value;
 }
 
-TrayPanel::TrayPanel(HINSTANCE instance, TrayModel& model) : surface_(instance, L"Atrium Tray", true), model_(model)
+TrayPanel::TrayPanel(HINSTANCE instance, TrayModel& model) : surface_(instance, L"WuYou Tray", true), model_(model)
 {
     surface_.paint = [this](Canvas& c) { Paint(c); };
     surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT& r) { return Message(m, w, l, r); };
     surface_.onDismiss = [this] { Close(); };
     wchar_t privacy[8] = {};
-    private_ = GetEnvironmentVariableW(L"ATRIUM_PRIVACY", privacy, 8) && privacy[0] == L'1';
+    private_ = GetEnvironmentVariableW(L"WUYOU_PRIVACY", privacy, 8) && privacy[0] == L'1';
 }
 
 TrayPanel::~TrayPanel()
@@ -532,4 +532,4 @@ bool TrayPanel::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
     return false;
 }
 
-} // namespace atrium
+} // namespace wuyou

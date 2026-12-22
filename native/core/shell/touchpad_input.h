@@ -14,7 +14,7 @@
 #include <thread>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 class TouchpadInput {
 public:
@@ -47,4 +47,4 @@ bool HasPrecisionTouchpad();
 // unasked); or back as they were (unless changed meanwhile).
 void TakeWindowsSwipes(bool take);
 
-} // namespace atrium
+} // namespace wuyou

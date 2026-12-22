@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// Where the file manager window was when it last closed: %LOCALAPPDATA%\Atrium\files\window.txt, `max|normal left top right bottom`
+/// Where the file manager window was when it last closed: %LOCALAPPDATA%\WuYou\files\window.txt, `max|normal left top right bottom`
 /// (the restored rectangle, so un-maximizing goes back to the size it had).
 pub(super) fn place_file() -> PathBuf {
     setting_file("window.txt")
@@ -27,10 +27,10 @@ pub(super) fn save_place(h: HWND) {
     let _ = fs::write(sort_file(), format!("{} {}", SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed) as u8));
 }
 
-/// The file manager's sort order: %LOCALAPPDATA%\Atrium\files\sort.txt, `column ascending` (columns of sort_rows, 1 = ascending).
+/// The file manager's sort order: %LOCALAPPDATA%\WuYou\files\sort.txt, `column ascending` (columns of sort_rows, 1 = ascending).
 pub(super) fn sort_file() -> PathBuf { place_file().with_file_name("sort.txt") }
 
-/// Saved width (in DIP) of the left navigation pane: %LOCALAPPDATA%\Atrium\files\nav.txt.
+/// Saved width (in DIP) of the left navigation pane: %LOCALAPPDATA%\WuYou\files\nav.txt.
 pub(super) fn nav_file() -> PathBuf { place_file().with_file_name("nav.txt") }
 
 pub(super) fn load_nav_w() -> Option<i32> {

@@ -7,11 +7,11 @@ use std::{cell::{Cell, RefCell}, collections::HashMap, path::Path};
 use windows_sys::Win32::{Graphics::{Dwm::DwmSetWindowAttribute, Gdi::*}, System::{LibraryLoader::{GetProcAddress, LoadLibraryW}, SystemInformation::GetTickCount64}, UI::Input::KeyboardAndMouse::{GetFocus, TRACKMOUSEEVENT, TME_LEAVE, TrackMouseEvent}};
 
 // The colours come from the WinRust style the topbar gear picks (normal, terminal, dock, tiling): the same palette as the bar.
-pub use atrium_common::style::{pal, ui_face};
-use atrium_common::{lang, Lang, t, tf};
+pub use wuyou_common::style::{pal, ui_face};
+use wuyou_common::{lang, Lang, t, tf};
 // sunk surfaces: darker than the window on the dark styles, white on the light one
 // a background the user picked is used as is: darkened, a white one turned grey (#355)
-pub fn listbg() -> u32 { atrium_common::style::content() }
+pub fn listbg() -> u32 { wuyou_common::style::content() }
 pub fn pill() -> u32 { mix(pal().bg, pal().text, 0.06) }
 pub fn off() -> u32 { mix(pal().dim, pal().bg, 0.45) }
 
@@ -149,7 +149,7 @@ pub(crate) fn mix(a: u32, b: u32, t: f32) -> u32 {
 /// off it is simply the target value (no frames scheduled).
 fn hv(key: i32, on: bool) -> f32 {
     let target = if on { 1.0 } else { 0.0 };
-    if !atrium_common::motion::enabled() {
+    if !wuyou_common::motion::enabled() {
         return target;
     }
     let t = now();
@@ -166,7 +166,7 @@ fn hv(key: i32, on: bool) -> f32 {
 
 /// 1.0 right after a click, easing to 0 over 320 ms. No flash when Windows' animation effects are off.
 fn press_t(key: i32) -> f32 {
-    if !atrium_common::motion::enabled() {
+    if !wuyou_common::motion::enabled() {
         return 0.0;
     }
     let (k, t0) = PRESS.get();
@@ -197,7 +197,7 @@ pub fn font(px: i32, weight: i32, face: &str) -> isize {
 pub fn dark_title(h: HWND) {
     unsafe {
         let set = |attr: u32, v: i32| { DwmSetWindowAttribute(h, attr, &v as *const _ as _, 4); };
-        set(20, !atrium_common::style::light() as i32); // immersive dark mode, except on the light style
+        set(20, !wuyou_common::style::light() as i32); // immersive dark mode, except on the light style
         set(33, 2); // round corners, square in the terminal and tiling styles
         set(35, pal().bg as i32); // caption
         set(36, pal().text as i32); // caption text
@@ -210,7 +210,7 @@ pub fn dark_mode() {
     unsafe {
         let m = LoadLibraryW(w("uxtheme.dll").as_ptr());
         if m.is_null() { return; }
-        if let Some(f) = GetProcAddress(m, 135usize as *const u8) { std::mem::transmute::<_, extern "system" fn(i32) -> i32>(f)(if atrium_common::style::light() { 3 } else { 2 }); } // SetPreferredAppMode: ForceLight on the light style, else ForceDark (#547)
+        if let Some(f) = GetProcAddress(m, 135usize as *const u8) { std::mem::transmute::<_, extern "system" fn(i32) -> i32>(f)(if wuyou_common::style::light() { 3 } else { 2 }); } // SetPreferredAppMode: ForceLight on the light style, else ForceDark (#547)
         if let Some(f) = GetProcAddress(m, 136usize as *const u8) { std::mem::transmute::<_, extern "system" fn()>(f)(); } // FlushMenuThemes
     }
 }
@@ -320,7 +320,7 @@ unsafe extern "system" fn hdr_sub(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: 
 
 fn style_list_with_font(list: HWND, body: isize) {
     unsafe {
-        let light = atrium_common::style::light(); // the dark scrollbar theme on a light list was #547
+        let light = wuyou_common::style::light(); // the dark scrollbar theme on a light list was #547
         SetWindowTheme(list, w(if light { "Explorer" } else { "DarkMode_Explorer" }).as_ptr(), ptr::null());
         let hdr = SendMessageW(list, LVM_GETHEADER, 0, 0) as HWND;
         SetWindowTheme(hdr, w(if light { "ItemsView" } else { "DarkMode_ItemsView" }).as_ptr(), ptr::null());
@@ -643,7 +643,7 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             clear_below_rows(list, dc, cr, n);
             if n == 0 {
                 // an empty folder says so instead of showing a blank list
-                let (f_big, f_txt) = (font(40, 400, atrium_common::style::icon_face()) as HFONT, font(14, 400, ui_face()) as HFONT);
+                let (f_big, f_txt) = (font(40, 400, wuyou_common::style::icon_face()) as HFONT, font(14, 400, ui_face()) as HFONT);
                 SetBkMode(dc, TRANSPARENT as i32);
                 let mid = cr.bottom / 3;
                 let of = SelectObject(dc, f_big);
@@ -866,7 +866,7 @@ unsafe fn draw_group_heading(dc: HDC, area: RECT, title: &str, folded: bool, hot
     if hot { fill(dc, area, mix(bg, pal().text, 0.055), 0); }
     SetBkMode(dc, TRANSPARENT as i32);
     let x0 = area.left + sc(14);
-    let glyph = font(11, 400, atrium_common::style::icon_face()) as HFONT;
+    let glyph = font(11, 400, wuyou_common::style::icon_face()) as HFONT;
     let ofg = SelectObject(dc, glyph);
     text(dc, if folded { "\u{E76C}" } else { "\u{E70D}" }, rc(x0, area.top + sc(7).min((area.bottom - area.top - sc(23)).max(0)), x0 + sc(18), area.bottom), pal().dim, DT_LEFT);
     SelectObject(dc, ofg);
@@ -1730,7 +1730,7 @@ unsafe fn other_explorer_at(sp: POINT, own: HWND) -> HWND {
     if root.is_null() || root == own { return ptr::null_mut(); }
     let mut cls = [0u16; 32];
     let n = GetClassNameW(root, cls.as_mut_ptr(), cls.len() as i32).max(0) as usize;
-    if String::from_utf16_lossy(&cls[..n.min(cls.len())]) == "AtriumFiles" { root } else { ptr::null_mut() }
+    if String::from_utf16_lossy(&cls[..n.min(cls.len())]) == "WuYouFiles" { root } else { ptr::null_mut() }
 }
 
 /// Tells another explorer window that a dragged tab is over it at screen point `sp`; Some(slot) = it accepted the drop.
@@ -1903,7 +1903,7 @@ pub(crate) unsafe fn glow(dc: HDC, key: i32, r: RECT, base: u32, to: u32, rad: i
 }
 
 /// The tab in front: the colour of the files below it, or a step lighter where that would look sunken.
-fn tab_front() -> u32 { if atrium_common::style::light() { listbg() } else { pal().active } }
+fn tab_front() -> u32 { if wuyou_common::style::light() { listbg() } else { pal().active } }
 
 unsafe fn paint_chrome(hwnd: HWND) {
     let mut ps: PAINTSTRUCT = std::mem::zeroed();
@@ -1922,7 +1922,7 @@ unsafe fn paint_chrome(hwnd: HWND) {
     SetBkMode(dc, TRANSPARENT as i32);
     let l = layout(cr.right, labels.len());
     let hot = HOT.get();
-    let (f_txt, f_glyph, f_small, f_chip) = (font(13, 400, ui_face()) as HFONT, font(16, 400, atrium_common::style::icon_face()) as HFONT, font(12, 400, atrium_common::style::icon_face()) as HFONT, font(12, 400, ui_face()) as HFONT);
+    let (f_txt, f_glyph, f_small, f_chip) = (font(13, 400, ui_face()) as HFONT, font(16, 400, wuyou_common::style::icon_face()) as HFONT, font(12, 400, wuyou_common::style::icon_face()) as HFONT, font(12, 400, ui_face()) as HFONT);
     let of = SelectObject(dc, f_txt);
 
     // tabs
@@ -2742,7 +2742,7 @@ fn wsl_distros() -> Vec<String> {
             let (mut name, mut n) = ([0u16; 64], 64u32);
             if RegEnumKeyExW(k, i, name.as_mut_ptr(), &mut n, ptr::null(), ptr::null_mut(), ptr::null_mut(), ptr::null_mut()) != 0 { break; }
             let key = format!(r"HKCU\{LXSS}\{}", String::from_utf16_lossy(&name[..n as usize]));
-            out.extend(atrium_common::reg::get_text(&key, "DistributionName").filter(|d| !d.starts_with("docker-desktop")));
+            out.extend(wuyou_common::reg::get_text(&key, "DistributionName").filter(|d| !d.starts_with("docker-desktop")));
         }
         RegCloseKey(k);
     }
@@ -3033,7 +3033,7 @@ unsafe fn paint_nav(hwnd: HWND) {
     FillRect(dc, &cr, bg);
     DeleteObject(bg);
     SetBkMode(dc, TRANSPARENT as i32);
-    let (f_txt, f_head, f_glyph, f_small) = (font(13, 400, ui_face()) as HFONT, font(11, 600, ui_face()) as HFONT, font(16, 400, atrium_common::style::icon_face()) as HFONT, font(11, 400, ui_face()) as HFONT);
+    let (f_txt, f_head, f_glyph, f_small) = (font(13, 400, ui_face()) as HFONT, font(11, 600, ui_face()) as HFONT, font(16, 400, wuyou_common::style::icon_face()) as HFONT, font(11, 400, ui_face()) as HFONT);
     let of = SelectObject(dc, f_txt);
     // where we are = the deepest item that contains the current folder
     let cur = ST.with(|c| c.try_borrow().ok().map(|s| s.dir.to_string_lossy().to_lowercase())).unwrap_or_default();
@@ -3080,7 +3080,7 @@ unsafe fn paint_nav(hwnd: HWND) {
                 let bar = rc(r.left + sc(40), y + sc(27), r.right - sc(14), y + sc(30));
                 fill(dc, bar, mix(pal().bg, pal().text, 0.12), sc(4));
                 let fw = ((bar.right - bar.left) as f32 * used) as i32;
-                fill(dc, rc(bar.left, bar.top, bar.left + fw.max(sc(4)), bar.bottom), if used > 0.9 { atrium_common::style::BAD } else { pal().accent }, sc(4));
+                fill(dc, rc(bar.left, bar.top, bar.left + fw.max(sc(4)), bar.bottom), if used > 0.9 { wuyou_common::style::BAD } else { pal().accent }, sc(4));
                 SelectObject(dc, f_small);
                 let gb = |b: u64| b as f64 / 1_073_741_824.0;
                 text(dc, &tf!("Свободно {} ГБ из {} ГБ", "{} GB free of {} GB", ja: "空き {} GB / {} GB", pt: "{} GB livres de {} GB", zh: "可用 {} GB，共 {} GB", es: "{} GB libres de {} GB", de: "{} GB frei von {} GB", fr: "{} Go libres sur {} Go", tr: "{} GB boş / {} GB", tw: "可用 {} GB，共 {} GB", uk: "Вільно {} ГБ із {} ГБ", format!("{:.0}", gb(free)), format!("{:.0}", gb(total))), rc(bar.left, bar.bottom + sc(1), r.right - sc(8), y + hgt - sc(2)), pal().dim, DT_LEFT);
@@ -3197,12 +3197,12 @@ pub unsafe extern "system" fn nav_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) 
                 InvalidateRect(h, ptr::null(), 0);
             }
         }
-        atrium_common::touch::WM_GESTURENOTIFY => {
-            atrium_common::touch::allow_vertical_pan(h);
+        wuyou_common::touch::WM_GESTURENOTIFY => {
+            wuyou_common::touch::allow_vertical_pan(h);
             return DefWindowProcW(h, m, wp, lp);
         }
-        atrium_common::touch::WM_GESTURE => {
-            if let Some(dy) = atrium_common::touch::vertical_pan(h, lp) {
+        wuyou_common::touch::WM_GESTURE => {
+            if let Some(dy) = wuyou_common::touch::vertical_pan(h, lp) {
                 if dy != 0 { nav_scroll(h, dy); }
                 return 0;
             }

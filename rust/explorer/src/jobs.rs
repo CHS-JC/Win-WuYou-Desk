@@ -10,7 +10,7 @@ use std::{
     },
     time::Instant,
 };
-use atrium_common::{t, tf};
+use wuyou_common::{t, tf};
 use super::{in_use::{self, Choice, Conflicts}, undo::UndoAction};
 
 pub struct Progress {
@@ -423,7 +423,7 @@ pub fn clashes(from: &[PathBuf], to: &Path) -> bool {
 
 /// The destination accepts new files without elevation (otherwise the shell copy asks for it).
 pub fn writable(dir: &Path) -> bool {
-    let t = dir.join(format!(".atrium-{}.tmp", std::process::id()));
+    let t = dir.join(format!(".wuyou-{}.tmp", std::process::id()));
     let ok = fs::File::create(&t).is_ok();
     let _ = fs::remove_file(&t);
     ok

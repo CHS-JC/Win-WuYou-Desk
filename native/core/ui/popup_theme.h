@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 // Ink and washes over the popup glass, which is the bar's clear material:
 // dark ink where the glass shows something bright, light ink elsewhere (the
@@ -83,4 +83,4 @@ private:
     std::thread thread_;
 };
 
-} // namespace atrium
+} // namespace wuyou

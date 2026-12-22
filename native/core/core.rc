@@ -1,7 +1,7 @@
 #include <winres.h>
 #include "resource.h"
 
-IDI_ATRIUM ICON "../../assets/atrium.ico"
+IDI_WUYOU ICON "../../assets/wuyou.ico"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 3,2,0,0
@@ -16,9 +16,9 @@ BEGIN
             VALUE "CompanyName", "WuYou contributors"
             VALUE "FileDescription", "WuYou"
             VALUE "FileVersion", "3.2.0"
-            VALUE "InternalName", "Atrium"
+            VALUE "InternalName", "WuYou"
             VALUE "LegalCopyright", "MIT License"
-            VALUE "OriginalFilename", "Atrium.exe"
+            VALUE "OriginalFilename", "WuYou.exe"
             VALUE "ProductName", "WuYou"
             VALUE "ProductVersion", "3.2.0"
         END

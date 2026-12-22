@@ -13,7 +13,7 @@
 #include <cmath>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -505,4 +505,4 @@ void TrayPanel::HandleDeactivate(HWND activating)
     Close();
 }
 
-} // namespace atrium
+} // namespace wuyou

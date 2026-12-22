@@ -8,7 +8,7 @@
 #include <map>
 #include <numbers>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -873,4 +873,4 @@ void PaintWidget(Canvas& c, WidgetKind kind, WidgetSize size, WidgetMaterial mat
     }
 }
 
-} // namespace atrium
+} // namespace wuyou

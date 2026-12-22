@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <mutex>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -145,4 +145,4 @@ void DrawUiText(ID2D1RenderTarget* rt, IDWriteFactory* dw, const std::wstring& s
         rt->PopAxisAlignedClip();
 }
 
-} // namespace atrium
+} // namespace wuyou

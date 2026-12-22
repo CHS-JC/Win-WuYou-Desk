@@ -30,7 +30,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 // Pure glass-readiness state predicates (tested in panel_fixes).
 inline bool AcceptGlassReadyMessage(bool glassReady, bool visible, bool hiding, unsigned msgShown, unsigned activeShown)
@@ -347,4 +347,4 @@ private:
     std::map<std::wstring, winrt::com_ptr<ID2D1Bitmap>> bitmaps_;
 };
 
-} // namespace atrium
+} // namespace wuyou

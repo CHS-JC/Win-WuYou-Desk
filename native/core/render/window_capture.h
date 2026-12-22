@@ -13,7 +13,7 @@ namespace ABI::Windows::Graphics::Capture { // NOLINT(readability-identifier-nam
 struct IDirect3D11CaptureFrame;
 }
 
-namespace atrium {
+namespace wuyou {
 
 struct CapturedWindowFrame {
     int width = 0;
@@ -48,4 +48,4 @@ private:
     DXGI_FORMAT stagingFormat_ = DXGI_FORMAT_UNKNOWN;
 };
 
-} // namespace atrium
+} // namespace wuyou

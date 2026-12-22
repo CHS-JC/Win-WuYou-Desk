@@ -11,7 +11,7 @@
 #include <cmath>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 // One finger on the pad: the pad's id for it and where it is, mm from the pad's top left (y down).
 struct PadContact {
@@ -207,4 +207,4 @@ struct PadTravel {
     static float Step(const PadGesture& g) { return std::clamp(g.padW * 0.12f, 10.f, 18.f); }
 };
 
-} // namespace atrium
+} // namespace wuyou

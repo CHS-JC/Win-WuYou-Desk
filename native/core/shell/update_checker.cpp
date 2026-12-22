@@ -22,7 +22,7 @@
 #include <vector>
 #include <cwctype>
 
-namespace atrium {
+namespace wuyou {
 namespace {
 namespace json = winrt::Windows::Data::Json;
 constexpr int64_t kIntervalSeconds = 6 * 60 * 60;
@@ -108,7 +108,7 @@ void StartWorker(const std::wstring& arguments)
     const std::wstring dir = ExeDirectory();
     if (dir.empty())
         return;
-    std::wstring exe = dir + L"\\Settings\\Atrium.Settings.exe";
+    std::wstring exe = dir + L"\\Settings\\WuYou.Settings.exe";
     if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES)
         return; // native-only development build
     std::wstring command = L"\"" + exe + L"\" " + arguments;
@@ -164,7 +164,7 @@ bool CheckLatestRelease(HANDLE stop, const Version& current, bool autoCheck, con
 {
     try {
         winrt::Windows::Web::Http::HttpClient http;
-        http.DefaultRequestHeaders().UserAgent().TryParseAdd(L"Atrium-Desktop/1.0");
+        http.DefaultRequestHeaders().UserAgent().TryParseAdd(L"WuYou-Desktop/1.0");
         http.DefaultRequestHeaders().Accept().TryParseAdd(L"application/vnd.github+json");
         auto request = http.GetStringAsync(winrt::Windows::Foundation::Uri(kLatest));
         const auto start = GetTickCount64();
@@ -333,7 +333,7 @@ void UpdateChecker::NotifyPrepared(const std::function<bool(std::optional<Notice
         const bool silent = ReadTextFile(cache_ + L"\\ready-notified.txt") == tag;
         pendingNotifiedTag_ = silent ? std::wstring{} : tag;
         Notice notice;
-        notice.source = L"atrium-update";
+        notice.source = L"wuyou-update";
         notice.externalId = 1; // one current update card, independent of ordinary notices
         notice.app = L"WuYou";
         notice.title = Tr(L"Update ready");
@@ -353,4 +353,4 @@ void UpdateChecker::AcknowledgePreparedUpdate()
     if (!WriteTextFile(cache_ + L"\\ready-notified.txt", tag))
         Log(L"update: could not save the banner acknowledgement");
 }
-} // namespace atrium
+} // namespace wuyou

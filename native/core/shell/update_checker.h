@@ -10,7 +10,7 @@
 #include <thread>
 #include <string>
 
-namespace atrium {
+namespace wuyou {
 
 class UpdateChecker {
 public:
@@ -43,4 +43,4 @@ private:
     std::thread worker_;
 };
 
-} // namespace atrium
+} // namespace wuyou

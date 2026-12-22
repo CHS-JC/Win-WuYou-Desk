@@ -9,7 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Atrium.Settings;
+using WuYou.Settings;
 
 static void Require(bool condition, string message)
 {
@@ -178,7 +178,7 @@ Require(!new BarSettings().MagnifyNear && !BarSettings.FromJson([], new()).Magni
 Require(!new BarSettings().ShowDesktop && BarSettings.FromJson(JsonNode.Parse("""{"showDesktop":true}""")!.AsObject(), new()).ShowDesktop &&
     !new BarSettings().SameAs(BarSettings.FromJson(JsonNode.Parse("""{"showDesktop":true}""")!.AsObject(), new())),
     "The Show Desktop slot is off by default and turning it on is saved.");
-Require(new BarSettings().TrayHost && BarSettings.FromJson([], new()).TrayHost, "Atrium hosts the tray icons unless turned off.");
+Require(new BarSettings().TrayHost && BarSettings.FromJson([], new()).TrayHost, "WuYou hosts the tray icons unless turned off.");
 {
     const string ManualLocJson = """
         {"widgetLocationMode":"manual","widgetLocationCountry":"Japan","widgetLocationRegion":"Tokyo","widgetLocationCity":"Tokyo",
@@ -625,7 +625,7 @@ for (int i = 0; i < cases.Count; i++)
     if (label == "v2:no-migration") Require(!cs["notifyListener"]!.GetValue<bool>(), "v2 must apply notifyListener=false.");
 }
 
-string xamlCs = File.ReadAllText(Path.Combine(repoRoot!, "settings", "Atrium.Settings", "MainWindow.xaml.cs"));
+string xamlCs = File.ReadAllText(Path.Combine(repoRoot!, "settings", "WuYou.Settings", "MainWindow.xaml.cs"));
 var sliderMatches = SliderRegex().Matches(xamlCs);
 var schemaSliders = schemaKeys.Where(kv => kv.Value!["sliderProp"] != null)
     .ToDictionary(kv => kv.Value!["sliderProp"]!.GetValue<string>(), kv => (kv.Key, Spec: kv.Value!.AsObject()));
@@ -695,14 +695,14 @@ Require(ReleaseInfo.FromJson(ReleaseJson("v2.7.0+build")).Version == new Version
 ExpectThrows<JsonException>(() => ReleaseInfo.FromJson(ReleaseJson("bad")), "Invalid version must throw JsonException.");
 ExpectThrows<KeyNotFoundException>(() => ReleaseInfo.FromJson(JsonDocument.Parse("{}").RootElement), "Missing tag_name must throw.");
 
-string temp = Path.Combine(Path.GetTempPath(), "atrium-checks-" + Guid.NewGuid().ToString("N"));
+string temp = Path.Combine(Path.GetTempPath(), "wuyou-checks-" + Guid.NewGuid().ToString("N"));
 try
 {
     Directory.CreateDirectory(temp);
     string goodZip = Path.Combine(temp, "good.zip");
     using (var z = ZipFile.Open(goodZip, ZipArchiveMode.Create))
     {
-        var e = z.CreateEntry("Atrium/ok.txt");
+        var e = z.CreateEntry("WuYou/ok.txt");
         using var w = new StreamWriter(e.Open());
         w.Write("ok");
     }
@@ -711,25 +711,25 @@ try
     ExpectThrows<IOException>(() => ReleaseValidation.VerifyZipDigest(goodZip, "sha256:0000"), "Digest mismatch must throw.");
     string extractDir = Path.Combine(temp, "out");
     ReleaseValidation.ExtractZipSafely(goodZip, extractDir);
-    Require(File.ReadAllText(Path.Combine(extractDir, "Atrium", "ok.txt")) == "ok", "ExtractZipSafely must extract valid zip.");
+    Require(File.ReadAllText(Path.Combine(extractDir, "WuYou", "ok.txt")) == "ok", "ExtractZipSafely must extract valid zip.");
     string slipZip = Path.Combine(temp, "slip.zip");
     using (var z = ZipFile.Open(slipZip, ZipArchiveMode.Create))
         z.CreateEntry("../escape.txt");
     ExpectThrows<InvalidDataException>(() => ReleaseValidation.ExtractZipSafely(slipZip, extractDir), "ZipSlip must be rejected.");
 
     string pkg = Path.Combine(temp, "pkg");
-    string coreExe = Path.Combine(pkg, "Atrium.exe");
-    string settingsExe = Path.Combine(pkg, "Settings", "Atrium.Settings.exe");
-    string settingsDll = Path.Combine(pkg, "Settings", "Atrium.Settings.dll");
+    string coreExe = Path.Combine(pkg, "WuYou.exe");
+    string settingsExe = Path.Combine(pkg, "Settings", "WuYou.Settings.exe");
+    string settingsDll = Path.Combine(pkg, "Settings", "WuYou.Settings.dll");
     Directory.CreateDirectory(Path.GetDirectoryName(settingsExe)!);
     File.WriteAllText(coreExe, ""); File.WriteAllText(settingsExe, ""); File.WriteAllText(settingsDll, "");
     Version v27 = new(2, 7, 0, 0), v26 = new(2, 6, 0, 0);
     ReleaseValidation.ValidatePackage(pkg, v27, _ => v27);
     ExpectThrows<IOException>(() => ReleaseValidation.ValidatePackage(pkg, v27, _ => v26), "Version mismatch must throw.");
     File.Delete(settingsDll);
-    ExpectThrows<IOException>(() => ReleaseValidation.ValidatePackage(pkg, v27, _ => v27), "Missing Atrium.Settings.dll must throw.");
+    ExpectThrows<IOException>(() => ReleaseValidation.ValidatePackage(pkg, v27, _ => v27), "Missing WuYou.Settings.dll must throw.");
     File.Delete(coreExe);
-    ExpectThrows<IOException>(() => ReleaseValidation.ValidatePackage(pkg, v27, _ => v27), "Missing Atrium.exe must throw.");
+    ExpectThrows<IOException>(() => ReleaseValidation.ValidatePackage(pkg, v27, _ => v27), "Missing WuYou.exe must throw.");
 
     string cacheDir = Path.Combine(temp, "cache");
     string stateFile = Path.Combine(cacheDir, "ready.json");
@@ -767,7 +767,7 @@ try
         () => ReleaseValidation.TryRecoverPrepared<string>(() => throw new UnauthorizedAccessException("denied"), stateFile, workDir),
         "TryRecoverPrepared must not swallow UnauthorizedAccessException.");
 
-    string mutexName = @"Local\Atrium.Update.Test." + Guid.NewGuid().ToString("N");
+    string mutexName = @"Local\WuYou.Update.Test." + Guid.NewGuid().ToString("N");
     string resultFile = Path.Combine(cacheDir, "result.json");
     Require(ReleaseValidation.ReadFailureWithLock(resultFile, mutexName) == null,
         "ReadFailureWithLock must return null when result.json is absent.");
@@ -800,7 +800,7 @@ finally
 {
     string cppFacesH = File.ReadAllText(Path.Combine(repoRoot!, "native", "core", "ui", "widget_faces.h"));
     string cppFaces = File.ReadAllText(Path.Combine(repoRoot!, "native", "core", "ui", "widget_faces.cpp"));
-    string csFaces = File.ReadAllText(Path.Combine(repoRoot!, "settings", "Atrium.Settings", "WidgetFaces.cs"));
+    string csFaces = File.ReadAllText(Path.Combine(repoRoot!, "settings", "WuYou.Settings", "WidgetFaces.cs"));
     string cppWidgets = File.ReadAllText(Path.Combine(repoRoot!, "native", "core", "ui", "desktop_widgets.cpp")) + "\n" +
                         File.ReadAllText(Path.Combine(repoRoot!, "native", "core", "ui", "widget_storage.cpp"));
     var zhHans = JsonNode.Parse(File.ReadAllText(Path.Combine(repoRoot!, "locales", "zh-Hans.json")))!["strings"]!.AsObject();
@@ -837,7 +837,7 @@ finally
         "Both C++ and C# must normalize legacy city keys on load.");
 }
 {
-    string persistTemp = Path.Combine(Path.GetTempPath(), "atrium-persist-cs-" + Guid.NewGuid().ToString("N"));
+    string persistTemp = Path.Combine(Path.GetTempPath(), "wuyou-persist-cs-" + Guid.NewGuid().ToString("N"));
     try
     {
         Directory.CreateDirectory(persistTemp);
@@ -982,7 +982,7 @@ finally
         "Closed SettingsSession must ignore late async state/commit/conflict responses.");
 
     // 6. CoreClient: concurrent offline CommitAsync writes are serialized via _io (early slow write cannot overwrite later write)
-    string sessionTemp = Path.Combine(Path.GetTempPath(), "atrium-session-cs-" + Guid.NewGuid().ToString("N"));
+    string sessionTemp = Path.Combine(Path.GetTempPath(), "wuyou-session-cs-" + Guid.NewGuid().ToString("N"));
     try
     {
         Directory.CreateDirectory(sessionTemp);
@@ -991,7 +991,7 @@ finally
         var allowFirstToFinish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var writeOrder = new List<double>();
         using var offlineClient = new CoreClient(
-            pipeName: "Atrium.Test.Missing." + Guid.NewGuid().ToString("N"),
+            pipeName: "WuYou.Test.Missing." + Guid.NewGuid().ToString("N"),
             settingsPath: offlinePath,
             writeFileOverride: s =>
             {
@@ -1026,7 +1026,7 @@ finally
             "Disposed CoreClient must skip offline disk/pin reads and return default state.");
 
         // 7. CoreClient + SettingsSession over a real NamedPipeServerStream: conflict -> 3-way merge -> retry commit succeeds
-        string pipeName = "Atrium.Test.Session." + Guid.NewGuid().ToString("N");
+        string pipeName = "WuYou.Test.Session." + Guid.NewGuid().ToString("N");
         var pipeSession = new SettingsSession();
         var serverTask = Task.Run(async () =>
         {
@@ -1549,9 +1549,9 @@ finally
             "ReadPreparedRecovering must reject and clean cache-escaping ready.json.");
 
         Directory.CreateDirectory(Path.Combine(stagedPkg, "Settings"));
-        File.WriteAllText(Path.Combine(stagedPkg, "Atrium.exe"), "");
-        File.WriteAllText(Path.Combine(stagedPkg, "Settings", "Atrium.Settings.exe"), "");
-        File.WriteAllText(Path.Combine(stagedPkg, "Settings", "Atrium.Settings.dll"), "");
+        File.WriteAllText(Path.Combine(stagedPkg, "WuYou.exe"), "");
+        File.WriteAllText(Path.Combine(stagedPkg, "Settings", "WuYou.Settings.exe"), "");
+        File.WriteAllText(Path.Combine(stagedPkg, "Settings", "WuYou.Settings.dll"), "");
         ReleaseValidation.SaveJsonAtomic(updState, new ReleaseInstaller.Prepared("v2.8.0", "2.8.0.0", stagedPkg));
         var validPrepared = ReleaseInstaller.ReadPreparedRecovering(curVer, updCache, updState, updWork, null, _ => nextVer);
         Require(validPrepared != null && validPrepared.Version == "2.8.0.0" && File.Exists(updState),
@@ -1564,31 +1564,31 @@ finally
 
     // 9. CoreClient.CoreStartInfo: propagate --development and normalized --data-dir only in dev mode
     {
-        string exe = @"C:\Apps\Atrium\Atrium.exe";
-        var prod = CoreClient.CoreStartInfo(exe, ["Atrium.Settings.exe", "--development", "--data-dir", @"C:\tmp\iso"], development: false);
+        string exe = @"C:\Apps\WuYou\WuYou.exe";
+        var prod = CoreClient.CoreStartInfo(exe, ["WuYou.Settings.exe", "--development", "--data-dir", @"C:\tmp\iso"], development: false);
         Require(prod.FileName == exe && prod.UseShellExecute && prod.ArgumentList.Count == 0,
             "Production mode CoreStartInfo must use shell execute and ignore --data-dir.");
 
-        var devDefault = CoreClient.CoreStartInfo(exe, ["Atrium.Settings.exe", "--development"], development: true);
+        var devDefault = CoreClient.CoreStartInfo(exe, ["WuYou.Settings.exe", "--development"], development: true);
         Require(devDefault.FileName == exe && devDefault.UseShellExecute && devDefault.ArgumentList.Count == 0,
             "Dev mode CoreStartInfo without --data-dir must fall back to default UseShellExecute=true launch.");
 
-        var devExitCase = CoreClient.CoreStartInfo(exe, ["Atrium.Settings.exe", "--development", "--data-dir", @"D:\tmp\--exit-case"], development: true);
+        var devExitCase = CoreClient.CoreStartInfo(exe, ["WuYou.Settings.exe", "--development", "--data-dir", @"D:\tmp\--exit-case"], development: true);
         Require(devExitCase.FileName == exe && !devExitCase.UseShellExecute &&
                 devExitCase.ArgumentList.SequenceEqual(["--development", "--data-dir", @"D:\tmp\--exit-case"]),
             "Dev mode CoreStartInfo must forward --development and --data-dir via ArgumentList.");
 
-        var devSpaces = CoreClient.CoreStartInfo(exe, ["Atrium.Settings.exe", "--data-dir", @"D:\tmp\my data\iso\"], development: true);
+        var devSpaces = CoreClient.CoreStartInfo(exe, ["WuYou.Settings.exe", "--data-dir", @"D:\tmp\my data\iso\"], development: true);
         Require(!devSpaces.UseShellExecute &&
                 devSpaces.ArgumentList.SequenceEqual(["--development", "--data-dir", @"D:\tmp\my data\iso"]),
             "Dev mode CoreStartInfo must normalize trailing separator and preserve spaces in ArgumentList.");
 
-        var devRoot = CoreClient.CoreStartInfo(exe, ["Atrium.Settings.exe", "--data-dir", @"D:\"], development: true);
+        var devRoot = CoreClient.CoreStartInfo(exe, ["WuYou.Settings.exe", "--data-dir", @"D:\"], development: true);
         Require(!devRoot.UseShellExecute &&
                 devRoot.ArgumentList.SequenceEqual(["--development", "--data-dir", @"D:\"]),
             "Dev mode CoreStartInfo must preserve root drive trailing backslash in ArgumentList.");
 
-        var adminStart = CoreClient.CoreStartInfo(exe, ["Atrium.Settings.exe"], development: false, runAsAdmin: true, replace: true);
+        var adminStart = CoreClient.CoreStartInfo(exe, ["WuYou.Settings.exe"], development: false, runAsAdmin: true, replace: true);
         Require(adminStart.UseShellExecute && adminStart.Verb == "runas" && adminStart.Arguments.Contains("--replace"),
             "Elevated CoreStartInfo must set UseShellExecute, Verb=runas, and --replace in Arguments.");
     }
@@ -1733,7 +1733,7 @@ finally
                 LpSecurityDescriptor = sd,
                 BInheritHandle = false,
             };
-            string pipeName = "Atrium.Test.TightenedSddl." + Guid.NewGuid().ToString("N");
+            string pipeName = "WuYou.Test.TightenedSddl." + Guid.NewGuid().ToString("N");
             string fullPipePath = $@"\\.\pipe\{pipeName}";
             const uint PipeAccessDuplex = 0x00000003u;
             const uint FileFlagOverlapped = 0x40000000u;
@@ -1832,7 +1832,7 @@ finally
             }
 
             // Verify ReleaseInstaller.TryNotifyReadyViaPipe sends notify-update-ready to matching server and rejects mismatch before write.
-            string notifyPipeName = "Atrium.Test.NotifyReady." + Guid.NewGuid().ToString("N");
+            string notifyPipeName = "WuYou.Test.NotifyReady." + Guid.NewGuid().ToString("N");
             string notifyPipePath = $@"\\.\pipe\{notifyPipeName}";
             IntPtr notifyPipe = CreateNamedPipeW(
                 notifyPipePath,
@@ -1889,7 +1889,7 @@ finally
                     }
                     finally { DisconnectNamedPipe(notifyPipe); }
                 });
-                bool rejected = !ReleaseInstaller.TryNotifyReadyViaPipe(notifyPipeName, @"C:\invalid\WrongAtrium.exe", 3000);
+                bool rejected = !ReleaseInstaller.TryNotifyReadyViaPipe(notifyPipeName, @"C:\invalid\WrongWuYou.exe", 3000);
                 await rejectTask.WaitAsync(TimeSpan.FromSeconds(5));
                 Require(rejected && !sawAnyBytesOnReject,
                     "ReleaseInstaller.TryNotifyReadyViaPipe must reject mismatched server executable before writing any bytes.");

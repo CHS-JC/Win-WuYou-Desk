@@ -340,7 +340,7 @@ mod tests {
     /// A real folder on the real drive: new, renamed, moved and deleted things are found by looking.
     #[test]
     fn settling_follows_the_drive() {
-        let base = fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("atrium-ix-{}", std::process::id()));
+        let base = fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("wuyou-ix-{}", std::process::id()));
         let base = PathBuf::from(base.to_string_lossy().trim_start_matches(r"\\?\"));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("eins")).unwrap();

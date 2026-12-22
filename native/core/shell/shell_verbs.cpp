@@ -14,7 +14,7 @@
 
 #include <winrt/base.h>
 
-namespace atrium {
+namespace wuyou {
 
 bool ShowShellProperties(HWND owner, const std::wstring& path)
 {
@@ -102,4 +102,4 @@ std::vector<ShellRecent> ShellDocumentList(const std::wstring& appId, int kind, 
     return out;
 }
 
-} // namespace atrium
+} // namespace wuyou

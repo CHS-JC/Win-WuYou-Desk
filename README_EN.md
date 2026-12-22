@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/atrium-256.png" alt="WuYou" width="96">
+  <img src="assets/wuyou-256.png" alt="WuYou" width="96">
 </p>
 
 <h1 align="center">Win-WuYou-Desk</h1>
@@ -17,7 +17,7 @@
   <img src="docs/images/readme/hero.jpg" alt="The desktop with WuYou" width="100%">
 </p>
 
-The program is called **WuYou**. Its program file and some folders are still named `Atrium`, after the project it grew out of.
+The program is called **WuYou**. Its program file and some folders are still named `WuYou`, after the project it grew out of.
 
 ## Install
 
@@ -31,7 +31,7 @@ There is nothing else to install; everything needed is in the ZIP file.
 
 1. Under [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases), download `WuYou-<version>-win-x64.zip`. While this repository is private, you have to be signed in to GitHub for that.
 2. Right-click the ZIP file › **Extract All…** Choose a folder the program can stay in, for example `C:\Users\<name>\Apps`. Do not start it from inside the ZIP file.
-3. Open the extracted folder `Atrium` and start **`Atrium.exe`**.
+3. Open the extracted folder `WuYou` and start **`WuYou.exe`**.
 
 The new taskbar appears at the bottom. On its first start it takes over the apps you pinned to the Windows taskbar. If Windows shows a warning, see [If Windows blocks the start](#if-windows-blocks-the-start).
 
@@ -80,9 +80,9 @@ cd C:\WuYou\Win-WuYou-Desk-main
 powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 ```
 
-At the end it says `dist ready`. The finished program is in `dist\Atrium`, the ZIP file in `dist`.
+At the end it says `dist ready`. The finished program is in `dist\WuYou`, the ZIP file in `dist`.
 
-**4. Start.** Extract the ZIP file from `dist` as in way A from step 2 on, and start `Atrium.exe`.
+**4. Start.** Extract the ZIP file from `dist` as in way A from step 2 on, and start `WuYou.exe`.
 
 ## The first five minutes
 
@@ -143,7 +143,7 @@ WuYou replaces no system files, does not reach into other programs and installs 
 | Entry in the Start menu and in the list of installed apps | when uninstalled |
 | Folders from other programs open in WuYou (only if you turn it on) | when turned off, on quitting or signing out |
 
-Settings and the file index are in `%LOCALAPPDATA%\Atrium`.
+Settings and the file index are in `%LOCALAPPDATA%\WuYou`.
 
 **Quit:** right-click an empty spot of the bar or WuYou's icon › **Quit WuYou**. Windows' own taskbar is then back.
 
@@ -153,14 +153,14 @@ WuYou looks for new versions under [Releases](https://github.com/CHS-JC/Win-WuYo
 
 1. Quit WuYou.
 2. Extract the new ZIP file to a new, empty folder.
-3. Start `Atrium.exe` there. Your settings are kept.
+3. Start `WuYou.exe` there. Your settings are kept.
 4. Delete the old folder.
 
 ## Uninstall
 
 Open **Windows Settings › Apps › Installed apps › WuYou › Uninstall** and confirm.
 
-This removes the program, the start with Windows, the entries in Windows and the file index. Your settings stay for a later installation. To remove them as well, delete the folder `%LOCALAPPDATA%\Atrium` afterwards.
+This removes the program, the start with Windows, the entries in Windows and the file index. Your settings stay for a later installation. To remove them as well, delete the folder `%LOCALAPPDATA%\WuYou` afterwards.
 
 ## Troubleshooting
 
@@ -175,11 +175,11 @@ WuYou is not digitally signed, so Windows does not know its files. Only start a 
 
 | Problem | What to do |
 | --- | --- |
-| Windows' taskbar is missing although WuYou no longer runs | Start `Atrium.exe` once more and quit it with **Quit WuYou**. If that does not help, restart "Windows Explorer" in Task Manager. |
+| Windows' taskbar is missing although WuYou no longer runs | Start `WuYou.exe` once more and quit it with **Quit WuYou**. If that does not help, restart "Windows Explorer" in Task Manager. |
 | WuYou is missing in remote control or screen recordings | Turn on Settings › System › Remote control compatibility |
 | `build.ps1` says `Rust is missing` or cannot find `cmake` | Close PowerShell, open it again and restart the build |
-| `build.ps1` says `dist/Atrium is in use` | WuYou is running from the `dist` folder. Quit it first, then build. |
-| Something else | [Open an issue](https://github.com/CHS-JC/Win-WuYou-Desk/issues) and describe what happened. The file `%LOCALAPPDATA%\Atrium\logs\core.log` helps. Look through it first in case it holds anything private. |
+| `build.ps1` says `dist/WuYou is in use` | WuYou is running from the `dist` folder. Quit it first, then build. |
+| Something else | [Open an issue](https://github.com/CHS-JC/Win-WuYou-Desk/issues) and describe what happened. The file `%LOCALAPPDATA%\WuYou\logs\core.log` helps. Look through it first in case it holds anything private. |
 
 ## Known limits
 

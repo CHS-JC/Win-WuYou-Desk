@@ -19,7 +19,7 @@
 #include <functional>
 #include <map>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -329,4 +329,4 @@ void SetAppMute(const std::wstring& key, bool mute)
     });
 }
 
-} // namespace atrium
+} // namespace wuyou

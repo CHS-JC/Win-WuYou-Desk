@@ -20,7 +20,7 @@
 
 namespace json = winrt::Windows::Data::Json;
 
-namespace atrium {
+namespace wuyou {
 
 namespace widget_detail {
 
@@ -483,4 +483,4 @@ void DesktopWidgets::PhotoWorker()
         CoUninitialize();
 }
 
-} // namespace atrium
+} // namespace wuyou

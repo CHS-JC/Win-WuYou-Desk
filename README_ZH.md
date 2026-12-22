@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/atrium-256.png" alt="WuYou" width="96">
+  <img src="assets/wuyou-256.png" alt="WuYou" width="96">
 </p>
 
 <h1 align="center">Win-WuYou-Desk</h1>
@@ -17,7 +17,7 @@
   <img src="docs/images/readme/hero.jpg" alt="使用 WuYou 的桌面" width="100%">
 </p>
 
-程序名叫 **WuYou**。程序文件和部分文件夹仍叫 `Atrium`，因为它源自同名项目。
+程序名叫 **WuYou**。程序文件和部分文件夹仍叫 `WuYou`，因为它源自同名项目。
 
 ## 安装
 
@@ -31,7 +31,7 @@
 
 1. 在 [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases) 下载 `WuYou-<版本>-win-x64.zip`。仓库是私有的时候，需要先登录 GitHub。
 2. 右键点击 ZIP 文件 › **全部解压缩…**，选一个以后不再移动的文件夹，例如 `C:\Users\<用户名>\Apps`。不要直接在 ZIP 里运行。
-3. 打开解压出来的 `Atrium` 文件夹，运行 **`Atrium.exe`**。
+3. 打开解压出来的 `WuYou` 文件夹，运行 **`WuYou.exe`**。
 
 屏幕底部会出现新的任务栏。第一次启动时，它会导入固定在 Windows 任务栏上的应用。如果 Windows 弹出警告，请看[Windows 阻止启动时](#windows-阻止启动时)。
 
@@ -80,9 +80,9 @@ cd C:\WuYou\Win-WuYou-Desk-main
 powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 ```
 
-最后会显示 `dist ready`。程序在 `dist\Atrium`，ZIP 文件在 `dist`。
+最后会显示 `dist ready`。程序在 `dist\WuYou`，ZIP 文件在 `dist`。
 
-**4. 启动。** 按方式 A 第 2 步起的说明解压 `dist` 里的 ZIP，然后运行 `Atrium.exe`。
+**4. 启动。** 按方式 A 第 2 步起的说明解压 `dist` 里的 ZIP，然后运行 `WuYou.exe`。
 
 ## 最初五分钟
 
@@ -143,7 +143,7 @@ WuYou 不替换系统文件，不侵入其他程序，也不安装服务。它�
 | 开始菜单和已安装应用列表中的条目 | 卸载时 |
 | 其他程序的文件夹也用 WuYou 打开（仅在你开启后） | 关闭该选项、退出 WuYou 或注销时 |
 
-设置和文件索引保存在 `%LOCALAPPDATA%\Atrium`。
+设置和文件索引保存在 `%LOCALAPPDATA%\WuYou`。
 
 **退出：** 右键点击任务栏空白处或 WuYou 图标 › **退出 WuYou**，Windows 任务栏随即恢复。
 
@@ -153,14 +153,14 @@ WuYou 会自动在 [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases)
 
 1. 退出 WuYou。
 2. 把新的 ZIP 解压到一个新的空文件夹。
-3. 运行其中的 `Atrium.exe`，原来的设置会保留。
+3. 运行其中的 `WuYou.exe`，原来的设置会保留。
 4. 删除旧文件夹。
 
 ## 卸载
 
 打开 **Windows 设置 › 应用 › 安装的应用 › WuYou › 卸载**，然后确认。
 
-程序、开机启动项、Windows 中的条目和文件索引都会被删除。个人设置会保留，供以后重新安装时使用。如果也想删除设置，请再删除文件夹 `%LOCALAPPDATA%\Atrium`。
+程序、开机启动项、Windows 中的条目和文件索引都会被删除。个人设置会保留，供以后重新安装时使用。如果也想删除设置，请再删除文件夹 `%LOCALAPPDATA%\WuYou`。
 
 ## 遇到问题
 
@@ -175,11 +175,11 @@ WuYou 没有数字签名，所以 Windows 不认识这些文件。请只运行�
 
 | 问题 | 解决办法 |
 | --- | --- |
-| WuYou 已经不在运行，但 Windows 任务栏没有出现 | 再运行一次 `Atrium.exe`，然后用 **退出 WuYou** 退出。还不行就在任务管理器里重启“Windows 资源管理器”。 |
+| WuYou 已经不在运行，但 Windows 任务栏没有出现 | 再运行一次 `WuYou.exe`，然后用 **退出 WuYou** 退出。还不行就在任务管理器里重启“Windows 资源管理器”。 |
 | 远程控制或录屏里看不到 WuYou | 打开 设置 › 系统 › 远程控制兼容 |
 | `build.ps1` 提示 `Rust is missing` 或找不到 `cmake` | 关闭 PowerShell，重新打开后再构建 |
-| `build.ps1` 提示 `dist/Atrium is in use` | WuYou 正从 `dist` 文件夹运行，请先退出再构建。 |
-| 其他问题 | [提交 Issue](https://github.com/CHS-JC/Win-WuYou-Desk/issues) 并描述经过。附上 `%LOCALAPPDATA%\Atrium\logs\core.log` 会很有帮助，上传前请先检查里面有没有隐私内容。 |
+| `build.ps1` 提示 `dist/WuYou is in use` | WuYou 正从 `dist` 文件夹运行，请先退出再构建。 |
+| 其他问题 | [提交 Issue](https://github.com/CHS-JC/Win-WuYou-Desk/issues) 并描述经过。附上 `%LOCALAPPDATA%\WuYou\logs\core.log` 会很有帮助，上传前请先检查里面有没有隐私内容。 |
 
 ## 已知限制
 

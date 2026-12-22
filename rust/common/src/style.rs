@@ -1,4 +1,4 @@
-//! How Atrium's file manager looks: two quiet palettes that follow Windows' app theme, one accent, Segoe's variable face.
+//! How WuYou's file manager looks: two quiet palettes that follow Windows' app theme, one accent, Segoe's variable face.
 use std::sync::{OnceLock, atomic::{AtomicU8, Ordering::Relaxed}};
 use crate::reg;
 

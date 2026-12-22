@@ -7,7 +7,7 @@
 #include <cwchar>
 #include <iterator>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -19,7 +19,7 @@ INPUT Key(DWORD vk, bool up)
     i.type = INPUT_KEYBOARD;
     i.ki.wVk = WORD(vk);
     i.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
-    i.ki.dwExtraInfo = kAtriumSyntheticKey;
+    i.ki.dwExtraInfo = kWuYouSyntheticKey;
     return i;
 }
 
@@ -38,7 +38,7 @@ bool KeepsSystemSwitcher(HWND foreground)
 {
     DWORD pid = 0;
     if (!foreground || !GetWindowThreadProcessId(foreground, &pid) || pid == GetCurrentProcessId())
-        return false; // Atrium's own (Launchpad fills the screen too)
+        return false; // WuYou's own (Launchpad fills the screen too)
     if (WindowHasHigherIntegrity(foreground))
         return true;
     // Full screen with no frame: a game (exclusive ones show nothing over them) or a video.
@@ -52,7 +52,7 @@ bool KeepsSystemSwitcher(HWND foreground)
 
 SwitchKey::SwitchKey(HWND notify, UINT msg) : notify_(notify), msg_(msg), keyToken_(KeyboardHook::Instance().Add(&SwitchKey::OnKey, this))
 {
-    Log(L"switcher: Alt+Tab is Atrium's");
+    Log(L"switcher: Alt+Tab is WuYou's");
 }
 
 SwitchKey::~SwitchKey() { KeyboardHook::Instance().Remove(keyToken_); }
@@ -60,7 +60,7 @@ SwitchKey::~SwitchKey() { KeyboardHook::Instance().Remove(keyToken_); }
 bool SwitchKey::OnKey(void* context, DWORD vk, DWORD, bool, bool down, bool injected, ULONG_PTR extraInfo)
 {
     auto* self = static_cast<SwitchKey*>(context);
-    if (!self || extraInfo == kAtriumSyntheticKey)
+    if (!self || extraInfo == kWuYouSyntheticKey)
         return false;
     SwitchKeyState& state = self->state_;
     const bool altAsync = !state.alt || IsAltKey(vk) || Down(VK_MENU); // asked only while it matters
@@ -78,4 +78,4 @@ bool SwitchKey::OnKey(void* context, DWORD vk, DWORD, bool, bool down, bool inje
     return action.swallow;
 }
 
-} // namespace atrium
+} // namespace wuyou

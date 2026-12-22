@@ -15,7 +15,7 @@
 #include <iterator>
 #include <mutex>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -552,4 +552,4 @@ CrashDumpResult WriteCrashDump(const wchar_t* logDir, const wchar_t* dumpName, D
     return result;
 }
 
-} // namespace atrium
+} // namespace wuyou

@@ -16,7 +16,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 inline constexpr size_t kIconCacheMaxBytes = 4 * 1024 * 1024; // beyond the icons in view, about to be and pinned
 inline constexpr size_t kIconCacheMaxCount = 512;
@@ -175,4 +175,4 @@ struct AppIconCache {
     }
 };
 
-} // namespace atrium
+} // namespace wuyou

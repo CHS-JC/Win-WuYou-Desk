@@ -7,7 +7,7 @@
 #include <numeric>
 #include <string_view>
 
-namespace atrium::tray {
+namespace wuyou::tray {
 std::wstring Title(const std::wstring& tip)
 {
     const auto a = tip.find_first_not_of(L" \t\r\n");
@@ -620,4 +620,4 @@ MergedTrayView MergeHostedIcons(const std::vector<HostedEntry>& hosted, const st
     }
     return view;
 }
-} // namespace atrium::tray
+} // namespace wuyou::tray

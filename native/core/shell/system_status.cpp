@@ -30,7 +30,7 @@
 #include <tuple>
 #include <unordered_map>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -399,7 +399,7 @@ void SystemStatusReader::Refresh() { SetEvent(wake_); }
 
 void SystemStatusReader::Run()
 {
-    SetThreadDescription(GetCurrentThread(), L"Atrium system status");
+    SetThreadDescription(GetCurrentThread(), L"WuYou system status");
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     if (FAILED(com) && com != RPC_E_CHANGED_MODE) {
         Log(L"status: CoInitializeEx failed (0x%08X)", unsigned(com));
@@ -621,7 +621,7 @@ std::optional<Notice> BuildPowerActionNotice(PowerAction action, PowerActionStat
     if (status == PowerActionStatus::Ok || action != PowerAction::Hibernate)
         return std::nullopt;
     Notice notice;
-    notice.source = L"atrium";
+    notice.source = L"wuyou";
     notice.app = L"WuYou";
     notice.unread = false;
     switch (status) {
@@ -757,4 +757,4 @@ bool RunPowerAction(PowerAction action, HWND notifyHost, UINT noticeMsg)
     return ok;
 }
 
-} // namespace atrium
+} // namespace wuyou

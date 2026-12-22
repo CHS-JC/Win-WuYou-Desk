@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-  Runs Atrium.exe on a real Windows desktop, drives it with real input, and records what the windows did.
+  Runs WuYou.exe on a real Windows desktop, drives it with real input, and records what the windows did.
 
 .DESCRIPTION
   For the CI runner (or a spare machine): it starts apps, moves the pointer, clicks and presses keys.
-  Every scenario writes screenshots, a window trace and Atrium's own core.log to -OutDir, and its checks
+  Every scenario writes screenshots, a window trace and WuYou's own core.log to -OutDir, and its checks
   to results.json. A failed check fails the script unless -ReportOnly is given.
 #>
 param(
-    [Parameter(Mandatory)][string]$AtriumDir,
+    [Parameter(Mandatory)][string]$WuYouDir,
     [Parameter(Mandatory)][string]$OutDir,
     [string[]]$Scenario = @('stage', 'stage-maximized', 'genie', 'files'),
     [switch]$ReportOnly,
@@ -23,7 +23,7 @@ Add-Type -Path (Join-Path $here 'Native.cs') -ReferencedAssemblies System.Drawin
 [Lab.Native]::MakeDpiAware()
 [void][Lab.Native]::SetResolution(1600, 900)
 
-$data = Join-Path $env:LOCALAPPDATA 'Atrium'
+$data = Join-Path $env:LOCALAPPDATA 'WuYou'
 $results = [System.Collections.Generic.List[object]]::new()
 $script:shot = 0
 
@@ -69,23 +69,23 @@ function Open-App([string]$name, [int]$x, [int]$y, [int]$w, [int]$h, [string]$st
     Start-Sleep -Milliseconds 1400
     return $hwnd
 }
-function Close-Apps { Get-Process -Name 'Lab*', notepad, AtriumFiles -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 400 }
+function Close-Apps { Get-Process -Name 'Lab*', notepad, WuYouFiles -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 400 }
 
-function Start-Atrium([hashtable]$settings) {
+function Start-WuYou([hashtable]$settings) {
     if (Test-Path $data) { Remove-Item $data -Recurse -Force }
     New-Item -ItemType Directory -Force $data | Out-Null
     $base = @{ version = 3; startOnLogin = $false; autoUpdate = $false; widgets = $false; language = 'en'; pins = @();
         notifyListener = $false; notifyWeChat = $false; notifyFeishu = $false; autoHide = 'never'; trayHost = $false }
     foreach ($k in $settings.Keys) { $base[$k] = $settings[$k] }
     [IO.File]::WriteAllText((Join-Path $data 'settings.json'), ($base | ConvertTo-Json -Depth 5))
-    $script:atrium = Start-Process (Join-Path $AtriumDir 'Atrium.exe') -ArgumentList '--debug-capturable' -PassThru
+    $script:wuyou = Start-Process (Join-Path $WuYouDir 'WuYou.exe') -ArgumentList '--debug-capturable' -PassThru
     if (-not (Until { (CoreLog) -match 'genie:|stage: |bar: ' } 15000)) { Note 'no log yet' }
     Start-Sleep -Seconds 3
 }
-function Stop-Atrium {
-    if ($script:atrium -and -not $script:atrium.HasExited) {
-        Start-Process (Join-Path $AtriumDir 'Atrium.exe') -ArgumentList '--exit' -Wait
-        if (-not $script:atrium.WaitForExit(8000)) { Check 'Atrium quits when asked' $false; $script:atrium.Kill() }
+function Stop-WuYou {
+    if ($script:wuyou -and -not $script:wuyou.HasExited) {
+        Start-Process (Join-Path $WuYouDir 'WuYou.exe') -ArgumentList '--exit' -Wait
+        if (-not $script:wuyou.WaitForExit(8000)) { Check 'WuYou quits when asked' $false; $script:wuyou.Kill() }
     }
     if (Test-Path (Join-Path $data 'logs')) { Copy-Item (Join-Path $data 'logs\*') $script:dir -Force }
     if (Test-Path (Join-Path $data 'settings.json')) { Copy-Item (Join-Path $data 'settings.json') $script:dir -Force }
@@ -103,7 +103,7 @@ foreach ($name in $Scenario) {
     Note "==== $name"
     try { . (Join-Path $here "scenario-$name.ps1") } catch { Check 'scenario ran to its end' $false "$_ $($_.ScriptStackTrace)" } finally {
         try { Shot 'end' } catch { Note "no last screenshot: $_" }
-        Stop-Atrium
+        Stop-WuYou
         Close-Apps
     }
 }

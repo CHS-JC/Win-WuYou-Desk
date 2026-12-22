@@ -1,5 +1,5 @@
-// The menu bar at the top of the main display, after macOS's: Atrium at the left, where macOS has its
-// Apple menu (a click opens Atrium's settings), and on the right the entries chosen in menuBarItems
+// The menu bar at the top of the main display, after macOS's: WuYou at the left, where macOS has its
+// Apple menu (a click opens WuYou's settings), and on the right the entries chosen in menuBarItems
 // (input method, weather, Bluetooth, battery, network, the control centre, the clock), with the
 // apps kept on it (menuBarApps) to their left: an app with a tray icon shows that icon as the tray
 // panel does (its live picture, the red dot while it waits for attention, its clicks and its menu),
@@ -27,7 +27,7 @@
 #include <thread>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 struct TrayIcon;
 
@@ -66,7 +66,7 @@ public:
 
     // The control centre, or its Wi-Fi or Bluetooth page alone (the network and Bluetooth entries).
     std::function<void(RECT anchor, RECT bar)> onControl, onWifi, onBluetooth, onClock;
-    std::function<void()> onIme, onAtrium, onSettings, onFiles, onWeather;
+    std::function<void()> onIme, onWuYou, onSettings, onFiles, onWeather;
     std::function<void(const PinnedApp& app)> onApp; // a kept app: to its window, or started
     // A kept app's program (lower case; empty for a packaged app) and package family (lower case).
     std::function<std::pair<std::wstring, std::wstring>(const PinnedApp& app)> appIdentity;
@@ -81,7 +81,7 @@ public:
 
 private:
     struct Item {
-        std::wstring key; // left: "#atrium", "#settings", "#files"; right: "#ime", "#weather", "#bluetooth", ...
+        std::wstring key; // left: "#wuyou", "#settings", "#files"; right: "#ime", "#weather", "#bluetooth", ...
         float left = 0, right = 0; // DIP
     };
 
@@ -158,4 +158,4 @@ private:
     std::thread iconThread_;
 };
 
-} // namespace atrium
+} // namespace wuyou

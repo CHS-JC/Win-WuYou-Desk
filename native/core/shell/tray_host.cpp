@@ -17,7 +17,7 @@
 #include <iterator>
 #include <optional>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -65,7 +65,7 @@ void QueryOwnerIdentity(HWND hwnd, DWORD& pidOut, std::wstring& exeOut, std::wst
 
 bool ResolveFallbackArtwork(const std::wstring& exe, const std::wstring& packageFamily, IconImage& img)
 {
-    if (LoadAtriumIcon(exe, 64, img))
+    if (LoadWuYouIcon(exe, 64, img))
         return true;
     if (!packageFamily.empty()) {
         if (const std::wstring aumid = detail::PackagedAumidForExe(exe); !aumid.empty())
@@ -126,8 +126,8 @@ TrayHost::TrayHost(HWND notify, UINT msg, DWORD readyWaitMs, DWORD startDelayMs,
       onYieldChange_(std::move(onYieldChange)),
       onIconsChange_(std::move(onIconsChange)),
       taskbarCreated_(RegisterWindowMessageW(L"TaskbarCreated")),
-      quit_(RegisterWindowMessageW(L"Atrium.TrayHost.Quit")),
-      hover_(RegisterWindowMessageW(L"Atrium.TrayHost.Hover")),
+      quit_(RegisterWindowMessageW(L"WuYou.TrayHost.Quit")),
+      hover_(RegisterWindowMessageW(L"WuYou.TrayHost.Hover")),
       ready_(CreateEventW(nullptr, TRUE, FALSE, nullptr)),
       stop_(CreateEventW(nullptr, TRUE, FALSE, nullptr))
 {
@@ -457,7 +457,7 @@ void TrayHost::Record(DWORD message, DWORD cbData, const void* nidPtr, HWND hwnd
         if (it == icons_.end()) {
             // A change of an icon the host has not seen (added before it started, the app
             // ignored TaskbarCreated) that Explorer took: the host learns it from here.
-            // The shell's own icons (volume, network...) stay Explorer's: Atrium has its control centre.
+            // The shell's own icons (volume, network...) stay Explorer's: WuYou has its control centre.
             const DWORD effectivePid = didQuery ? queriedPid : livePid;
             if (!result || !effectivePid || effectivePid == ShellPid())
                 return;
@@ -784,7 +784,7 @@ HostSendStatus TrayHost::Send(const std::wstring& key, tray::HostAction action, 
     }
     if (!callback || !hwnd || !IsWindow(hwnd))
         return HostSendStatus::NotSent;
-    // Atrium has the foreground (its panel): the app may take it for its window or menu.
+    // WuYou has the foreground (its panel): the app may take it for its window or menu.
     if (click)
         AllowSetForegroundWindow(pid);
     const std::vector<UINT> seq = tray::CallbackSequence(action, version);
@@ -796,7 +796,7 @@ HostSendStatus TrayHost::Send(const std::wstring& key, tray::HostAction action, 
         LPARAM lp = 0;
         tray::EncodeCallback(version, uid, notification, at, wp, lp);
         if (!SendNotifyMessageW(hwnd, callback, wp, lp))
-            break; // an elevated app's window refuses Atrium's messages (UIPI)
+            break; // an elevated app's window refuses WuYou's messages (UIPI)
         ++sentCount;
     }
     const HostSendStatus status = sentCount == 0 ? HostSendStatus::NotSent : sentCount == seq.size() ? HostSendStatus::Sent : HostSendStatus::Partial;
@@ -808,4 +808,4 @@ HostSendStatus TrayHost::Send(const std::wstring& key, tray::HostAction action, 
     return status;
 }
 
-} // namespace atrium
+} // namespace wuyou

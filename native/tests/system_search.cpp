@@ -7,8 +7,8 @@
 
 #include <algorithm>
 
-using namespace atrium;
-using namespace atrium::system_search_detail;
+using namespace wuyou;
+using namespace wuyou::system_search_detail;
 
 namespace {
 

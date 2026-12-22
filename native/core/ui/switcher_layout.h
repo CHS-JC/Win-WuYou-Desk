@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 // Each card's size (DIP) given: the rows they fall into within `maxWidth` (in their order), every row
 // centred in the widest; the whole's size in `size`.
@@ -73,4 +73,4 @@ inline size_t CardAcross(const std::vector<D2D1_RECT_F>& cards, size_t from, int
     return best;
 }
 
-} // namespace atrium
+} // namespace wuyou

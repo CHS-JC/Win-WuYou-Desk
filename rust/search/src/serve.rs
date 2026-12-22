@@ -1,6 +1,6 @@
 //! The pipe the answers go through. Only this user may open it, and only from this PC.
 use std::{ptr, sync::Mutex, time::{Duration, Instant}, sync::atomic::Ordering::SeqCst};
-use atrium_common::find::{REQUEST_MAX, my_sid_text, pipe_name};
+use wuyou_common::find::{REQUEST_MAX, my_sid_text, pipe_name};
 use windows_sys::Win32::{
     Foundation::*,
     Security::{Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1}, SECURITY_ATTRIBUTES},
@@ -31,7 +31,7 @@ fn instance(first: bool) -> Option<Pipe> {
     }
 }
 
-/// None when a pipe of this name exists: another AtriumSearch serves this session.
+/// None when a pipe of this name exists: another WuYouSearch serves this session.
 pub fn claim() -> Option<Pipe> { instance(true) }
 
 pub fn run(first: Pipe, drives: Drives) {

@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 inline RECT ComputeSecondaryCopyBounds(const std::vector<RECT>& panelRects, RECT monitorBounds, int padPx, int slackPx)
 {
@@ -90,4 +90,4 @@ inline SecondaryBackdropDecision SecondaryPanelBackdropReady(bool partialCopy, R
     return {false, false, true, false};
 }
 
-} // namespace atrium
+} // namespace wuyou

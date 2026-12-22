@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <ranges>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -357,4 +357,4 @@ void StartMenu::PinToStart(const CatalogApp& app)
     Log(L"start: %s pinned to the start menu", app.name.c_str());
 }
 
-} // namespace atrium
+} // namespace wuyou

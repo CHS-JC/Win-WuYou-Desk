@@ -13,7 +13,7 @@
 #include <set>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -870,4 +870,4 @@ void DesktopAgentClient::SupervisorLoop()
     winrt::uninit_apartment();
 }
 
-} // namespace atrium
+} // namespace wuyou

@@ -12,7 +12,7 @@
 
 #include <algorithm>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -251,4 +251,4 @@ void ControlCenter::TakeModules()
         surface_.Invalidate();
 }
 
-} // namespace atrium
+} // namespace wuyou

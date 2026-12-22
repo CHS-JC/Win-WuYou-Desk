@@ -15,7 +15,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -765,4 +765,4 @@ void Launchpad::AddCustomAppFromExplorer()
         Close(false);
 }
 
-} // namespace atrium
+} // namespace wuyou

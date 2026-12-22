@@ -16,7 +16,7 @@
 #include <ranges>
 #include <string>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -195,7 +195,7 @@ void SendShortcut(std::initializer_list<WORD> keys)
         i.type = INPUT_KEYBOARD;
         i.ki.wVk = vk;
         i.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0u) | (vk == VK_LWIN || vk == VK_LEFT || vk == VK_RIGHT ? KEYEVENTF_EXTENDEDKEY : 0u);
-        i.ki.dwExtraInfo = kAtriumSyntheticKey;
+        i.ki.dwExtraInfo = kWuYouSyntheticKey;
         in.push_back(i);
     };
     for (WORD vk : keys)
@@ -205,7 +205,7 @@ void SendShortcut(std::initializer_list<WORD> keys)
     SendInput(UINT(in.size()), in.data(), sizeof(INPUT));
 }
 
-DesktopGestures::DesktopGestures(HINSTANCE instance) : layer_(instance, L"Atrium Desktop Slide", false, 0, false, true)
+DesktopGestures::DesktopGestures(HINSTANCE instance) : layer_(instance, L"WuYou Desktop Slide", false, 0, false, true)
 {
     layer_.SetGlassless(true);
     layer_.SetUnderGlass(true); // the bars' glass shows it, as it shows the windows
@@ -732,4 +732,4 @@ bool DesktopGestures::Message(UINT m, WPARAM w, LPARAM, LRESULT&)
     }
 }
 
-} // namespace atrium
+} // namespace wuyou

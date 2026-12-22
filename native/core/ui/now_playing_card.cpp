@@ -12,7 +12,7 @@
 #include <cmath>
 #include <tuple>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -116,7 +116,7 @@ void PaintTransportMark(Canvas& c, D2D1_POINT_2F o, bool isPlay, bool playing, i
 
 } // namespace
 
-NowPlayingCard::NowPlayingCard(HINSTANCE instance) : surface_(instance, L"Atrium Now Playing", true)
+NowPlayingCard::NowPlayingCard(HINSTANCE instance) : surface_(instance, L"WuYou Now Playing", true)
 {
     surface_.paint = [this](Canvas& c) { Paint(c); };
     surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT& r) { return Message(m, w, l, r); };
@@ -549,4 +549,4 @@ bool NowPlayingCard::Message(UINT m, WPARAM w, LPARAM l, LRESULT&)
     }
 }
 
-} // namespace atrium
+} // namespace wuyou

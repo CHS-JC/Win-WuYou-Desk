@@ -7,7 +7,7 @@
 
 #include <algorithm>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -280,4 +280,4 @@ std::vector<TaskItem> TaskItemsForDisplay(const std::vector<TaskItem>& items, co
     return result;
 }
 
-} // namespace atrium
+} // namespace wuyou

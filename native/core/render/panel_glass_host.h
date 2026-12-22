@@ -16,7 +16,7 @@
 #include <memory>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 // Ink over the glass (mean sRGB luminance of what it shows, 0..1): black and
 // white text read equally well near 0.46, so dark ink from 0.50 up and light
@@ -162,4 +162,4 @@ private:
     std::vector<GlassParams> gp_;
 };
 
-} // namespace atrium
+} // namespace wuyou

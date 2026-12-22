@@ -11,13 +11,13 @@
 
 namespace json = winrt::Windows::Data::Json;
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
 std::wstring OrderPath()
 {
-    std::wstring path = SettingsPath(); // ...\Atrium\settings.json
+    std::wstring path = SettingsPath(); // ...\WuYou\settings.json
     return path.substr(0, path.find_last_of(L'\\') + 1) + L"launchpad.json";
 }
 
@@ -300,4 +300,4 @@ bool SaveLaunchpadLayout(const LaunchpadLayout& layout)
     return false;
 }
 
-} // namespace atrium
+} // namespace wuyou

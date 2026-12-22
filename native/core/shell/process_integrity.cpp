@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -477,4 +477,4 @@ KernelObjectSecurity KernelObjectSecurity::CreateSameUserMutex()
     return FromSddl(BuildSameUserMutexSddl(self.userSid, self.integrityRid >= SECURITY_MANDATORY_MEDIUM_RID));
 }
 
-} // namespace atrium
+} // namespace wuyou

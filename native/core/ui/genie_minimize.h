@@ -31,7 +31,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 // Ref-counted DWM transition-disable lease so nested holds/flights preserve the prior DWM state.
 class GenieTransitionLeases {
@@ -425,4 +425,4 @@ private:
     UINT watchMs_ = 0;          // the watch timer's interval now: quicker with the pointer near the buttons
 };
 
-} // namespace atrium
+} // namespace wuyou

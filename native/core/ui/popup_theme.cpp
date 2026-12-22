@@ -14,7 +14,7 @@
 #include <cmath>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -301,4 +301,4 @@ Theme Theme::Panel()
     return t;
 }
 
-} // namespace atrium
+} // namespace wuyou

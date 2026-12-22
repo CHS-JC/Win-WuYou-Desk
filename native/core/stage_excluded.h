@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 // Lowered as TaskModel lowers app keys (CharLowerBuffW), so a path with É matches its key.
 inline std::wstring LowerAppKey(std::wstring value)
@@ -42,4 +42,4 @@ inline bool StageAppExcluded(const std::vector<std::wstring>& excluded, const st
 // pause/stop from the user. Other screenshot apps can be added in Settings.
 inline std::vector<std::wstring> DefaultStageExcluded() { return {L"snippingtool.exe", L"screenclippinghost.exe", L"microsoft.screensketch_"}; }
 
-} // namespace atrium
+} // namespace wuyou

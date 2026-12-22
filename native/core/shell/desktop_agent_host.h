@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 struct DesktopAgentHostOptions {
     std::wstring cmdPipeOverride;
@@ -32,4 +32,4 @@ int RunDesktopAgent(DWORD corePid, uint64_t generation, HINSTANCE instance, cons
                     const wchar_t* nonceOverride = nullptr);
 int RunDesktopAgentWithOptions(DWORD corePid, uint64_t generation, HINSTANCE instance, const DesktopAgentHostOptions& options);
 
-} // namespace atrium
+} // namespace wuyou

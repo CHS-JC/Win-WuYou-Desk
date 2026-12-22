@@ -10,7 +10,7 @@
 #include <memory>
 #include <optional>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -229,7 +229,7 @@ void ImeWatcher::Wake()
 
 void ImeWatcher::Run()
 {
-    SetThreadDescription(GetCurrentThread(), L"Atrium IME");
+    SetThreadDescription(GetCurrentThread(), L"WuYou IME");
     ImeStatus last; // the last complete read: carried through a stalled one
     HWND lastForeground = nullptr;
     while (!stop_) {
@@ -298,12 +298,12 @@ bool ImeWatcher::OnKey(void* context, DWORD vk, DWORD /*scan*/, bool /*extended*
             self->caps_ = !self->caps_.load();
         }
     }
-    // Atrium's Win key hook replays the Space of Win+Space itself: the Win key
+    // WuYou's Win key hook replays the Space of Win+Space itself: the Win key
     // is already up when the replay arrives, so the combination check no longer sees it.
     const bool mod = vk == VK_SPACE && down && ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN) | GetAsyncKeyState(VK_CONTROL)) & 0x8000) != 0;
-    if (ImeShouldWakeOnKey(vk, down, mod, extraInfo == kAtriumSyntheticKey))
+    if (ImeShouldWakeOnKey(vk, down, mod, extraInfo == kWuYouSyntheticKey))
         self->Wake();
     return false; // never swallow a key
 }
 
-} // namespace atrium
+} // namespace wuyou

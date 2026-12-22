@@ -1,5 +1,5 @@
 # Ordinary windows: each app opened takes the stage, the others wait in the strip; a card brings its app back.
-Start-Atrium @{ stageManager = $true; genieMinimize = $true; stageMinimize = $true }
+Start-WuYou @{ stageManager = $true; genieMinimize = $true; stageMinimize = $true }
 $red = Open-App Red 420 90 520 360
 $green = Open-App Green 460 130 520 360
 $blue = Open-App Blue 380 110 520 360
@@ -7,7 +7,7 @@ Shot 'three-opened'
 $w = @{ Red = $red; Green = $green; Blue = $blue }
 function State { ($w.Keys | Sort-Object | ForEach-Object { "$_=" + $(if ([Lab.Native]::IsMinimized($w[$_])) { 'strip' } else { 'stage' }) }) -join ' ' }
 Check 'the app opened last is alone on the stage' ((State) -eq 'Blue=stage Green=strip Red=strip') (State)
-$strip = [Lab.Native]::Named('Atrium Stage Manager')
+$strip = [Lab.Native]::Named('WuYou Stage Manager')
 Check 'the strip is out' ([Lab.Native]::Visible($strip)) ''
 $f = [Lab.Native]::Frame($strip)
 $cx = $f.Left + [int](($f.Right - $f.Left) * 0.45); $mid = [int](($f.Top + $f.Bottom) / 2)
@@ -44,6 +44,6 @@ $r = [Lab.Native]::Frame($front)
 Shot 'front-minimized'
 Check 'minimized on the stage, it goes to the strip' ([Lab.Native]::IsMinimized($front)) (State)
 # All quit: every window back.
-Stop-Atrium
+Stop-WuYou
 $left = @($w.Values | Where-Object { [Lab.Native]::IsMinimized($_) }).Count
 Check 'quitting brings every window back' ($left -eq 0) (State)

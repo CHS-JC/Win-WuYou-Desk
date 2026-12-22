@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 inline constexpr wchar_t kStartMenuHiddenHead = 1; // the heading of the hidden apps, after Z
 inline constexpr wchar_t kStartMenuFilesHead = 2;  // the heading of the files found, after the apps
@@ -67,4 +67,4 @@ std::vector<RowT> BuildStartMenuAllAppsRows(const std::vector<TileT>& tiles, con
     return out;
 }
 
-} // namespace atrium
+} // namespace wuyou

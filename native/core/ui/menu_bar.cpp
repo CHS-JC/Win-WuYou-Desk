@@ -22,7 +22,7 @@
 #include <cmath>
 #include <iterator>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -40,25 +40,25 @@ MenuBar* g_menuBar = nullptr; // the WinEvent callback's
 
 UINT AppBarNotice()
 {
-    static const UINT kNotice = RegisterWindowMessageW(L"Atrium.MenuBar.AppBar");
+    static const UINT kNotice = RegisterWindowMessageW(L"WuYou.MenuBar.AppBar");
     return kNotice;
 }
 
 UINT WeatherNotice()
 {
-    static const UINT kNotice = RegisterWindowMessageW(L"Atrium.MenuBar.Weather");
+    static const UINT kNotice = RegisterWindowMessageW(L"WuYou.MenuBar.Weather");
     return kNotice;
 }
 
 UINT IconsNotice() // wParam: iconGen_ they were read for, lParam: std::vector<IconImage>* (taken)
 {
-    static const UINT kNotice = RegisterWindowMessageW(L"Atrium.MenuBar.Icons");
+    static const UINT kNotice = RegisterWindowMessageW(L"WuYou.MenuBar.Icons");
     return kNotice;
 }
 
 UINT RadioNotice() // wParam: a Bluetooth radio is there, lParam: it is on
 {
-    static const UINT kNotice = RegisterWindowMessageW(L"Atrium.MenuBar.Radios");
+    static const UINT kNotice = RegisterWindowMessageW(L"WuYou.MenuBar.Radios");
     return kNotice;
 }
 
@@ -114,7 +114,7 @@ bool AllowRaise(std::map<HWND, std::pair<int, ULONGLONG>>& raises, HWND target)
 
 } // namespace
 
-MenuBar::MenuBar(HINSTANCE instance) : surface_(instance, L"Atrium Menu Bar", false, 0)
+MenuBar::MenuBar(HINSTANCE instance) : surface_(instance, L"WuYou Menu Bar", false, 0)
 {
     g_menuBar = this;
     DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(dwrite_.put()));
@@ -614,7 +614,7 @@ void MenuBar::Layout()
         items_.push_back({std::wstring(L"#") + id, x, x + tw});
         x += tw;
     };
-    title(L"atrium", L"WuYou", true);
+    title(L"wuyou", L"WuYou", true);
     title(L"settings", Tr(L"Settings"), false);
     title(L"files", Tr(L"Files"), false);
     // The entries from the right end leftwards: the reverse of kMenuBarItems' order, then the kept apps.
@@ -729,7 +729,7 @@ void MenuBar::PaintEntry(Canvas& c, const Item& it, D2D1_COLOR_F ink)
     faint.a *= 0.45f;
     if (it.key.starts_with(L"#app:"))
         PaintApp(c, std::stoul(it.key.substr(5)), cx, mid);
-    else if (it.key == L"#atrium") // where macOS has its apple: the name, in bold
+    else if (it.key == L"#wuyou") // where macOS has its apple: the name, in bold
         c.Text(L"WuYou", all, kTextPx, ink, DWRITE_FONT_WEIGHT_SEMI_BOLD, 1);
     else if (it.key == L"#settings")
         c.Text(Tr(L"Settings"), all, kTextPx, ink, DWRITE_FONT_WEIGHT_NORMAL, 1);
@@ -907,8 +907,8 @@ void MenuBar::Press(int index)
             onTrayClick(*tray, anchor, false);
         else if (i < apps_.size() && onApp)
             onApp(apps_[i]);
-    } else if (key == L"#atrium" && onAtrium)
-        onAtrium();
+    } else if (key == L"#wuyou" && onWuYou)
+        onWuYou();
     else if (key == L"#settings" && onSettings)
         onSettings();
     else if (key == L"#files" && onFiles)
@@ -927,4 +927,4 @@ void MenuBar::Press(int index)
         onIme();
 }
 
-} // namespace atrium
+} // namespace wuyou

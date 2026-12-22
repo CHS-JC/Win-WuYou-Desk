@@ -7,7 +7,7 @@
 #include <limits>
 #include <vector>
 
-using namespace atrium;
+using namespace wuyou;
 
 TEST(TaskbarAudioTest, WheelStepSetting)
 {

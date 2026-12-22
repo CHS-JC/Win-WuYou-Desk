@@ -8,7 +8,7 @@
 #include <iterator>
 #include <vector>
 
-using namespace atrium::tray;
+using namespace wuyou::tray;
 
 namespace {
 
@@ -48,8 +48,8 @@ TEST(TrayProtocolTest, CallbackSequencesAndEncoding)
 
 TEST(TrayProtocolTest, YieldPolicyOtherProcess)
 {
-    using atrium::TrayHostYieldPolicy;
-    using atrium::TrayHostYieldReason;
+    using wuyou::TrayHostYieldPolicy;
+    using wuyou::TrayHostYieldReason;
 
     // 1. OtherProcess yields while another tray host is first, and recovers immediately once Explorer is first again.
     TrayHostYieldPolicy p;
@@ -72,8 +72,8 @@ TEST(TrayProtocolTest, YieldPolicyOtherProcess)
 
 TEST(TrayProtocolTest, YieldPolicyRapidLoss)
 {
-    using atrium::TrayHostYieldPolicy;
-    using atrium::TrayHostYieldReason;
+    using wuyou::TrayHostYieldPolicy;
+    using wuyou::TrayHostYieldReason;
 
     // 2. RapidLoss debounces losses < kLossSampleMs, trips on the 6th sampled loss within 5s with progressive backoff, and resets on OnFirst().
     TrayHostYieldPolicy p;
@@ -121,8 +121,8 @@ TEST(TrayProtocolTest, YieldPolicyRapidLoss)
 
 TEST(TrayProtocolTest, YieldPolicyStartAllBack)
 {
-    using atrium::TrayHostYieldPolicy;
-    using atrium::TrayHostYieldReason;
+    using wuyou::TrayHostYieldPolicy;
+    using wuyou::TrayHostYieldReason;
 
     // 3. StartAllBack stays permanently yielded across > 60s and OnFirst(), clearing only on a new shellPid without StartAllBack.
     TrayHostYieldPolicy p;

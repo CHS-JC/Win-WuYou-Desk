@@ -18,7 +18,7 @@
 #include <set>
 #include <unordered_set>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -1090,4 +1090,4 @@ WeChatDbReader::PollStatus WeChatDbReader::Poll(DWORD pid, ULONGLONG nowTick, st
     return PollStatus::Ready;
 }
 
-} // namespace atrium
+} // namespace wuyou

@@ -26,7 +26,7 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 class AsyncWorkSlot;
 
@@ -176,7 +176,7 @@ private:
 
 // The glass's backdrop in remote-control mode (setting remoteVisible): captures Explorer's
 // desktop window (or the static wallpaper when chosen), never reading screen pixels, so
-// Atrium's windows may show in every capture, a remote-control app's Desktop Duplication included.
+// WuYou's windows may show in every capture, a remote-control app's Desktop Duplication included.
 class WallpaperCapture : public BackdropSource {
 public:
     WallpaperCapture(const Gpu& gpu, HMONITOR monitor, HANDLE frameEvent, const std::wstring& mode = L"desktop")
@@ -204,4 +204,4 @@ private:
     winrt::com_ptr<ID3D11Texture2D> texture_; // the monitor's part of the picture
 };
 
-} // namespace atrium
+} // namespace wuyou

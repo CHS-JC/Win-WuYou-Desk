@@ -19,7 +19,7 @@
 #include <initializer_list>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 // The keys pressed in turn and let go the other way round, marked as WuYou's (its own keyboard hooks let them by
 // to Windows): Win+D, Ctrl+Win+arrow, Alt+Tab.
@@ -101,4 +101,4 @@ private:
     double toAt_ = -1;                         // when (a swipe again right after: from there)
 };
 
-} // namespace atrium
+} // namespace wuyou

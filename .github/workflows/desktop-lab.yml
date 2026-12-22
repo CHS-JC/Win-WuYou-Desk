@@ -1,4 +1,4 @@
-# Atrium on a real Windows desktop, driven with real input (tests/desktop-lab). Windows Server 2025 has the shell of
+# WuYou on a real Windows desktop, driven with real input (tests/desktop-lab). Windows Server 2025 has the shell of
 # Windows 11 24H2. The pictures and logs are in the job's log: tests/desktop-lab/unpack-log.py takes them out.
 name: desktop-lab
 
@@ -47,12 +47,12 @@ jobs:
         working-directory: rust
       - shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force lab/Atrium/Settings/Fonts | Out-Null
-          Copy-Item native/build/win-x64/Atrium.exe, rust/target/release/AtriumFiles.exe, rust/target/release/AtriumSearch.exe lab/Atrium
-          Copy-Item locales lab/Atrium -Recurse
-          Copy-Item assets/fonts/*.otf lab/Atrium/Settings/Fonts
+          New-Item -ItemType Directory -Force lab/WuYou/Settings/Fonts | Out-Null
+          Copy-Item native/build/win-x64/WuYou.exe, rust/target/release/WuYouFiles.exe, rust/target/release/WuYouSearch.exe lab/WuYou
+          Copy-Item locales lab/WuYou -Recurse
+          Copy-Item assets/fonts/*.otf lab/WuYou/Settings/Fonts
       - shell: powershell
-        run: ./tests/desktop-lab/lab.ps1 -AtriumDir lab/Atrium -OutDir lab-out -ToLog
+        run: ./tests/desktop-lab/lab.ps1 -WuYouDir lab/WuYou -OutDir lab-out -ToLog
 
   # The whole package, the unit tests, and putting it in and taking it out again. Only when asked for ("[package]" in the
   # commit's title): it takes as long as the rest together.

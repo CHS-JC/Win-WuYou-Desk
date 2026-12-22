@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-using atrium::CapturePolicy;
+using wuyou::CapturePolicy;
 
 namespace {
 

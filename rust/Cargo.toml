@@ -1,5 +1,5 @@
-# Atrium's Rust programs: the file manager (AtriumFiles.exe) and the search service (AtriumSearch.exe).
-# Atrium.exe starts both; neither installs anything. See docs/RUST.md.
+# WuYou's Rust programs: the file manager (WuYouFiles.exe) and the search service (WuYouSearch.exe).
+# WuYou.exe starts both; neither installs anything. See docs/RUST.md.
 [workspace]
 resolver = "3"
 members = ["common", "explorer", "search"]
@@ -16,7 +16,7 @@ panic = "abort"
 strip = true
 
 # searching a million names is the one place where speed counts more than size
-[profile.release.package.atrium-search]
+[profile.release.package.wuyou-search]
 opt-level = 3
 [profile.release.package.memchr]
 opt-level = 3

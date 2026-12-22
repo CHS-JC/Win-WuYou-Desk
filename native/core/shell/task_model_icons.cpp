@@ -24,7 +24,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium::detail {
+namespace wuyou::detail {
 
 namespace {
 
@@ -131,7 +131,7 @@ bool TryExeOrWindowDiffIcon(const Job& job, IconImage& out)
 bool LoadIconForJob(const Job& job, IconImage& img, bool& hostOnly)
 {
     hostOnly = false;
-    if (LoadAtriumIcon(job.exePath, job.size, img))
+    if (LoadWuYouIcon(job.exePath, job.size, img))
         return true;
     const bool siteWindow = job.webApp && !job.hwnds.empty() && IsHostRelaunchIcon(job.relaunchIcon);
     if (siteWindow) {
@@ -483,4 +483,4 @@ void TaskIconWorker::TakeReady(std::vector<std::wstring>& doneIcons, std::vector
     impl_->TakeReady(doneIcons, doneNames);
 }
 
-} // namespace atrium::detail
+} // namespace wuyou::detail

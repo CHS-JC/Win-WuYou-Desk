@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 struct WifiState {
     bool adapter = false;   // a Wi-Fi interface exists
@@ -61,4 +61,4 @@ WifiListResult ListWifi(bool rescan, HANDLE stopEvent = nullptr);
 bool ConnectWifi(const WifiNetwork& network);
 bool DisconnectWifi(const GUID* interfaceGuid = nullptr);
 
-} // namespace atrium
+} // namespace wuyou

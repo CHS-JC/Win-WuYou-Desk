@@ -2,8 +2,8 @@
 
 use super::*;
 
-/// %LOCALAPPDATA%\Atrium\files\`name`. A switch is on when its file is there.
-pub(super) fn setting_file(name: &str) -> PathBuf { atrium_common::files_dir().join(name) }
+/// %LOCALAPPDATA%\WuYou\files\`name`. A switch is on when its file is there.
+pub(super) fn setting_file(name: &str) -> PathBuf { wuyou_common::files_dir().join(name) }
 
 /// The Recycle Bin, by the last part of its address.
 pub(super) fn is_bin(p: &Path) -> bool { p.file_name().is_some_and(|n| n == BIN) }

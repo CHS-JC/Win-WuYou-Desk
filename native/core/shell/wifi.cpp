@@ -12,7 +12,7 @@
 #include <map>
 #include <memory>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -469,4 +469,4 @@ bool DisconnectWifi(const GUID* interfaceGuid)
     return r == ERROR_SUCCESS;
 }
 
-} // namespace atrium
+} // namespace wuyou

@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 using namespace genie;
 
@@ -29,7 +29,7 @@ constexpr double kRiseLingerMs = 450; // the bar stays up this long after a wind
 constexpr double kPourSettleMs = 100; // the icon stays raised this long past the flight (a covered window waits for its app first)
 constexpr double kHoldMs = 90;
 constexpr int kRows = 64, kBoundsPadPx = 8;
-constexpr wchar_t kOverlayClass[] = L"AtriumGenieOverlay";
+constexpr wchar_t kOverlayClass[] = L"WuYouGenieOverlay";
 constexpr UINT_PTR kStateTimer = 0x4754, kHwIdleTimer = 0x4755;
 constexpr UINT kStateMs = 16;
 
@@ -158,7 +158,7 @@ void GenieMinimize::EnsureOverlayWindow()
         registered = true;
     }
     hwOverlay_ = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_LAYERED,
-                                 kOverlayClass, L"Atrium Genie Overlay", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance_, nullptr);
+                                 kOverlayClass, L"WuYou Genie Overlay", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance_, nullptr);
     if (hwOverlay_) {
         SetLayeredWindowAttributes(hwOverlay_, 0, 255, LWA_ALPHA);
         SetWindowLongPtrW(hwOverlay_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
@@ -675,4 +675,4 @@ void GenieMinimize::PaintFlight(Canvas& c, const Flight& f, float t, float alpha
     PaintGenieSoftwareFlight(c, surface_.Rect(), f.key, *f.picture, f.from, f.to, t, alpha, kRows, f.dock);
 }
 
-} // namespace atrium
+} // namespace wuyou

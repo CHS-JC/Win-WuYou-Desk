@@ -7,7 +7,7 @@
 // grid), or by its bottom corner to resize it; right-click for its sizes, to
 // remove it or to add another. Notes and reminders take typing (the input
 // method too) after a click. The layout and the widgets' content are saved in
-// %LOCALAPPDATA%\Atrium\widgets.json.
+// %LOCALAPPDATA%\WuYou\widgets.json.
 #pragma once
 
 #include "bar_edge.h"
@@ -23,7 +23,7 @@
 #include <thread>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 struct WidgetStackPlan;
 
@@ -199,4 +199,4 @@ private:
     bool zMoving_ = false;
 };
 
-} // namespace atrium
+} // namespace wuyou

@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace atrium::render_test {
+namespace wuyou::render_test {
 
 namespace {
 
@@ -474,4 +474,4 @@ TEST_F(BarPainterRenderTest, EdgeCasesEmptySceneAndTinyTarget)
     EXPECT_TRUE(tinyImg.AllPremultipliedValid());
 }
 
-} // namespace atrium::render_test
+} // namespace wuyou::render_test

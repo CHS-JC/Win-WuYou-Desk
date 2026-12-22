@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 using namespace genie;
 
@@ -68,7 +68,7 @@ void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND, LONG object, LONG, DWORD,
 
 GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<RECT>(HWND)> target, std::function<bool(HWND)> skip)
     : instance_(instance),
-      surface_(instance, L"Atrium Genie", false, 0, false, true),
+      surface_(instance, L"WuYou Genie", false, 0, false, true),
       snapshots_(surface_.Hwnd(), WM_GENIE_PICTURE),
       target_(std::move(target)),
       skip_(std::move(skip))
@@ -263,7 +263,7 @@ void GenieMinimize::SetEnabled(bool on)
     BOOL effects = TRUE;
     const bool effectsOn = !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &effects, 0) || effects;
     // Off, a window that goes down without the genie (not held yet) simply vanishes, and windows open, close,
-    // maximize and restore in one frame (Windows' own animations, which Atrium leaves to Windows): worth
+    // maximize and restore in one frame (Windows' own animations, which WuYou leaves to Windows): worth
     // knowing in a report.
     Log(L"genie: %s (Windows' own window animations %s, animation effects %s)", on ? L"on" : L"off", windowsAnimates ? L"on" : L"off",
         effectsOn ? L"on" : L"off");
@@ -305,13 +305,13 @@ void GenieMinimize::Quiet(HWND window, bool on)
 bool GenieMinimize::OnKey(void* context, DWORD vk, DWORD, bool extended, bool down, bool, ULONG_PTR extraInfo)
 {
     auto* self = static_cast<GenieMinimize*>(context);
-    if (vk == 'M' && down && extraInfo != kAtriumSyntheticKey && ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000) &&
+    if (vk == 'M' && down && extraInfo != kWuYouSyntheticKey && ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000) &&
         !(GetAsyncKeyState(VK_SHIFT) & 0x8000)) {
         if (const HWND front = self->keyWindow_.load(std::memory_order_acquire); front && GetForegroundWindow() == front)
             PostMessageW(self->surface_.Hwnd(), WM_GENIE_KEY, reinterpret_cast<WPARAM>(front), 1);
         return false; // Windows' own, all the same
     }
-    if (vk != VK_DOWN || extraInfo == kAtriumSyntheticKey)
+    if (vk != VK_DOWN || extraInfo == kWuYouSyntheticKey)
         return false;
     if (!down)
         return std::exchange(self->keyKept_, false);
@@ -326,7 +326,7 @@ bool GenieMinimize::OnKey(void* context, DWORD vk, DWORD, bool extended, bool do
     if (!PostMessageW(self->surface_.Hwnd(), WM_GENIE_KEY, reinterpret_cast<WPARAM>(window), 0))
         return false;
     // Windows did not see the arrow: another key in its place, or the Windows key would seem pressed alone
-    // and open the start menu as it comes up (Atrium's too, WinKey: it goes by any other key).
+    // and open the start menu as it comes up (WuYou's too, WinKey: it goes by any other key).
     INPUT mask[2]{};
     mask[0].type = mask[1].type = INPUT_KEYBOARD;
     mask[0].ki.wVk = mask[1].ki.wVk = 0xE8; // assigned to nothing
@@ -635,7 +635,7 @@ void GenieMinimize::KeepSmaller(HWND front)
     }
 }
 
-// Open windows with an icon and no picture of them at their size (not in front since Atrium started, or
+// Open windows with an icon and no picture of them at their size (not in front since WuYou started, or
 // resized behind others): one is taken every kBackScanMs, smaller, so each has its own if it goes down or
 // comes back without having been in front. Not while a game or a video fills the screen in front.
 void GenieMinimize::PictureBackground(HWND front)
@@ -987,7 +987,7 @@ void GenieMinimize::DownUnderPicture(HWND window)
 
 // Told of only now that it is down (Win+M, its menu, the app itself), another window in front by then,
 // maybe. The picture taken while it was in front, or behind the others, starts from its place and pours
-// over Windows' own animation. Windows of Atrium's own other animations never come here (skip_).
+// over Windows' own animation. Windows of WuYou's own other animations never come here (skip_).
 void GenieMinimize::DownUnheld(HWND window)
 {
     const bool front = window == front_ || (window == wasFront_ && GetTickCount64() - frontSince_ < kJustFrontMs);
@@ -1210,4 +1210,4 @@ bool GenieMinimize::Restore(HWND window, std::function<void()> restore)
     return true;
 }
 
-} // namespace atrium
+} // namespace wuyou

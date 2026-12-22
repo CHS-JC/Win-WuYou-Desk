@@ -1,8 +1,8 @@
-//! AtriumSearch.exe: knows the name of every file on the PC's own drives and answers at once.
+//! WuYouSearch.exe: knows the name of every file on the PC's own drives and answers at once.
 //!
-//! No service, no administrator rights, nothing registered: Atrium starts it and it ends with Atrium (`--parent PID`). It
-//! reads the drives as the user does, so it finds what the user may see. Its files: `%LOCALAPPDATA%\Atrium\search`.
-//! `AtriumSearch.exe --find words` asks the running one and prints the answer.
+//! No service, no administrator rights, nothing registered: WuYou starts it and it ends with WuYou (`--parent PID`). It
+//! reads the drives as the user does, so it finds what the user may see. Its files: `%LOCALAPPDATA%\WuYou\search`.
+//! `WuYouSearch.exe --find words` asks the running one and prints the answer.
 #![windows_subsystem = "windows"]
 #![allow(clippy::collapsible_if)]
 mod index;
@@ -15,7 +15,7 @@ use volume::Volume;
 
 pub type Drives = Arc<RwLock<Vec<Arc<Volume>>>>;
 
-fn data_dir() -> PathBuf { atrium_common::atrium_dir().join("search") }
+fn data_dir() -> PathBuf { wuyou_common::wuyou_dir().join("search") }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -97,7 +97,7 @@ fn save(drives: &Drives, dir: &std::path::Path, saved: &mut HashMap<char, u64>) 
 fn end_with(pid: u32, drives: Drives, dir: PathBuf) {
     std::thread::spawn(move || unsafe {
         let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
-        // An Atrium that runs as administrator may not be waited for: it is looked for instead.
+        // An WuYou that runs as administrator may not be waited for: it is looked for instead.
         if h.is_null() { while runs(pid) { std::thread::sleep(Duration::from_secs(5)); } } else { WaitForSingleObject(h, INFINITE); }
         save(&drives, &dir, &mut HashMap::new());
         std::process::exit(0);
@@ -112,8 +112,8 @@ pub fn trim() {
 fn find(words: &str) {
     unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
     let t = Instant::now();
-    match atrium_common::find::ask(words, None, Default::default(), 50) {
-        None => { println!("AtriumSearch is not running"); std::process::exit(1) }
+    match wuyou_common::find::ask(words, None, Default::default(), 50) {
+        None => { println!("WuYouSearch is not running"); std::process::exit(1) }
         Some(r) => {
             let ms = t.elapsed().as_secs_f64() * 1000.0;
             for h in &r.hits { println!("{} {}", if h.dir { "D" } else { " " }, h.path); }

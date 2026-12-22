@@ -18,7 +18,7 @@
 
 namespace json = winrt::Windows::Data::Json;
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -664,6 +664,7 @@ bool Settings::FromJson(const std::wstring& text, const Settings& base, Settings
     flag(L"menuBar", s.menuBar);
     str(L"menuBarStyle", s.menuBarStyle);
     ReadStringArrayJson(o, L"menuBarItems", s.menuBarItems);
+    std::ranges::replace(s.menuBarItems, std::wstring(L"atrium"), std::wstring(L"wuyou")); // its name before 3.3
     ReadStringArrayJson(o, L"controlModules", s.controlModules);
     str(L"dockDisplayMode", s.dockDisplayMode);
     num(L"dockDisplayDelay", s.dockDisplayDelay);
@@ -690,4 +691,4 @@ bool Settings::FromJson(const std::wstring& text, const Settings& base, Settings
     return true;
 }
 
-} // namespace atrium
+} // namespace wuyou

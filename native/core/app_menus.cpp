@@ -24,7 +24,7 @@
 #include <set>
 #include <utility>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -488,4 +488,4 @@ void ReorderBarTask(const AppMenuEnv& env, const std::wstring& key, int to)
     Log(L"bar: %s moved to %d%s", key.c_str(), to, wasPinned ? L"" : L" and pinned");
 }
 
-} // namespace atrium
+} // namespace wuyou

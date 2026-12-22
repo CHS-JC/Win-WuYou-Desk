@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 constexpr float kStageEdge = 22, kStageBoxW = 172, kStageBoxH = 112, kStageSlotGap = 36, kStageStripW = kStageEdge + kStageBoxW + 44;
 
@@ -164,4 +164,4 @@ inline std::vector<std::vector<std::wstring>> StageApplyReplacedGroups(std::vect
     return added;
 }
 
-} // namespace atrium
+} // namespace wuyou

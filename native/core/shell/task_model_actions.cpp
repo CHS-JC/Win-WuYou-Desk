@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -448,4 +448,4 @@ std::vector<PinnedApp> TaskModel::ImportWindowsPins()
     return pins;
 }
 
-} // namespace atrium
+} // namespace wuyou

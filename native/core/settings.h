@@ -1,5 +1,5 @@
 // User-adjustable appearance and layout. One flat JSON object, shared with
-// Atrium.Settings (settings/Atrium.Settings/BarSettings.cs) and the pipe
+// WuYou.Settings (settings/WuYou.Settings/BarSettings.cs) and the pipe
 // protocol (docs/SETTINGS-PROTOCOL.md). Lengths are in DIP.
 #pragma once
 
@@ -12,10 +12,10 @@
 #include <string>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
-// The menu bar's entries (menuBarItems): Atrium at its left, then those on its right, from the left.
-inline constexpr const wchar_t* kMenuBarItems[] = {L"atrium",    L"settings", L"files",   L"ime",     L"weather",
+// The menu bar's entries (menuBarItems): WuYou at its left, then those on its right, from the left.
+inline constexpr const wchar_t* kMenuBarItems[] = {L"wuyou",     L"settings", L"files",   L"ime",     L"weather",
                                                    L"bluetooth", L"battery",  L"network", L"control", L"clock"};
 
 // The control centre's optional modules (controlModules), in the settings app's order.
@@ -118,7 +118,7 @@ struct Settings {
     bool clickWindowPicker = false;
     bool taskbarAppVolume = false; // wheel: app volume; Ctrl+left click: app mute
     double taskbarAppVolumeStep = 2; // percentage points per wheel notch (integer, 1..20)
-    // Notifications (Atrium's own cards above the bell).
+    // Notifications (WuYou's own cards above the bell).
     double notifyTimeout = 6;        // seconds a popup stays (3..30)
     bool notifyAlways = false;       // popups stay until dismissed (ignores notifyTimeout)
     std::wstring notifyPlacement = L"topRight"; // topRight (default) | dock | topLeft | bottomLeft | bottomRight (the main screen's)
@@ -126,9 +126,9 @@ struct Settings {
     bool notifyFullscreen = false;   // popups also over full-screen apps (never games)
     bool imeStatus = true;           // the status icon shows the foreground window's input language (issue #56)
     bool imeBubble = true;           // with imeStatus: while the bar is hidden, a change shows in a small bubble at the text caret
-    bool notifyListener = true;      // Windows notifications as Atrium cards (UserNotificationListener)
-    bool notifyFeishu = true;        // Feishu messages as Atrium cards (its own popup, read through UI Automation)
-    bool notifyWeChat = true;        // WeChat messages as Atrium cards (its chat list, read through UI Automation)
+    bool notifyListener = true;      // Windows notifications as WuYou cards (UserNotificationListener)
+    bool notifyFeishu = true;        // Feishu messages as WuYou cards (its own popup, read through UI Automation)
+    bool notifyWeChat = true;        // WeChat messages as WuYou cards (its chat list, read through UI Automation)
     bool wechatBlockOfficial = false; // ... but none for its official accounts (公众号, 订阅号, 服务号)
     bool wechatReadDb = false;        // opt-in: read WeChat 4.x's local encrypted session/contact DB in memory
     bool notifyQQ = true;            // QQ's messages (its Windows notifications; a flash without one: a plain card)
@@ -138,7 +138,7 @@ struct Settings {
     bool attentionLight = true;      // its icon's plate lit white until it is opened
     bool attentionBounce = false;    // its icon hops a few times
     bool barBadges = true;           // unread count badges on taskbar icons
-    // Three independent modules: the bar (with its popups and Atrium's notification cards), the
+    // Three independent modules: the bar (with its popups and WuYou's notification cards), the
     // desktop widgets and Stage Manager. Any of them may run alone.
     bool bar = true;                 // the glass bar; off: Windows' own taskbar and banners stay in charge
     bool widgets = true;             // desktop widgets (their layout is widgets.json)
@@ -172,7 +172,7 @@ struct Settings {
     std::wstring widgetLocationCoords;   // "lat,lon"
     std::wstring widgetLocationTimezone; // Windows TimeZoneKeyName (e.g. "China Standard Time")
     // Windows' own shell (shell/system_chrome.h): put back when turned off or on exit.
-    bool hideTaskbar = true;         // the system taskbar is hidden while Atrium runs (a new installation's default)
+    bool hideTaskbar = true;         // the system taskbar is hidden while WuYou runs (a new installation's default)
     bool hideTaskbarKeepWindow = false; // hidden by an empty window region, the window kept visible (floating tools, #153)
     bool genieMinimize = false;      // windows minimize into their bar icon with the genie effect
     std::wstring genieSpeed = L"normal"; // fastest | fast | normal | slow
@@ -180,22 +180,22 @@ struct Settings {
     // (those of windows not in front made smaller, less memory) | sharp (whole, at the screen's resolution)
     std::wstring genieQuality = L"auto";
     bool windowPeek = true;          // resting on a window's picture in the bar's preview shows that window, the others veiled
-    bool altTabSwitcher = true;      // Alt+Tab opens Atrium's switcher (ui/window_switcher.h) instead of Windows'
-    bool winTabOverview = true;      // Win+Tab opens Atrium's overview (ui/window_overview.h) instead of Windows' Task View
+    bool altTabSwitcher = true;      // Alt+Tab opens WuYou's switcher (ui/window_switcher.h) instead of Windows'
+    bool winTabOverview = true;      // Win+Tab opens WuYou's overview (ui/window_overview.h) instead of Windows' Task View
     std::wstring switcherSpeed = L"normal"; // Alt+Tab's motion, as genieSpeed: fastest | fast | normal | slow (motion::SpeedPace)
     std::wstring overviewSpeed = L"normal"; // Win+Tab's motion, the same
     // Three and four fingers on a precision touchpad move as macOS moves them (shell/touchpad_input.h,
     // ui/desktop_gestures.h); Windows' own three- and four-finger swipes are off meanwhile.
     bool touchpadGestures = true;
     bool hideBanners = true;         // Do Not Disturb: no system banners, the notifications still become cards (with access to them)
-    bool winKeyStart = false;        // the Windows key alone opens Atrium's start menu instead of Windows'
+    bool winKeyStart = false;        // the Windows key alone opens WuYou's start menu instead of Windows'
     bool winNumbers = false;         // Win + 1..9, 0 open the bar's apps
-    bool fastSearch = true;          // AtriumSearch.exe runs beside Atrium: the start menu and the file manager find files at once
-    bool filesExplorer = true;       // Atrium opens folders (Win+E too) in AtriumFiles.exe instead of File Explorer
+    bool fastSearch = true;          // WuYouSearch.exe runs beside WuYou: the start menu and the file manager find files at once
+    bool filesExplorer = true;       // WuYou opens folders (Win+E too) in WuYouFiles.exe instead of File Explorer
     bool filesDefault = false;       // other programs' folders and the desktop's as well (shell/files_program.h SetFolderVerb)
-    bool trayHost = true;            // Atrium receives the apps' tray icons itself (shell/tray_host.h)
-    bool remoteVisible = false;      // remote-control apps see Atrium; the glass shows the wallpaper
-    bool pauseDuringGames = false;   // suspend Atrium while a game runs; resume when it exits
+    bool trayHost = true;            // WuYou receives the apps' tray icons itself (shell/tray_host.h)
+    bool remoteVisible = false;      // remote-control apps see WuYou; the glass shows the wallpaper
+    bool pauseDuringGames = false;   // suspend WuYou while a game runs; resume when it exits
     bool startOnLogin = true;        // independent of starting/stopping the current session
     std::wstring startupMode = L"run"; // run (HKCU Run entry) | task (Task Scheduler logon task)
     bool autoUpdate = true;          // check GitHub releases on startup and periodically
@@ -212,12 +212,12 @@ struct Settings {
 
 enum class SettingsFileState { Missing, Valid, Corrupt, FutureVersion };
 
-// %LOCALAPPDATA%\Atrium (or --data-dir in development builds)
+// %LOCALAPPDATA%\WuYou (or --data-dir in development builds)
 bool ParseDataDirArgument(const std::vector<std::wstring>& args, std::wstring& outDir, bool& specified);
 std::wstring DataDirectory();
 std::wstring DataDirectoryArgs();
 void WriteDebugMessage(const wchar_t* message);
-// %LOCALAPPDATA%\Atrium\settings.json
+// %LOCALAPPDATA%\WuYou\settings.json
 std::wstring SettingsPath();
 // UTF-8 text files (a BOM is skipped); the write replaces the file at once.
 std::wstring ReadTextFile(const std::wstring& path);
@@ -237,4 +237,4 @@ Settings LoadSettings();
 bool LowIntegrity();
 bool IsDevelopmentBuild();
 
-} // namespace atrium
+} // namespace wuyou

@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace atrium {
+namespace wuyou {
 
 class ListScroll {
 public:
@@ -86,4 +86,4 @@ private:
     double lastMs_ = 0, shownMs_ = -1e9;
 };
 
-} // namespace atrium
+} // namespace wuyou

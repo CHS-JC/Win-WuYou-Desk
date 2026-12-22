@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/atrium-256.png" alt="WuYou" width="96">
+  <img src="assets/wuyou-256.png" alt="WuYou" width="96">
 </p>
 
 <h1 align="center">Win-WuYou-Desk</h1>
@@ -17,7 +17,7 @@
   <img src="docs/images/readme/hero.jpg" alt="Der Desktop mit WuYou" width="100%">
 </p>
 
-Das Programm heißt **WuYou**. Die Programmdatei und einige Ordner heißen noch `Atrium`, nach dem Projekt, aus dem es entstanden ist.
+Das Programm heißt **WuYou**. Die Programmdatei und einige Ordner heißen noch `WuYou`, nach dem Projekt, aus dem es entstanden ist.
 
 ## Installieren
 
@@ -31,7 +31,7 @@ Du musst sonst nichts installieren, alles Nötige liegt in der ZIP-Datei.
 
 1. Lade unter [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases) die Datei `WuYou-<Version>-win-x64.zip` herunter. Solange dieses Repo privat ist, musst du dafür bei GitHub angemeldet sein.
 2. Rechtsklick auf die ZIP-Datei › **Alle extrahieren…** Wähle einen Ordner, in dem das Programm bleiben soll, zum Beispiel `C:\Users\<Name>\Programme`. Starte es nicht direkt aus der ZIP-Datei.
-3. Öffne den entpackten Ordner `Atrium` und starte **`Atrium.exe`**.
+3. Öffne den entpackten Ordner `WuYou` und starte **`WuYou.exe`**.
 
 Unten erscheint die neue Taskleiste. Sie übernimmt beim ersten Start die Programme, die du an die Windows-Taskleiste angeheftet hast. Meldet sich Windows mit einer Warnung, hilft der Abschnitt [Wenn Windows den Start blockiert](#wenn-windows-den-start-blockiert).
 
@@ -80,9 +80,9 @@ cd C:\WuYou\Win-WuYou-Desk-main
 powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 ```
 
-Am Ende steht dort `dist ready`. Das fertige Programm liegt in `dist\Atrium`, die ZIP-Datei in `dist`.
+Am Ende steht dort `dist ready`. Das fertige Programm liegt in `dist\WuYou`, die ZIP-Datei in `dist`.
 
-**4. Starten.** Entpacke die ZIP-Datei aus `dist` wie in Weg A ab Schritt 2 und starte `Atrium.exe`.
+**4. Starten.** Entpacke die ZIP-Datei aus `dist` wie in Weg A ab Schritt 2 und starte `WuYou.exe`.
 
 ## Die ersten fünf Minuten
 
@@ -143,7 +143,7 @@ WuYou ersetzt keine Systemdateien, greift nicht in andere Programme ein und inst
 | Eintrag im Startmenü und in der Liste der installierten Apps | beim Deinstallieren |
 | Ordner aus anderen Programmen öffnen in WuYou (nur wenn du es einschaltest) | beim Ausschalten, Beenden oder Abmelden |
 
-Einstellungen und Dateiindex liegen in `%LOCALAPPDATA%\Atrium`.
+Einstellungen und Dateiindex liegen in `%LOCALAPPDATA%\WuYou`.
 
 **Beenden:** Rechtsklick auf eine freie Stelle der Leiste oder auf das WuYou-Symbol › **Quit WuYou**. Danach ist die Windows-Taskleiste wieder da.
 
@@ -153,14 +153,14 @@ WuYou sieht unter [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases) 
 
 1. WuYou beenden.
 2. Neue ZIP-Datei in einen neuen, leeren Ordner entpacken.
-3. Dort `Atrium.exe` starten. Deine Einstellungen bleiben erhalten.
+3. Dort `WuYou.exe` starten. Deine Einstellungen bleiben erhalten.
 4. Den alten Ordner löschen.
 
 ## Deinstallieren
 
 Öffne **Windows-Einstellungen › Apps › Installierte Apps › WuYou › Deinstallieren** und bestätige.
 
-Entfernt werden das Programm, der Autostart, die Einträge in Windows und der Dateiindex. Deine Einstellungen bleiben für eine spätere Installation liegen. Willst du auch sie loswerden, lösche danach den Ordner `%LOCALAPPDATA%\Atrium`.
+Entfernt werden das Programm, der Autostart, die Einträge in Windows und der Dateiindex. Deine Einstellungen bleiben für eine spätere Installation liegen. Willst du auch sie loswerden, lösche danach den Ordner `%LOCALAPPDATA%\WuYou`.
 
 ## Hilfe bei Problemen
 
@@ -175,11 +175,11 @@ WuYou ist nicht digital signiert, deshalb kennt Windows die Dateien nicht. Start
 
 | Problem | Lösung |
 | --- | --- |
-| Die Windows-Taskleiste fehlt, WuYou läuft aber nicht mehr | `Atrium.exe` noch einmal starten und über **Quit WuYou** beenden. Hilft das nicht: im Task-Manager „Windows-Explorer“ neu starten. |
+| Die Windows-Taskleiste fehlt, WuYou läuft aber nicht mehr | `WuYou.exe` noch einmal starten und über **Quit WuYou** beenden. Hilft das nicht: im Task-Manager „Windows-Explorer“ neu starten. |
 | WuYou fehlt in Fernwartung oder Bildschirmaufnahme | Einstellungen › System › Remote control compatibility einschalten |
 | `build.ps1` meldet `Rust is missing` oder findet `cmake` nicht | PowerShell schließen, neu öffnen und den Bau noch einmal starten |
-| `build.ps1` meldet `dist/Atrium is in use` | WuYou läuft aus dem Ordner `dist`. Erst beenden, dann bauen. |
-| Etwas anderes | [Issue öffnen](https://github.com/CHS-JC/Win-WuYou-Desk/issues) und beschreiben, was passiert ist. Hilfreich ist die Datei `%LOCALAPPDATA%\Atrium\logs\core.log`. Sieh sie vorher durch, falls etwas Privates darin steht. |
+| `build.ps1` meldet `dist/WuYou is in use` | WuYou läuft aus dem Ordner `dist`. Erst beenden, dann bauen. |
+| Etwas anderes | [Issue öffnen](https://github.com/CHS-JC/Win-WuYou-Desk/issues) und beschreiben, was passiert ist. Hilfreich ist die Datei `%LOCALAPPDATA%\WuYou\logs\core.log`. Sieh sie vorher durch, falls etwas Privates darin steht. |
 
 ## Bekannte Grenzen
 

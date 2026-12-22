@@ -3,7 +3,7 @@
 
 #include <string>
 
-namespace atrium {
+namespace wuyou {
 
 // Keep partial wheel notches only while the pointer stays on the same target.
 class TaskbarVolumeWheel {
@@ -32,4 +32,4 @@ private:
     int remainder_ = 0;
 };
 
-} // namespace atrium
+} // namespace wuyou

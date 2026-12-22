@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -373,7 +373,7 @@ std::unique_ptr<DesktopBackdrop::Picture> DesktopBackdrop::ComposeWallpaper(cons
 
 void DesktopBackdrop::WallpaperLoop(Wallpaper& work)
 {
-    SetThreadDescription(GetCurrentThread(), L"Atrium wallpaper");
+    SetThreadDescription(GetCurrentThread(), L"WuYou wallpaper");
     if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED)))
         return;
     std::wstring composed; // what the last picture was made of
@@ -467,4 +467,4 @@ ID3D11Texture2D* WallpaperCapture::Acquire()
     return texture_.get();
 }
 
-} // namespace atrium
+} // namespace wuyou

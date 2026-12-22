@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 // Pre-allocated Win32 threadpool work slot so retiring blocking WGC objects at teardown cannot fail
 // on pool exhaustion or fall back to synchronous Close() on the calling thread.
@@ -148,4 +148,4 @@ inline DesktopBackdropTarget SelectDesktopBackdropTarget(const std::vector<Deskt
     return {};
 }
 
-} // namespace atrium
+} // namespace wuyou

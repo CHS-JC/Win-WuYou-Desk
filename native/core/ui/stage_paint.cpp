@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -532,4 +532,4 @@ void StageManager::Paint(Canvas& c)
         SetTimer(surface_.Hwnd(), kHideTimer, 1, nullptr); // back in the edge, or the last card gone: not from inside a paint
 }
 
-} // namespace atrium
+} // namespace wuyou

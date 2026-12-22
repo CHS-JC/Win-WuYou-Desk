@@ -21,7 +21,7 @@
 #include <optional>
 #include <string>
 
-namespace atrium {
+namespace wuyou {
 
 class ImeBubble {
 public:
@@ -52,4 +52,4 @@ private:
     Surface bubble_;
 };
 
-} // namespace atrium
+} // namespace wuyou

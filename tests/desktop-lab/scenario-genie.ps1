@@ -1,5 +1,5 @@
 # Every way a window can be minimized: each has to pour into its icon.
-Start-Atrium @{ genieMinimize = $true; genieSpeed = 'slow' }
+Start-WuYou @{ genieMinimize = $true; genieSpeed = 'slow' }
 function Pours([string]$how, [IntPtr]$h, [scriptblock]$act) {
     [void][Lab.Native]::ForceForeground($h)
     [Lab.Native]::Glide(500, 330, 150); Start-Sleep -Milliseconds 1600

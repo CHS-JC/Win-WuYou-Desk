@@ -102,7 +102,7 @@ pub(super) fn give_to_open_window() -> bool {
     let dir = if this_pc(&dir) || sh::is_portable(&dir) { dir } else { std::path::absolute(&dir).unwrap_or(dir) };
     let text = w(&format!("{}\0{}", dir.display(), name.unwrap_or_default()));
     unsafe {
-        let open = FindWindowW(w("AtriumFiles").as_ptr(), ptr::null());
+        let open = FindWindowW(w("WuYouFiles").as_ptr(), ptr::null());
         if open.is_null() { return false; }
         let mut pid = 0;
         GetWindowThreadProcessId(open, &mut pid);
@@ -119,7 +119,7 @@ pub(super) fn show_open_window() -> bool {
     let (dir, name) = window_target();
     if name.is_some() { return false; }
     let text = w(&dir.to_string_lossy());
-    let class = w("AtriumFiles");
+    let class = w("WuYouFiles");
     unsafe {
         let mut h = ptr::null_mut();
         loop {
@@ -143,7 +143,7 @@ pub(super) fn shell_select(h: isize, p: PathBuf) {
     select_row(&name.to_string_lossy());
     unsafe {
         if IsIconic(h) != 0 { ShowWindow(h, SW_RESTORE); }
-        atrium_common::fg::force(h); // a plain SetForegroundWindow is refused when the asking app is not in front (#272)
+        wuyou_common::fg::force(h); // a plain SetForegroundWindow is refused when the asking app is not in front (#272)
     }
 }
 

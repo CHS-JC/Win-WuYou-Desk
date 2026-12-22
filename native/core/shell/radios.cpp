@@ -13,7 +13,7 @@
 
 #include <algorithm>
 
-namespace atrium {
+namespace wuyou {
 
 using namespace winrt;
 using namespace winrt::Windows::Devices;
@@ -196,4 +196,4 @@ bool SetBrightness(int percent)
     return ok;
 }
 
-} // namespace atrium
+} // namespace wuyou

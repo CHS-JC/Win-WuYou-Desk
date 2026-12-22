@@ -16,7 +16,7 @@
 #include <array>
 #include <cwctype>
 
-namespace atrium {
+namespace wuyou {
 
 namespace {
 
@@ -400,4 +400,4 @@ Notice BuildMessengerCardNotice(Messenger m, DWORD pid, const MessengerSourceMet
     return n;
 }
 
-} // namespace atrium
+} // namespace wuyou

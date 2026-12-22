@@ -9,7 +9,7 @@
 
 #include <memory>
 
-namespace atrium::genie {
+namespace wuyou::genie {
 
 inline constexpr UINT WM_GENIE_RESTORE = WM_APP + 0x5F;
 inline constexpr UINT_PTR kIdleTimer = 0x4752; // the layer goes once nothing has poured for kIdleMs
@@ -75,4 +75,4 @@ std::shared_ptr<const WindowPicture> StandInPicture(const RECT& frame, const Ico
 // (WeChat, WeCom) minimize from their own button; the genie pours only on an actual minimize anyway.
 bool Minimizable(HWND h);
 
-} // namespace atrium::genie
+} // namespace wuyou::genie

@@ -18,7 +18,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace atrium {
+namespace wuyou {
 
 class StageHost {
 public:
@@ -97,4 +97,4 @@ private:
     bool suppressSave_ = false;
 };
 
-} // namespace atrium
+} // namespace wuyou
