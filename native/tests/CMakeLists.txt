@@ -71,6 +71,7 @@ add_executable(wuyou_unit_tests
     weather.cpp
     widget_refresh.cpp
     win_key.cpp
+    rust_tools.cpp
     win32_path.cpp
     window_overview.cpp
     window_switcher.cpp

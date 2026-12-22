@@ -1,6 +1,7 @@
 #include "guard_process.h"
 
 #include "log.h"
+#include "shell/explorer_rest.h"
 #include "shell/files_program.h"
 #include "memory_trim.h"
 #include "settings.h"
@@ -324,6 +325,7 @@ int RunGuard(DWORD pid, const wchar_t* hostClass, uint64_t generation)
     }
     // A clean exit put everything back (system.json is gone); anything else is put back here.
     SetFolderVerb(false);
+    StartExplorerIfLeftOut(3000);
     if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
         if (SystemChrome::UndoLeftover())
             Log(L"guard: WuYou (%lu) ended without putting Windows back (exit 0x%08lX): done here", pid, code);

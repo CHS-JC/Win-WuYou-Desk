@@ -108,6 +108,8 @@ add_library(wuyou_core_lib STATIC
     shell/folder_stacks.cpp
     shell/earlier_install.cpp
     shell/files_program.cpp
+    shell/tasks_program.cpp
+    shell/explorer_rest.cpp
     shell/file_search.cpp
     shell/wechat_source.cpp
     shell/wechat_db.cpp
@@ -192,7 +194,7 @@ endif()
 target_link_libraries(wuyou_core_lib PUBLIC
     windowsapp d3d11 dxgi dxguid dcomp d2d1 dwrite shcore user32 gdi32 shell32 ole32
     dwmapi version propsys shlwapi xmllite oleaut32 uuid imm32 powrprof wlanapi windowscodecs winhttp setupapi taskschd
-    iphlpapi advapi32 comctl32 icu wbemuuid secur32 winsqlite3 bcrypt wtsapi32 hid)
+    iphlpapi advapi32 comctl32 icu wbemuuid secur32 winsqlite3 bcrypt wtsapi32 hid rstrtmgr userenv)
 
 add_executable(wuyou_core WIN32 main.cpp app_launch.cpp app_runtime.cpp app_bars.cpp app_handlers.cpp core.rc core.manifest)
 # build/win-x64/<Config>/WuYou.exe

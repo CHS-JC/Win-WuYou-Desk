@@ -162,6 +162,7 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"fastSearch", s.fastSearch);
     flag(L"filesExplorer", s.filesExplorer);
     flag(L"filesDefault", s.filesDefault);
+    flag(L"taskManager", s.taskManager);
     flag(L"startOnLogin", s.startOnLogin);
     flag(L"autoUpdate", s.autoUpdate);
 }
@@ -487,6 +488,8 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"fastSearch", s.fastSearch);
     flag(L"filesExplorer", s.filesExplorer);
     flag(L"filesDefault", s.filesDefault);
+    flag(L"taskManager", s.taskManager);
+    str(L"explorerMode", s.explorerMode);
     flag(L"startOnLogin", s.startOnLogin);
     str(L"startupMode", s.startupMode);
     flag(L"autoUpdate", s.autoUpdate);
@@ -574,6 +577,8 @@ void Settings::Clamp()
         dockDisplayMode = L"follow";
     if (stageDisplayMode != L"all")
         stageDisplayMode = L"desktop";
+    if (explorerMode != L"normal" && explorerMode != L"off")
+        explorerMode = L"light";
     if (startupMode != L"task")
         startupMode = L"run";
     if (taskbarApps != L"primaryAndWindow" && taskbarApps != L"window")
@@ -677,6 +682,7 @@ bool Settings::FromJson(const std::wstring& text, const Settings& base, Settings
     flag(L"clickWindowPicker", s.clickWindowPicker);
     flag(L"taskbarAppVolume", s.taskbarAppVolume);
     str(L"notifyPlacement", s.notifyPlacement);
+    str(L"explorerMode", s.explorerMode);
     str(L"startupMode", s.startupMode);
     // Version 3: every notification at the main screen's top right, the system's own banners there too (as
     // cards, hideBanners); files before it saved the old defaults with everything else.

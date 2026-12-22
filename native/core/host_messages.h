@@ -35,5 +35,7 @@ constexpr UINT WM_LISTENER_ACCESS = WM_APP + 27; // wParam 1: NotificationListen
 constexpr UINT WM_GAME_WATCH = WM_APP + 28;      // watched game process exited while paused/suppressed
 constexpr UINT WM_SWITCH_KEY = WM_APP + 29;      // Alt+Tab (SwitchKey): a SwitchCommand in wParam
 constexpr UINT WM_TOUCHPAD = WM_APP + 30;        // three or four fingers on the touchpad (TouchpadInput::Take)
+constexpr UINT WM_TASK_KEY = WM_APP + 31;        // Ctrl+Shift+Esc (TaskKey)
+constexpr UINT WM_EXPLORER_CLOSED = WM_APP + 32; // wParam 1: Explorer has closed as asked (ExplorerRest)
 
 } // namespace wuyou

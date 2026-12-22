@@ -166,6 +166,7 @@ public partial class App : Application
             "stacks" => 16,
             "launchpad" => 17,
             "menubar" => 18,
+            "tools" => 19,
             "ime" => 14,
             _ => null,
         };

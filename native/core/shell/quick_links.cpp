@@ -5,6 +5,7 @@
 #include "localization.h"
 #include "shell/shell_launch.h"
 #include "shell/system_status.h"
+#include "shell/tasks_program.h"
 
 #include <windows.h>
 
@@ -128,6 +129,8 @@ void RunQuickLink(int id, HWND notifyHost, UINT noticeMsg)
     }
     if (id == FileExplorer && OpenInFilesProgram())
         return;
+    if (id == TaskManager)
+        return OpenTaskManager();
     struct LaunchSpec {
         int id;
         const wchar_t* target;
@@ -143,7 +146,6 @@ void RunQuickLink(int id, HWND notifyHost, UINT noticeMsg)
         {NetworkConnections, L"ms-settings:network", LaunchTargetKind::Uri},
         {DiskManagement, L"diskmgmt.msc", LaunchTargetKind::Document},
         {ComputerManagement, L"compmgmt.msc", LaunchTargetKind::Document},
-        {TaskManager, L"taskmgr.exe", LaunchTargetKind::Executable},
         {Settings, L"ms-settings:", LaunchTargetKind::Uri},
         {FileExplorer, L"explorer.exe", LaunchTargetKind::Executable},
         {Run, L"shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}", LaunchTargetKind::Uri},

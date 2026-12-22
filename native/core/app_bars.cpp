@@ -26,12 +26,14 @@
 #include "shell/shell_launch.h"
 #include "shell/system_chrome.h"
 #include "shell/task_model.h"
+#include "shell/tasks_program.h"
 #include "shell/tray_model.h"
 #include "shell/update_checker.h"
 #include "shell/wechat_source.h"
 #include "shell/switch_key.h"
 #include "shell/touchpad_input.h"
 #include "shell/file_search.h"
+#include "shell/explorer_rest.h"
 #include "shell/files_program.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
@@ -159,6 +161,10 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
 
     UseFilesProgram(s.filesExplorer);
     SetFolderVerb(s.filesDefault);
+    UseTasksProgram(s.taskManager);
+    if (const bool key = !TasksProgram().empty() && !LowIntegrity(); key != bool(g_app.taskKey))
+        g_app.taskKey = key ? std::make_unique<TaskKey>(g_app.host, WM_TASK_KEY) : nullptr;
+    g_app.explorer->SetMode(ExplorerModeOf(s.explorerMode));
     if (const bool search = s.fastSearch && SearchService::Installed(); search != bool(g_app.search))
         g_app.search = search ? std::make_unique<SearchService>() : nullptr;
     g_app.start->SetFindFiles(bool(g_app.search));
@@ -524,7 +530,8 @@ void ResumeFromGamePause() { SyncGamePause(true); }
 void ApplyShellSettings(const Settings& s)
 {
     const bool wantTrayHost = s.trayHost && g_app.shellReady;
-    const bool wantHideTaskbar = s.bar && s.hideTaskbar && g_app.shellReady;
+    const bool explorerOut = g_app.explorer && g_app.explorer->Out(); // closing: Windows' taskbar as it had it before
+    const bool wantHideTaskbar = s.bar && s.hideTaskbar && g_app.shellReady && !explorerOut;
     const ShellTrayHostOrder trayOrder = PlanShellTrayHostOrder(wantTrayHost);
     const bool hadActiveOrUnconfirmedHost = g_app.tray && (g_app.tray->Hosting() || !g_app.tray->HostingSynced(false));
     TrayStopHandoffDecision handoff{};
@@ -541,9 +548,9 @@ void ApplyShellSettings(const Settings& s)
         g_app.chrome->SetTaskbarClear(s.hideTaskbarKeepWindow);
         if (wantHideTaskbar || handoff.allowShowTaskbar)
             g_app.chrome->SetTaskbarHidden(wantHideTaskbar);
-        const bool hideBanners = s.bar && s.hideBanners && g_app.listener && g_app.listener->AccessAllowed();
+        const bool hideBanners = s.bar && s.hideBanners && !explorerOut && g_app.listener && g_app.listener->AccessAllowed();
         g_app.chrome->SetBannersHidden(hideBanners);
-        if ((s.bar && (s.hideTaskbar || hideBanners)) || s.trayHost)
+        if ((s.bar && (s.hideTaskbar || hideBanners)) || s.trayHost || explorerOut)
             EnsureGuard(g_app.guard);
     }
     if (g_app.host && handoff.refreshTrayIcon)

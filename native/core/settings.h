@@ -193,6 +193,8 @@ struct Settings {
     bool fastSearch = true;          // WuYouSearch.exe runs beside WuYou: the start menu and the file manager find files at once
     bool filesExplorer = true;       // WuYou opens folders (Win+E too) in WuYouFiles.exe instead of File Explorer
     bool filesDefault = false;       // other programs' folders and the desktop's as well (shell/files_program.h SetFolderVerb)
+    bool taskManager = true;         // WuYou opens WuYouTasks.exe (Ctrl+Shift+Esc too) instead of Windows' Task Manager
+    std::wstring explorerMode = L"light"; // normal | light | off: Windows' own shell while WuYou runs (shell/explorer_rest.h)
     bool trayHost = true;            // WuYou receives the apps' tray icons itself (shell/tray_host.h)
     bool remoteVisible = false;      // remote-control apps see WuYou; the glass shows the wallpaper
     bool pauseDuringGames = false;   // suspend WuYou while a game runs; resume when it exits

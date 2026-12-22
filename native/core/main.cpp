@@ -17,6 +17,7 @@
 #include "settings_server.h"
 #include "shell/app_registration.h"
 #include "shell/earlier_install.h"
+#include "shell/explorer_rest.h"
 #include "shell/keyboard_hook.h"
 #include "shell/system_chrome.h"
 #include "shell/task_model.h"
@@ -108,6 +109,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     g_app.chrome = std::make_unique<SystemChrome>();
 
     CreateHostWindow(instance);
+    StartExplorerIfLeftOut(3000); // a run that ended with Explorer closed, its guard too
+    g_app.explorer = std::make_unique<ExplorerRest>(g_app.host, WM_EXPLORER_CLOSED);
 
     Settings settings = LoadSettings();
     SetLanguage(settings.language);

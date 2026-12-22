@@ -6,7 +6,7 @@
   native (CMake, MSVC) -> file manager and search (cargo) -> settings (dotnet publish, self-contained WinUI 3) -> dist.
   Layout:
     dist/WuYou/WuYou.exe
-    dist/WuYou/WuYouFiles.exe, WuYouSearch.exe (rust/)
+    dist/WuYou/WuYouFiles.exe, WuYouSearch.exe, WuYouTasks.exe (rust/)
     dist/WuYou/Settings/Fonts/ (MiSans, D40; the core reads it from there)
     dist/WuYou/Settings/WuYou.Settings.exe (+ runtime)
   -Zip also writes dist/WuYou-<version>-win-x64.zip; -Tests also builds the native tests (ctest).
@@ -106,7 +106,7 @@ try {
     $exe = if ($Ninja) { Join-Path $buildDirectory 'WuYou.exe' } else { Join-Path "$buildDirectory/$Configuration" 'WuYou.exe' }
     Copy-Item $exe $dist
     $rustTarget = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'rust/target' }
-    foreach ($program in 'WuYouFiles.exe', 'WuYouSearch.exe') { Copy-Item (Join-Path $rustTarget "release/$program") $dist }
+    foreach ($program in 'WuYouFiles.exe', 'WuYouSearch.exe', 'WuYouTasks.exe') { Copy-Item (Join-Path $rustTarget "release/$program") $dist }
     if ($Development) {
         Set-Content -LiteralPath (Join-Path $dist 'development.txt') -Value 'Development distribution: does not register or change Windows startup.'
     }

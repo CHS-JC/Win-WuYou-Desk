@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which parts of Windows WuYou's Rust programs stand in for (docs/RUST.md), each with what it does on and off. -->
+<UserControl
+    x:Class="WuYou.Settings.RustToolsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:WuYou.Settings">
+
+    <StackPanel Spacing="28">
+        <StackPanel>
+            <TextBlock Style="{StaticResource RowNoteStyle}" Margin="4,0,4,16"
+                       Text="These parts of WuYou are small programs of their own, written in Rust, that stand in for parts of Windows. Turn one off and Windows' own is back at once: nothing of Windows is replaced or deleted." />
+            <StackPanel Spacing="12">
+                <Border Style="{StaticResource TileStyle}">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnSpacing="12" MinHeight="32">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Open folders in WuYou's file manager" Style="{StaticResource RowTitleStyle}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock x:Name="FilesUse" Grid.Column="1" Style="{StaticResource FootnoteStyle}" VerticalAlignment="Center"
+                                       Typography.NumeralAlignment="Tabular" />
+                            <ToggleSwitch x:Name="FilesExplorerSwitch" Grid.Column="2" Style="{StaticResource SwitchStyle}" Toggled="OnFilesExplorerToggled"
+                                          AutomationProperties.Name="Open folders in WuYou's file manager"
+                                          AutomationProperties.AutomationId="FilesExplorerSwitch" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="On: Win+E, the bar, folder stacks and the Start menu open folders in a light file manager with tabs, a preview and search as you type. It uses memory only while one of its windows is open." />
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="Off: they open File Explorer." />
+                    </StackPanel>
+                </Border>
+                <Border x:Name="FilesDefaultTile" Style="{StaticResource TileStyle}">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnSpacing="12" MinHeight="32">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Folders from other programs too" Style="{StaticResource RowTitleStyle}" VerticalAlignment="Center" />
+                            <ToggleSwitch x:Name="FilesDefaultSwitch" Grid.Column="2" Style="{StaticResource SwitchStyle}" Toggled="OnFilesDefaultToggled"
+                                          AutomationProperties.Name="Folders from other programs too"
+                                          AutomationProperties.AutomationId="FilesDefaultSwitch" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="On: folders and drives on the desktop and in other programs open there as well." />
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="Off: they open File Explorer. So they do once WuYou quits or you sign out; nothing stays behind." />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource TileStyle}">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnSpacing="12" MinHeight="32">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Find files at once" Style="{StaticResource RowTitleStyle}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="SearchUse" Grid.Column="1" Style="{StaticResource FootnoteStyle}" VerticalAlignment="Center"
+                                       Typography.NumeralAlignment="Tabular" />
+                            <ToggleSwitch x:Name="FastSearchSwitch" Grid.Column="2" Style="{StaticResource SwitchStyle}" Toggled="OnFastSearchToggled"
+                                          AutomationProperties.Name="Find files at once"
+                                          AutomationProperties.AutomationId="FastSearchSwitch" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="On: the Start menu and the file manager find files as you type. The names of the files on this PC's own drives stay in memory while WuYou runs; nothing leaves this PC." />
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="Off: that memory is free. The Start menu finds apps only, and the file manager walks through the folders." />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource TileStyle}">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnSpacing="12" MinHeight="32">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Use WuYou's task manager" Style="{StaticResource RowTitleStyle}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="TasksUse" Grid.Column="1" Style="{StaticResource FootnoteStyle}" VerticalAlignment="Center"
+                                       Typography.NumeralAlignment="Tabular" />
+                            <ToggleSwitch x:Name="TaskManagerSwitch" Grid.Column="2" Style="{StaticResource SwitchStyle}" Toggled="OnTaskManagerToggled"
+                                          AutomationProperties.Name="Use WuYou's task manager"
+                                          AutomationProperties.AutomationId="TaskManagerSwitch" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="On: Ctrl+Shift+Esc and WuYou's menus open a light task manager: processes, performance, startup apps and what slows this PC down. It uses memory only while it is open." />
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="Off: they open Windows' Task Manager, as Ctrl+Shift+Esc always does while a window running as administrator is in front." />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+        <StackPanel>
+            <TextBlock Text="Windows Explorer" Style="{StaticResource SectionStyle}" />
+            <Border Style="{StaticResource TileStyle}">
+                <StackPanel Spacing="10">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="Explorer while WuYou runs" Style="{StaticResource RowTitleStyle}" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ExplorerUse" Grid.Column="1" Style="{StaticResource FootnoteStyle}" VerticalAlignment="Center"
+                                   Typography.NumeralAlignment="Tabular" />
+                    </Grid>
+                    <local:SegmentTrack>
+                        <RadioButton x:Name="ExplorerNormal" GroupName="explorermode" Content="As usual" Tag="normal"
+                                     Style="{StaticResource SegmentStyle}" Checked="OnExplorerChecked" />
+                        <RadioButton x:Name="ExplorerLight" GroupName="explorermode" Content="Saves memory" Tag="light"
+                                     Style="{StaticResource SegmentStyle}" Checked="OnExplorerChecked" />
+                        <RadioButton x:Name="ExplorerOff" GroupName="explorermode" Content="Closed" Tag="off"
+                                     Style="{StaticResource SegmentStyle}" Checked="OnExplorerChecked" />
+                    </local:SegmentTrack>
+                    <StackPanel Spacing="6">
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="Explorer is more than its folder windows: it draws the desktop, Windows' taskbar and flyouts, so Windows keeps it running even when no folder is open." />
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="As usual: Explorer runs as Windows starts it." />
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="Saves memory: Explorer keeps running, but gives back the memory it has not used lately each time you pause, and other apps come first. Everything keeps working." />
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="Closed (experimental): Explorer is asked to close about a minute and a half after you sign in, once no folder window is open, and all its memory is free. Until it is back there are no desktop icons, no Windows notifications, no volume and network flyouts and no Snap layouts, and Settings and Store apps may not open." />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <TextBlock Style="{StaticResource FootnoteStyle}" Margin="16,8,16,0"
+                       Text="Explorer comes back when you choose another option, when WuYou quits and after a crash; signing out and in brings it back in any case. A program that needs it may start it sooner. While WuYou runs as administrator, it stays." />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

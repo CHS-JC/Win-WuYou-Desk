@@ -61,6 +61,7 @@
                     <ListViewItem Tag="4" AutomationProperties.Name="Widgets"><local:NavLabel Glyph="&#xE8A9;" Text="Widgets" /></ListViewItem>
                     <ListViewItem Tag="5" AutomationProperties.Name="Stage Manager"><local:NavLabel Glyph="&#xE7C4;" Text="Stage Manager" /></ListViewItem>
                     <ListViewItem Tag="6" AutomationProperties.Name="Displays"><local:NavLabel Glyph="&#xE7F4;" Text="Displays" /></ListViewItem>
+                    <ListViewItem Tag="19" AutomationProperties.Name="Rust tools"><local:NavLabel Glyph="&#xE9F5;" Text="Rust tools" /></ListViewItem>
                     <ListViewItem Tag="7" AutomationProperties.Name="System"><local:NavLabel Glyph="&#xE770;" Text="System" /></ListViewItem>
                     <ListViewItem Tag="8" AutomationProperties.Name="Design language" Margin="0,18,0,2">
                         <local:NavLabel Glyph="&#xE8D2;" Text="Design language" />
@@ -476,6 +477,9 @@
 
                     <!-- ==== System ==== -->
                     <local:SystemPage x:Name="MainSystem" Visibility="Collapsed" />
+
+                    <!-- ==== Rust tools: what stands in for parts of Windows ==== -->
+                    <local:RustToolsPage x:Name="MainTools" Visibility="Collapsed" />
 
                     <!-- ==== Design language: built in code (MainWindow.Design.cs) the first time it is shown ==== -->
                     <StackPanel x:Name="DesignStack" Visibility="Collapsed" Spacing="40" />

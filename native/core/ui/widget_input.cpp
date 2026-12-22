@@ -3,6 +3,7 @@
 #include "localization.h"
 #include "log.h"
 #include "shell/shell_launch.h"
+#include "shell/tasks_program.h"
 
 #include <imm.h>
 #include <windowsx.h>
@@ -307,10 +308,7 @@ void DesktopWidgets::Activate(Widget& w)
         if (onCalendar)
             onCalendar();
         break;
-    case WidgetKind::System:
-        open = L"taskmgr.exe";
-        kind = LaunchTargetKind::Executable;
-        break;
+    case WidgetKind::System: OpenTaskManager(); break;
     case WidgetKind::Battery: open = world_.status.battery ? L"ms-settings:batterysaver" : L"ms-settings:powersleep"; break;
     case WidgetKind::Bluetooth: open = L"ms-settings:bluetooth"; break; // Bluetooth & devices: each device with its battery
     case WidgetKind::Network: open = L"ms-settings:network-status"; break; // 网络和 Internet: the adapters, their speeds and their usage

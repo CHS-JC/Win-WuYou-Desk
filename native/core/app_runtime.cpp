@@ -25,6 +25,7 @@
 #include "shell/shell_icon.h"
 #include "shell/shell_launch.h"
 #include "shell/system_chrome.h"
+#include "shell/tasks_program.h"
 #include "shell/tray_model.h"
 #include "shell/update_checker.h"
 #include "shell/usb_volume.h"
@@ -32,6 +33,7 @@
 #include "shell/switch_key.h"
 #include "shell/touchpad_input.h"
 #include "shell/file_search.h"
+#include "shell/explorer_rest.h"
 #include "shell/files_program.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
@@ -887,6 +889,9 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.winKey.reset(), g_app.switchKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
     g_app.touchpad.reset(); // Windows' own swipes as they were
     SetFolderVerb(false);
+    g_app.taskKey.reset();
+    if (g_app.explorer)
+        g_app.explorer->RestoreForExit();
     if (g_app.search)
         g_app.search->Leave();
     g_app.search.reset();

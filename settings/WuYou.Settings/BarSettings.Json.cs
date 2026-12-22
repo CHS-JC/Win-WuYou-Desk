@@ -140,6 +140,8 @@ internal sealed partial class BarSettings
             ["fastSearch"] = FastSearch,
             ["filesExplorer"] = FilesExplorer,
             ["filesDefault"] = FilesDefault,
+            ["taskManager"] = TaskManager,
+            ["explorerMode"] = ExplorerMode,
             ["startOnLogin"] = StartOnLogin,
             ["startupMode"] = StartupMode,
             ["autoUpdate"] = AutoUpdate,
@@ -317,6 +319,8 @@ internal sealed partial class BarSettings
         s.FastSearch = Flag("fastSearch", f.FastSearch);
         s.FilesExplorer = Flag("filesExplorer", f.FilesExplorer);
         s.FilesDefault = Flag("filesDefault", f.FilesDefault);
+        s.TaskManager = Flag("taskManager", f.TaskManager);
+        s.ExplorerMode = Str("explorerMode", f.ExplorerMode) switch { "normal" => "normal", "off" => "off", _ => "light" };
         s.StartOnLogin = Flag("startOnLogin", f.StartOnLogin);
         s.StartupMode = Str("startupMode", f.StartupMode) == "task" ? "task" : "run";
         s.AutoUpdate = Flag("autoUpdate", f.AutoUpdate);

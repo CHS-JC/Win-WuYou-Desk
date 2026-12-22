@@ -14,6 +14,7 @@
 #include "shell/shell_icon.h"
 #include "shell/shell_launch.h"
 #include "shell/shell_verbs.h"
+#include "shell/tasks_program.h"
 #include "ui/stage_host.h"
 #include "win32_path.h"
 
@@ -320,7 +321,7 @@ void ShowBarContextMenu(const AppMenuEnv& env, POINT pt)
         case CmdWidgetsModule: env.setWidgets(!env.widgetsOn()); break;
         case CmdDesktop: SendWinShortcut('D'); break;
         case CmdStage: env.setStage(!(env.stageOn ? env.stageOn() : (env.stage && env.stage->Enabled()))); break;
-        case CmdTaskManager: LaunchShellAsync(L"open", L"taskmgr.exe"); break;
+        case CmdTaskManager: OpenTaskManager(); break;
         case CmdExit: DestroyWindow(env.host); break;
         default: break;
         }

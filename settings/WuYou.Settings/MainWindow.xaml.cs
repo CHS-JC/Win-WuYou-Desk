@@ -70,7 +70,7 @@ public sealed partial class MainWindow : Window, IDisposable
         Loc.T("Material"), Loc.T("Shape"), Loc.T("Taskbar"), Loc.T("Notifications"), Loc.T("Widgets"),
         Loc.T("Stage Manager"), Loc.T("Displays"), Loc.T("System"), Loc.T("Design language"), Loc.T("About"),
         Loc.T("Start menu"), Loc.T("Tray"), Loc.T("Status bar"), Loc.T("Time"), Loc.T("Input method"), Loc.T("Now Playing"), Loc.T("File Stacks"),
-        Loc.T("Launchpad"), Loc.T("Menu bar"),
+        Loc.T("Launchpad"), Loc.T("Menu bar"), Loc.T("Rust tools"),
     ];
 
     private readonly CoreClient _client = new();
@@ -184,12 +184,14 @@ public sealed partial class MainWindow : Window, IDisposable
         _mains =
         [
             MainMaterial, MainShape, MainDock, MainNotify, MainWidgets, MainStage, MainDisplays, MainSystem, DesignStack, MainAbout,
-            MainStart, MainTray, MainStatus, MainClock, MainIme, ExtrasPage(NowPlayingPage), ExtrasPage(StacksPage), ExtrasPage(LaunchpadPage), MainMenuBar,
+            MainStart, MainTray, MainStatus, MainClock, MainIme, ExtrasPage(NowPlayingPage), ExtrasPage(StacksPage), ExtrasPage(LaunchpadPage),
+            MainMenuBar, MainTools,
         ];
         _sides =
         [
             SideMaterial, SideShape, SideDock, SideNotify, SideWidgets, SideStage, null, null, null, null,
-            SideStart, SideTray, SideStatus, SideClock, SideIme, ExtrasSide(NowPlayingPage), ExtrasSide(StacksPage), ExtrasSide(LaunchpadPage), SideMenuBar,
+            SideStart, SideTray, SideStatus, SideClock, SideIme, ExtrasSide(NowPlayingPage), ExtrasSide(StacksPage), ExtrasSide(LaunchpadPage),
+            SideMenuBar, null,
         ];
         InitDisplays();
         InitUpdates();
@@ -220,6 +222,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private void BindPages()
     {
         MainSystem.Bind(() => CurrentSettings, () => _loading, Changed);
+        MainTools.Bind(() => CurrentSettings, () => _loading, Changed);
         SideStart.Bind(() => CurrentSettings, () => _loading, Changed);
         SideStage.Bind(() => CurrentSettings, () => _loading, refreshPreview =>
         {
@@ -425,6 +428,7 @@ public sealed partial class MainWindow : Window, IDisposable
         SideStage.Load(CurrentSettings);
         RebuildExcluded();
         MainSystem.Load(CurrentSettings);
+        MainTools.Load(CurrentSettings);
         MainAbout.Load(CurrentSettings);
         (CurrentSettings.StatusStyle == "icons" ? StatusIcons : StatusRing).IsChecked = true;
         (CurrentSettings.AutoHide switch { "never" => HideNever, "always" => HideAlways, _ => HideFullscreen }).IsChecked = true;

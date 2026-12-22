@@ -31,6 +31,7 @@ class ControlCenter;
 class DesktopAgentClient;
 class DesktopGestures;
 class DesktopWidgets;
+class ExplorerRest;
 class ExtrasHost;
 class FeishuSource;
 class GenieMinimize;
@@ -45,6 +46,7 @@ class StageHost;
 class StartMenu;
 class SystemChrome;
 class SystemStatusReader;
+class TaskKey;
 class TrayModel;
 class TrayPanel;
 class UpdateChecker;
@@ -146,6 +148,8 @@ struct AppState {
     std::unique_ptr<GenieMinimize> genie;
     std::unique_ptr<WinKey> winKey;
     std::unique_ptr<SwitchKey> switchKey;      // Alt+Tab, while altTabSwitcher
+    std::unique_ptr<TaskKey> taskKey;          // Ctrl+Shift+Esc, while taskManager
+    std::unique_ptr<ExplorerRest> explorer;    // Windows' own shell while WuYou runs (explorerMode)
     std::unique_ptr<WindowSwitcher> switcher;  // its glass
     std::unique_ptr<WindowOverview> overview;  // Win+Tab, while winTabOverview
     std::unique_ptr<TouchpadInput> touchpad;   // three and four fingers, while touchpadGestures

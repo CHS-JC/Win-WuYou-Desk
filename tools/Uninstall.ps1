@@ -278,8 +278,8 @@ try {
             if (!$quit.WaitForExit(15000) -or $quit.ExitCode -ne 0) { throw 'WuYou 未能退出，请关闭后重试。' }
         } finally { $quit.Dispose() }
     }
-    # The search service ends with WuYou; the file manager's windows are the user's own and are closed here.
-    foreach ($name in @('WuYouSearch', 'WuYouFiles')) {
+    # The search service ends with WuYou; the file manager's and the task manager's windows are the user's own and are closed here.
+    foreach ($name in @('WuYouSearch', 'WuYouFiles', 'WuYouTasks')) {
         $programExe = Join-Path $installRoot ($name + '.exe')
         foreach ($process in @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object {
             try { $_.Path -and [string]::Equals($_.Path, $programExe, [StringComparison]::OrdinalIgnoreCase) } catch { $false }

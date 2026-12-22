@@ -16,12 +16,14 @@
 #include "settings_server.h"
 #include "shell/displays.h"
 #include "shell/feishu_source.h"
+#include "shell/explorer_rest.h"
 #include "shell/files_program.h"
 #include "shell/games.h"
 #include "shell/ime_status.h"
 #include "shell/notification_listener.h"
 #include "shell/shell_taskbar.h"
 #include "shell/system_chrome.h"
+#include "shell/tasks_program.h"
 #include "shell/tray_model.h"
 #include "shell/update_checker.h"
 #include "shell/usb_volume.h"
@@ -631,6 +633,19 @@ void HandleUsbMessage()
     g_app.notes->Post(std::move(notice));
 }
 
+// Explorer's memory, or its closing (explorerMode). It closes with its taskbar as Windows had it: what WuYou hid is
+// put back first, and hidden again should Explorer return.
+void UpdateExplorer(bool rested)
+{
+    if (!g_app.explorer || !g_app.shellReady || g_app.gamePause.paused)
+        return;
+    g_app.explorer->Tick(rested);
+    if (!g_app.explorer->ShouldClose())
+        return;
+    Log(L"explorer: asked to close (explorerMode off)");
+    g_app.explorer->Close([] { ApplyShellSettings(g_app.displaySettings); });
+}
+
 bool HandleHostTimer(HWND h, WPARAM w)
 {
     if (w == kReadyTimer)
@@ -647,7 +662,9 @@ bool HandleHostTimer(HWND h, WPARAM w)
         const ULONGLONG every = now - g_app.statusChangedAt < kStatusLivelyMs ? kStatusMs : kStatusRestMs;
         if (!g_app.gamePause.paused && !ScreenAsleep() && now - g_app.statusAskedAt + 500 >= every)
             UpdateStatus();
-        if (RestedForTrim(g_app.trimmedInput)) {
+        const bool rested = RestedForTrim(g_app.trimmedInput);
+        UpdateExplorer(rested);
+        if (rested) {
             PROCESS_MEMORY_COUNTERS before{sizeof(before)}, after{sizeof(after)};
             GetProcessMemoryInfo(GetCurrentProcess(), &before, sizeof(before));
             TrimWorkingSet();
@@ -840,6 +857,10 @@ void HandleTaskbarCreated()
     AddTrayIcon();
     if (g_app.tray)
         g_app.tray->Refresh();
+    if (g_app.explorer && g_app.explorer->CameBack()) {
+        Log(L"explorer: it runs again");
+        ApplyShellSettings(g_app.displaySettings);
+    }
     if (g_app.chrome)
         g_app.chrome->OnShellRestart();
     if (g_app.widgets)
@@ -889,6 +910,11 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
             g_app.switcher->Command(SwitchCommand(w));
         return true;
     case WM_TOUCHPAD: HandleTouchpadMessage(); return true;
+    case WM_TASK_KEY: OpenTaskManager(); return true;
+    case WM_EXPLORER_CLOSED:
+        g_app.explorer->Closed(w != 0);
+        ApplyShellSettings(g_app.displaySettings);
+        return true;
     default: return false;
     }
 }
