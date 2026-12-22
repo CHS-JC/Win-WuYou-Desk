@@ -169,6 +169,12 @@ TEST(StageScrollTest, MergeHitTestingAndGroups)
     EXPECT_TRUE(StageBesideRect(frame, RECT{0, 50, 238, 900}, RECT{0, 0, 1920, 1040}, false)) << "window dropped over left strip shifts beside it";
     EXPECT_EQ(frame.left, 238) << "window dropped over left strip shifts beside it";
     EXPECT_EQ(frame.right, 938) << "window dropped over left strip shifts beside it";
+    const RECT kept = StageAreaWithStrip(RECT{208, 0, 1920, 1040}, RECT{0, 0, 208, 1080}, false);
+    EXPECT_EQ(kept.left, 0) << "the strip lies at the edge it keeps for itself, not beside it";
+    EXPECT_EQ(kept.bottom, 1040) << "what other bars keep stays theirs";
+    EXPECT_EQ(StageAreaWithStrip(RECT{0, 0, 1712, 1040}, RECT{1712, 0, 1920, 1080}, true).right, 1920) << "the same at the right";
+    EXPECT_EQ(StageAreaWithStrip(RECT{0, 0, 1920, 1040}, RECT{0, 0, 208, 1080}, false).left, 0) << "before Windows made the work area smaller";
+    EXPECT_EQ(StageAreaWithStrip(RECT{60, 0, 1920, 1040}, RECT{}, false).left, 60) << "nothing kept: the work area as it is";
 
     using Set = std::vector<std::wstring>;
     Set stage = {L"notepad.exe|1"};

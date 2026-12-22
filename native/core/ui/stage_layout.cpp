@@ -2,10 +2,13 @@
 #include "ui/stage_manager.h"
 
 #include "clock.h"
+#include "log.h"
 #include "screen_state.h"
 #include "shell/displays.h"
+#include "shell/shell_taskbar.h"
 
 #include <dwmapi.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <cmath>
@@ -102,7 +105,100 @@ MONITORINFO StageManager::MonitorInfo() const
     return mi;
 }
 
-RECT StageManager::WorkArea() const { return MonitorInfo().rcWork; }
+// What the others leave of the screen: the strip's own place at its edge (UpdateReserve) counts as free.
+RECT StageManager::WorkArea() const
+{
+    const MONITORINFO mi = MonitorInfo();
+    return reserved_ && reservedMonitor_ == monitor_ ? StageAreaWithStrip(mi.rcWork, reservedRect_, reservedRight_) : mi.rcWork;
+}
+
+// Always shown, the strip keeps its edge of the screen, as the bar keeps its own: maximized windows end
+// beside it instead of covering it (Windows' own work area, given back when it goes or Atrium ends).
+void StageManager::UpdateReserve()
+{
+    if (reserving_)
+        return; // the calls below let messages in, and those may come back here
+    APPBARDATA abd{sizeof(abd)};
+    abd.hWnd = surface_.Hwnd();
+    const bool want = Active() && reserve_ && !autoHide_ && monitor_ && !IsRectEmpty(&rect_);
+    if (!want) {
+        if (!reserved_)
+            return;
+        reserving_ = true;
+        AppBarMessage(ABM_REMOVE, abd);
+        reserving_ = false;
+        reserved_ = false;
+        reservedRect_ = reservedWant_ = RECT{};
+        reservedMonitor_ = nullptr;
+        coveredAt_ = 0;
+        Log(L"stage: its edge of the screen given back");
+        return;
+    }
+    const MONITORINFO mi = MonitorInfo();
+    const RECT wa = WorkArea(), band = Band();
+    const LONG width = onRight_ ? wa.right - band.left : band.right - wa.left;
+    if (width <= 0 || width * 2 > mi.rcMonitor.right - mi.rcMonitor.left)
+        return; // no room for it on a screen this narrow
+    RECT place = mi.rcMonitor;
+    (onRight_ ? place.left : place.right) = onRight_ ? place.right - width : place.left + width;
+    if (reserved_ && reservedMonitor_ == monitor_ && reservedRight_ == onRight_ && EqualRect(&reservedWant_, &place))
+        return;
+    reserving_ = true;
+    const bool fresh = !reserved_;
+    if (fresh) {
+        abd.uCallbackMessage = ReserveNotice();
+        reserved_ = AppBarMessage(ABM_NEW, abd) != 0;
+    }
+    UINT_PTR out = 0;
+    abd.uEdge = onRight_ ? ABE_RIGHT : ABE_LEFT;
+    abd.rc = place;
+    if (reserved_ && TryAppBarMessage(ABM_QUERYPOS, abd, out)) { // inside the bars already at that edge
+        (onRight_ ? abd.rc.left : abd.rc.right) = onRight_ ? abd.rc.right - width : abd.rc.left + width;
+        // Asked again and still its place: not set again, the other bars would only ask in turn.
+        const bool same = reservedMonitor_ == monitor_ && reservedRight_ == onRight_ && EqualRect(&abd.rc, &reservedRect_);
+        if (same || TryAppBarMessage(ABM_SETPOS, abd, out)) {
+            reservedRect_ = abd.rc;
+            reservedWant_ = place;
+            reservedMonitor_ = monitor_;
+            reservedRight_ = onRight_;
+            coveredAt_ = 0;
+            if (!same)
+                Log(L"stage: keeps %ld px at the %s of the screen", width, onRight_ ? L"right" : L"left");
+        }
+    }
+    reserving_ = false;
+    if (fresh && !reserved_)
+        Log(L"stage: its edge of the screen could not be kept, maximized windows go over the strip");
+}
+
+UINT StageManager::ReserveNotice()
+{
+    static const UINT kNotice = RegisterWindowMessageW(L"Atrium.Stage.AppBar");
+    return kNotice;
+}
+
+void StageManager::SetReserve(bool on)
+{
+    if (on == reserve_)
+        return;
+    reserve_ = on;
+    Rebuild();
+}
+
+// Explorer started anew: it knows no app bar of before.
+void StageManager::OnTaskbarCreated()
+{
+    if (!reserved_)
+        return;
+    APPBARDATA abd{sizeof(abd)};
+    abd.hWnd = surface_.Hwnd();
+    reserving_ = true;
+    AppBarMessage(ABM_REMOVE, abd); // the shell host's own TaskbarCreated: Explorer still has it
+    reserving_ = false;
+    reserved_ = false;
+    reservedRect_ = reservedWant_ = RECT{};
+    Rebuild();
+}
 
 int StageManager::Capacity() const
 {
@@ -256,6 +352,7 @@ void StageManager::Layout()
     LONG x = onRight_ ? x1 - w : x0;
     LONG y = y0 + std::max<LONG>(0, (y1 - y0 - h) / 2);
     rect_ = RECT{x, y, x + w, y + h};
+    PostMessageW(surface_.Hwnd(), kReserveMessage, 0, 0); // not here: UpdateReserve lets messages in
 }
 
 float StageManager::Reveal(int index, double nowMs) const
@@ -341,6 +438,14 @@ RECT StageManager::Zone() const
     return onRight_ ? RECT{rect_.left, rect_.top, mi.rcMonitor.right, rect_.bottom} : RECT{mi.rcMonitor.left, rect_.top, rect_.right, rect_.bottom};
 }
 
+RECT StageManager::Band() const
+{
+    RECT band = Zone();
+    const LONG free = LONG(std::lround((kStageStripW - kStageEdge - kStageBoxW - kBandGap) * PopupScale(WorkArea())));
+    (onRight_ ? band.left : band.right) += onRight_ ? free : -free;
+    return band;
+}
+
 bool StageManager::Covered()
 {
     const ULONGLONG now = GetTickCount64();
@@ -351,7 +456,7 @@ bool StageManager::Covered()
     covered_ = FullScreenInFront(monitor_);
     if (covered_)
         return covered_;
-    const RECT zone = Zone();
+    const RECT zone = Band();
     std::vector<HWND> windows = excludedWindows_; // an excluded app's window over the strip counts too
     for (const TaskItem& t : items_)
         windows.insert(windows.end(), t.windows.begin(), t.windows.end());

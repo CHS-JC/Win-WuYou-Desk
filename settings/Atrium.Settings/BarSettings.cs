@@ -139,6 +139,8 @@ internal sealed partial class BarSettings
     public bool StageMinimize { get; set; }            // a window minimized on the stage goes to the strip (off unless chosen)
     public bool StageDragMerge { get; set; } = true;   // a window released over a group in the strip joins it; beside the cards, leaves its set
     public bool StageOneAtATime { get; set; }          // one window of each app on the stage, the others on its card (macOS's One at a Time)
+    public bool StageShortcut { get; set; } = true;    // Ctrl+Alt+G: the window in front alone on the stage, or grouped again
+    public bool StageReserve { get; set; } = true;     // always shown, the strip keeps its edge of the screen: maximized windows end beside it
     public bool StageAvoid { get; set; } = true;       // always shown, a window taking the stage over the strip moves beside it
     public bool StageCloseButton { get; set; } = true; // a card in the strip shows a close button under the pointer
     public bool StageScrollWrap { get; set; } = true;  // scrolling the strip wraps past the last card back to the first
@@ -171,6 +173,9 @@ internal sealed partial class BarSettings
     public bool PauseDuringGames { get; set; }         // suspend Atrium while a game runs; resume when it exits
     public bool WinKeyStart { get; set; }              // the Windows key alone opens Atrium's start menu
     public bool WinNumbers { get; set; }               // Win + 1..9, 0 open the bar's apps
+    public bool FastSearch { get; set; } = true;       // the search service runs: the start menu and the file manager find files at once
+    public bool FilesExplorer { get; set; } = true;    // WuYou opens folders (Win+E too) in its own file manager
+    public bool FilesDefault { get; set; }             // other programs' folders and the desktop's as well
     public bool StartOnLogin { get; set; } = true;
     public string StartupMode { get; set; } = "run";   // run | task
     public bool AutoUpdate { get; set; } = true;
@@ -271,6 +276,7 @@ internal sealed partial class BarSettings
         StageDragMerge == o.StageDragMerge && StageOneAtATime == o.StageOneAtATime && StageCloseButton == o.StageCloseButton &&
         StageScrollWrap == o.StageScrollWrap && StageNotFullscreen == o.StageNotFullscreen &&
         StageAvoid == o.StageAvoid &&
+        StageReserve == o.StageReserve && StageShortcut == o.StageShortcut &&
         StageExcluded.SequenceEqual(o.StageExcluded, StringComparer.OrdinalIgnoreCase) && WidgetMaterial == o.WidgetMaterial &&
         WidgetLocationMode == o.WidgetLocationMode && WidgetLocationCountry == o.WidgetLocationCountry &&
         WidgetLocationRegion == o.WidgetLocationRegion && WidgetLocationCity == o.WidgetLocationCity &&
@@ -282,6 +288,7 @@ internal sealed partial class BarSettings
         HideBanners == o.HideBanners &&
         RemoteVisible == o.RemoteVisible && PauseDuringGames == o.PauseDuringGames &&
         WinKeyStart == o.WinKeyStart && WinNumbers == o.WinNumbers &&
+        FastSearch == o.FastSearch && FilesExplorer == o.FilesExplorer && FilesDefault == o.FilesDefault &&
         StartOnLogin == o.StartOnLogin && StartupMode == o.StartupMode && AutoUpdate == o.AutoUpdate &&
         DockDisplayMode == o.DockDisplayMode && DockDisplayDelay == o.DockDisplayDelay && DockDisplay == o.DockDisplay && DesktopDisplay == o.DesktopDisplay &&
         TaskbarApps == o.TaskbarApps && TaskbarRightPrimaryOnly == o.TaskbarRightPrimaryOnly &&

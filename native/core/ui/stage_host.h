@@ -30,6 +30,7 @@ public:
     void ApplySettings(const Settings& s, const std::vector<DisplayInfo>& displays, bool suspended = false);
     void SyncDisplays(const std::vector<DisplayInfo>& displays, bool refresh = false);
     void SetBarEdge(BarEdge edge);
+    void OnTaskbarCreated(); // Explorer started anew: the strips' places at the screen's edge are asked for again
     bool Enabled() const { return Active(); }
     bool Suspended() const { return suspended_; }
     bool Excluded(const std::wstring& app) const { return StageAppExcluded(excluded_, app); }
@@ -45,6 +46,7 @@ public:
     std::shared_ptr<const WindowPicture> KeptPicture(HWND window) const;
     void Update(const std::vector<TaskItem>& items);
     void OpenInCurrentGroup(const std::wstring& app, const std::function<void()>& launch = nullptr, HMONITOR targetMonitor = nullptr);
+    void ToggleGroup(); // the shortcut: the window in front alone on its stage, or grouped again (StageManager::ToggleGroup)
     int StageSideOnMonitor(HMONITOR monitor) const;
     void RestoreAll();
     void SignalSnapshotStop();
@@ -81,6 +83,7 @@ private:
     bool dragMerge_ = true;
     bool oneAtATime_ = false;
     bool avoid_ = true;
+    bool reserve_ = true;
     bool closeButton_ = true;
     bool scrollWrap_ = true;
     bool notFullscreen_ = true;

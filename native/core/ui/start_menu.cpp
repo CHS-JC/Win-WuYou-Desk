@@ -4,6 +4,9 @@
 #include "clock.h"
 #include "localization.h"
 #include "log.h"
+#include "shell/files_program.h"
+#include "shell/shell_launch.h"
+#include "win32_path.h"
 #include "shell/keyboard_hook.h"
 #include "shell/shell_icon.h"
 #include "ui/start_menu_metrics.h"
@@ -153,6 +156,7 @@ void StartMenu::Open(RECT bar, RECT logo, HWND previous)
     searchFocused_ = false;
     caretX_ = kSearchX + 46;
     results_.clear();
+    files_.clear();
     allApps_ = scrubbing_ = false;
     page_ = 0;
     pageShown_ = 0;
@@ -343,6 +347,20 @@ void StartMenu::Launch(const CatalogApp& app)
     Close(true);
 }
 
+void StartMenu::OpenFile(const FoundFile& file)
+{
+    if (!file.folder || !OpenInFilesProgram(file.path)) {
+        LaunchRequest req;
+        req.target = file.path;
+        req.kind = file.folder ? LaunchTargetKind::Folder : LaunchTargetKind::Document;
+        req.workingDirectory = ParentDirectoryPath(file.path);
+        req.preferExplorerShell = true;
+        AllowSetForegroundWindow(ASFW_ANY);
+        ShellLaunchAsync(std::move(req));
+    }
+    Close(true);
+}
+
 void StartMenu::RunPower(int index)
 {
     if (index < 0 || index >= int(power_.size()))
@@ -378,6 +396,8 @@ void StartMenu::Activate(const std::wstring& id)
         if (i < rows.size() && !rows[i].letter) {
             if (rows[i].folder >= 0)
                 OpenFolder(rows[i].folder);
+            else if (!rows[i].file.path.empty())
+                OpenFile(FoundFile(rows[i].file)); // a copy: the rows go as the menu closes
             else
                 Launch(rows[i].app);
         }
@@ -389,6 +409,7 @@ void StartMenu::Activate(const std::wstring& id)
         composition_.clear();
         searchFocused_ = false;
         results_.clear();
+        files_.clear();
         if (allApps_)
             list_ = AllApps();
         sel_ = -1;
@@ -409,6 +430,7 @@ void StartMenu::Activate(const std::wstring& id)
         composition_.clear();
         searchFocused_ = false;
         results_.clear();
+        files_.clear();
         sel_ = -1;
         Restage();
         surface_.Invalidate();
@@ -612,6 +634,10 @@ bool StartMenu::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
     switch (m) {
     case WM_START_MOUSE_DOWN:
         HandleExternalMouseDown(l);
+        result = 0;
+        return true;
+    case WM_START_FILES:
+        FilesFound();
         result = 0;
         return true;
     case WM_ACTIVATE:

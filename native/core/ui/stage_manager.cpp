@@ -2,7 +2,9 @@
 
 #include "log.h"
 #include "shell/games.h"
+#include "shell/shell_taskbar.h"
 
+#include <shellapi.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -60,6 +62,12 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
 
 StageManager::~StageManager()
 {
+    if (reserved_) {
+        APPBARDATA abd{sizeof(abd)};
+        abd.hWnd = surface_.Hwnd();
+        reserving_ = true;
+        AppBarMessage(ABM_REMOVE, abd);
+    }
     std::unique_lock lk(actionLock_);
     actionStop_ = true;
     lk.unlock();
@@ -215,6 +223,7 @@ void StageManager::SuspendStage()
     surface_.Hide(false);
     flight_.Hide(false);
     PruneSurfaceCaches();
+    UpdateReserve();
 }
 
 void StageManager::CollectLiveResumeWindows(const StageDisplaySavedState& state, const std::vector<StageSavedWindow>& stStage,
@@ -339,6 +348,7 @@ void StageManager::SetEnabled(bool on)
         Log(L"stage: on (%s, %s), %zu window(s) waiting from before", onRight_ ? L"right" : L"left", autoHide_ ? L"auto-hidden" : L"always shown",
             parked_.size());
         Update(tasks_.Snapshot(true));
+        Rebuild(); // its place at the screen's edge, also with no card yet
         SyncWatchTimer(GetTickCount64());
     } else {
         KillTimer(surface_.Hwnd(), kWatchTimer);
@@ -353,6 +363,7 @@ void StageManager::SetEnabled(bool on)
             SetTimer(surface_.Hwnd(), kRaiseTimer, flights_.empty() ? kRaiseMs : UINT(kFlightMs) + 80, nullptr);
         }
         Log(L"stage: off, %zu window(s) back", n);
+        UpdateReserve();
     }
 }
 
@@ -383,6 +394,7 @@ void StageManager::SetAutoHide(bool autoHide)
     autoHide_ = autoHide;
     peek_ = false;
     Log(L"stage: %s", autoHide ? L"auto-hidden" : L"always shown");
+    UpdateReserve();
     if (Active())
         Watch();
 }
@@ -663,6 +675,26 @@ void StageManager::OpenInCurrentGroup(const std::wstring& app, const std::functi
     }
 }
 
+void StageManager::ToggleGroup(HWND window)
+{
+    if (!Active())
+        return;
+    Update(tasks_.Snapshot(true));
+    std::wstring key;
+    for (const TaskItem& t : items_)
+        if (HasKey(stage_, t.key) && std::ranges::find(t.windows, window) != t.windows.end())
+            key = t.key;
+    if (key.empty())
+        return; // the desktop, a bar, an app Stage Manager leaves alone
+    if (stage_.size() > 1) {
+        Log(L"stage: %s alone on the stage (shortcut)", key.c_str());
+        Pick(Set{key}, false, window);
+    } else if (!recent_.empty()) {
+        Log(L"stage: the set put away last comes beside %s (shortcut)", key.c_str());
+        Pick(Set(recent_.front()), true);
+    }
+}
+
 // Minimized on the stage (setting stageMinimize): a window on the stage that is down now (it was up
 // at the last look) leaves the stage and waits at the top of the strip, put away as if Atrium had
 // (a pick there brings it back, where it was).
@@ -785,6 +817,17 @@ bool StageManager::OnTimerMessage(WPARAM w)
 bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
 {
     (void)result;
+    if (m == ReserveNotice() && ReserveNotice()) {
+        if (w == ABN_POSCHANGED && reserved_ && !reserving_) { // another bar came, went or moved: its place asked for again
+            reservedWant_ = RECT{};
+            Rebuild();
+        }
+        return true;
+    }
+    if (m == kReserveMessage) {
+        UpdateReserve();
+        return true;
+    }
     POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
     switch (m) {
     case WM_STAGE_PICTURE: PictureTaken(); return true;

@@ -13,6 +13,7 @@
 namespace atrium {
 
 inline constexpr wchar_t kStartMenuHiddenHead = 1; // the heading of the hidden apps, after Z
+inline constexpr wchar_t kStartMenuFilesHead = 2;  // the heading of the files found, after the apps
 
 inline int StartMenuLetterRank(wchar_t letter) { return letter == L'#' ? 0 : letter >= L'A' && letter <= L'Z' ? letter - L'A' + 1 : 27; }
 

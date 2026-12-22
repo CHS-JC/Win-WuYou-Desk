@@ -109,6 +109,8 @@ internal sealed partial class BarSettings
             ["stageDragMerge"] = StageDragMerge,
             ["stageOneAtATime"] = StageOneAtATime,
             ["stageAvoid"] = StageAvoid,
+            ["stageReserve"] = StageReserve,
+            ["stageShortcut"] = StageShortcut,
             ["stageCloseButton"] = StageCloseButton,
             ["stageScrollWrap"] = StageScrollWrap,
             ["stageNotFullscreen"] = StageNotFullscreen,
@@ -135,6 +137,9 @@ internal sealed partial class BarSettings
             ["pauseDuringGames"] = PauseDuringGames,
             ["winKeyStart"] = WinKeyStart,
             ["winNumbers"] = WinNumbers,
+            ["fastSearch"] = FastSearch,
+            ["filesExplorer"] = FilesExplorer,
+            ["filesDefault"] = FilesDefault,
             ["startOnLogin"] = StartOnLogin,
             ["startupMode"] = StartupMode,
             ["autoUpdate"] = AutoUpdate,
@@ -278,6 +283,8 @@ internal sealed partial class BarSettings
         s.StageDragMerge = Flag("stageDragMerge", f.StageDragMerge);
         s.StageOneAtATime = Flag("stageOneAtATime", f.StageOneAtATime);
         s.StageAvoid = Flag("stageAvoid", f.StageAvoid);
+        s.StageReserve = Flag("stageReserve", f.StageReserve);
+        s.StageShortcut = Flag("stageShortcut", f.StageShortcut);
         s.StageCloseButton = Flag("stageCloseButton", f.StageCloseButton);
         s.StageScrollWrap = Flag("stageScrollWrap", f.StageScrollWrap);
         s.StageNotFullscreen = Flag("stageNotFullscreen", f.StageNotFullscreen);
@@ -307,6 +314,9 @@ internal sealed partial class BarSettings
         s.PauseDuringGames = Flag("pauseDuringGames", f.PauseDuringGames);
         s.WinKeyStart = Flag("winKeyStart", f.WinKeyStart);
         s.WinNumbers = Flag("winNumbers", f.WinNumbers);
+        s.FastSearch = Flag("fastSearch", f.FastSearch);
+        s.FilesExplorer = Flag("filesExplorer", f.FilesExplorer);
+        s.FilesDefault = Flag("filesDefault", f.FilesDefault);
         s.StartOnLogin = Flag("startOnLogin", f.StartOnLogin);
         s.StartupMode = Str("startupMode", f.StartupMode) == "task" ? "task" : "run";
         s.AutoUpdate = Flag("autoUpdate", f.AutoUpdate);

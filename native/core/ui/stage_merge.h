@@ -78,6 +78,19 @@ inline bool StageBesideRect(RECT& frame, const RECT& zone, const RECT& wa, bool 
     return true;
 }
 
+// The work area `work` with the place the strip keeps of it (`kept`, an app bar at that edge) given back to it.
+// Before Windows has made the work area smaller, or after another bar moved it, it is at least what is kept.
+inline RECT StageAreaWithStrip(RECT work, const RECT& kept, bool onRight)
+{
+    if (kept.right <= kept.left)
+        return work;
+    if (onRight)
+        work.right = std::max(work.right, kept.right);
+    else
+        work.left = std::min(work.left, kept.left);
+    return work;
+}
+
 // Merges `windowKey` into the strip group matching `target`: `windowKey` leaves its prior group
 // (which disappears if left empty), any remaining active group moves to the front of `recent`, and
 // the merged target group becomes `stage`. Excluded windows never merge.

@@ -3,9 +3,10 @@
   Builds Atrium and assembles a portable folder: dist/Atrium/.
 
 .DESCRIPTION
-  native (CMake, MSVC) -> settings (dotnet publish, self-contained WinUI 3) -> dist.
+  native (CMake, MSVC) -> file manager and search (cargo) -> settings (dotnet publish, self-contained WinUI 3) -> dist.
   Layout:
     dist/Atrium/Atrium.exe
+    dist/Atrium/AtriumFiles.exe, AtriumSearch.exe (rust/)
     dist/Atrium/Settings/Fonts/ (MiSans, D40; the core reads it from there)
     dist/Atrium/Settings/Atrium.Settings.exe (+ runtime)
   -Zip also writes dist/WuYou-<version>-win-x64.zip; -Tests also builds the native tests (ctest).
@@ -73,6 +74,14 @@ try {
         if ($LASTEXITCODE) { throw "native build failed" }
     }
 
+    if (-not $NoPackage) {
+        # The file manager and the search service (docs/RUST.md).
+        if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) { throw 'build: Rust is missing (https://rustup.rs)' }
+        Push-Location rust # cargo reads rust/.cargo/config.toml from the folder it runs in
+        try { cargo build --release --locked --workspace } finally { Pop-Location }
+        if ($LASTEXITCODE) { throw "rust build failed" }
+    }
+
     if ($NoPackage) {
         Write-Host "native build ready: $buildDirectory"
         return
@@ -96,6 +105,8 @@ try {
 
     $exe = if ($Ninja) { Join-Path $buildDirectory 'Atrium.exe' } else { Join-Path "$buildDirectory/$Configuration" 'Atrium.exe' }
     Copy-Item $exe $dist
+    $rustTarget = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'rust/target' }
+    foreach ($program in 'AtriumFiles.exe', 'AtriumSearch.exe') { Copy-Item (Join-Path $rustTarget "release/$program") $dist }
     if ($Development) {
         Set-Content -LiteralPath (Join-Path $dist 'development.txt') -Value 'Development distribution: does not register or change Windows startup.'
     }

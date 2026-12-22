@@ -4,15 +4,14 @@
 // A minimized window has nothing to show, so a picture of the window in front is taken once it has settled
 // there (at each size it takes), fresher ones while the pointer is near its caption buttons (where a
 // minimize comes from), at its monitor's resolution, as Stage Manager keeps its pictures, and one as its
-// minimize button is pressed unless one was taken a moment ago; none is taken anywhere else, as each one has
-// the app draw itself once more. While a window is in front, the press and the release of its minimize
-// button (WM_NCHITTEST says HTMINBUTTON) go through KeyboardHook's left-button gate, whatever the window's
-// size: the release waits, a frame or two, until the picture covers the window, and only then reaches the
-// app, so the window goes down under its picture, never a frame before. Windows' own minimize animation is
-// turned off (DWMWA_TRANSITIONS_FORCEDISABLED) for that window just then and back on once it is down, so
-// its other animations (maximize, snap, restore) stay Windows' own. Apps drawing their own caption buttons
-// (no HTMINBUTTON) are held while the pointer is at their buttons, as there is no telling which one is
-// pressed. The bar's own click takes a fresh picture first. Windows Stage Manager flies itself are left to it.
+// minimize button is pressed unless one was taken a moment ago; otherwise one every few seconds while it is
+// used, as each one has the app draw itself once more. Win+Down goes as the bar's click does (OnKey); a window
+// that goes down any other way (Win+M, its menu, the app itself) pours from the picture there is. While a window is in front, the press and the release of its
+// minimize button (WM_NCHITTEST says HTMINBUTTON) go through KeyboardHook's left-button gate, whatever the window's size: the release waits, a frame or two,
+// until the picture covers the window, and only then reaches the app, so the window goes down under its picture, never a frame before. Windows' own minimize
+// animation is turned off (DWMWA_TRANSITIONS_FORCEDISABLED) for that window just then and back on once it is down, so its other animations (maximize, snap,
+// restore) stay Windows' own. Apps drawing their own caption buttons (no HTMINBUTTON) are held while the pointer is at their buttons, as there is no telling
+// which one is pressed. The bar's own click takes a fresh picture first. Windows Stage Manager flies itself are left to it.
 #pragma once
 
 #include "render/genie_mesh.h"
@@ -353,6 +352,13 @@ private:
     int LargeMax(HWND h) const; // a picture of `h` at most this many px either way
     HWINEVENTHOOK hook_ = nullptr, fgHook_ = nullptr;
     HWND front_ = nullptr, held_ = nullptr; // the window in front; the one whose animations are off
+    HWND wasFront_ = nullptr;               // the one in front before it
+    static bool OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo);
+    void EndAllDown();
+    HWND allDown_ = nullptr; // in front as Win+M was pressed
+    std::atomic<HWND> keyWindow_{nullptr};  // Win+Down on it is the genie's (OnKey); the hook thread reads it
+    bool keyKept_ = false;                  // the arrow is down, kept from Windows; the hook thread's
+    int keyToken_ = 0;
     HWND seen_ = nullptr;                   // the window last seen in front, whichever (Watch's note on it)
     ULONGLONG frontSince_ = 0;
     WindowPictureCache pictureCache_;

@@ -121,6 +121,8 @@
 | `stageDragMerge` | bool | | true | 拖动窗口到侧边：按住标题栏拖动窗口并在侧边卡片上松开时，它加入那张卡片的一组，画面飞进卡片，前台的其他窗口不动；它是前台唯一的窗口时，卡片上的窗口和它一起放到前台；拖过分组时略微放大并显示强调色圆环。在侧边卡片旁边的空处松开时（整列卡片亮起强调色边框），它离开前台的这一组，单独成为一张卡片（`stageOneAtATime` 时叠到自己应用的卡片上），其余窗口留在前台；以后点它的卡片，它回到拖动前的位置。`stageExcluded` 中的窗口不参与；默认开启 |
 | `stageOneAtATime` | bool | | false | 同一应用的窗口一次一个（macOS 的“一次一个”）：前台每个应用只显示一个窗口，其余窗口叠在这个应用的卡片上；再次点按这张卡片，依次换成它的下一个窗口，前台的其他应用不动。默认关闭（macOS 默认的“一次全部”）：组由用户自由组成（Shift + 点按、把窗口拖到卡片上、把卡片拖到另一张卡片或前台），同一应用的窗口可以分在不同的组；前台某个应用的新窗口加入前台这一组 |
 | `stageAvoid` | bool | | true | 窗口避开台前调度：常驻显示时，到前面的窗口若挡住侧边卡片的位置，就水平移到卡片旁边（最大化的窗口不动）；关闭后窗口位置不变，卡片在被挡住时自动收起，指针移到屏幕边缘再滑出 |
+| `stageReserve` | bool | | true | 卡片保留屏幕边缘：常驻显示时，侧边卡片像任务栏一样占用自己那一侧的工作区，最大化的窗口停在卡片旁边，卡片始终可见；悬停弹出、关闭台前调度或退出时归还；关闭后最大化的窗口盖住卡片 |
+| `stageShortcut` | bool | | true | Ctrl+Alt+G：前台窗口独自留在台前，其余的收到一张卡片；只有它一个时，把最近收起的那一组带回它旁边。仅台前调度打开时注册，已被别的程序占用时不生效 |
 | `stageCloseButton` | bool | | true | 台前调度卡片的关闭按钮：指针停在侧边的一组卡片上时，右上角出现一个叉号，点它关闭这一组的所有窗口（向窗口发送关闭命令，应用自己的保存提示照常出现）；默认开启 |
 | `stageScrollWrap` | bool | | true | 台前调度卡片循环滚动：滚动侧边卡片列表到最后一张时，继续回到第一张（向上滚动到第一张之前时回到最后一张）；关闭后在列表两端停住；默认开启 |
 | `stageNotFullscreen` | bool | | true | 台前调度动画层不被当成全屏程序：切换窗口组时的动画层（一个透明、置顶、穿透点击的窗口，动画结束后还会保留约一分钟）比屏幕底边短 1 像素，Windows 与其他应用就不会把它当成全屏程序（否则这段时间里 `SHQueryUserNotificationState` 报告忙碌，通知横幅被压住，Pulse 的 Ctrl+Ctrl 这类全屏时保持安静的快捷键不响应）；关闭后动画层铺满整个屏幕；默认开启 |
@@ -143,6 +145,9 @@
 | `remoteVisible` | bool | | false | “远程控制兼容”：Atrium 的窗口不再从屏幕采集（含 DXGI 桌面复制）中排除，UU 远程、ToDesk、向日葵等远控和录屏软件能看到任务栏、开始菜单和小组件；此时玻璃映出桌面壁纸，而不是实时的屏幕内容。切换后立即生效 |
 | `pauseDuringGames` | bool | | false | “游戏期间暂停 Atrium”：检测到正在运行的已识别游戏（全屏 Direct3D 或已识别的游戏窗口）时自动挂起 Atrium 的任务栏、顶部菜单栏、Stage、小组件、正在播放监听、系统托盘接管（`trayHost`）、Windows 键接管与通知拦截并恢复 Windows 原生任务栏与横幅；在游戏进程退出（或从托盘菜单手动恢复）后自动重新启用 |
 | `winNumbers` | bool | | false | Win + 1…9、0 打开栏上第 1…10 个应用，和点按它一样（没开就启动，开着就切换过去）。与 `winKeyStart` 共用同一个键盘钩子；只开这一项时，单独按 Win 仍交给 Windows。带 Shift、Ctrl、Alt 的组合照常交给 Windows。需要打开 `bar` |
+| `fastSearch` | bool | | true | 即时查找文件：`AtriumSearch.exe`（`rust/search`）随 Atrium 运行，开始菜单的搜索和文件管理器边输入边列出本机磁盘上的文件；不装服务、不要管理员权限，随 Atrium 退出 |
+| `filesExplorer` | bool | | true | Atrium 自己打开文件夹时（Win+E、栏上的文件资源管理器、文件夹堆叠、菜单栏、开始菜单）用 `AtriumFiles.exe`（`rust/explorer`）；关闭或文件不存在时用 Windows 的文件资源管理器 |
+| `filesDefault` | bool | | false | 桌面和其他程序打开的文件夹、磁盘也用它。只写当前用户的 `HKCU\Software\Classes\{Directory,Drive}\shell\open`，且为易失性键：关闭此项、退出 Atrium 时删除，注销后 Windows 自动忘记；已有其他文件管理器的设置时不动。需要打开 `filesExplorer` |
 | `startOnLogin` | bool | | true | 当前用户开机自启。正式安装每次启动时，若此值为开且未在任务管理器“启动应用”里被关闭，会按 `startupMode` 同步开机项并移除本安装的另一种模式旧项；关闭此项或卸载时同时移除本安装的登录任务与 Run 项，不触碰其他安装位置的开机项；开发构建不修改开机项 |
 | `startupMode` | string | `run` / `task` | `run` | 开机自启方式：`run` 写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 `Atrium` 项（默认，并检查 `StartupApproved\Run\Atrium`）；`task` 创建当前用户的标准权限计划任务 `Atrium Startup-<SID>`（同样不触发 UAC 弹窗） |
 | `autoUpdate` | bool | | true | 启动或运行时自动检查新版本并准备更新 |

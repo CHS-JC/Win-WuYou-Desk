@@ -16,6 +16,7 @@
 #include "settings_server.h"
 #include "shell/displays.h"
 #include "shell/feishu_source.h"
+#include "shell/files_program.h"
 #include "shell/games.h"
 #include "shell/ime_status.h"
 #include "shell/notification_listener.h"
@@ -34,6 +35,7 @@
 #include "ui/ime_bubble.h"
 #include "ui/menu_bar.h"
 #include "ui/notifications.h"
+#include "ui/stage_host.h"
 #include "ui/window_overview.h"
 #include "ui/window_switcher.h"
 #include "ui/start_menu.h"
@@ -174,6 +176,12 @@ void HandleWinKeyMessage(WPARAM w)
             return;
         }
         g_app.overview->Toggle();
+        return;
+    }
+    if (w == kWinFilesParam) {
+        const ForegroundAttach attach(GetForegroundWindow());
+        if (!OpenInFilesProgram())
+            Log(L"winkey: Win+E with no file manager to open");
         return;
     }
     Bar* bar = WinKeyBar();
@@ -838,6 +846,8 @@ void HandleTaskbarCreated()
         g_app.widgets->OnShellRestart();
     if (g_app.menuBar)
         g_app.menuBar->OnTaskbarCreated();
+    if (g_app.stage)
+        g_app.stage->OnTaskbarCreated();
 }
 
 bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& result)
@@ -852,6 +862,10 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
             OnImeSample(*sample);
         return true;
     case WM_WIN_KEY: HandleWinKeyMessage(w); return true;
+    case WM_HOTKEY:
+        if (w == kStageHotKey && g_app.stage)
+            g_app.stage->ToggleGroup();
+        return true;
     case WM_NOTICE: HandleNoticeMessage(l); return true;
     case WM_BADGES: HandleBadgesMessage(); return true;
     case WM_CATALOG: HandleCatalogMessage(w == 0); return true;

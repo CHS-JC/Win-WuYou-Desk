@@ -52,6 +52,20 @@ TEST(WinKeyTest, SoloWinAndCombinations)
     EXPECT_TRUE(Passed(key(VK_RWIN, false, false))) << "overlapping Windows keys remain native";
 }
 
+TEST(WinKeyTest, WinEOpensTheFileManagerInUse)
+{
+    WinKeyState s;
+    StepWinKey(s, VK_LWIN, true, false, false, false, false, true, false, true, true);
+    const auto e = StepWinKey(s, 'E', true, true, false, false, false, true, false, true, true);
+    EXPECT_TRUE(e.swallow && e.notify && e.notifyParam == kWinFilesParam);
+    EXPECT_TRUE(StepWinKey(s, 'E', false, true, false, false, false, true, false, true, true).swallow);
+    const auto up = StepWinKey(s, VK_LWIN, false, true, false, false, false, true, false, true, true);
+    EXPECT_TRUE(up.maskRelease && !up.notify) << "the Windows key's release opens no start menu";
+    s = {};
+    StepWinKey(s, VK_LWIN, true, false, false, false, false, true, false, true, true);
+    EXPECT_TRUE(Passed(StepWinKey(s, 'E', true, true, false, true, false, true, false, true, true))) << "Win+Shift+E stays the system's";
+}
+
 TEST(WinKeyTest, DigitHotkeysAndPassThroughModes)
 {
     WinKeyState s;

@@ -31,6 +31,8 @@
 #include "shell/wechat_source.h"
 #include "shell/switch_key.h"
 #include "shell/touchpad_input.h"
+#include "shell/file_search.h"
+#include "shell/files_program.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
 #include "ui/control_center.h"
@@ -884,6 +886,10 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     }
     g_app.winKey.reset(), g_app.switchKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
     g_app.touchpad.reset(); // Windows' own swipes as they were
+    SetFolderVerb(false);
+    if (g_app.search)
+        g_app.search->Leave();
+    g_app.search.reset();
     if (g_app.switcher)
         g_app.switcher->Stop();
     if (g_app.overview)

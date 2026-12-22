@@ -100,6 +100,17 @@ var avoidOff = BarSettings.FromJson(JsonNode.Parse("""{"stageAvoid":false}""")!.
 Require(new BarSettings().StageAvoid && !avoidOff.StageAvoid &&
         !BarSettings.FromJson(avoidOff.ToJson(), new()).StageAvoid && !new BarSettings().SameAs(avoidOff),
     "Windows avoiding the Stage Manager strip is on by default, and off survives a round trip.");
+var ownFiles = BarSettings.FromJson(JsonNode.Parse("""{"fastSearch":false,"filesExplorer":false,"filesDefault":true}""")!.AsObject(), new());
+Require(new BarSettings() is { FastSearch: true, FilesExplorer: true, FilesDefault: false } &&
+        BarSettings.FromJson(ownFiles.ToJson(), new()) is { FastSearch: false, FilesExplorer: false, FilesDefault: true } && !new BarSettings().SameAs(ownFiles),
+    "The file search and the file manager are on by default, other programs' folders are not taken unasked, and each choice survives a round trip.");
+var shortcutOff = BarSettings.FromJson(JsonNode.Parse("""{"stageShortcut":false}""")!.AsObject(), new());
+Require(new BarSettings().StageShortcut && !BarSettings.FromJson(shortcutOff.ToJson(), new()).StageShortcut && !new BarSettings().SameAs(shortcutOff),
+    "Stage Manager's shortcut is on by default and can be turned off.");
+var reserveOff = BarSettings.FromJson(JsonNode.Parse("""{"stageReserve":false}""")!.AsObject(), new());
+Require(new BarSettings().StageReserve && !reserveOff.StageReserve &&
+        !BarSettings.FromJson(reserveOff.ToJson(), new()).StageReserve && !new BarSettings().SameAs(reserveOff),
+    "The Stage Manager strip keeping its edge of the screen is on by default, and off survives a round trip.");
 var closeOff = BarSettings.FromJson(JsonNode.Parse("""{"stageCloseButton":false}""")!.AsObject(), new());
 Require(new BarSettings().StageCloseButton && !closeOff.StageCloseButton && !BarSettings.FromJson(closeOff.ToJson(), new()).StageCloseButton &&
         !new BarSettings().SameAs(closeOff),

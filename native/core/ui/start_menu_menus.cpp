@@ -3,12 +3,14 @@
 #include "ui/start_menu_power_geom.h"
 
 #include "localization.h"
+#include "shell/files_program.h"
 #include "log.h"
 
 #include <shlobj.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace atrium {
 
@@ -18,7 +20,7 @@ D2D1_COLOR_F Alpha(D2D1_COLOR_F c, float a) { return D2D1::ColorF(c.r, c.g, c.b,
 
 constexpr int kOpen = 1, kPinBar = 2, kPinStart = 3, kRemove = 4, kOutOfFolder = 5, kRename = 6, kUngroup = 7, kRemoveFolder = 8, kReset = 9, kHide = 10,
               kUnhide = 11, kShowHidden = 12, kAdmin = 13, kLocation = 14, kSyncPins = 15, kSyncFolders = 16, kSyncBoth = 17, kSize = 18,
-              kIcon = kSize + StartLayout::kSizes;
+              kIcon = kSize + StartLayout::kSizes, kOpenFile = 40, kShowFile = 41, kCopyPath = 42;
 
 template<class CloseFn> void FinishMenuClose(Surface& surface, GlassMenu* menu, bool& menuOpen, CloseFn&& close)
 {
@@ -31,6 +33,24 @@ template<class CloseFn> void FinishMenuClose(Surface& surface, GlassMenu* menu, 
         SetForegroundWindow(surface.Hwnd());
     else
         close();
+}
+
+void CopyText(HWND owner, const std::wstring& text)
+{
+    if (!OpenClipboard(owner))
+        return;
+    EmptyClipboard();
+    const size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+    if (HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, bytes)) {
+        void* dst = GlobalLock(mem);
+        if (dst) {
+            std::memcpy(dst, text.c_str(), bytes);
+            GlobalUnlock(mem);
+        }
+        if (!dst || !SetClipboardData(CF_UNICODETEXT, mem))
+            GlobalFree(mem);
+    }
+    CloseClipboard();
 }
 
 bool TileHasApp(const std::vector<StartTile>& tiles, const std::wstring& id)
@@ -199,7 +219,11 @@ std::vector<MenuEntry> StartMenu::BuildContextEntries(const std::wstring& id, Ca
             return entries;
         if (rows[i].folder >= 0)
             folderKey = tiles_[size_t(rows[i].folder)].key;
-        else
+        else if (const FoundFile& file = rows[i].file; !file.path.empty()) {
+            app.id = file.path;
+            app.system = file.folder;
+            return {{Tr(L"Open"), kOpenFile}, {Tr(L"Open File Location"), kShowFile}, {Tr(L"Copy as path"), kCopyPath}};
+        } else
             app = rows[i].app, isApp = true;
     }
     if (isApp)
@@ -236,6 +260,12 @@ void StartMenu::RunContextCommand(int cmd, const CatalogApp& app, const std::wst
         return;
     }
     switch (cmd) {
+    case kOpenFile: OpenFile({app.id, app.system}); break;
+    case kShowFile:
+        Close(true);
+        ShowItemInFolder(app.id);
+        break;
+    case kCopyPath: CopyText(surface_.Hwnd(), L"\"" + app.id + L"\""); break;
     case kOpen:
         if (!folderKey.empty())
             OpenFolder(tileOf(folderKey));
@@ -248,10 +278,7 @@ void StartMenu::RunContextCommand(int cmd, const CatalogApp& app, const std::wst
         break;
     case kLocation:
         Close(true);
-        if (PIDLIST_ABSOLUTE item = ILCreateFromPathW(AppCatalog::FileLocation(app).c_str())) {
-            SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
-            ILFree(item);
-        }
+        ShowItemInFolder(AppCatalog::FileLocation(app));
         break;
     case kPinBar:
         if (onPin)
@@ -339,7 +366,7 @@ void StartMenu::StartNaming(const std::wstring& key)
         return;
     }
     if (Listing())
-        query_.clear(), composition_.clear(), results_.clear(), allApps_ = searchFocused_ = false;
+        query_.clear(), composition_.clear(), results_.clear(), files_.clear(), allApps_ = searchFocused_ = false;
     for (size_t i = 0; i < tiles_.size(); ++i) {
         if (!tiles_[i].folder && tiles_[i].key == key) {
             if (folder_ >= 0)

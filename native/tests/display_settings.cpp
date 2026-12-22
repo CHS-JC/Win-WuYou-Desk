@@ -248,6 +248,12 @@ TEST(DisplaySettingsTest, StageDragMergeAndFlags)
     EXPECT_TRUE(Settings::FromJson(LR"({})", off, parsed) && !parsed.stageDragMerge) << "partial updates retain disabled stageDragMerge";
     EXPECT_TRUE(Settings::FromJson(LR"({"stageDragMerge":"bad"})", off, parsed) && !parsed.stageDragMerge) << "malformed stageDragMerge retains fallback";
     EXPECT_TRUE(defaults.stageAvoid && Settings::FromJson(LR"({})", Settings{}, parsed) && parsed.stageAvoid) << "stageAvoid is on by default";
+    EXPECT_TRUE(defaults.fastSearch && defaults.filesExplorer && !defaults.filesDefault &&
+                Settings::FromJson(LR"({"fastSearch":false,"filesExplorer":false,"filesDefault":true})", Settings{}, parsed) && !parsed.fastSearch &&
+                !parsed.filesExplorer && parsed.filesDefault)
+        << "other programs' folders are never taken unasked";
+    EXPECT_TRUE(defaults.stageReserve && Settings::FromJson(LR"({"stageReserve":false})", Settings{}, parsed) && !parsed.stageReserve)
+        << "stageReserve is on by default and can be turned off";
     EXPECT_TRUE(!defaults.stageOneAtATime && Settings::FromJson(LR"({"stageOneAtATime":true})", Settings{}, parsed) && parsed.stageOneAtATime &&
                 Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && parsed.stageOneAtATime && Settings::FromJson(LR"({})", parsed, parsed) &&
                 parsed.stageOneAtATime)
@@ -630,8 +636,8 @@ TEST(DisplaySettingsTest, NotificationCornerStack)
     const auto list = notification::CornerLayout(work, 1, 384, 112, 10, 12, 4, 54, true, true);
     EXPECT_TRUE(list.rect.top == 12 && list.rect.bottom == 1028) << "the opened list still takes the corner's full height";
     const RECT tiny{0, 40, 320, 120};
-    const auto small = notification::TopRightLayout(tiny, 2, 384, 112, 10, 12, 3, 0, stack);
-    EXPECT_TRUE(small.rect.top >= tiny.top && small.rect.bottom <= tiny.bottom) << "a stack too tall for the work area is clamped";
+    const auto clamped = notification::TopRightLayout(tiny, 2, 384, 112, 10, 12, 3, 0, stack);
+    EXPECT_TRUE(clamped.rect.top >= tiny.top && clamped.rect.bottom <= tiny.bottom) << "a stack too tall for the work area is clamped";
     EXPECT_TRUE(notification::StackHeight(0, 112, 10) == 0 && notification::StackHeight(1, 112, 10) == 112 && notification::StackHeight(9, 112, 10) == 132)
         << "a stack shows the card in front and the edges of at most two behind it";
 }

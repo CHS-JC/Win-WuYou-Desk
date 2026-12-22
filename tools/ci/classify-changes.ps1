@@ -49,6 +49,7 @@ function Get-ChangeClassification {
         'settings/Atrium\.Settings/(Atrium\.Settings\.csproj|app\.manifest|Properties/.*)$',
         'native/core/(core\.manifest|core\.rc)$',
         'assets/',
+        'rust/',
         'LICENSE$'
     )
     $pkgRx = '^(' + ($pkgPatterns -join '|') + ')'

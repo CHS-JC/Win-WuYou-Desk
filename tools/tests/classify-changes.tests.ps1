@@ -39,6 +39,8 @@ $expectSettingsPkg = @{ full = $false; lint = $true; native = $false; settings =
 Assert-Flags $settingsPkg $expectSettingsPkg 'settings-csproj-pr'
 $settingsManifest = Get-ChangeClassification -EventName 'pull_request' -ChangedFiles @('settings/Atrium.Settings/app.manifest')
 Assert-Flags $settingsManifest $expectSettingsPkg 'settings-manifest-pr'
+$rust = Get-ChangeClassification -EventName 'pull_request' -ChangedFiles @('rust/search/src/main.rs')
+Assert-Flags $rust @{ full = $false; lint = $true; native = $false; settings = $false; locales = $false; tools = $false; packaging = $true } 'rust-pr'
 
 # 5. Direct push to main, schedule, workflow_dispatch, and ForceFull always run full CI (even for docs)
 $mainPush = Get-ChangeClassification -EventName 'push' -ChangedFiles @('README.md')

@@ -278,6 +278,23 @@ try {
             if (!$quit.WaitForExit(15000) -or $quit.ExitCode -ne 0) { throw 'Atrium 未能退出，请关闭后重试。' }
         } finally { $quit.Dispose() }
     }
+    # The search service ends with Atrium; the file manager's windows are the user's own and are closed here.
+    foreach ($name in @('AtriumSearch', 'AtriumFiles')) {
+        $programExe = Join-Path $installRoot ($name + '.exe')
+        foreach ($process in @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object {
+            try { $_.Path -and [string]::Equals($_.Path, $programExe, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
+        })) {
+            try {
+                [void]$process.CloseMainWindow()
+                if (!$process.WaitForExit(4000)) { $process.Kill(); [void]$process.WaitForExit(3000) }
+            } catch { } finally { $process.Dispose() }
+        }
+    }
+    # The search's index is only a copy of what is on the drives. Settings stay, as the question promised.
+    $ownData = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Atrium\search'
+    if (Test-Path -LiteralPath $ownData -PathType Container) {
+        try { Remove-Item -LiteralPath $ownData -Recurse -Force } catch { }
+    }
 
     $shell = New-Object -ComObject WScript.Shell
     $programs = [Environment]::GetFolderPath('Programs')

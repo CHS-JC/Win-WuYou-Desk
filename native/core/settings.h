@@ -153,6 +153,8 @@ struct Settings {
     bool stageMinimize = false;      // a window minimized on the stage goes to the strip
     bool stageDragMerge = true;      // a window released over a group in the strip joins it; beside the cards, leaves its set
     bool stageOneAtATime = false;    // one window of each app on the stage, its others on its card (macOS's One at a Time)
+    bool stageReserve = true;        // always shown, the strip keeps its edge of the screen: maximized windows end beside it
+    bool stageShortcut = true;       // Ctrl+Alt+G: the window in front alone on the stage, or grouped again
     bool stageAvoid = true;          // always shown, a window taking the stage over the strip moves beside it
     bool stageCloseButton = true;    // a card in the strip shows a close button (its top right) under the pointer
     bool stageScrollWrap = true;     // scrolling the strip wraps past the last card back to the first
@@ -188,6 +190,9 @@ struct Settings {
     bool hideBanners = true;         // Do Not Disturb: no system banners, the notifications still become cards (with access to them)
     bool winKeyStart = false;        // the Windows key alone opens Atrium's start menu instead of Windows'
     bool winNumbers = false;         // Win + 1..9, 0 open the bar's apps
+    bool fastSearch = true;          // AtriumSearch.exe runs beside Atrium: the start menu and the file manager find files at once
+    bool filesExplorer = true;       // Atrium opens folders (Win+E too) in AtriumFiles.exe instead of File Explorer
+    bool filesDefault = false;       // other programs' folders and the desktop's as well (shell/files_program.h SetFolderVerb)
     bool trayHost = true;            // Atrium receives the apps' tray icons itself (shell/tray_host.h)
     bool remoteVisible = false;      // remote-control apps see Atrium; the glass shows the wallpaper
     bool pauseDuringGames = false;   // suspend Atrium while a game runs; resume when it exits
