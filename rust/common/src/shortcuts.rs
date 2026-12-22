@@ -1,4 +1,4 @@
-//! The keys of the file manager's own window. They are Windows Explorer's, so nothing has to be learned again.
+//! The keys of the file manager's and the task manager's own windows. They are those of Windows' programs, so nothing has to be learned again.
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
 
 pub const MOD_ALT: u32 = 1;
@@ -73,6 +73,9 @@ actions! {
     ExplorerForward = (MOD_ALT, 0x27),
     ExplorerProperties = (MOD_ALT, 0x0D),
     ExplorerFullscreen = (0, 0x7A),
+    TaskmgrSearch = (MOD_CONTROL, 0x46),
+    TaskmgrEndTask = (0, 0x2E),
+    TaskmgrRefresh = (0, 0x74),
 }
 
 pub type Table = [Shortcut; ALL.len()];

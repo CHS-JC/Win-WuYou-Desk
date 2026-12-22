@@ -17,7 +17,7 @@ fn split(path: &str) -> Option<(HKEY, Vec<u16>)> {
     Some((root, w(sub)))
 }
 
-fn raw(path: &str, name: &str) -> Option<(u32, Vec<u8>)> {
+pub fn raw(path: &str, name: &str) -> Option<(u32, Vec<u8>)> {
     let (root, sub) = split(path)?;
     let name = w(name);
     unsafe {
