@@ -62,12 +62,12 @@ pub(super) unsafe fn delete_word(h: HWND) {
 /// Rename box subclass: Ctrl+Backspace plus layered-desktop refresh while typing.
 pub(super) unsafe extern "system" fn label_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
-        if m == WM_WINDOWPOSCHANGING {
+        if m == WM_WINDOWPOSCHANGING && !desk() {
             ui::clamp_rename_pos(lp);
         }
         if m == WM_CHAR && wp == 0x7F {
             delete_word(h);
-            
+            if desk() { desk_alpha::request_render(ST.with_borrow(|st| st.list)); }
             return 0;
         }
         if m == WM_LABEL_FULL {
@@ -78,7 +78,7 @@ pub(super) unsafe extern "system" fn label_proc(h: HWND, m: u32, wp: WPARAM, lp:
             return 1;
         }
         let r = CallWindowProcW(std::mem::transmute::<isize, WNDPROC>(LABEL_OLD.load(std::sync::atomic::Ordering::Relaxed)), h, m, wp, lp);
-        
+        if desk() && matches!(m, WM_CHAR | WM_KEYDOWN | WM_KEYUP | WM_PASTE | WM_CUT) { desk_alpha::request_render(ST.with_borrow(|st| st.list)); }
         r
     }
 }

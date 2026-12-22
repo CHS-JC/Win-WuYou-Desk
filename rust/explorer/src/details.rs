@@ -222,7 +222,7 @@ fn fit_width(avail: i32, want: i32, min: i32, list_min: i32) -> i32 {
 
 /// Width the details pane takes from the client area, given the left navigation pane's width.
 pub(super) fn pane_w(cw: i32, nw: i32) -> i32 {
-    if !enabled() || WND.with(|w| w.get()) == 0 { return 0; }
+    if !enabled() || desk() || WND.with(|w| w.get()) == 0 { return 0; }
     fit_width(cw - nw, sc(w_cur()), sc(MIN_W_DIP), sc(LIST_MIN_DIP))
 }
 
@@ -258,7 +258,7 @@ pub(super) unsafe fn toggle(h: HWND) {
 /// The selection, the listing or a folder size changed: repaint the details.
 pub(super) fn refresh() {
     let h = window();
-    if !h.is_null() { unsafe { InvalidateRect(h, ptr::null(), 0); } }
+    if !h.is_null() && !desk() { unsafe { InvalidateRect(h, ptr::null(), 0); } }
 }
 
 /// A text field of the pane: (caption, value).
@@ -323,7 +323,7 @@ fn snapshot() -> Info {
     if sel.len() == 1 {
         let (name, is_dir, size, time, icon) = &sel[0];
         let path = dir.join(name);
-        let display = shown_name(name);
+        let display = shown_name(name, false);
         let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(display);
         // pictures and icons show their own image; never decode virtual (zip / portable) entries
         let pic = !*is_dir && !in_zip() && !sh::is_portable(&dir) && is_picture(&path);

@@ -147,7 +147,7 @@ thread_local! {
     static MOVING: RefCell<Option<ShellMove>> = const { RefCell::new(None) };
 }
 
-pub(super) const MOVE_TIMER: usize = 12;
+pub(super) const MOVE_TIMER: usize = 14; // not 12: that is the late sort by size
 
 fn clipboard_sequence() -> u32 {
     unsafe { windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber() }
@@ -185,6 +185,9 @@ fn start_move(h: HWND, paths: Vec<PathBuf>, dest: PathBuf, clipboard: u32) {
         }
     }
 }
+
+/// A move through the shell is running for this window.
+pub(super) fn moving() -> bool { MOVING.with_borrow(|m| m.is_some()) }
 
 /// Closing the last window must not tear down a partial move or its dialog owner.
 pub(super) fn defer_move_close() -> bool {
@@ -384,6 +387,7 @@ pub(super) unsafe fn activate(h: HWND, p: PathBuf, is_dir: bool) {
     };
     let zip = !is_dir && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) && p.is_file();
     if is_bin(&p) { let _ = std::process::Command::new(env::current_exe().unwrap_or_default()).arg("--bin").spawn(); }
+    else if (is_dir || zip) && desk() { let _ = std::process::Command::new(env::current_exe().unwrap_or_default()).arg(p).spawn(); }
     else if is_dir { load(h, p) }
     else if sh::is_portable(&p) { let _ = sh::open_portable(h, &p); } // a file on a phone: the shell copies it out and opens it
     else if zip { load(h, p) } // a zip opens like a folder (on the desktop: in its own window, above, #738); "Extract here" is in its menu

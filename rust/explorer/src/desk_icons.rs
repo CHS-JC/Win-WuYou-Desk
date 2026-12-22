@@ -1,13 +1,23 @@
 //! High-DPI desktop shell icon extraction (SHIL_LARGE / EXTRALARGE / JUMBO with GDI+ bicubic scaling)
 //! and translucent 32-bit drag preview bitmaps for IDragSourceHelper.
 #![allow(unsafe_op_in_unsafe_fn)]
-use std::{mem::size_of, ptr, result::Result::Ok};
+use std::{cell::{Cell, RefCell}, collections::HashMap, mem::size_of, ptr, result::Result::Ok};
 use windows::Win32::UI::{Controls::IImageList, Shell::{SHGetImageList, SHIL_EXTRALARGE, SHIL_JUMBO, SHIL_LARGE}};
-use windows_sys::Win32::{Graphics::{Gdi::*, GdiPlus::*}, UI::{Controls::*, Shell::*, WindowsAndMessaging::*}};
+use windows_sys::Win32::{Foundation::*, Graphics::{Gdi::*, GdiPlus::*}, UI::{Controls::*, Shell::*, WindowsAndMessaging::*}};
 use crate::w;
 
 pub(crate) const PX_ARGB: i32 = 0x0026_200A;
 pub(crate) const PX_PARGB: i32 = 0x000E_200B;
+
+struct CachedIcon { px: i32, gp: *mut GpBitmap, _buf: Box<[u32]> }
+impl Drop for CachedIcon {
+    fn drop(&mut self) { if !self.gp.is_null() { unsafe { GdipDisposeImage(self.gp as *mut GpImage); } } }
+}
+
+thread_local! {
+    static CACHE: RefCell<HashMap<i32, CachedIcon>> = RefCell::new(HashMap::new());
+    static PX: Cell<i32> = const { Cell::new(32) };
+}
 
 /// Smallest shell image list whose native size is >= `px`.
 pub fn choose_shil(px: i32) -> i32 {
@@ -29,6 +39,12 @@ pub fn is_jumbo_corner_icon(w: i32, h: i32, argb: &[u32], xl: i32) -> bool {
         }
     }
     corner
+}
+
+/// Converts a 0x00BBGGRR COLORREF to 0xAARRGGBB GDI+ ARGB.
+#[inline]
+pub fn argb(a: u8, colorref: u32) -> u32 {
+    ((a as u32) << 24) | ((colorref & 0xFF) << 16) | (colorref & 0xFF00) | ((colorref >> 16) & 0xFF)
 }
 
 unsafe fn extract_hicon(hicon: HICON) -> Option<(i32, i32, Vec<u32>)> {
@@ -121,6 +137,64 @@ pub unsafe fn icon_hbitmap(idx: i32, px: i32) -> HBITMAP {
     dib
 }
 
+pub unsafe fn clear_cache(new_px: i32) {
+    PX.set(new_px.max(1));
+    CACHE.with_borrow_mut(|m| m.clear());
+}
+
+/// Cache-only icon lookup (never invokes Shell COM); callers holding a `RefCell` across paint call `ensure_cached` first (#722).
+pub(crate) fn get_cached(idx: i32, px: i32) -> *mut GpBitmap {
+    if idx < 0 { return ptr::null_mut(); }
+    CACHE.with_borrow(|m| m.get(&idx).filter(|c| c.px == px).map_or(ptr::null_mut(), |c| c.gp))
+}
+
+pub(crate) unsafe fn ensure_cached(idx: i32, px: i32) -> *mut GpBitmap {
+    let hit = get_cached(idx, px);
+    if !hit.is_null() || idx < 0 { return hit; }
+    let Some((_buf, gp)) = build_scaled(idx, px) else { return ptr::null_mut() };
+    CACHE.with_borrow_mut(|m| { m.insert(idx, CachedIcon { px, gp, _buf }); });
+    gp
+}
+
+/// Returns a crisp `px x px` HICON from the high-DPI shell image list (null if GDI+ is inactive).
+pub unsafe fn build_hd_hicon(idx: i32, px: i32) -> HICON {
+    if PX.get() != px { clear_cache(px); }
+    let gp = ensure_cached(idx, px);
+    if gp.is_null() { return ptr::null_mut(); }
+    let mut hi: HICON = ptr::null_mut();
+    if GdipCreateHICONFromBitmap(gp, &mut hi) == 0 { hi } else { ptr::null_mut() }
+}
+
+pub(crate) unsafe fn draw_rounded_rect(g: *mut GpGraphics, r: RECT, radius: f32, fill: u32, border: Option<(u32, f32)>) {
+    let (w, h) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
+    if w <= 0.0 || h <= 0.0 { return; }
+    let rad = radius.min(w * 0.5).min(h * 0.5);
+    let mut path: *mut GpPath = ptr::null_mut();
+    GdipCreatePath(FillModeAlternate, &mut path);
+    if path.is_null() { return; }
+    let (x, y) = (r.left as f32, r.top as f32);
+    if rad > 0.5 {
+        let d = rad * 2.0;
+        GdipAddPathArc(path, x, y, d, d, 180.0, 90.0);
+        GdipAddPathArc(path, x + w - d, y, d, d, 270.0, 90.0);
+        GdipAddPathArc(path, x + w - d, y + h - d, d, d, 0.0, 90.0);
+        GdipAddPathArc(path, x, y + h - d, d, d, 90.0, 90.0);
+        GdipClosePathFigure(path);
+    } else {
+        GdipAddPathRectangle(path, x, y, w, h);
+    }
+    if (fill >> 24) > 0 {
+        let mut br: *mut GpSolidFill = ptr::null_mut();
+        if GdipCreateSolidFill(fill, &mut br) == 0 && !br.is_null() { GdipFillPath(g, br as *mut GpBrush, path); GdipDeleteBrush(br as *mut GpBrush); }
+    }
+    if let Some((bc, bw)) = border.filter(|(bc, _)| (*bc >> 24) > 0) {
+        let mut pen: *mut GpPen = ptr::null_mut();
+        if GdipCreatePen1(bc, bw, UnitPixel, &mut pen) == 0 && !pen.is_null() { GdipDrawPath(g, pen, path); GdipDeletePen(pen); }
+    }
+    GdipDeletePath(path);
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,5 +219,10 @@ mod tests {
         assert!(!is_jumbo_corner_icon(256, 256, &buf, 48));
         buf[200 * 256 + 200] = 0xFF33_6699;
         assert!(!is_jumbo_corner_icon(256, 256, &buf, 72));
+    }
+
+    #[test]
+    fn colorref_converts_to_argb() {
+        assert_eq!(argb(0x80, 0x0033_2211), 0x8011_2233);
     }
 }

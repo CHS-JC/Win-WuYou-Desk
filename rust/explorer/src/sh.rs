@@ -94,6 +94,16 @@ impl IFileOperationProgressSink_Impl for DeleteSink_Impl {
     fn ResumeTimer(&self) -> Result<()> { Ok(()) }
 }
 
+/// [user Desktop, public Desktop] (the user one may be redirected, e.g. to OneDrive).
+pub fn desktop_dirs() -> Vec<PathBuf> {
+    [&FOLDERID_Desktop, &FOLDERID_PublicDesktop].iter().filter_map(|id| unsafe {
+        let p = SHGetKnownFolderPath(*id, KF_FLAG_DEFAULT, None).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const c_void));
+        s.map(PathBuf::from)
+    }).collect()
+}
+
 /// A known folder where Windows says it is (it may be moved to another drive).
 pub fn known_dir(id: &GUID) -> Option<PathBuf> {
     unsafe {
@@ -565,7 +575,7 @@ impl Drop for Pidls { fn drop(&mut self) { for p in &self.0 { unsafe { CoTaskMem
 
 /// Shell menus, clipboard and drag data all use the same item binding.
 fn ui<T: Interface>(h: HWND, paths: &[PathBuf]) -> Result<T> {
-    selection_ui(h, paths, false)
+    selection_ui(h, paths, super::desk())
 }
 
 pub fn data_object_for(h: *mut c_void, paths: &[PathBuf]) -> Result<IDataObject> {
@@ -913,6 +923,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
             None => { let mut pt = POINT::default(); GetCursorPos(&mut pt)?; pt }
         };
         let shift = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState(0x10) < 0; // VK_SHIFT
+        let desktop = super::desk();
         let themed = false;
         if paths.iter().any(is_portable) {
             return show_inline(hwnd, paths, extra, pt, shift, themed, undoable);
@@ -971,7 +982,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
             };
 
             let built = (|| -> Result<(IContextMenu, super::menu::Popup, HMENU)> {
-                let cm: IContextMenu = selection_ui(host, &paths_owned, false)?;
+                let cm: IContextMenu = selection_ui(host, &paths_owned, desktop)?;
                 let menu = CreatePopupMenu()?;
                 let popup = super::menu::Popup::new(menu.0);
                 cm.QueryContextMenu(menu, 0, 1, 0x7FFF, if shift { CMF_NORMAL | CMF_EXTENDEDVERBS } else { CMF_NORMAL }).ok()?;
@@ -1004,7 +1015,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
             drop(_guard);
 
             if id == 0 || extra_owned.iter().any(|e| e.0 as i32 == id) {
-                if GetForegroundWindow() == host {
+                if !desktop && GetForegroundWindow() == host {
                     let _ = SetForegroundWindow(HWND(main_raw as *mut c_void));
                 }
                 signal(Ok(if id == 0 { MenuChoice::Dismissed } else { MenuChoice::Custom(id as u32) }));
@@ -1024,7 +1035,7 @@ pub fn show(h: *mut c_void, paths: &[PathBuf], extra: &[(u32, &str)], at: Option
                     _ => None,
                 };
                 if let Some(choice) = intercepted {
-                    if GetForegroundWindow() == host {
+                    if !desktop && GetForegroundWindow() == host {
                         let _ = SetForegroundWindow(HWND(main_raw as *mut c_void));
                     }
                     signal(Ok(choice));
@@ -1295,6 +1306,7 @@ impl DropT {
             super::put(list, super::LVM_SETITEMSTATE, row as usize, &it as *const _ as isize);
             super::put(list, super::LVM_REDRAWITEMS, row as usize, row);
         }
+        if super::desk() { unsafe { super::desk_alpha::request_render(list) }; }
     }
 
     fn unlight(&self) {
@@ -1350,6 +1362,9 @@ impl IDropTarget_Impl for DropT_Impl {
         Ok(())
     }
     fn DragOver(&self, k: MODIFIERKEYS_FLAGS, pt: &POINTL, e: *mut DROPEFFECT) -> Result<()> {
+        if super::desk::dragging() && self.own == super::ST.with_borrow(|st| st.list as isize) {
+            super::desk::drag_update_preview_at((pt.x, pt.y));
+        }
         unsafe {
             self.offer(k, pt, e);
             if let Some(h) = &self.helper { let p = POINT { x: pt.x, y: pt.y }; let _ = h.DragOver(&p, *e); }
@@ -1358,6 +1373,10 @@ impl IDropTarget_Impl for DropT_Impl {
     }
     fn DragLeave(&self) -> Result<()> {
         self.unlight();
+        if super::desk::dragging() {
+            let list = super::ST.with_borrow(|st| st.list);
+            if self.own == list as isize { super::desk::hide_preview_ghost(list); }
+        }
         if let Some(h) = &self.helper { unsafe { let _ = h.DragLeave(); } }
         Ok(())
     }
@@ -1376,6 +1395,13 @@ impl IDropTarget_Impl for DropT_Impl {
             }
             unsafe { *e = DROPEFFECT_LINK };
             self.notify_drop(&o, pt, DROPEFFECT_LINK);
+            return Ok(());
+        }
+        if super::desk::dragging() {
+            // desktop icons dropped back on the desktop: a move of the icons, not of the files (the dragger finishes it)
+            super::desk::dropped_here((pt.x, pt.y));
+            unsafe { *e = DROPEFFECT_NONE };
+            self.notify_drop(&o, pt, DROPEFFECT_NONE);
             return Ok(());
         }
         let Some(to) = to else {

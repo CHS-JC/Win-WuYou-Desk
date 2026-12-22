@@ -21,7 +21,7 @@ pub(super) fn sort_by<T, K: Ord>(v: &mut [T], asc: bool, key: impl Fn(&T) -> K) 
 /// With `grouped` the rows are then ordered by date bucket, so each date heading is followed by its files.
 pub(super) fn sort_rows(rows: &mut [Row], col: usize, asc: bool, grouped: bool) {
     fn key(r: &Row) -> &str { r.name.rsplit('\\').next().unwrap_or("") }
-    let mixed = mixed_marker().exists();
+    let mixed = !desk() && mixed_marker().exists();
     // by name first: each later sort keeps the order of the rows that are equal for it
     sort_by(rows, asc || (1..=3).contains(&col), |r| name_key(key(r)));
     match col {
@@ -81,7 +81,7 @@ fn same_path(a: &str, b: &str) -> bool { a.trim_end_matches(['\\', '/']).eq_igno
 /// Whether the rows of `dir` are shown under date headings: Windows groups the Downloads folder by date out of the box,
 /// and the folder menu can switch grouping on everywhere (or off in Downloads).
 pub(super) fn group_on(dir: &Path) -> bool {
-    if cfg!(test) || this_pc(dir) || ui::searching() { return false; }
+    if cfg!(test) || desk() || this_pc(dir) || ui::searching() { return false; }
     if sh::is_portable(&dir.to_path_buf()) { return false; }
     if is_downloads(dir) { !group_off_marker().exists() } else { group_marker().exists() }
 }
@@ -336,16 +336,18 @@ pub(super) fn rows_of(dir: &PathBuf) -> Option<Vec<Row>> {
         sort_rows(&mut rows, SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed), false);
         return Some(rows);
     }
-    if let Some((arc, inner)) = zipx::split_zip(dir) { // inside a .zip: its entries are the rows
-        let mut rows: Vec<Row> = zipx::list_dir(&arc, &inner).ok()?.into_iter().map(|i| Row { name: i.name, dir: i.dir, size: i.size, time: zipx::dos_to_filetime(i.time), icon: -1, thumb: -2, hdr: false, grp: -1 }).collect();
-        sort_rows(&mut rows, SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed), grouped);
-        return Some(rows);
+    if !desk() {
+        if let Some((arc, inner)) = zipx::split_zip(dir) { // inside a .zip: its entries are the rows
+            let mut rows: Vec<Row> = zipx::list_dir(&arc, &inner).ok()?.into_iter().map(|i| Row { name: i.name, dir: i.dir, size: i.size, time: zipx::dos_to_filetime(i.time), icon: -1, thumb: -2, hdr: false, grp: -1 }).collect();
+            sort_rows(&mut rows, SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed), grouped);
+            return Some(rows);
+        }
     }
-    let dirs = [dir.clone()];
-    
+    let mut dirs = vec![dir.clone()];
+    if desk() { dirs.extend(sh::desktop_dirs().into_iter().skip(1)); }
     // the desktop shows the Recycle Bin like Explorer's (#219): a row named by its shell address, opened by Explorer;
     // View -> Show Recycle Bin switches it off (#1073), while the bar's own Recycle Bin button stays independent
-    let mut rows = vec![];
+    let mut rows = if desk() && !bin_hidden() { vec![Row { name: BIN.into(), dir: false, size: 0, time: 0, icon: -1, thumb: -2, hdr: false, grp: -1 }] } else { vec![] };
     for (n, d) in dirs.iter().enumerate() {
         let Ok(rd) = fs::read_dir(d) else { if n == 0 { return None } else { continue } };
         for e in rd.flatten() {
@@ -355,12 +357,12 @@ pub(super) fn rows_of(dir: &PathBuf) -> Option<Vec<Row>> {
             } else {
                 m
             };
-            if !SHOW_HIDDEN.load(Relaxed) && m.as_ref().is_some_and(|m| m.file_attributes() & 2 != 0) { continue; } // FILE_ATTRIBUTE_HIDDEN
+            if (desk() || !SHOW_HIDDEN.load(Relaxed)) && m.as_ref().is_some_and(|m| m.file_attributes() & 2 != 0) { continue; } // FILE_ATTRIBUTE_HIDDEN
             let name = if n == 0 { e.file_name().to_string_lossy().into_owned() } else { e.path().to_string_lossy().into_owned() };
             rows.push(row(name, m.as_ref()));
         }
     }
-    fill_known_sizes(dir, &mut rows); // sizes found earlier this session: a tab opened again shows them at once
+    if !desk() { fill_known_sizes(dir, &mut rows); } // sizes found earlier this session: a tab opened again shows them at once
     sort_rows(&mut rows, SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed), grouped);
     Some(rows)
 }
@@ -427,6 +429,14 @@ pub(super) fn maybe_auto_calc_folder_sizes(h: HWND, dir: &Path) {
     ) {
         calc_dir_folder_sizes(h, true, Some(AUTO_SIZE_MAX_DIRS));
     }
+}
+
+/// True when the desktop listing differs from what is on screen. Folder notifications that change no visible item (for
+/// example synced temporary files under Parallels Desktop) must not redraw the desktop in a loop (#1064).
+pub(super) fn desk_rows_changed() -> bool {
+    let dir = cur_dir();
+    let Some(fresh) = rows_of(&dir) else { return true };
+    rows_changed_from(&dir, &fresh)
 }
 
 /// A local folder's write time moves when something in it appears, vanishes or is renamed; polled, so no handle is held
@@ -499,7 +509,7 @@ pub(super) unsafe fn fill_icon_groups(list: HWND, keep: bool) {
         let specs: Vec<(String, i32)> = st.rows.iter().filter(|r| !r.hdr).map(|r| {
             let b = r.grp.clamp(0, 7) as usize;
             present[b] = true;
-            (shown_name(&r.name), b as i32 + 1)
+            (shown_name(&r.name, false), b as i32 + 1)
         }).collect();
         (specs, present, st.collapsed)
     });
@@ -555,7 +565,7 @@ pub(super) unsafe fn fill_icon_groups(list: HWND, keep: bool) {
 
 pub(super) fn load(h: HWND, dir: PathBuf) {
     let seen = changed_at(&dir); // taken before reading, so a change in between is not missed
-    {
+    if !desk() {
         clear_search_live();
         ui::set_search(None); // a folder again: the pill shows its path, and rows group again
         ui::place_edit(ST.with_borrow(|st| st.tab));
@@ -574,9 +584,9 @@ fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTime>, mut row
     let mut hidden: [Vec<Row>; 8] = std::array::from_fn(|_| Vec::new());
     if grouped && !grouped_icons { hidden = insert_headers(&mut rows, collapsed); }
     SEEN_CHANGE.set(seen);
-    before_load(same);
+    if !desk() { before_load(same); }
     ABSORB_POLLS.set(0);
-    unsafe { SetWindowTextW(h, w(&address_text(&dir)).as_ptr()) };
+    if !desk() { unsafe { SetWindowTextW(h, w(&address_text(&dir)).as_ptr()) }; }
     // before the rows change: anything below may repaint the list, and a picture asked for then under the old
     // listing's number was dropped on arrival while its row stayed "asked", blank until Refresh
     reset_thumbs();
@@ -589,20 +599,25 @@ fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTime>, mut row
         if !NAV.load(Relaxed) { st.hist.visit(dir.clone()); }
         (st.list, st.main_list, st.glist, st.tab, st.edit, st.active, st.rows.len())
     });
-    unsafe {
-        if grouped_icons { ShowWindow(main_list, SW_HIDE); ShowWindow(glist, SW_SHOW); }
-        else { ShowWindow(glist, SW_HIDE); ShowWindow(main_list, SW_SHOW); }
-        if old_active != list && GetFocus() == old_active { SetFocus(list); }
-        let mut cr: RECT = std::mem::zeroed();
-        GetClientRect(h, &mut cr);
-        ui::layout_children(cr.right, cr.bottom);
+    if !desk() {
+        unsafe {
+            if grouped_icons { ShowWindow(main_list, SW_HIDE); ShowWindow(glist, SW_SHOW); }
+            else { ShowWindow(glist, SW_HIDE); ShowWindow(main_list, SW_SHOW); }
+            if old_active != list && GetFocus() == old_active { SetFocus(list); }
+            let mut cr: RECT = std::mem::zeroed();
+            GetClientRect(h, &mut cr);
+            ui::layout_children(cr.right, cr.bottom);
+        }
     }
     unsafe { SetWindowTextW(edit, w(&address_text(&dir)).as_ptr()) };
     shellwin::navigated(&dir);
-    list_view(list, this_pc(&dir)); unsafe { ui::measure_columns(main_list, same) }; ui::place_edit(tab);
+    if !desk() { list_view(list, this_pc(&dir)); unsafe { ui::measure_columns(main_list, same) }; ui::place_edit(tab); }
     tab_text(tab, active, &label(&dir), false);
     ui::nav_dirty(); // the pane highlights where we are
-    if grouped_icons {
+    if desk() {
+        put(list, LVM_DELETEALLITEMS, 0, 0);
+        desk::fill(list, n);
+    } else if grouped_icons {
         unsafe { fill_icon_groups(list, same && old_active == list); }
     } else if same {
         let mut none: LVITEMW = unsafe { std::mem::zeroed() };
@@ -614,11 +629,13 @@ fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTime>, mut row
         put(list, LVM_SETITEMCOUNT, n, 0);
     }
     unsafe { InvalidateRect(list, ptr::null(), 0) }; // one full repaint: no row of the folder or tab we left stays on screen
-    if let Some(child) = came_from(&from, &dir) {
+    if let Some(child) = (!desk()).then(|| came_from(&from, &dir)).flatten() {
         select_row(&child);
     }
-    maybe_auto_calc_folder_sizes(h, &dir);
-    details::refresh(); // a new folder or a new selection: the details pane follows
+    if !desk() {
+        maybe_auto_calc_folder_sizes(h, &dir);
+        details::refresh(); // a new folder or a new selection: the details pane follows
+    }
 }
 
 /// The folder directly inside `dir` that leads to `from`; None when `from` is not below `dir`.
