@@ -3,8 +3,10 @@
 //   normal  left as it is
 //   light   it runs, but gives back the memory it has not touched lately each time input rests, and Windows takes its
 //           pages before those of the apps in use (as WuYou's own processes, memory_trim.h)
-//   off     WITHDRAWN: no setting leads here any more ("off" is read as light, settings.cpp). On a real PC with it the desktop
-//           and the taskbar went black and windows were lost; not to be offered again before that is understood.
+//   off     WITHDRAWN: no setting leads here any more ("off" is read as light, settings.cpp). On a real PC Explorer took its
+//           desktop and taskbar down when asked, but its process stayed (RmShutdown: 351 after 30 s). Without a shell window it
+//           was taken for gone, and a second Explorer started beside it: that one hung, and so did the next two, until
+//           the first process ended. Before this is offered again, such a process has to be ended first.
 //           Asked to close while WuYou runs, by the Restart Manager, Windows' own way for installers: no process is
 //           killed and no setting of Windows is written, so signing in again brings it back in any case. Meanwhile
 //           there is a desktop of our own, and what Store apps need (shell_stand_in.h)
