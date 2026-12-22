@@ -1,0 +1,57 @@
+//! The saved window place, sort order and pane width.
+
+use super::*;
+
+/// Where the file manager window was when it last closed: %LOCALAPPDATA%\Atrium\files\window.txt, `max|normal left top right bottom`
+/// (the restored rectangle, so un-maximizing goes back to the size it had).
+pub(super) fn place_file() -> PathBuf {
+    setting_file("window.txt")
+}
+
+pub(super) fn parse_place(s: &str) -> Option<(bool, RECT)> {
+    let mut it = s.split_whitespace();
+    let max = match it.next()? { "max" => true, "normal" => false, _ => return None };
+    let n: Vec<i32> = it.map(str::parse).collect::<Result<_, _>>().ok()?;
+    let [left, top, right, bottom] = n[..] else { return None };
+    (right - left >= 200 && bottom - top >= 150).then_some((max, RECT { left, top, right, bottom })) // junk or a collapsed window: default size
+}
+
+pub(super) fn save_place(h: HWND) {
+    let mut wp: WINDOWPLACEMENT = unsafe { std::mem::zeroed() };
+    wp.length = size_of::<WINDOWPLACEMENT>() as u32;
+    if unsafe { GetWindowPlacement(h, &mut wp) } == 0 { return; }
+    let r = wp.rcNormalPosition;
+    let f = place_file();
+    let _ = fs::create_dir_all(f.parent().unwrap_or(&f));
+    let _ = fs::write(f, format!("{} {} {} {} {}", if wp.showCmd == SW_SHOWMAXIMIZED as u32 { "max" } else { "normal" }, r.left, r.top, r.right, r.bottom));
+    let _ = fs::write(sort_file(), format!("{} {}", SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed) as u8));
+}
+
+/// The file manager's sort order: %LOCALAPPDATA%\Atrium\files\sort.txt, `column ascending` (columns of sort_rows, 1 = ascending).
+pub(super) fn sort_file() -> PathBuf { place_file().with_file_name("sort.txt") }
+
+/// Saved width (in DIP) of the left navigation pane: %LOCALAPPDATA%\Atrium\files\nav.txt.
+pub(super) fn nav_file() -> PathBuf { place_file().with_file_name("nav.txt") }
+
+pub(super) fn load_nav_w() -> Option<i32> {
+    fs::read_to_string(nav_file()).ok()?.trim().parse().ok()
+}
+
+pub(super) fn save_nav_w(w: i32) {
+    let f = nav_file();
+    let _ = fs::create_dir_all(f.parent().unwrap_or(&f));
+    let _ = fs::write(f, w.to_string());
+}
+
+pub(super) fn parse_sort(s: &str) -> Option<(usize, bool)> {
+    let (c, a) = s.trim().split_once(' ')?;
+    let c: usize = c.parse().ok()?;
+    (c <= 3).then_some((c, a == "1"))
+}
+
+/// The saved place, if it is still on a monitor (one may have been unplugged since).
+pub(super) fn saved_place() -> Option<(bool, RECT)> {
+    use windows_sys::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromRect};
+    let (max, r) = parse_place(&fs::read_to_string(place_file()).ok()?)?;
+    (!unsafe { MonitorFromRect(&r, MONITOR_DEFAULTTONULL) }.is_null()).then_some((max, r))
+}
