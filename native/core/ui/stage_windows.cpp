@@ -574,7 +574,7 @@ bool StageManager::CollectAdoptedForTask(const TaskItem& t, ULONGLONG now, std::
     for (HWND h : t.windows) {
         const bool iconic = IsIconic(h);
         const auto action =
-            DecideStageAdopt(parked_.contains(h), IsWindowVisible(h) != FALSE, iconic, !iconic && OnMonitor(h, monitor_), up_.contains(h), IsRestoring(h, now));
+            DecideStageAdopt(parked_.contains(h), IsWindowVisible(h) != FALSE, iconic, OnMonitor(h, monitor_), up_.contains(h), IsRestoring(h, now));
         if (action == StageAdoptAction::Up) {
             anyUp = true;
             RECT r{};
@@ -980,7 +980,6 @@ void StageManager::RestoreAll(bool fly)
                 from[h] = EdgePose();
         }
     suspendedState_ = {};
-    suspendedStage_.clear();
     openIntent_.Cancel();
     std::unique_lock lk(actionLock_);
     actions_.clear();

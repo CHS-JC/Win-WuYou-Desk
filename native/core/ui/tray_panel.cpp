@@ -4,6 +4,8 @@
 #include "localization.h"
 #include "log.h"
 #include "motion.h"
+#include "shell/keyboard_hook.h"
+#include "shell/task_rules.h"
 
 #include <commctrl.h>
 #include <shellscalingapi.h>
@@ -11,6 +13,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace wuyou {
@@ -69,6 +73,10 @@ TrayPanel::TrayPanel(HINSTANCE instance, TrayModel& model) : surface_(instance, 
 
 TrayPanel::~TrayPanel()
 {
+    if (mouseWatcherToken_ > 0) {
+        KeyboardHook::Instance().RemoveMouseDownWatcher(mouseWatcherToken_);
+        mouseWatcherToken_ = 0;
+    }
     EndPopupSession();
     StopMenuFollow();
 }
@@ -117,11 +125,21 @@ void TrayPanel::Open(RECT anchor, RECT bar, HWND previous)
     model_.SetHostPlaces(anchor);
     SetTimer(surface_.Hwnd(), kRefreshTimer, 1500, nullptr);
     Place();
+    if (!mouseWatcherToken_)
+        if (HWND hwnd = surface_.Hwnd())
+            mouseWatcherToken_ = KeyboardHook::Instance().AddMouseDownWatcher(hwnd, kOutsideClickMsg);
     Log(L"tray: panel opened (%zu icons)", icons_.size());
 }
 
 void TrayPanel::Close()
 {
+    if (mouseWatcherToken_ > 0) {
+        KeyboardHook::Instance().RemoveMouseDownWatcher(mouseWatcherToken_);
+        mouseWatcherToken_ = 0;
+    }
+    for (const auto& kv : bitmaps_)
+        surface_.ForgetImage(kv.first);
+    bitmaps_.clear();
     yieldedTopmost_ = false, hoverSettle_ = false;
     EndPopupSession();
     model_.Hover(nullptr);
@@ -152,6 +170,20 @@ void TrayPanel::Refresh()
     icons_.clear();
     for (size_t i : tray::StableOrder(oldKeys, freshKeys))
         icons_.push_back(std::move(fresh[i]));
+    if (!bitmaps_.empty()) {
+        std::unordered_set<uint64_t> activeVersions;
+        for (const auto& icon : icons_)
+            if (icon.image)
+                activeVersions.insert(icon.imageVersion);
+        for (auto it = bitmaps_.begin(); it != bitmaps_.end();) {
+            if (!activeVersions.contains(it->second)) {
+                surface_.ForgetImage(it->first);
+                it = bitmaps_.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
     // The panel was sized from the list the model had when it opened; the count here is the live one. It is
     // settled on the first refresh of the session only: a count that changes while the panel is up must not
     // widen or narrow it under the user. Nothing under the pointer may move either.
@@ -286,10 +318,18 @@ void TrayPanel::SetAttention(const std::vector<TaskItem>& tasks)
     for (const auto& task : tasks) {
         if (!task.attention)
             continue;
-        next.push_back(task.key);
+        const std::wstring baseKey = BaseTaskKey(task.key);
+        if (task.pid != 0 && std::ranges::find(nextPids, task.pid) == nextPids.end())
+            nextPids.push_back(task.pid);
+        bool hasWinPid = false;
         for (DWORD pid = 0; HWND w : task.windows)
-            if (GetWindowThreadProcessId(w, &pid) && pid && std::ranges::find(nextPids, pid) == nextPids.end())
-                nextPids.push_back(pid);
+            if (GetWindowThreadProcessId(w, &pid) && pid) {
+                hasWinPid = true;
+                if (std::ranges::find(nextPids, pid) == nextPids.end())
+                    nextPids.push_back(pid);
+            }
+        if (!IsMultiInstanceMessenger(baseKey) || (task.pid == 0 && !hasWinPid))
+            next.push_back(baseKey);
     }
     if (next != attention_ || nextPids != attentionPids_)
         attention_ = std::move(next), attentionPids_ = std::move(nextPids), surface_.Invalidate();
@@ -299,8 +339,14 @@ bool TrayPanel::HasAttention(const TrayIcon& icon) const
 {
     if (icon.flashing)
         return true;
-    return icon.pid ? std::ranges::find(attentionPids_, icon.pid) != attentionPids_.end() :
-                      (!icon.exe.empty() && std::ranges::find(attention_, icon.exe) != attention_.end());
+    const DWORD iconPid = icon.pid ? icon.pid : tray::RecordPid(icon.recordId);
+    if (iconPid != 0) {
+        if (std::ranges::find(attentionPids_, iconPid) != attentionPids_.end())
+            return true;
+        if (IsMultiInstanceMessenger(icon.exe))
+            return false;
+    }
+    return !icon.exe.empty() && std::ranges::find(attention_, icon.exe) != attention_.end();
 }
 
 float TrayPanel::Hover(Canvas& c, const std::wstring& id, bool on)
@@ -312,7 +358,7 @@ float TrayPanel::Hover(Canvas& c, const std::wstring& id, bool on)
     return v;
 }
 
-void TrayPanel::PaintIconCell(Canvas& c, size_t i, float plateR, int iconPx)
+void TrayPanel::PaintIconCell(Canvas& c, size_t i, float plateR, int iconPx, std::unordered_map<std::wstring, uint64_t>& frame)
 {
     const Theme& t = c.theme;
     const TrayIcon& icon = icons_[i];
@@ -339,10 +385,16 @@ void TrayPanel::PaintIconCell(Canvas& c, size_t i, float plateR, int iconPx)
     if (icon.image) {
         const float dark = icon.inked ? c.DarkAt(ir) : 0.f, inked = !icon.inked ? 0.f : icon.inkedOnLight ? dark : 1 - dark;
         wchar_t key[64];
-        if (inked < 0.999f)
-            swprintf_s(key, L"tray|%llu|normal|%d", icon.imageVersion, iconPx), c.Image(key, *icon.image, ir, 1 - inked);
-        if (inked > 0.001f)
-            swprintf_s(key, L"tray|%llu|inked|%d", icon.imageVersion, iconPx), c.Image(key, *icon.inked, ir, inked);
+        if (inked < 0.999f) {
+            swprintf_s(key, L"tray|%llu|normal|%d", icon.imageVersion, iconPx);
+            c.Image(key, *icon.image, ir, 1 - inked);
+            frame[key] = icon.imageVersion;
+        }
+        if (inked > 0.001f) {
+            swprintf_s(key, L"tray|%llu|inked|%d", icon.imageVersion, iconPx);
+            c.Image(key, *icon.inked, ir, inked);
+            frame[key] = icon.imageVersion;
+        }
     } else {
         const std::wstring title = TrayModel::Title(icon.tip);
         c.Fill(ir, kIcon / 2, Alpha(t.hover, 1.4f));
@@ -390,8 +442,13 @@ void TrayPanel::Paint(Canvas& c)
     }
     const float plateR = std::clamp(radius_ - m - 2, 6.f, 12.f);
     const int iconPx = int(std::lround(kIcon * c.scale));
+    std::unordered_map<std::wstring, uint64_t> frame;
     for (size_t i = 0; i < icons_.size(); ++i)
-        PaintIconCell(c, i, plateR, iconPx);
+        PaintIconCell(c, i, plateR, iconPx, frame);
+    for (const auto& kv : bitmaps_)
+        if (!frame.contains(kv.first))
+            surface_.ForgetImage(kv.first);
+    bitmaps_ = std::move(frame);
     PaintFooter(c, w, footTop, divider);
 }
 
@@ -424,7 +481,8 @@ void TrayPanel::ActivateIcon(const TrayIcon& selected, RECT cell, bool right)
     POINT at{};
     GetCursorPos(&at);
     if (right) {
-        FollowMenuAt(at, selected.exe, selected.pid), lastClick_.reset();
+        const DWORD menuPid = selected.pid ? selected.pid : tray::RecordPid(selected.recordId);
+        FollowMenuAt(at, selected.exe, menuPid), lastClick_.reset();
         KillTimer(surface_.Hwnd(), kClickTimer), KillTimer(surface_.Hwnd(), kSettleTimer);
         hoverSettle_ = false;
         StartMenuSession(selected), model_.Click(selected, true, cell);

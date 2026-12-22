@@ -190,6 +190,19 @@
 - **设置应用**：窗口画好第一帧之前保持隐藏，启动时不再黑一下（de71989）。
 - **改名 WuYou**：所有可见名称、开始菜单快捷方式、版本信息和 ZIP 包名（bec6346）。
 
+### 2.11 合入上游 Atrium Desktop v3.3.0（WuYou 3.4.0，2026-12-22）
+
+上游 v3.3.0 的修复、新功能和界面改动已逐项合入，重叠之处取较好的一方：
+
+- **采用上游**：聚焦搜索、菜单栏与小组件和台前调度的多显示器支持、触屏手势、控制中心（天气、加入 Wi‑Fi、蓝牙音频、每台显示器的亮度）、桌面整理与桌面图标避让、各表面独立材质、设置应用的分组侧栏、HDR 玻璃修复、渲染卡死时的转储、托盘守护计时器、台前调度的挂起与恢复。
+- **保留 WuYou**：神奇效果核心（另加入上游对 WPS、企业微信、提权窗口的处理）、任务栏的节能计时、开始菜单的文件搜索。
+- **没有采用**：上游的增强搜索服务（以 LocalSystem 运行，需要管理员权限，且与 `WuYouSearch.exe` 重复；聚焦搜索改为使用后者）、CodeQL 工作流。
+
+### 2.12 Rust 工具
+
+- `WuYouTasks.exe`：来自 WinRust 的任务管理器（`taskManager`）。
+- 设置里新增“Rust 工具”页：每个工具的开关、开与关的效果、当前占用的内存，以及 Windows 资源管理器的处理方式（`explorerMode`）。
+
 ---
 
 ## 3. 新增或改动的设置
@@ -206,6 +219,8 @@
 | `touchpadGestures` | 开 | 触控板手势 | a03d7a2 |
 | `switcherSpeed` | `normal` | Alt+Tab 速度 | 15df728 |
 | `overviewSpeed` | `normal` | Win+Tab 速度 | 15df728 |
+| `taskManager` | 开 | 使用 WuYou 的任务管理器 | feb9515 |
+| `explorerMode` | `light` | WuYou 运行时的资源管理器：normal / light / off | 923b645 |
 
 已有的相关设置：`genieMinimize`（神奇效果开关）、`genieSpeed`（神奇效果速度）、`windowPeek`（窗口预览）。
 

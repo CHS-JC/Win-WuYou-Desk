@@ -467,7 +467,10 @@ function Invoke-TidyCheck(
     foreach ($u in $units) {
         $r = Rel $u; if ($r.StartsWith('native/')) { [void]$Analysed.Add($r.Substring(7)) }
         if ($unitHeaders.ContainsKey($u)) {
-            foreach ($h in $unitHeaders[$u]) { $hr = Rel $h; if ($hr -match '^native/(?:core|tests)/.*\.h$') { [void]$Analysed.Add($hr.Substring(7)) } }
+            foreach ($h in $unitHeaders[$u]) {
+                $hr = Rel $h
+                if ($hr -match '^native/(?:core|tests)/.*\.h$') { [void]$Analysed.Add($hr.Substring(7)) }
+            }
         }
     }
     $clangTidy = Llvm 'clang-tidy.exe'
@@ -560,7 +563,8 @@ function Invoke-TidyCheck(
                 $file, $row, $col, $text, $check = $Matches[1..5]; $rel = Rel $file
                 . $flushPendingSize
                 if ($check -like 'clang-diagnostic-*' -and $line -match ': error: ') { continue }
-                if (-not $rel.StartsWith('native/core/') -and -not $rel.StartsWith('native/tests/')) { continue }
+                if (-not $rel.StartsWith('native/core/') -and
+          -not $rel.StartsWith('native/tests/')) { continue }
                 $where = "${rel}:$row"
                 $isRatchet = $check -in @('readability-function-cognitive-complexity', 'readability-function-size')
                 if (($isRatchet -and -not $r.RecordRatchets) -or $seen.ContainsKey("$where|$col|$check")) { continue }

@@ -4,7 +4,10 @@
 #include "app_menus.h"
 #include "host_messages.h"
 #include "notice_actions.h"
+#include "open_settings_queue.h"
 #include "settings.h"
+#include "shell/badge_apps.h"
+#include "shell/displays.h"
 #include "shell/game_pause.h"
 #include "shell/ime_status.h"
 #include "shell/messengers.h"
@@ -30,6 +33,7 @@ class CalendarPanel;
 class ControlCenter;
 class DesktopAgentClient;
 class DesktopGestures;
+class DesktopIconAvoider;
 class DesktopWidgets;
 class ExplorerRest;
 class ExtrasHost;
@@ -39,6 +43,7 @@ class ImeBubble;
 class ImeWatcher;
 class LifecycleServer;
 class MenuBar;
+struct MusicFeed;
 class NotificationListener;
 class Notifications;
 class SettingsServer;
@@ -122,6 +127,7 @@ struct AppState {
     std::unique_ptr<FeishuSource> feishu;
     MessengerAlerts alerts;
     MessengerBadgeTracker messengerBadges;
+    AppBadgeTracker appBadges;
     std::map<std::pair<Messenger, DWORD>, MessengerSourceMeta> messengerSources;
     std::unique_ptr<TrayModel> tray;
     std::unique_ptr<TrayPanel> trayPanel;
@@ -130,7 +136,6 @@ struct AppState {
     struct RemoteDragOverState {
         std::mutex mutex;
         uint32_t seq = 0;
-        uint64_t epoch = 0;
         POINT pt{};
         bool done = false;
         bool allow = false;
@@ -140,9 +145,15 @@ struct AppState {
     std::unique_ptr<ControlCenter> control;
     std::unique_ptr<CalendarPanel> calendar;
     std::unique_ptr<DesktopWidgets> widgets;
+    std::unique_ptr<DesktopIconAvoider> desktopIcons; // desktopIconsAvoid; made when first turned on
     std::unique_ptr<SystemChrome> chrome;
     std::unique_ptr<GlassMenu> menu;
-    std::unique_ptr<MenuBar> menuBar; // the menu bar at the top of the main display (menuBar)
+    std::unique_ptr<MenuBar> menuBar; // the primary (or fixed) display's menu bar, owning shared weather/radio sources
+    std::vector<std::unique_ptr<MenuBar>> secondaryMenuBars;
+    MenuBar* activeMenuBar = nullptr; // the last menu bar that opened a popup
+    std::shared_ptr<MusicFeed> menuMusicFeed;
+    bool menuMusicShown = false;
+    std::wstring menuMusicTip;
     std::unique_ptr<WindowPreview> preview;
     std::unique_ptr<StageHost> stage;
     std::unique_ptr<GenieMinimize> genie;
@@ -163,6 +174,7 @@ struct AppState {
     bool winKeyStart = false, winNumbers = false, winTab = false, winFiles = false; // what it watches
     bool widgetsOn = false;
     std::wstring desktopDisplay; // effective setting, also available during display broadcasts
+    std::vector<DisplayInfo> cachedDisplays;
     Settings userSettings;
     Settings displaySettings;
     GamePauseState gamePause;
@@ -170,7 +182,6 @@ struct AppState {
     bool displayChangedWhilePaused = false;
     std::uint32_t gameWatchPid = 0;
     GameWatchPollState gameWatchPoll;
-    TrayStopHandoffState trayStopHandoff;
     HANDLE gameProcess = nullptr;
     HANDLE gameWait = nullptr;
     std::optional<bool> barOn; // the bar module, as last applied
@@ -180,6 +191,7 @@ struct AppState {
     bool sessionNotify = false;           // the session locked or unlocked (screen_state.h)
     HDEVNOTIFY usbNotify = nullptr; // volume interface events, for the USB card
     std::wstring readyEvent;
+    OpenSettingsQueue openSettingsQueue;
 };
 
 extern AppState g_app;
@@ -191,6 +203,14 @@ template<class Action> void ForBars(const Action& action)
 {
     action(*g_app.bar);
     for (const auto& bar : g_app.secondaryBars)
+        action(*bar);
+}
+
+template<class Action> void ForMenuBars(const Action& action)
+{
+    if (g_app.menuBar)
+        action(*g_app.menuBar);
+    for (const auto& bar : g_app.secondaryMenuBars)
         action(*bar);
 }
 
@@ -219,7 +239,7 @@ void ShowOverflow(const std::vector<std::wstring>& keys, RECT anchor);
 void Reorder(const std::wstring& key, int to);
 
 void ApplySettings(const Settings& s);
-void SyncGamePause(bool manualResume = false, bool fromTimer = false);
+void SyncGamePause(bool manualResume = false, bool fromTimer = false, const std::vector<TaskItem>* allTasks = nullptr);
 void ResumeFromGamePause();
 void ClearGamePauseWatch();
 // The tray host and the system taskbar's chrome, which wait for Explorer (g_app.shellReady).
@@ -232,17 +252,24 @@ void ShellIsReady(const wchar_t* why);
 bool BarPopupOpen();
 void CloseBarPopups();
 void ConfigureBar(Bar& bar);
-std::vector<TaskItem> BarItems();
+const std::vector<DisplayInfo>& CachedDisplays(bool refresh = false);
+void InvalidateCachedDisplays();
+std::wstring_view StripTaskKeyPid(std::wstring_view key);
+DWORD ParseTaskKeyPid(std::wstring_view key);
+void ToggleIme();
+std::vector<TaskItem> BarItems(const std::vector<TaskItem>* allTasks = nullptr);
 void SyncDisplayBars(const Settings& settings, bool refresh = false, bool workAreaOnly = false);
 void SyncDesktopDropBars();
 void UpdateDesktopMonitor(bool notify);
 
 void HandleAgentDragOverMessage(WPARAM w);
-void HandleAgentDragLeaveMessage(WPARAM w);
+void HandleAgentDragLeaveMessage();
 void HandleAgentDropFilesMessage(LPARAM l);
 
 void InitializeSubsystems(HINSTANCE instance, Settings& settings);
-void InitializeMenuBar(HINSTANCE instance); // app_bars.cpp
+void InitializeMenuBar(HINSTANCE instance); // app_menubar.cpp
+void ConfigureMenuBar(MenuBar& bar);
+void SyncMenuBars(const Settings& settings, bool refresh = false);
 // The settings app asked Launchpad to choose apps (WM_WUYOU_PICK_APPS); the answer goes to the server.
 void PickAppsForSettings(uint64_t id, PickPurpose purpose);
 void ShutdownApp(HANDLE mutex, std::thread& startupThread);

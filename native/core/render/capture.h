@@ -15,11 +15,30 @@
 #include <winrt/Windows.Graphics.Capture.h>
 #include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <vector>
 
 namespace wuyou {
+
+struct MonitorColorInfo {
+    bool advancedColor = false;
+    bool hdr = false;
+    float sdrWhiteScale = 1.0f;
+};
+
+inline MonitorColorInfo ResolveMonitorColorInfo(bool advancedColorEnabled, bool wideColorEnforced, ULONG rawSdrWhiteLevel)
+{
+    MonitorColorInfo info;
+    info.advancedColor = advancedColorEnabled;
+    info.hdr = advancedColorEnabled && !wideColorEnforced;
+    if (info.hdr && rawSdrWhiteLevel > 0)
+        info.sdrWhiteScale = std::clamp(static_cast<float>(rawSdrWhiteLevel) / 1000.0f, 0.5f, 16.0f);
+    return info;
+}
+
+MonitorColorInfo QueryMonitorColorInfo(HMONITOR monitor);
 
 class BackdropSource {
 public:
@@ -42,6 +61,7 @@ public:
     virtual bool CanReplay() const { return false; }
     // Whether WuYou's windows may show in other captures while this one runs.
     virtual bool KeepsOwnWindowsOut() const = 0;
+    virtual float SdrWhiteScale() const { return 1.0f; }
     virtual void SetPaused(bool) {}
 };
 
@@ -56,6 +76,7 @@ public:
     void Release() override;
     bool Lost() const override { return lost_; }
     bool KeepsOwnWindowsOut() const override { return false; }
+    float SdrWhiteScale() const override { return sdrWhiteScale_; }
     void SetPaused(bool paused) override;
 
 private:
@@ -67,6 +88,10 @@ private:
     HANDLE frameEvent_ = nullptr;
     bool paused_ = false;
     bool lost_ = false;
+    bool advancedColor_ = false;
+    bool baselineAdvancedColor_ = false;
+    float sdrWhiteScale_ = 1.0f;
+    ULONGLONG colorCheckedMs_ = 0;
     std::shared_ptr<std::atomic<bool>> active_;
     winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice device_{nullptr};
     winrt::Windows::Graphics::Capture::Direct3D11CaptureFramePool pool_{nullptr};
@@ -99,6 +124,7 @@ public:
     bool Touched(const RECT& r) const override;
     bool Lost() const override { return lost_; }
     bool KeepsOwnWindowsOut() const override { return true; }
+    float SdrWhiteScale() const override { return sdrWhiteScale_; }
     void SetPaused(bool paused) override;
     static bool Temporary(HRESULT why);
 
@@ -110,9 +136,13 @@ private:
     std::vector<DXGI_OUTDUPL_MOVE_RECT> moves_;
     std::vector<RECT> changed_; // where the frame changed: its dirty rectangles, and both ends of each move
     bool changesKnown_ = false;
+    HMONITOR monitor_ = nullptr;
     bool acquired_ = false;
     bool lost_ = false;
     bool paused_ = false;
+    bool baselineAdvancedColor_ = false;
+    float sdrWhiteScale_ = 1.0f;
+    ULONGLONG colorCheckedMs_ = 0;
 };
 
 // On a hybrid laptop DXGI lists the screens only under the GPU Windows placed

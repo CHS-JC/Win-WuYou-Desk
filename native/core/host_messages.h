@@ -30,12 +30,14 @@ constexpr UINT WM_WUYOU_AGENT_DROP_FILES = WM_APP + 25;
 // Posted by the pipe thread (pick-apps): Launchpad chooses apps for the settings app. wParam: the pick's
 // id (SettingsServer::FinishPick), lParam: for what (PickPurpose).
 constexpr UINT WM_WUYOU_PICK_APPS = WM_APP + 26;
-enum class PickPurpose { MenuBar, Stage };
+enum class PickPurpose { MenuBar, Stage, Dock };
 constexpr UINT WM_LISTENER_ACCESS = WM_APP + 27; // wParam 1: NotificationListener access is Allowed
 constexpr UINT WM_GAME_WATCH = WM_APP + 28;      // watched game process exited while paused/suppressed
 constexpr UINT WM_SWITCH_KEY = WM_APP + 29;      // Alt+Tab (SwitchKey): a SwitchCommand in wParam
 constexpr UINT WM_TOUCHPAD = WM_APP + 30;        // three or four fingers on the touchpad (TouchpadInput::Take)
 constexpr UINT WM_TASK_KEY = WM_APP + 31;        // Ctrl+Shift+Esc (TaskKey)
 constexpr UINT WM_EXPLORER_CLOSED = WM_APP + 32; // wParam 1: Explorer has closed as asked (ExplorerRest)
+constexpr UINT WM_JUMP_LIST_READY = WM_APP + 33; // lParam: async jump list payload ready for open GlassMenu
+constexpr UINT WM_OPEN_SETTINGS_QUEUED = WM_APP + 34; // host-owned queue wakeup for LifecycleServer open-settings
 
 } // namespace wuyou

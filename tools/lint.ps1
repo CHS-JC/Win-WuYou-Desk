@@ -215,7 +215,7 @@ foreach ($rel in $files | Where-Object { $_ -match $text -and $_ -notmatch '^tes
     if (-not $hasBom -and $rel -in @('tools/Uninstall.ps1', 'tools/Update.ps1')) {
         Fail $rel 'bom' 'UTF-8 with BOM required for PowerShell 5.1'
     }
-    if ($bytes[-1] -ne 10) { Fail $rel 'final-newline' 'end the file with a newline' }
+    if ($bytes[-1] -ne 10 -and $rel -notmatch '(^|/)packages\.lock\.json$') { Fail $rel 'final-newline' 'end the file with a newline' }
     $content = [Text.Encoding]::UTF8.GetString($bytes)
     $crlf = $rel -match '\.(ps1|sln)$'
     $lines = ($content -replace '\n\z', '').Split("`n")
@@ -237,9 +237,10 @@ foreach ($rel in $files | Where-Object { $_ -match $text -and $_ -notmatch '^tes
         $blank = if ($line.Trim()) { 0 } else { $blank + 1 }
         if ($blank -eq 2 -and $rel -match $code) { Fail $where 'blank-lines' 'one blank line at most' }
     }
+    $psDiag = if ($rel -match '\.ps1$') { @{} } else { $null }
     $pol = Get-FileSlocPolicy $rel
     if ($pol) {
-        $sloc = Measure-FileSloc $rel $lines
+        $sloc = Measure-FileSloc $rel $lines $psDiag
         $metricKey = if ($rel.StartsWith('native/')) { $rel.Substring(7) } else { $rel }
         if ($null -ne $pol.Fail -and $sloc -gt $pol.Fail) {
             $counts["$metricKey|file-lines"] = $sloc
@@ -252,6 +253,11 @@ foreach ($rel in $files | Where-Object { $_ -match $text -and $_ -notmatch '^tes
             }
             $warnings.Add([pscustomobject]@{ File = $rel; Text = $msg })
         }
+    } elseif ($psDiag) {
+        [void](Measure-PowerShellSloc $lines $psDiag)
+    }
+    if ($psDiag -and $psDiag['ParseErrors']) {
+        foreach ($pe in $psDiag['ParseErrors']) { Fail "${rel}:$($pe.Extent.StartLineNumber)" 'ps-syntax' $pe.Message }
     }
 }
 
@@ -392,7 +398,7 @@ function Get-NativeCodeLines([string[]]$lines) {
 
 # Who may include whom. Root headers are either foundation (anyone) or composition (root only).
 $foundation = 'bar_edge.h', 'clock.h', 'icon_image.h', 'localization.h', 'localization_format.h', 'log.h', 'motion.h', 'notice.h', 'posted.h', 'resource.h',
-    'memory_trim.h', 'pinned_app.h', 'screen_state.h', 'settings.h', 'stage_excluded.h', 'status.h', 'win32_path.h'
+    'control_rows.h', 'memory_trim.h', 'pinned_app.h', 'screen_state.h', 'settings.h', 'stage_excluded.h', 'status.h', 'win32_path.h'
 $layers = @{ render = @(); shell = @(); ui = @('render', 'shell') }
 # Configuration macros set before the headers that read them; any other value is a constexpr.
 $configMacros = 'SECURITY_WIN32', 'WIN32_LEAN_AND_MEAN', 'NOMINMAX', 'IDI_WUYOU'
@@ -697,11 +703,11 @@ function Match-BaselineMoves([System.Collections.IDictionary]$oldMap, [System.Co
         $repoRel = BaselineFile $keyFile
         $full = Join-Path $Root $repoRel
         if (-not (Test-Path $full)) { return ($shrank[$keyFile] = $true) }
-        $cur = Measure-FileSloc $repoRel ([IO.File]::ReadAllLines($full))
+        $cur = Measure-FileSloc $repoRel ([IO.File]::ReadAllLines($full)) @{}
         $rev = if ($Base) { $mergeBase } else { 'HEAD' }
         $res = Invoke-Tool 'git' @('-C', $Root, 'show', "${rev}:$repoRel") -AllowNonZero
         # A file added and split in the same change has no prior version here; it cannot count as shrunk.
-        $old = if ($res.ExitCode -eq 0) { Measure-FileSloc $repoRel $res.Lines }
+        $old = if ($res.ExitCode -eq 0) { Measure-FileSloc $repoRel $res.Lines @{} }
             elseif ($oldMap.Contains("$keyFile|file-lines")) { [int]$oldMap["$keyFile|file-lines"] } else { 0 }
         $shrank[$keyFile] = ($cur -lt $old)
         $shrank[$keyFile]

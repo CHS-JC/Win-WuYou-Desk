@@ -19,16 +19,17 @@
     <!-- CsWinRT generates the marshalling for collections bound to XAML (CsWinRT1030). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
+    <WuYouDevelopment Condition="'$(WuYouDevelopment)' == '' and '$(Configuration)' == 'Release'">false</WuYouDevelopment>
     <WuYouDevelopment Condition="'$(WuYouDevelopment)' == ''">true</WuYouDevelopment>
     <DefineConstants Condition="'$(WuYouDevelopment)' == 'true'">$(DefineConstants);WUYOU_DEVELOPMENT</DefineConstants>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\assets\wuyou.ico</ApplicationIcon>
-    <Version>3.3.0</Version>
+    <Version>3.4.0</Version>
     <Product>WuYou</Product>
     <AssemblyTitle>WuYou Settings</AssemblyTitle>
     <Company>WuYou contributors</Company>
     <Copyright>MIT License</Copyright>
-    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>zh-Hans;en;ru;tr</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>

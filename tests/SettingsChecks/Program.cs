@@ -354,16 +354,24 @@ Require(new PinnedApp("Explorer", "", "", "Microsoft.Windows.Explorer").AllowsMu
     "The Explorer AUMID must default to allowing multiple windows.");
 {
     var modulesDefault = new BarSettings();
-    Require(modulesDefault.ControlModules.SequenceEqual(["stage"]), "Control centre modules must default to Stage Manager.");
+    Require(modulesDefault.ControlRows.SequenceEqual(["wide:stage"]), "Control centre rows must default to Stage Manager across a row.");
     var modules = BarSettings.FromJson(
-        JsonNode.Parse("""{"controlModules":[" darkmode ","wifi","stage","dnd","darkmode","","airplane","hotspot"]}""")!.AsObject(),
+        JsonNode.Parse("""
+            {"controlRows":[" left : darkmode , wifi ,stage","bogus:dnd","four:dnd,darkmode,nightlight","pair","right:airplane,hotspot,x,extra"]}
+            """)!.AsObject(),
         new());
-    Require(modules.ControlModules.SequenceEqual(["darkmode", "stage", "dnd", "airplane", "hotspot"]) &&
+    Require(modules.ControlRows.SequenceEqual(["left:darkmode,,stage", "four:dnd,,,", "pair:,", "right:airplane,hotspot,"]) &&
             BarSettings.FromJson(modules.ToJson(), new()).SameAs(modules) && !modules.SameAs(modulesDefault),
-        "Control centre modules must keep known ids once, in order, and survive a round trip.");
-    var nightLight = BarSettings.FromJson(JsonNode.Parse("""{"controlModules":["nightlight","stage","darkmode"]}""")!.AsObject(), new());
-    Require(nightLight.ControlModules.SequenceEqual(["darkmode", "stage"]),
-        "The night light module must become dark mode.");
+        "Control centre rows must keep known layouts with their places, known modules once, and survive a round trip.");
+    var oldModules = BarSettings.FromJson(JsonNode.Parse("""{"controlModules":["nightlight","stage","dnd","wifi","airplane","stage"]}""")!.AsObject(), new());
+    Require(oldModules.ControlRows.SequenceEqual(["pair:darkmode,stage", "pair:dnd,airplane"]) &&
+            BarSettings.FromJson(JsonNode.Parse("""{"controlModules":["stage","dnd","airplane"]}""")!.AsObject(), new()).ControlRows
+                .SequenceEqual(["pair:stage,dnd", "wide:airplane"]),
+        "The list of modules before rows must become rows of two tiles, one left alone wide.");
+    var placed = ControlRows.Place(["left:stage,darkmode,airplane", "four:,,,", "four:dnd,,hotspot,", "pair:,settings"], out int rowsDrawn);
+    Require(rowsDrawn == 3 && placed.Count == 6 && placed[2] == new ControlPlace("airplane", ModuleForm.Circle, 0, 3, 1) &&
+            placed[3] == new ControlPlace("dnd", ModuleForm.Tile, 1, 0, 2) && placed[5] == new ControlPlace("settings", ModuleForm.Wide, 2, 0, 4),
+        "Rows with places left empty must close up, and empty rows must not be drawn (as PlaceControlRows).");
     var stackFiles = BarSettings.FromJson(
         JsonNode.Parse("""{"folderStackFiles":[" C:\\Docs\\Plan.pdf ","c:/docs/plan.pdf","","D:\\Notes.txt"]}""")!.AsObject(), new());
     Require(stackFiles.FolderStackFiles.SequenceEqual([@"C:\Docs\Plan.pdf", @"D:\Notes.txt"]),
@@ -397,6 +405,16 @@ Require(new PinnedApp("Explorer", "", "", "Microsoft.Windows.Explorer").AllowsMu
     };
     Require(BarSettings.FromJson(extrasCustom.ToJson(), new()).SameAs(extrasCustom),
         "Extras settings must survive a round trip.");
+    var ownMaterial = new BarSettings();
+    ownMaterial.Materials[(int)MaterialSurface.Start] = BarSettings.Frosted().GlobalMaterial;
+    Require(BarSettings.FromJson(ownMaterial.ToJson(), new()).SameAs(ownMaterial) && !ownMaterial.SameAs(new BarSettings()),
+        "A surface's own material must survive a round trip and count as an edit.");
+    Require(ownMaterial.ForSurface(MaterialSurface.Start).Blur == 1 && ownMaterial.ForSurface(MaterialSurface.Taskbar).Blur == 0.5 &&
+            ownMaterial.ForSurface(MaterialSurface.Start).Width == ownMaterial.Width,
+        "A surface's settings must carry its own material, or the global one, and nothing else of it.");
+    Require(BarSettings.FromJson(JsonNode.Parse("""{"materialStart":null}""")!.AsObject(), ownMaterial).Materials[(int)MaterialSurface.Start] == null &&
+            BarSettings.FromJson(JsonNode.Parse("""{"blur":0.1}""")!.AsObject(), ownMaterial).Materials[(int)MaterialSurface.Start] is { Blur: 1 },
+        "null must return a surface to the global material; a patch without its key must keep it.");
     foreach (var edit in new Action<BarSettings>[]
     {
         s => s.ShowLaunchpad = false, s => s.LaunchpadMaterial = "tint", s => s.LaunchpadLayout = "fullscreen",
@@ -455,6 +473,9 @@ foreach (var (k, node) in schemaKeys)
         "language" => "en",
         "stringArray" => new JsonArray("a.exe"),
         "pins" => new JsonArray(new JsonObject { ["name"] = "App", ["path"] = @"C:\app.exe", ["args"] = "--x", ["aumid"] = "", ["multipleWindows"] = true }),
+        "material" => JsonNode.Parse("""
+            {"preset":"frosted","transparency":0.8,"blur":1,"refraction":6,"edge":10,"dispersion":0.04,"highlight":0.45,"shadow":0.3,"tint":"#F5F5FA"}
+            """),
         _ => throw new InvalidOperationException($"Unknown schema type for {k}")
     };
 }
@@ -506,6 +527,17 @@ foreach (var (k, node) in schemaKeys)
                 new JsonObject { ["name"] = "B", ["path"] = @"C:\b.exe", ["multipleWindows"] = false },
                 new JsonObject { ["name"] = "C", ["path"] = @"C:\c.exe" }));
             Add("bad", "bad"); break;
+        case "material":
+            Add("null", null); Add("bad", "bad"); Add("arr", new JsonArray());
+            Add("full", JsonNode.Parse("""
+                {"preset":"liquid","transparency":0.5,"blur":0.25,"refraction":12,"edge":40,"dispersion":0.1,"highlight":0.6,"shadow":0.7,"tint":"#2E3138"}
+                """));
+            Add("partial", JsonNode.Parse("""{"blur":0.2,"tint":"#ffe6c8"}"""));
+            Add("over", JsonNode.Parse("""
+                {"preset":"glass","transparency":5,"blur":-1,"refraction":99,"edge":0,"dispersion":2,"highlight":-3,"shadow":9,"tint":"#12"}
+                """));
+            Add("wrongTypes", JsonNode.Parse("""{"preset":3,"transparency":"0.5","tint":false}"""));
+            Add("empty", new JsonObject()); break;
     }
 }
 
@@ -594,10 +626,26 @@ static void AssertSchemaCompliance(string label, JsonObject cs, JsonObject schem
             "pins" => (!hasKey || val is null)
                 ? s["optional"]?.GetValue<bool>() == true
                 : val is JsonArray pa && pa.Count <= (s["maxCount"]?.GetValue<int>() ?? 64),
+            "material" => hasKey && (val is null || val is JsonObject mo && MaterialCompliant(mo, schemaKeys)),
             _ => throw new InvalidOperationException($"Unknown schema type {type} for {k}")
         };
         Require(ok, $"Schema violation [{label}] for {k} ({type}): {val?.ToJsonString() ?? "<omitted>"}");
     }
+}
+
+// A surface's own material: the global material's keys, each within the global key's schema.
+static bool MaterialCompliant(JsonObject m, JsonObject schemaKeys)
+{
+    string[] keys = ["preset", "transparency", "blur", "refraction", "edge", "dispersion", "highlight", "shadow", "tint"];
+    return m.Count == keys.Length && keys.All(k => m.TryGetPropertyValue(k, out var v) && v is JsonValue jv && schemaKeys[k]!["type"]!.GetValue<string>() switch
+    {
+        "number" => jv.GetValueKind() == JsonValueKind.Number &&
+            double.Parse(jv.ToJsonString(), CultureInfo.InvariantCulture) is double d &&
+            d >= schemaKeys[k]!["min"]!.GetValue<double>() && d <= schemaKeys[k]!["max"]!.GetValue<double>(),
+        "enum" => jv.TryGetValue(out string? es) && schemaKeys[k]!["values"]!.AsArray().Any(x => x!.GetValue<string>() == es),
+        "tint" => jv.TryGetValue(out string? ts) && TintRegex().IsMatch(ts),
+        _ => false,
+    });
 }
 
 for (int i = 0; i < cases.Count; i++)
@@ -710,6 +758,9 @@ try
     }
     string goodDigest = "sha256:" + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(goodZip)));
     ReleaseValidation.VerifyZipDigest(goodZip, goodDigest);
+    ExpectThrows<IOException>(() => ReleaseValidation.VerifyZipDigest(goodZip, null), "Null digest must throw.");
+    ExpectThrows<IOException>(() => ReleaseValidation.VerifyZipDigest(goodZip, ""), "Empty digest must throw.");
+    ExpectThrows<IOException>(() => ReleaseValidation.VerifyZipDigest(goodZip, "   "), "Whitespace digest must throw.");
     ExpectThrows<IOException>(() => ReleaseValidation.VerifyZipDigest(goodZip, "sha256:0000"), "Digest mismatch must throw.");
     string extractDir = Path.Combine(temp, "out");
     ReleaseValidation.ExtractZipSafely(goodZip, extractDir);
@@ -718,6 +769,22 @@ try
     using (var z = ZipFile.Open(slipZip, ZipArchiveMode.Create))
         z.CreateEntry("../escape.txt");
     ExpectThrows<InvalidDataException>(() => ReleaseValidation.ExtractZipSafely(slipZip, extractDir), "ZipSlip must be rejected.");
+    string manyEntriesZip = Path.Combine(temp, "many.zip");
+    using (var z = ZipFile.Open(manyEntriesZip, ZipArchiveMode.Create))
+        for (int i = 0; i < 5; i++) z.CreateEntry($"f{i}.txt");
+    ExpectThrows<InvalidDataException>(
+        () => ReleaseValidation.ExtractZipSafely(manyEntriesZip, Path.Combine(temp, "out-many"), maxEntries: 4),
+        "Zip exceeding entry cap must be rejected.");
+    string bigZip = Path.Combine(temp, "big.zip");
+    using (var z = ZipFile.Open(bigZip, ZipArchiveMode.Create))
+    {
+        var e = z.CreateEntry("payload.bin");
+        using var s = e.Open();
+        s.Write(new byte[256]);
+    }
+    ExpectThrows<InvalidDataException>(
+        () => ReleaseValidation.ExtractZipSafely(bigZip, Path.Combine(temp, "out-big"), maxTotalUncompressedBytes: 128),
+        "Zip exceeding uncompressed byte cap must be rejected.");
 
     string pkg = Path.Combine(temp, "pkg");
     string coreExe = Path.Combine(pkg, "WuYou.exe");
@@ -1465,38 +1532,22 @@ finally
             Require(fsfCap.Draft.FolderStackFiles.Count == 32, "FolderStackFiles 3-way merge must cap at 32 items.");
         }
 
-        // ControlModules 3-way merge (dedupe, max 4, filtered by ControlModuleIds)
+        // ControlRows 3-way merge: the rows are one value, the local edit wins over an older one
         {
-            var cm = new SettingsSession();
-            cm.ApplyInitialState(
-                new BarSettings { Height = 60, ControlModules = ["stage"] },
-                new BarSettings { Height = 60, ControlModules = ["stage"] },
+            var cr = new SettingsSession();
+            cr.ApplyInitialState(
+                new BarSettings { Height = 60, ControlRows = ["wide:stage"] },
+                new BarSettings { Height = 60, ControlRows = ["wide:stage"] },
                 "i1", 1);
-            cm.Draft.ControlModules = ["darkmode", "wifi", "stage", "darkmode"];
-            cm.ApplyConflict(new BarSettings { Height = 72, ControlModules = ["stage", "hotspot"] }, 2, "i1");
-            Require(cm.Draft.Height == 72 && cm.Draft.ControlModules.SequenceEqual(["darkmode", "stage", "hotspot"]),
-                "ControlModules 3-way merge must filter unknown ids, dedupe, and merge local + remote additions.");
-
-            var cmDrop = new SettingsSession();
-            cmDrop.ApplyInitialState(
-                new BarSettings { ControlModules = ["stage", "darkmode"] },
-                new BarSettings { ControlModules = ["stage", "darkmode"] },
-                "i1", 1);
-            cmDrop.Draft.ControlModules = ["darkmode"];
-            cmDrop.ApplyExternalChange(new BarSettings { ControlModules = ["stage", "nightlight", "energysaver"] }, 2);
-            Require(cmDrop.Draft.ControlModules.SequenceEqual(["darkmode", "energysaver"]),
-                "ControlModules 3-way merge must drop locally removed module and normalize nightlight.");
-
-            var cmAll = new SettingsSession();
-            cmAll.ApplyInitialState(
-                new BarSettings { ControlModules = ["stage", "darkmode"] },
-                new BarSettings { ControlModules = ["stage", "darkmode"] },
-                "i1", 1);
-            cmAll.Draft.ControlModules = ["darkmode", "stage", "energysaver", "dnd"];
-            cmAll.ApplyConflict(new BarSettings { ControlModules = ["stage", "darkmode", "hotspot", "airplane"] }, 2, "i1");
-            Require(cmAll.Draft.ControlModules.Count <= 6 &&
-                    cmAll.Draft.ControlModules.SequenceEqual(["darkmode", "stage", "energysaver", "dnd", "hotspot", "airplane"]),
-                "ControlModules 3-way merge must preserve reorder and cap at 6 known modules.");
+            cr.Draft.ControlRows = ["left:stage,darkmode,airplane"];
+            cr.ApplyConflict(new BarSettings { Height = 72, ControlRows = ["pair:stage,dnd"] }, 2, "i1");
+            Require(cr.Draft.Height == 72 && cr.Draft.ControlRows.SequenceEqual(["left:stage,darkmode,airplane"]),
+                "ControlRows 3-way merge must keep the local rows and take the other changes.");
+            var crRemote = new SettingsSession();
+            crRemote.ApplyInitialState(new BarSettings(), new BarSettings(), "i1", 1);
+            crRemote.ApplyExternalChange(new BarSettings { ControlRows = ["four:dnd,darkmode,,"] }, 2);
+            Require(crRemote.Draft.ControlRows.SequenceEqual(["four:dnd,darkmode,,"]),
+                "ControlRows 3-way merge must take the other side's rows when not edited here.");
         }
 
         // 7c. SettingsSession.Initialized & early-edit before ConnectAsync/GetAsync completes
@@ -1558,6 +1609,10 @@ finally
         var validPrepared = ReleaseInstaller.ReadPreparedRecovering(curVer, updCache, updState, updWork, null, _ => nextVer);
         Require(validPrepared != null && validPrepared.Version == "2.8.0.0" && File.Exists(updState),
             "ReadPreparedRecovering must return valid prepared package untouched.");
+        string expectedMutex = @"Local\WuYou.Update.Result." +
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(updCache.ToUpperInvariant())))[..16];
+        Require(ReleaseInstaller.CacheResultMutexName(updCache + Path.DirectorySeparatorChar) == expectedMutex,
+            "CacheResultMutexName must match Update.ps1 SHA-256 prefix over uppercase cache path.");
     }
     finally
     {
@@ -1883,7 +1938,7 @@ finally
                     {
                         FinishOverlapped(notifyPipe, ev, ref ov, ConnectNamedPipe(notifyPipe, ref ov), "ConnectNamedPipe");
                         ev.Reset();
-                        byte[] buf = new byte[64];
+                        byte[] buf = GC.AllocateArray<byte>(64, pinned: true);
                         if (ReadFile(notifyPipe, buf, (uint)buf.Length, out uint immRead, ref ov))
                             sawAnyBytesOnReject = immRead > 0;
                         else if (Marshal.GetLastWin32Error() == 997 /* ERROR_IO_PENDING */ && ev.WaitOne(5000))
@@ -2026,14 +2081,16 @@ internal partial class Program
         {
             FinishOverlapped(pipe, ev, ref ov, ConnectNamedPipe(pipe, ref ov), "ConnectNamedPipe");
             ev.Reset();
-            byte[] buf = new byte[4096];
+            // Overlapped buffers must stay put until completion; P/Invoke only pins for the call.
+            byte[] buf = GC.AllocateArray<byte>(4096, pinned: true);
             uint read = FinishOverlapped(pipe, ev, ref ov, ReadFile(pipe, buf, (uint)buf.Length, out _, ref ov), "ReadFile");
             string actual = Encoding.UTF8.GetString(buf, 0, (int)read);
             if (actual != expectedRequest)
                 throw new InvalidOperationException($"Unexpected pipe request: {actual}");
 
             ev.Reset();
-            byte[] resp = Encoding.UTF8.GetBytes(replyText);
+            byte[] resp = GC.AllocateUninitializedArray<byte>(Encoding.UTF8.GetByteCount(replyText), pinned: true);
+            Encoding.UTF8.GetBytes(replyText, resp);
             uint written = FinishOverlapped(pipe, ev, ref ov, WriteFile(pipe, resp, (uint)resp.Length, out _, ref ov), "WriteFile");
             if (written != resp.Length)
                 throw new InvalidOperationException("Pipe server failed to write full response.");

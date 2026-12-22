@@ -3,11 +3,57 @@
 #pragma once
 
 #include "icon_image.h"
+#include "shell/task_rules.h"
 #include "ui/window_snapshot.h"
 
 #include <windows.h>
 
+#include <algorithm>
+#include <array>
+#include <cstdint>
 #include <memory>
+#include <string_view>
+
+namespace wuyou {
+
+// The shell's own windows, tooltips and helpers, which never pour.
+inline bool IsProtectedGenieWindowClass(std::wstring_view className)
+{
+    if (className.empty() || IsSystemHelperWindowClass(className))
+        return true;
+    constexpr std::array<const wchar_t*, 8> kProtected = {
+        L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd", L"Progman", L"WorkerW", L"Windows.UI.Core.CoreWindow", L"tooltips_class32", L"SysShadow", L"#32768",
+    };
+    return std::ranges::any_of(kProtected, [className](const wchar_t* name) { return className == name; });
+}
+
+// Style/taskbar eligibility for Genie minimize: accepts standard captioned windows, frameless
+// minimizable/resizable app windows (e.g. Qt/WPS), and owned WS_EX_APPWINDOW windows (e.g. WeCom),
+// while rejecting tool windows, child windows, click-through overlays, and popups without taskbar identity.
+inline bool IsMinimizableWindowCandidate(LONG_PTR style, LONG_PTR exStyle, bool hasOwner, LONG width, LONG height)
+{
+    if ((style & WS_CHILD) != 0 || (exStyle & WS_EX_TOOLWINDOW) != 0)
+        return false;
+    if (!IsTaskbarWindowCandidate(style, exStyle, hasOwner, false, width, height))
+        return false;
+    const bool hasCaption = (style & WS_CAPTION) == WS_CAPTION;
+    const bool hasMinBox = (style & WS_MINIMIZEBOX) != 0;
+    const bool isAppWindow = (exStyle & WS_EX_APPWINDOW) != 0;
+    const bool isResizableApp = (style & WS_THICKFRAME) != 0 && (exStyle & WS_EX_TOPMOST) == 0;
+    return hasCaption || hasMinBox || isAppWindow || isResizableApp;
+}
+
+// The picture asked for as the bar minimizes a window did not come: the window goes down without waiting on.
+inline bool ShouldRunPendingOnSnapshotFailure(HWND completedWindow, HWND pendingWindow, uint64_t completedRequestId, uint64_t pendingRequestId, bool ok)
+{
+    return !ok && completedWindow != nullptr && completedWindow == pendingWindow && pendingRequestId != 0 && completedRequestId == pendingRequestId;
+}
+
+// An app's own window that can go down: live, on the screen, not the shell's (IsProtectedGenieWindowClass)
+// and of a style that minimizes (IsMinimizableWindowCandidate).
+bool IsGenieMinimizableWindow(HWND hwnd);
+
+} // namespace wuyou
 
 namespace wuyou::genie {
 
@@ -34,7 +80,6 @@ bool IsWindowCloaked(HWND h);
 // Nothing of it is on the screen any more: closed, hidden, cloaked, or minimized and already moved away. Windows
 // announces a minimize (EVENT_SYSTEM_MINIMIZESTART) before that, and some apps take a few frames to get there.
 bool OffScreen(HWND h);
-bool SameProcessKey(const WindowSnapshotKey& a, const WindowSnapshotKey& b);
 RECT Frame(HWND h);
 RECT MonitorRect(const RECT& r);
 
@@ -71,8 +116,6 @@ RECT ComebackFrame(HWND h, bool& maximized);
 // drawn at most kStandInPx across (the GPU stretches it to the frame).
 std::shared_ptr<const WindowPicture> StandInPicture(const RECT& frame, const IconImage& icon, float corner, float g);
 
-// An app's own window that can go down: no minimize box asked for, as apps drawing their own title bar
-// (WeChat, WeCom) minimize from their own button; the genie pours only on an actual minimize anyway.
-bool Minimizable(HWND h);
+inline bool Minimizable(HWND h) { return IsGenieMinimizableWindow(h); }
 
 } // namespace wuyou::genie

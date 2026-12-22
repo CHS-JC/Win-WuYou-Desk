@@ -47,8 +47,13 @@ public partial class App : Application
         if (ThemeOverride != null)
             RequestedTheme = ThemeOverride == "dark" ? ApplicationTheme.Dark : ApplicationTheme.Light;
         InitializeComponent();
-        // A crash leaves its exception in %LOCALAPPDATA%\WuYou\logs\settings.log (WinUI itself reports only 0xc000027b).
-        UnhandledException += (_, e) => LogCrash(e.Exception);
+        // An exception no handler caught goes to %LOCALAPPDATA%\WuYou\logs\settings.log (WinUI itself reports only
+        // 0xc000027b) and the window stays open: a failed click is not worth losing the user's unsaved settings.
+        UnhandledException += (_, e) =>
+        {
+            LogCrash(e.Exception);
+            e.Handled = true;
+        };
     }
 
     public static void LogCrash(Exception e)
@@ -166,7 +171,8 @@ public partial class App : Application
             "stacks" => 16,
             "launchpad" => 17,
             "menubar" => 18,
-            "tools" => 19,
+            "spotlight" => 19,
+            "tools" => 20,
             "ime" => 14,
             _ => null,
         };

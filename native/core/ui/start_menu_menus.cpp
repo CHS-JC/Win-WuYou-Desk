@@ -278,7 +278,7 @@ void StartMenu::RunContextCommand(int cmd, const CatalogApp& app, const std::wst
         break;
     case kLocation:
         Close(true);
-        ShowItemInFolder(AppCatalog::FileLocation(app));
+        QueueLocation(app);
         break;
     case kPinBar:
         if (onPin)

@@ -65,7 +65,7 @@ winget install Ninja-build.Ninja
 | --- | --- |
 | Visual Studio 生成工具（含 C++ 和 Windows SDK） | 任务栏、台前调度和动画 |
 | .NET SDK 10.0.4xx（10.0.403 或更新） | 设置 |
-| Rust | 文件管理器和文件搜索 |
+| Rust | 文件管理器、文件搜索和任务管理器 |
 | CMake 和 Ninja | 执行构建 |
 
 **2. 获取源代码。** 在本页顶部点击 **Code** › **Download ZIP**，然后解压，最好放在 `C:\WuYou` 这样的短路径下。
@@ -94,8 +94,12 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 | 最小化时的**神奇效果** | 设置 › 任务栏 › 神奇效果 | 关 |
 | 用 **Win 键**打开 WuYou 开始菜单 | 设置 › 系统 › Win 键打开 WuYou 开始菜单 | 关 |
 | 屏幕顶部的**菜单栏** | 设置 › 菜单栏 | 关 |
-| 开始菜单里的**文件搜索** | 设置 › 系统 › 即时查找文件 | 开 |
-| Win+E 打开 WuYou 的**文件管理器** | 设置 › 系统 › 用 WuYou 文件管理器打开文件夹 | 开 |
+| **聚焦搜索**：按 **Alt+空格** 搜索应用、文件和设置 | 设置 › 聚焦搜索 | 开 |
+| 开始菜单和聚焦搜索里的**文件搜索** | 设置 › Rust 工具 › 即时查找文件 | 开 |
+| Win+E 打开 WuYou 的**文件管理器** | 设置 › Rust 工具 › 用 WuYou 文件管理器打开文件夹 | 开 |
+| Ctrl+Shift+Esc 打开 WuYou 的**任务管理器** | 设置 › Rust 工具 › 使用 WuYou 的任务管理器 | 开 |
+
+**Rust 工具**页面说明每个工具的作用，并显示它当前占用的内存。Windows 资源管理器如何处理也在那里选择，见[让资源管理器少占内存](#让资源管理器少占内存)。
 
 界面语言有简体中文、英语、俄语和土耳其语（设置 › 系统 › 语言）。
 
@@ -118,17 +122,30 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 
 ### 查找和打开文件
 
-- **搜索：** 打开 WuYou 的开始菜单，直接输入。应用下面会列出所有内置硬盘上匹配的文件。第一次启动后，WuYou 需要一点时间来读取全部文件名。
+- **搜索：** 按 **Alt+空格** 打开聚焦搜索，或打开 WuYou 的开始菜单，直接输入。应用下面会列出所有内置硬盘上匹配的文件。第一次启动后，WuYou 需要一点时间来读取全部文件名。
 - **文件管理器：** 按 **Win+E** 打开。支持标签页、边输入边搜索，可以打开 ZIP 和 7z。
 - **换回资源管理器：** Windows 资源管理器仍然保留，没有改动。用上表中的开关可以让 Win+E 重新打开它。
 
 搜索只在本机进行，文件名不会离开你的电脑。
 
+### 让资源管理器少占内存
+
+即使没有打开文件夹，Windows 资源管理器也在运行，因为桌面和 Windows 通知由它绘制。在“设置 › Rust 工具”里有三种选择：
+
+| 选项 | 效果 |
+| --- | --- |
+| **照常** | 资源管理器照常运行。 |
+| **省内存**（默认） | 继续运行，但每次你停下来时交还暂时不用的内存。一切功能照常。 |
+| **关闭**（实验性） | WuYou 请它退出，它的内存全部释放。在它回来之前没有桌面图标、Windows 通知和贴靠布局，部分商店应用打不开。 |
+
+改选其他选项或退出 WuYou 后它就会回来，最迟在下次登录时。
+
 ### 任务栏和桌面
 
 - 指向一个应用，可以看到它的窗口预览。右键显示最近的文件和更多命令。
 - **Alt+Tab** 和 **Win+Tab** 有自己的界面，显示窗口的实时画面。
-- 点击右侧的圆环，可以调整 Wi‑Fi、蓝牙、音量和亮度。
+- 点击右侧的圆环，可以调整 Wi‑Fi、蓝牙、音量和每台显示器的亮度，也能看天气。
+- **触屏：** 轻点和长按相当于左键和右键。从任务栏向内滑动打开开始菜单，向外滑动打开通知。
 - 右键点击任务栏 › **添加小组件…** 可以添加小组件。
 
 ## WuYou 会改动 Windows 的哪些地方
@@ -141,6 +158,7 @@ WuYou 不替换系统文件，不侵入其他程序，也不安装服务。它�
 | 关闭系统通知横幅 | 退出 WuYou 后立即恢复 |
 | 随 Windows 启动（可关闭） | 关闭该选项或卸载时 |
 | 开始菜单和已安装应用列表中的条目 | 卸载时 |
+| Windows 资源管理器已退出（仅在你选择**关闭**后） | 改回其他选项或退出 WuYou 后 |
 | 其他程序的文件夹也用 WuYou 打开（仅在你开启后） | 关闭该选项、退出 WuYou 或注销时 |
 
 设置和文件索引保存在 `%LOCALAPPDATA%\WuYou`。
@@ -190,7 +208,7 @@ WuYou 没有数字签名，所以 Windows 不认识这些文件。请只运行�
 
 ## 开发者
 
-核心是 C++20（Win32、Direct3D 11、DirectComposition），设置是 C# 和 WinUI 3，文件管理器和文件搜索是 Rust。
+核心是 C++20（Win32、Direct3D 11、DirectComposition），设置是 C# 和 WinUI 3，文件管理器、文件搜索和任务管理器是 Rust。
 
 - [CONTRIBUTING.md](CONTRIBUTING.md)：结构、规则和测试
 - [docs/RUST.md](docs/RUST.md)：文件管理器和搜索
@@ -201,8 +219,8 @@ WuYou 没有数字签名，所以 Windows 不认识这些文件。请只运行�
 
 许可证：[MIT](LICENSE)。
 
-- 基于 [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop)（MIT）。
-- 文件管理器来自 [WinRust](https://github.com/HuhDept/WinRust)（MIT / Apache-2.0），采用和修改的内容见 [rust/NOTICE.md](rust/NOTICE.md)。
+- 基于 [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop)（MIT），版本 3.3.0。
+- 文件管理器和任务管理器来自 [WinRust](https://github.com/HuhDept/WinRust)（MIT / Apache-2.0），采用和修改的内容见 [rust/NOTICE.md](rust/NOTICE.md)。
 - 台前调度参考了 [CueStage](https://github.com/XXLDinosaur/CueStage-releases) 的思路，不包含它的代码。
 
 WuYou 与 Apple、Microsoft 无关。<sub>图片按 WuYou 的真实尺寸和材质渲染，图标和内容均为虚构。</sub>

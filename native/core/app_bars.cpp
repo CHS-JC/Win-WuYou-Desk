@@ -16,6 +16,7 @@
 #include "settings_server.h"
 #include "shell/app_catalog.h"
 #include "shell/desktop_agent_client.h"
+#include "shell/desktop_icons.h"
 #include "shell/displays.h"
 #include "shell/feishu_source.h"
 #include "shell/game_pause.h"
@@ -53,8 +54,7 @@
 #include "ui/window_switcher.h"
 #include "win32_path.h"
 
-#include <winrt/Windows.Data.Json.h>
-#include <winrt/Windows.Foundation.Collections.h>
+#include <shellscalingapi.h>
 
 #include <algorithm>
 #include <optional>
@@ -65,7 +65,9 @@ namespace {
 
 void ApplyImeSettings(const Settings& s)
 {
-    g_app.imeOn = s.imeStatus;
+    const bool barIme = s.bar && s.imeStatus;
+    const bool menuBarIme = MenuBarShowsIme(s.menuBar, s.menuBarItems);
+    g_app.imeOn = ShouldEnableImeWatcher(s.bar, s.imeStatus, s.menuBar, s.menuBarItems);
     g_app.imeBubble = s.imeBubble;
     if (!s.imeBubble && g_app.ime)
         g_app.ime->Cancel();
@@ -76,16 +78,27 @@ void ApplyImeSettings(const Settings& s)
         g_app.imeWatcher.reset();
         g_app.imeWatch.Reset();
         ForBars([](Bar& bar) { bar.SetIme(L""); });
-        if (g_app.menuBar)
-            g_app.menuBar->SetIme(L"");
+        ForMenuBars([](MenuBar& bar) { bar.SetIme(L""); });
         if (g_app.ime)
             g_app.ime->Cancel(); // a bubble already on screen goes with the setting, not when its life ends
+    }
+    if (!barIme) {
+        ForBars([](Bar& bar) { bar.SetIme(L""); });
+    } else if (!g_app.imeWatch.State().Empty()) {
+        const std::wstring glyph = ImeGlyph(g_app.imeWatch.State());
+        ForBars([&](Bar& bar) { bar.SetIme(glyph); });
+    }
+    if (!menuBarIme) {
+        ForMenuBars([](MenuBar& bar) { bar.SetIme(L""); });
+    } else if (!g_app.imeWatch.State().Empty()) {
+        const std::wstring glyph = ImeGlyph(g_app.imeWatch.State());
+        ForMenuBars([&](MenuBar& bar) { bar.SetIme(glyph); });
     }
 }
 
 void ApplyNotificationSources(const Settings& s, bool badgesChanged)
 {
-    const bool toasts = s.notifyListener || s.notifyQQ;
+    const bool toasts = s.notifyListener || s.notifyQQ || s.barBadges;
     if (s.bar && toasts && !g_app.listener)
         g_app.listener = std::make_unique<NotificationListener>(g_app.host, WM_NOTICE, WM_LISTENER_ACCESS);
     else if (!(s.bar && toasts) && g_app.listener)
@@ -103,8 +116,10 @@ void ApplyNotificationSources(const Settings& s, bool badgesChanged)
         g_app.wechat->SetReadDb(s.wechatReadDb);
     }
     if (badgesChanged) {
-        if (!s.barBadges)
+        if (!s.barBadges) {
             g_app.messengerBadges.ClearAll();
+            g_app.appBadges.ClearAll();
+        }
         if (g_app.tasks && g_app.bar) {
             const std::vector<TaskItem> items = BarItems();
             ForBars([&](Bar& bar) { bar.SetItems(items); });
@@ -116,12 +131,52 @@ void ApplyNotificationSources(const Settings& s, bool badgesChanged)
         g_app.feishu.reset();
 }
 
+// Desktop icons clear of where the bar may be, on each display it may come to.
+void ApplyDesktopIcons(const Settings& s, const std::vector<DisplayInfo>& displays)
+{
+    std::vector<RECT> blocked;
+    if (s.bar && s.desktopIconsAvoid) {
+        const HMONITOR fixed = s.dockDisplayMode == L"fixed" ? ResolveDisplay(displays, s.dockDisplay) : nullptr;
+        for (const DisplayInfo& d : displays) {
+            if ((s.dockDisplayMode == L"primary" && !d.primary) || (fixed && d.monitor != fixed))
+                continue;
+            UINT dpi = 96, dpiY = 96;
+            GetDpiForMonitor(d.monitor, MDT_EFFECTIVE_DPI, &dpi, &dpiY);
+            blocked.push_back(BarFootprint(ParseBarEdge(s.barEdge), d.bounds, float(dpi) / 96.f, s.height, s.margin, s.autoWidth, s.width));
+        }
+    }
+    if (blocked.empty() && !g_app.desktopIcons)
+        return;
+    if (!g_app.desktopIcons)
+        g_app.desktopIcons = std::make_unique<DesktopIconAvoider>();
+    g_app.desktopIcons->Set(std::move(blocked));
+}
+
+std::wstring ResolveDisplayId(const std::vector<DisplayInfo>& displays, const std::wstring& savedId)
+{
+    const HMONITOR mon = ResolveDisplay(displays, savedId);
+    if (auto it = std::ranges::find(displays, mon, &DisplayInfo::monitor); it != displays.end())
+        return it->id;
+    return displays.empty() ? savedId : displays.front().id;
+}
+
+std::vector<WidgetDisplay> BuildWidgetDisplays(const Settings& s, const std::vector<DisplayInfo>& displays)
+{
+    const HMONITOR fixed = s.dockDisplayMode == L"fixed" ? ResolveDisplay(displays, s.dockDisplay) : nullptr;
+    const BarEdge edge = ParseBarEdge(s.barEdge);
+    std::vector<WidgetDisplay> out;
+    out.reserve(displays.size());
+    for (const DisplayInfo& d : displays) {
+        const bool hasBar = s.bar && (s.dockDisplayMode != L"primary" || d.primary) && (!fixed || d.monitor == fixed);
+        out.push_back({d.id, d.monitor, d.bounds, d.work, d.primary, g_app.stage ? g_app.stage->StageSideOnMonitor(d.monitor) : 0,
+                       hasBar ? std::optional<BarEdge>(edge) : std::nullopt, 0.f});
+    }
+    return out;
+}
+
 void ApplyDesktopAndSystemSettings(const Settings& s)
 {
-    const auto displays = ConnectedDisplays();
-    const HMONITOR desktop = ResolveDisplay(displays, s.desktopDisplay);
-    g_app.widgets->SetMonitor(desktop);
-    g_app.widgets->SetOnRight(s.widgetsOnRight);
+    const auto& displays = CachedDisplays();
     SetUserGames(s.stageExcluded);
     Settings stageSettings = s;
     stageSettings.stageManager = g_app.userSettings.stageManager;
@@ -133,7 +188,8 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
             Log(L"stage: Ctrl+Alt+G belongs to another program (%lu)", GetLastError());
         g_app.stageHotKey = shortcut;
     }
-    g_app.widgets->SetStageSide(g_app.stage->StageSideOnMonitor(desktop));
+    g_app.widgets->SetDisplays(BuildWidgetDisplays(s, displays), ResolveDisplayId(displays, s.desktopDisplay), s.widgetDisplayMode == L"all");
+    g_app.widgets->SetOnRight(s.widgetsOnRight);
     const GenieTiming gt = GenieTimingForSpeed(s.genieSpeed);
     g_app.genie->SetTiming(gt.flightMs, gt.dissolveMs);
     SYSTEM_POWER_STATUS power{};
@@ -144,7 +200,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     g_app.overview->SetSpeed(motion::SpeedPace(s.overviewSpeed));
     g_app.preview->SetPeek(s.windowPeek);
     g_app.control->SetStage(g_app.userSettings.stageManager, s.stageOnRight);
-    g_app.control->SetModules(s.controlModules);
+    g_app.control->SetModules(s.controlRows, s.controlButtonSize);
     g_app.widgets->SetMaterial(s.widgetMaterial == L"dusk"  ? WidgetMaterial::Dusk :
                                s.widgetMaterial == L"color" ? WidgetMaterial::Color :
                                                               WidgetMaterial::Glass);
@@ -158,6 +214,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     g_app.widgets->SetLocation(widgetLoc);
     g_app.widgets->SetEnabled(s.widgets);
     g_app.widgetsOn = s.widgets;
+    ApplyDesktopIcons(s, displays);
 
     UseFilesProgram(s.filesExplorer);
     SetFolderVerb(s.filesDefault);
@@ -168,6 +225,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     if (const bool search = s.fastSearch && SearchService::Installed(); search != bool(g_app.search))
         g_app.search = search ? std::make_unique<SearchService>() : nullptr;
     g_app.start->SetFindFiles(bool(g_app.search));
+    g_app.extras->SetFileSearch(bool(g_app.search));
 
     const bool keyStart = s.bar && s.winKeyStart && !LowIntegrity(), keyNumbers = s.bar && s.winNumbers && !LowIntegrity();
     const bool keyTab = s.winTabOverview && !LowIntegrity(), keyFiles = !FilesProgram().empty() && !LowIntegrity();
@@ -230,92 +288,6 @@ Messenger ItemMessenger(const TaskItem& t, const PinnedApp& pin, std::wstring& e
     return Messenger::None;
 }
 
-void ToggleIme()
-{
-    if (g_app.imeWatcher)
-        g_app.imeWatcher->Toggle();
-}
-
-// A click on an entry while its panel is open closes it; the press that closed it must not open it again.
-template<class Panel, class OpenFn> void TogglePanel(Panel& panel, OpenFn open)
-{
-    if (panel.Visible()) {
-        panel.Close();
-        return;
-    }
-    if (GetTickCount64() - panel.LastClosed() < 400)
-        return;
-    open();
-    g_app.notes->PanelsChanged();
-}
-
-// What Stage Manager's list keeps for an app (stage_excluded.h): its program's file name, else its
-// package's prefix (the AUMID's family, up to its '_'), else its AUMID.
-std::wstring StageEntryFor(const CatalogApp& app)
-{
-    if (const std::wstring target = LowerAppKey(app.target); target.ends_with(L".exe"))
-        return target.substr(target.find_last_of(L"\\/") + 1);
-    std::wstring aumid = LowerAppKey(app.aumid);
-    if (const size_t under = aumid.find(L'_'); under != std::wstring::npos && aumid.find(L'!') != std::wstring::npos)
-        return aumid.substr(0, under + 1);
-    return aumid;
-}
-
-// A kept app of the menu bar: to its windows as the bar's icon would (TaskModel's key for it), else started.
-void OpenKeptApp(const PinnedApp& app)
-{
-    const std::wstring key = detail::ResolveTaskPin(app).key;
-    for (const TaskItem& t : g_app.tasks->Snapshot())
-        if (t.key == key && !t.windows.empty()) {
-            g_app.tasks->Activate(key);
-            return;
-        }
-    LaunchRequest req;
-    if (!app.path.empty()) {
-        req.target = app.path;
-        req.parameters = app.args;
-        req.kind = LowerAppKey(app.path).ends_with(L".lnk") ? LaunchTargetKind::Shortcut : LaunchTargetKind::Executable;
-    } else {
-        req.target = app.aumid;
-        req.kind = LaunchTargetKind::AppUserModelId;
-    }
-    req.preferExplorerShell = !req.target.empty() && (req.kind != LaunchTargetKind::AppUserModelId || req.parameters.empty());
-    ShellLaunchAsync(std::move(req));
-}
-
-// A kept app as the tray knows its icons: its program, else its package's family (the AUMID's part before '!').
-std::pair<std::wstring, std::wstring> KeptAppIdentity(const PinnedApp& app)
-{
-    std::wstring family = FoldCase(app.aumid.substr(0, app.aumid.find(L'!')));
-    if (family.find(L'_') == std::wstring::npos)
-        family.clear(); // not a package's
-    return {FoldCase(detail::ResolveTaskPin(app).exe), std::move(family)};
-}
-
-// Its tray icon, as the tray would open it (TrayModel::OpenExisting): one waiting for attention first.
-std::shared_ptr<const TrayIcon> KeptAppTrayIcon(const std::wstring& exe, const std::wstring& family)
-{
-    if (!g_app.tray || (exe.empty() && family.empty()))
-        return nullptr;
-    const std::vector<TrayIcon> icons = g_app.tray->Icons();
-    const TrayIcon* chosen = nullptr;
-    for (const TrayIcon& icon : icons) {
-        const bool mine = (!exe.empty() && tray_detail::IconMatchesTrustedExe(icon, exe)) || (!family.empty() && icon.packageFamily == family);
-        if (mine && (!chosen || (!chosen->flashing && icon.flashing)))
-            chosen = &icon;
-    }
-    return chosen ? std::make_shared<const TrayIcon>(*chosen) : nullptr;
-}
-
-std::string Utf8(const std::wstring& w)
-{
-    const int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), nullptr, 0, nullptr, nullptr);
-    std::string out(size_t(std::max(n, 0)), '\0');
-    if (n > 0)
-        WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), out.data(), n, nullptr, nullptr);
-    return out;
-}
-
 void CALLBACK GameProcessExited(PVOID context, BOOLEAN)
 {
     if (auto* host = static_cast<HWND>(context))
@@ -346,22 +318,18 @@ void WatchGameProcess(std::uint32_t pid)
         g_app.gameWatchPid = pid;
         g_app.gameProcess = h;
     }
-    if (!ShouldAttemptGameWaitRegister(g_app.gameWatchPoll, g_app.gameWatchPid, g_app.gameProcess != nullptr, g_app.gameWait != nullptr, pid, now))
-        return;
-    if (!RegisterWaitForSingleObject(&g_app.gameWait, g_app.gameProcess, GameProcessExited, g_app.host, INFINITE, WT_EXECUTEONLYONCE)) {
-        g_app.gameWatchPoll.waitFailedPid = pid;
-        g_app.gameWatchPoll.lastWaitRetryAt = now;
-        Log(L"game-pause: RegisterWaitForSingleObject failed for pid %lu (err=%lu); retaining handle for polling", static_cast<unsigned long>(pid),
-            GetLastError());
-        return;
-    }
-    g_app.gameWatchPoll.waitFailedPid = 0;
-    g_app.gameWatchPoll.lastWaitRetryAt = 0;
+    if (!g_app.gameWait && !RegisterWaitForSingleObject(&g_app.gameWait, g_app.gameProcess, GameProcessExited, g_app.host, INFINITE, WT_EXECUTEONLYONCE))
+        Log(L"game-pause: RegisterWaitForSingleObject failed for pid %lu (err=%lu); polling on timer", static_cast<unsigned long>(pid), GetLastError());
 }
 
-std::vector<HWND> CollectTrackedWindows()
+std::vector<HWND> CollectTrackedWindows(const std::vector<TaskItem>* allTasks = nullptr)
 {
     std::vector<HWND> windows;
+    if (allTasks) {
+        for (const TaskItem& item : *allTasks)
+            windows.insert(windows.end(), item.windows.begin(), item.windows.end());
+        return windows;
+    }
     if (!g_app.tasks)
         return windows;
     for (const TaskItem& item : g_app.tasks->Snapshot(true))
@@ -369,7 +337,7 @@ std::vector<HWND> CollectTrackedWindows()
     return windows;
 }
 
-GamePauseStep StepAndWatchGamePause(bool manualResume, bool fromTimer)
+GamePauseStep StepAndWatchGamePause(bool manualResume, bool fromTimer, const std::vector<TaskItem>* allTasks = nullptr)
 {
     const bool enabled = g_app.userSettings.pauseDuringGames;
     const ULONGLONG now = GetTickCount64();
@@ -384,7 +352,7 @@ GamePauseStep StepAndWatchGamePause(bool manualResume, bool fromTimer)
         }
     }
     const bool skipScan = g_app.gamePause.paused && !manualResume && watchedAlive;
-    const std::uint32_t detectedPid = (enabled && !skipScan) ? FindRunningGamePid(CollectTrackedWindows()) : 0;
+    const std::uint32_t detectedPid = (enabled && !skipScan) ? FindRunningGamePid(CollectTrackedWindows(allTasks)) : 0;
     const GamePauseStep step = StepGamePause(g_app.gamePause, enabled, detectedPid, watchedAlive, manualResume);
     if (step.watchProcess)
         WatchGameProcess(step.watchPid);
@@ -435,8 +403,7 @@ void ApplyEffectiveSettings(const Settings& s, bool refreshDisplays)
     if (SetLanguage(s.language)) {
         if (g_app.widgets)
             g_app.widgets->ReloadLanguage();
-        if (g_app.menuBar)
-            g_app.menuBar->ReloadLanguage();
+        ForMenuBars([](MenuBar& bar) { bar.ReloadLanguage(); });
     }
     ApplyImeSettings(s);
     const bool badgesChanged = g_app.displaySettings.barBadges != s.barBadges;
@@ -456,22 +423,6 @@ void ApplyEffectiveSettings(const Settings& s, bool refreshDisplays)
     g_app.tasks->SetShowRunning(s.showRunning);
     ApplyDesktopAndSystemSettings(s);
     SyncDisplayBars(s, refreshDisplays);
-    if (g_app.menuBar) {
-        WeatherLocationOverride weatherLoc;
-        weatherLoc.manual = s.widgetLocationMode == L"manual";
-        weatherLoc.country = s.widgetLocationCountry;
-        weatherLoc.region = s.widgetLocationRegion;
-        weatherLoc.city = s.widgetLocationCity;
-        double lat = 0, lon = 0;
-        if (ParseWeatherCoords(s.widgetLocationCoords, lat, lon)) {
-            weatherLoc.lat = lat;
-            weatherLoc.lon = lon;
-        }
-        g_app.menuBar->SetWeatherLocation(weatherLoc);
-        if (refreshDisplays)
-            g_app.menuBar->RefreshDisplays();
-        g_app.menuBar->Apply(s.menuBar, ParseMenuBarStyle(s.menuBarStyle), s.menuBarItems, s.menuBarApps);
-    }
     if (g_app.barOn != s.bar) {
         g_app.barOn = s.bar;
         if (!s.bar)
@@ -484,6 +435,40 @@ void ApplyEffectiveSettings(const Settings& s, bool refreshDisplays)
 }
 
 } // namespace
+
+const std::vector<DisplayInfo>& CachedDisplays(bool refresh)
+{
+    if (refresh || g_app.cachedDisplays.empty())
+        g_app.cachedDisplays = ConnectedDisplays();
+    return g_app.cachedDisplays;
+}
+
+void InvalidateCachedDisplays() { g_app.cachedDisplays.clear(); }
+
+std::wstring_view StripTaskKeyPid(std::wstring_view key)
+{
+    const size_t pos = key.rfind(L"#pid:");
+    if (pos == std::wstring_view::npos || pos + 5 >= key.size())
+        return key;
+    for (size_t i = pos + 5; i < key.size(); ++i)
+        if (key[i] < L'0' || key[i] > L'9')
+            return key;
+    return key.substr(0, pos);
+}
+
+DWORD ParseTaskKeyPid(std::wstring_view key)
+{
+    const size_t pos = key.rfind(L"#pid:");
+    if (pos == std::wstring_view::npos || pos + 5 >= key.size())
+        return 0;
+    DWORD pid = 0;
+    for (size_t i = pos + 5; i < key.size(); ++i) {
+        if (key[i] < L'0' || key[i] > L'9')
+            return 0;
+        pid = pid * 10 + DWORD(key[i] - L'0');
+    }
+    return pid;
+}
 
 void ClearGamePauseWatch()
 {
@@ -499,15 +484,29 @@ void ClearGamePauseWatch()
     g_app.gameWatchPoll = {};
 }
 
-void SyncGamePause(bool manualResume, bool fromTimer)
+bool AnyDisplayGameInFront()
+{
+    return std::ranges::any_of(CachedDisplays(), [](const DisplayInfo& d) { return d.monitor && GameInFront(d.monitor); });
+}
+
+void SyncDesktopBackdropPause()
+{
+    if (!g_app.bar || !g_app.displaysReady)
+        return;
+    const bool paused = g_app.gamePause.paused || AnyDisplayGameInFront();
+    ForBars([paused](Bar& bar) { bar.SetDesktopBackdropPaused(paused); });
+}
+
+void SyncGamePause(bool manualResume, bool fromTimer, const std::vector<TaskItem>* allTasks)
 {
     if (!g_app.displaysReady || g_app.gamePauseUpdating)
         return;
+    SyncDesktopBackdropPause();
     if (!manualResume && !g_app.userSettings.pauseDuringGames && !g_app.gamePause.paused && !g_app.gamePause.manualResumePending &&
         g_app.gamePause.gamePid == 0)
         return;
 
-    const GamePauseStep step = StepAndWatchGamePause(manualResume, fromTimer);
+    const GamePauseStep step = StepAndWatchGamePause(manualResume, fromTimer, allTasks);
     if (step.action == GamePauseAction::None)
         return;
 
@@ -523,6 +522,7 @@ void SyncGamePause(bool manualResume, bool fromTimer)
         ApplyEffectiveSettings(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), refresh);
         FinishGamePauseResume();
     }
+    SyncDesktopBackdropPause();
 }
 
 void ResumeFromGamePause() { SyncGamePause(true); }
@@ -533,27 +533,21 @@ void ApplyShellSettings(const Settings& s)
     const bool explorerOut = g_app.explorer && g_app.explorer->Out(); // closing: Windows' taskbar as it had it before
     const bool wantHideTaskbar = s.bar && s.hideTaskbar && g_app.shellReady && !explorerOut;
     const ShellTrayHostOrder trayOrder = PlanShellTrayHostOrder(wantTrayHost);
-    const bool hadActiveOrUnconfirmedHost = g_app.tray && (g_app.tray->Hosting() || !g_app.tray->HostingSynced(false));
-    TrayStopHandoffDecision handoff{};
-    if (trayOrder.stopBeforeChrome) {
+    // WuYou's own icon goes back to Explorer's tray once WuYou stops hosting it. A host that missed the
+    // stop steps back by itself when Explorer's taskbar comes first; the status timer sends the stop again.
+    const bool handOver = trayOrder.stopBeforeChrome && g_app.tray && g_app.tray->Hosting();
+    if (trayOrder.stopBeforeChrome)
         ApplyTrayHostSetting(g_app.tray.get(), false);
-        const bool traySyncedOff = !g_app.tray || g_app.tray->HostingSynced(false);
-        handoff = EvaluateTrayStopHandoff(g_app.trayStopHandoff, wantTrayHost, wantHideTaskbar, traySyncedOff, hadActiveOrUnconfirmedHost, GetTickCount64());
-        if (handoff.justTimedOut)
-            Log(L"tray host: timed out waiting for desktop agent stop; continuing low-frequency retries");
-    } else {
-        EvaluateTrayStopHandoff(g_app.trayStopHandoff, wantTrayHost, wantHideTaskbar, true, false, GetTickCount64());
-    }
     if (g_app.chrome) {
         g_app.chrome->SetTaskbarClear(s.hideTaskbarKeepWindow);
-        if (wantHideTaskbar || handoff.allowShowTaskbar)
-            g_app.chrome->SetTaskbarHidden(wantHideTaskbar);
-        const bool hideBanners = s.bar && s.hideBanners && !explorerOut && g_app.listener && g_app.listener->AccessAllowed();
+        g_app.chrome->SetTaskbarHidden(wantHideTaskbar);
+        const bool hideBanners =
+            s.bar && s.hideBanners && !explorerOut && (s.notifyListener || s.notifyQQ) && g_app.listener && g_app.listener->AccessAllowed();
         g_app.chrome->SetBannersHidden(hideBanners);
         if ((s.bar && (s.hideTaskbar || hideBanners)) || s.trayHost || explorerOut)
             EnsureGuard(g_app.guard);
     }
-    if (g_app.host && handoff.refreshTrayIcon)
+    if (g_app.host && handOver)
         AddTrayIcon();
     if (trayOrder.startAfterChrome)
         ApplyTrayHostSetting(g_app.tray.get(), true);
@@ -666,21 +660,36 @@ void ConfigureBar(Bar& bar)
     bar.onDropLayoutChanged = [] { SyncDesktopDropBars(); };
 }
 
-int WeChatBadgeForWindows(const std::vector<HWND>& windows, const std::vector<DWORD>& otherWeChatPids, bool wechatLive, int wechatUnread)
+std::vector<DWORD> TaskItemPids(const TaskItem& t)
 {
     std::vector<DWORD> pids;
-    for (HWND hw : windows) {
-        DWORD pid = 0;
-        if (GetWindowThreadProcessId(hw, &pid) && pid != 0 && std::ranges::find(pids, pid) == pids.end())
+    auto addPid = [&](DWORD pid) {
+        if (pid != 0 && std::ranges::find(pids, pid) == pids.end())
             pids.push_back(pid);
+    };
+    addPid(ParseTaskKeyPid(t.key));
+    addPid(t.pid);
+    for (HWND hw : t.windows) {
+        DWORD pid = 0;
+        if (GetWindowThreadProcessId(hw, &pid))
+            addPid(pid);
     }
+    return pids;
+}
+
+bool ContainsPid(const std::vector<DWORD>& pids, DWORD pid) { return std::ranges::find(pids, pid) != pids.end(); }
+
+int WeChatBadgeForItem(const std::vector<DWORD>& pids, const std::vector<DWORD>& otherWeChatPids, bool claimUnclaimed, bool wechatLive, int wechatUnread)
+{
     int total = 0;
     std::set<DWORD> summed;
     for (DWORD pid : pids) {
         summed.insert(pid);
         total += (g_app.wechat && g_app.wechat->ReadingPid(pid)) ? g_app.wechat->UnreadForPid(pid) : g_app.messengerBadges.ExactCount(Messenger::WeChat, pid);
     }
-    auto unclaimed = [&](DWORD pid) { return pid != 0 && !summed.contains(pid) && std::ranges::find(otherWeChatPids, pid) == otherWeChatPids.end(); };
+    if (!claimUnclaimed)
+        return total;
+    auto unclaimed = [&](DWORD pid) { return pid != 0 && !summed.contains(pid) && !ContainsPid(otherWeChatPids, pid); };
     if (g_app.wechat) {
         for (const auto& [pid, cnt] : g_app.wechat->UnreadSnapshot())
             if (unclaimed(pid) && summed.insert(pid).second)
@@ -694,75 +703,158 @@ int WeChatBadgeForWindows(const std::vector<HWND>& windows, const std::vector<DW
     return total + g_app.messengerBadges.ExactCount(Messenger::WeChat, 0);
 }
 
-void ApplyBarItemStatus(TaskItem& t, Messenger messenger, const std::wstring& exe, const std::vector<std::wstring>& flashing, bool badgesOn, bool wechatLive,
-                        int wechatUnread, const std::vector<DWORD>& allWeChatItemPids)
+int MessengerBadgeForItem(Messenger messenger, const std::vector<DWORD>& pids, const std::vector<DWORD>& allMessengerPids, bool claimUnclaimed)
+{
+    if (pids.empty())
+        return claimUnclaimed ? g_app.messengerBadges.Count(messenger) : 0;
+    int total = 0;
+    for (DWORD pid : pids)
+        total += g_app.messengerBadges.ExactCount(messenger, pid);
+    if (claimUnclaimed) {
+        for (DWORD pid : g_app.messengerBadges.Pids(messenger))
+            if (pid != 0 && !ContainsPid(allMessengerPids, pid))
+                total += g_app.messengerBadges.ExactCount(messenger, pid);
+        total += g_app.messengerBadges.ExactCount(messenger, 0);
+    }
+    return total;
+}
+
+bool FlashMatchesMessengerItem(const FlashingTrayIcon& f, Messenger messenger, const std::wstring& exe, const std::vector<DWORD>& itemPids,
+                               const std::vector<DWORD>& allMessengerPids)
+{
+    const bool sameProgram = (!exe.empty() && f.exe == exe) || (messenger != Messenger::None && MessengerOfProgram(f.exe) == messenger);
+    if (!sameProgram)
+        return false;
+    if (f.pid != 0) {
+        if (!itemPids.empty())
+            return ContainsPid(itemPids, f.pid);
+        return !ContainsPid(allMessengerPids, f.pid);
+    }
+    return allMessengerPids.size() <= itemPids.size();
+}
+
+void ApplyBarItemStatus(TaskItem& t, Messenger messenger, const std::wstring& exe, const std::vector<DWORD>& itemPids,
+                        const std::vector<FlashingTrayIcon>& flashing, bool badgesOn, bool wechatLive, int wechatUnread,
+                        const std::vector<DWORD>& allMessengerPids, bool claimUnclaimed)
 {
     if (!t.attention && !flashing.empty()) {
-        if (!exe.empty())
-            t.attention = std::ranges::find(flashing, exe) != flashing.end();
-        else if (messenger != Messenger::None)
-            t.attention = std::ranges::any_of(flashing, [messenger](const std::wstring& f) { return MessengerOfProgram(f) == messenger; });
+        for (const FlashingTrayIcon& f : flashing)
+            if (FlashMatchesMessengerItem(f, messenger, exe, itemPids, allMessengerPids)) {
+                t.attention = true;
+                break;
+            }
     }
     if (!badgesOn || messenger == Messenger::None)
         return;
     int msgBadge = 0;
     if (messenger != Messenger::WeChat) {
-        msgBadge = g_app.messengerBadges.Count(messenger);
+        msgBadge = MessengerBadgeForItem(messenger, itemPids, allMessengerPids, claimUnclaimed);
     } else {
-        std::vector<DWORD> otherPids = allWeChatItemPids;
-        for (HWND hw : t.windows) {
-            DWORD pid = 0;
-            if (GetWindowThreadProcessId(hw, &pid) && pid != 0)
-                std::erase(otherPids, pid);
-        }
-        msgBadge = WeChatBadgeForWindows(t.windows, otherPids, wechatLive, wechatUnread);
+        std::vector<DWORD> otherPids = allMessengerPids;
+        for (DWORD pid : itemPids)
+            std::erase(otherPids, pid);
+        msgBadge = WeChatBadgeForItem(itemPids, otherPids, claimUnclaimed, wechatLive, wechatUnread);
     }
     if (msgBadge > 0)
         t.badge = std::max(t.badge, msgBadge);
 }
 
-// The bar's items, lit for attention also where an app's tray icon flashes (QQ and WeChat flash
-// theirs for a new message while they sit in the tray, with no window to flash).
-std::vector<TaskItem> BarItems()
+int BadgeCountForAppItem(const TaskItem& item, const PinnedApp& pin)
 {
-    std::vector<TaskItem> items = g_app.tasks->Snapshot();
-    const bool badgesOn = g_app.displaySettings.barBadges;
+    BadgeApp ba = BadgeAppOfKeyOrPin(item.key, pin.path, pin.aumid);
+    if (ba == BadgeApp::None && !item.windows.empty())
+        ba = BadgeAppOfWindow(item.windows.front());
+    return ba != BadgeApp::None ? g_app.appBadges.Count(ba) : 0;
+}
+
+namespace {
+
+std::vector<TaskItem> SelectBaseBarItems(const std::vector<TaskItem>* allTasks, bool badgesOn)
+{
+    std::vector<TaskItem> items;
+    if (allTasks) {
+        if (g_app.displaySettings.showRunning) {
+            items = *allTasks;
+        } else {
+            for (const TaskItem& t : *allTasks)
+                if (t.pinned)
+                    items.push_back(t);
+        }
+    } else {
+        items = g_app.tasks->Snapshot();
+    }
     if (!badgesOn) {
         for (TaskItem& t : items)
             t.badge = 0;
     }
-    const std::vector<std::wstring> flashing = g_app.tray ? g_app.tray->Flashing() : std::vector<std::wstring>{};
+    return items;
+}
+
+void ApplyAllBarBadges(std::vector<TaskItem>& items, const std::vector<FlashingTrayIcon>& flashing, bool badgesOn, bool wechatLive, int wechatUnread,
+                       bool anyAppBadges)
+{
+    std::map<Messenger, std::vector<DWORD>> messengerPids;
+    std::map<Messenger, size_t> unclaimedOwner;
+    struct Meta {
+        Messenger messenger = Messenger::None;
+        std::wstring exe;
+        std::vector<DWORD> pids;
+    };
+    std::vector<Meta> itemMeta;
+    itemMeta.reserve(items.size());
+    for (size_t i = 0; i < items.size(); ++i) {
+        const PinnedApp pin = g_app.tasks->PinFor(items[i].key);
+        if (anyAppBadges)
+            items[i].badge = std::max(items[i].badge, BadgeCountForAppItem(items[i], pin));
+        std::wstring exe;
+        const Messenger messenger = ItemMessenger(items[i], pin, exe);
+        std::vector<DWORD> pids = TaskItemPids(items[i]);
+        if (messenger != Messenger::None) {
+            auto& bucket = messengerPids[messenger];
+            for (DWORD pid : pids)
+                if (!ContainsPid(bucket, pid))
+                    bucket.push_back(pid);
+            if (!unclaimedOwner.contains(messenger) || (!pids.empty() && itemMeta[unclaimedOwner[messenger]].pids.empty()))
+                unclaimedOwner[messenger] = i;
+        }
+        itemMeta.push_back({messenger, std::move(exe), std::move(pids)});
+    }
+    static const std::vector<DWORD> kNoPids;
+    for (size_t i = 0; i < items.size(); ++i) {
+        const Messenger m = itemMeta[i].messenger;
+        const auto pidsIt = messengerPids.find(m);
+        const auto ownerIt = unclaimedOwner.find(m);
+        const bool claimUnclaimed = (ownerIt != unclaimedOwner.end() && ownerIt->second == i);
+        ApplyBarItemStatus(items[i], m, itemMeta[i].exe, itemMeta[i].pids, flashing, badgesOn, wechatLive, wechatUnread,
+                           pidsIt != messengerPids.end() ? pidsIt->second : kNoPids, claimUnclaimed);
+    }
+}
+
+} // namespace
+
+// The bar's items, lit for attention also where an app's tray icon flashes (QQ and WeChat flash
+// theirs for a new message while they sit in the tray, with no window to flash).
+std::vector<TaskItem> BarItems(const std::vector<TaskItem>* allTasks)
+{
+    const bool badgesOn = g_app.displaySettings.barBadges;
+    std::vector<TaskItem> items = SelectBaseBarItems(allTasks, badgesOn);
+    const std::vector<FlashingTrayIcon> flashing = g_app.tray ? g_app.tray->FlashingIcons() : std::vector<FlashingTrayIcon>{};
     const bool wechatLive = badgesOn && g_app.wechat && g_app.wechat->Reading();
     const int wechatUnread = wechatLive ? g_app.wechat->Unread() : 0;
     const bool anyMessengerBadges =
         badgesOn &&
         (wechatUnread > 0 || std::ranges::any_of(std::array{Messenger::WeChat, Messenger::QQ, Messenger::Feishu, Messenger::WeCom, Messenger::DingTalk},
                                                  [](Messenger m) { return g_app.messengerBadges.Count(m) > 0; }));
-    if (flashing.empty() && !anyMessengerBadges)
+    const bool anyAppBadges = badgesOn && g_app.appBadges.Any();
+    if (flashing.empty() && !anyMessengerBadges && !anyAppBadges)
         return items;
-    std::vector<DWORD> allWeChatItemPids;
-    std::vector<std::pair<Messenger, std::wstring>> itemMeta;
-    itemMeta.reserve(items.size());
-    for (const TaskItem& t : items) {
-        std::wstring exe;
-        const Messenger messenger = ItemMessenger(t, g_app.tasks->PinFor(t.key), exe);
-        if (messenger == Messenger::WeChat) {
-            for (HWND hw : t.windows) {
-                DWORD pid = 0;
-                if (GetWindowThreadProcessId(hw, &pid) && pid != 0 && std::ranges::find(allWeChatItemPids, pid) == allWeChatItemPids.end())
-                    allWeChatItemPids.push_back(pid);
-            }
-        }
-        itemMeta.emplace_back(messenger, std::move(exe));
-    }
-    for (size_t i = 0; i < items.size(); ++i)
-        ApplyBarItemStatus(items[i], itemMeta[i].first, itemMeta[i].second, flashing, badgesOn, wechatLive, wechatUnread, allWeChatItemPids);
+    ApplyAllBarBadges(items, flashing, badgesOn, wechatLive, wechatUnread, anyAppBadges);
     return items;
 }
 
 void SyncDisplayBars(const Settings& settings, bool refresh, bool workAreaOnly)
 {
-    const auto displays = ConnectedDisplays();
+    const auto& displays = CachedDisplays(refresh);
     // Keep existing renderers when changing appearance; only retire disconnected or unused bars.
     const bool all = settings.bar && settings.dockDisplayMode == L"all";
     std::vector<std::unique_ptr<Bar>> retired;
@@ -803,8 +895,10 @@ void SyncDisplayBars(const Settings& settings, bool refresh, bool workAreaOnly)
         bar.SetItems(items);
         bar.SetVisible(settings.bar);
     });
+    if (!workAreaOnly)
+        SyncMenuBars(settings, refresh);
+    SyncDesktopBackdropPause();
     const BarEdge edge = ParseBarEdge(settings.barEdge);
-    g_app.widgets->SetBarEdge(edge);
     g_app.stage->SetBarEdge(edge);
     g_app.notes->PanelsChanged();
     SyncDesktopDropBars();
@@ -825,88 +919,12 @@ void SyncDesktopDropBars()
 
 void UpdateDesktopMonitor(bool notify)
 {
-    const auto displays = ConnectedDisplays();
-    const HMONITOR desktop = ResolveDisplay(displays, g_app.desktopDisplay);
-    g_app.widgets->SetMonitor(desktop, true);
+    const auto& displays = CachedDisplays();
     g_app.stage->SyncDisplays(displays, true);
-    g_app.widgets->SetStageSide(g_app.stage->StageSideOnMonitor(desktop));
+    g_app.widgets->SetDisplays(BuildWidgetDisplays(g_app.displaySettings, displays), ResolveDisplayId(displays, g_app.desktopDisplay),
+                               g_app.displaySettings.widgetDisplayMode == L"all", true);
     if (notify)
         g_app.notes->PanelsChanged();
-}
-
-void PickAppsForSettings(uint64_t id, PickPurpose purpose)
-{
-    namespace json = winrt::Windows::Data::Json;
-    const wchar_t* title = purpose == PickPurpose::Stage ? Tr(L"Choose apps Stage Manager leaves alone") : Tr(L"Choose apps for the menu bar");
-    g_app.extras->PickApps(title, {}, [id](const std::optional<std::vector<CatalogApp>>& picked) {
-        json::JsonObject r;
-        r.SetNamedValue(L"op", json::JsonValue::CreateStringValue(picked ? L"ok" : L"cancelled"));
-        json::JsonArray apps;
-        for (const CatalogApp& app : picked.value_or(std::vector<CatalogApp>{})) {
-            const PinnedApp pin = AppCatalog::PinFor(app);
-            json::JsonObject a;
-            a.SetNamedValue(L"name", json::JsonValue::CreateStringValue(pin.name));
-            a.SetNamedValue(L"path", json::JsonValue::CreateStringValue(pin.path));
-            a.SetNamedValue(L"args", json::JsonValue::CreateStringValue(pin.args));
-            a.SetNamedValue(L"aumid", json::JsonValue::CreateStringValue(pin.aumid));
-            a.SetNamedValue(L"exe", json::JsonValue::CreateStringValue(app.target));
-            a.SetNamedValue(L"stageEntry", json::JsonValue::CreateStringValue(StageEntryFor(app)));
-            apps.Append(a);
-        }
-        r.SetNamedValue(L"apps", apps);
-        if (g_app.server)
-            g_app.server->FinishPick(id, Utf8(std::wstring(r.Stringify())));
-    });
-}
-
-// The menu bar (ui/menu_bar.h) wired to the host: WuYou opens the settings, and the entries open the
-// same panels as the bar's, below it.
-void InitializeMenuBar(HINSTANCE instance)
-{
-    g_app.menuBar = std::make_unique<MenuBar>(instance);
-    MenuBar& bar = *g_app.menuBar;
-    auto control = [](ControlCenter::Panel panel) {
-        return [panel](RECT anchor, RECT strip) { TogglePanel(*g_app.control, [&] { g_app.control->Open(anchor, strip, panel); }); };
-    };
-    bar.onControl = control(ControlCenter::Panel::All);
-    bar.onWifi = control(ControlCenter::Panel::Wifi);
-    bar.onBluetooth = control(ControlCenter::Panel::Bluetooth);
-    bar.onClock = [](RECT anchor, RECT strip) { TogglePanel(*g_app.calendar, [&] { g_app.calendar->Open(anchor, strip); }); };
-    bar.onWuYou = [] { OpenSettings(); }; // as macOS's apple menu opens the system's settings
-    bar.onApp = OpenKeptApp;
-    bar.appIdentity = KeptAppIdentity;
-    bar.trayIconFor = KeptAppTrayIcon;
-    bar.trayAttention = [](const TrayIcon& icon) { return g_app.trayPanel && g_app.trayPanel->HasAttention(icon); };
-    bar.onTrayClick = [](const TrayIcon& icon, RECT cell, bool right) {
-        if (g_app.trayPanel)
-            g_app.trayPanel->ActivateIcon(icon, cell, right);
-    };
-    bar.onSettings = [] { // Windows' Settings
-        LaunchRequest req;
-        req.target = L"ms-settings:";
-        req.kind = LaunchTargetKind::Uri;
-        ShellLaunchAsync(std::move(req));
-    };
-    bar.onWeather = [] { // Windows' Weather (MSN Weather)
-        LaunchRequest req;
-        req.target = L"bingweather:";
-        req.kind = LaunchTargetKind::Uri;
-        ShellLaunchAsync(std::move(req));
-    };
-    bar.onFiles = [] { // the file manager in use, a new window
-        if (OpenInFilesProgram())
-            return;
-        LaunchRequest req;
-        req.target = L"explorer.exe";
-        req.kind = LaunchTargetKind::Executable;
-        ShellLaunchAsync(std::move(req));
-    };
-    bar.onIme = ToggleIme;
-    bar.keepShown = [] {
-        return g_app.control->Visible() || g_app.calendar->Visible() ||
-               (g_app.trayPanel && (g_app.trayPanel->Visible() || g_app.trayPanel->MenuSessionActive())) || g_app.menu->Visible();
-    };
-    bar.SetStatus(g_app.lastStatus);
 }
 
 } // namespace wuyou

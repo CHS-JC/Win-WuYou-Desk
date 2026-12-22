@@ -87,7 +87,7 @@ try {
         if ("$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)" -ne $expectedVersion) { throw "$bin version != $expectedVersion." }
     }
     $exeBytes = (Get-Item -LiteralPath (Join-Path $pkg 'WuYou.exe')).Length
-    if ($exeBytes -gt 6MB) { throw "WuYou.exe exceeds 6 MB limit: $exeBytes bytes." }
+    if ($exeBytes -gt 10MB) { throw "WuYou.exe exceeds 10 MB limit: $exeBytes bytes." }
     $zipBytes = (Get-Item -LiteralPath $ZipPath).Length
     if ($zipBytes -gt 120MB) { throw "Package zip exceeds 120 MB limit: $zipBytes bytes." }
     if ($SmokeStart) {

@@ -65,7 +65,7 @@ winget install Ninja-build.Ninja
 | --- | --- |
 | Visual Studio Build Tools mit C++ und Windows SDK | Taskleiste, Stage Manager und Animationen |
 | .NET SDK 10.0.4xx, ab 10.0.403 | Einstellungen |
-| Rust | Dateimanager und Dateisuche |
+| Rust | Dateimanager, Dateisuche und Task-Manager |
 | CMake und Ninja | steuern den Bau |
 
 **2. Quelltext holen.** Oben auf dieser Seite **Code** › **Download ZIP**, dann entpacken, am besten in einen kurzen Pfad wie `C:\WuYou`.
@@ -94,10 +94,14 @@ Die Einstellungen öffnest du mit einem **Doppelklick auf das WuYou-Symbol** im 
 | **Genie-Effekt** beim Minimieren | Einstellungen › Taskbar › Genie effect | aus |
 | **Windows-Taste** öffnet das Startmenü von WuYou | Einstellungen › System › Win key opens Start menu | aus |
 | **Menüleiste** oben am Bildschirm | Einstellungen › Menu bar | aus |
-| **Dateisuche** im Startmenü | Einstellungen › System › Find files at once | an |
-| **Dateimanager** von WuYou bei Win+E | Einstellungen › System › Open folders in WuYou's file manager | an |
+| **Spotlight**: Programme, Dateien und Einstellungen suchen mit **Alt+Leertaste** | Einstellungen › Spotlight | an |
+| **Dateisuche** im Startmenü und in Spotlight | Einstellungen › Rust tools › Find files at once | an |
+| **Dateimanager** von WuYou bei Win+E | Einstellungen › Rust tools › Open folders in WuYou's file manager | an |
+| **Task-Manager** von WuYou bei Strg+Umschalt+Esc | Einstellungen › Rust tools › Use WuYou's task manager | an |
 
-Die Oberfläche gibt es auf Englisch, Chinesisch, Russisch und Türkisch (Einstellungen › System › Language). Auf Deutsch gibt es bisher nur den Dateimanager.
+Die Seite **Rust tools** zeigt zu jedem dieser Werkzeuge, was es bewirkt und wie viel Speicher es gerade belegt. Dort legst du auch fest, was mit dem Windows-Explorer geschieht, siehe [Weniger Speicher für den Explorer](#weniger-speicher-für-den-explorer).
+
+Die Oberfläche gibt es auf Englisch, Chinesisch, Russisch und Türkisch (Einstellungen › System › Language). Auf Deutsch gibt es bisher nur den Dateimanager und den Task-Manager.
 
 ## So benutzt du es
 
@@ -118,17 +122,30 @@ Schaltest du den Stage Manager aus oder beendest WuYou, stehen alle Fenster wied
 
 ### Dateien finden und öffnen
 
-- **Suchen:** Öffne das Startmenü von WuYou und tippe einfach los. Unter den Programmen erscheinen passende Dateien von allen fest eingebauten Laufwerken. Nach dem ersten Start braucht WuYou etwas Zeit, bis es alle Dateinamen kennt.
+- **Suchen:** Drücke **Alt+Leertaste** für Spotlight oder öffne das Startmenü von WuYou und tippe einfach los. Unter den Programmen erscheinen passende Dateien von allen fest eingebauten Laufwerken. Nach dem ersten Start braucht WuYou etwas Zeit, bis es alle Dateinamen kennt.
 - **Dateimanager:** **Win+E** öffnet ihn. Er hat Tabs, sucht beim Tippen und öffnet ZIP und 7z.
 - **Zurück zum Explorer:** Der Windows-Explorer bleibt installiert und unverändert. Mit dem Schalter in der Tabelle oben öffnet Win+E wieder ihn.
 
 Gesucht wird nur auf deinem PC, die Dateinamen verlassen ihn nicht.
 
+### Weniger Speicher für den Explorer
+
+Der Windows-Explorer läuft auch ohne offenen Ordner, denn er zeichnet den Desktop und die Benachrichtigungen von Windows. Unter Einstellungen › Rust tools › Windows Explorer hast du drei Möglichkeiten:
+
+| Auswahl | Wirkung |
+| --- | --- |
+| **As usual** | Der Explorer läuft wie immer. |
+| **Saves memory** (anfangs gewählt) | Er läuft weiter, gibt aber in jeder Pause den Speicher ab, den er gerade nicht braucht. Alles funktioniert wie gewohnt. |
+| **Closed** (experimentell) | WuYou bittet ihn, sich zu beenden, und sein ganzer Speicher wird frei. Bis er zurück ist, fehlen Desktopsymbole, Windows-Benachrichtigungen und Snap-Layouts, und manche Store-Apps öffnen sich nicht. |
+
+Er kommt zurück, sobald du eine andere Möglichkeit wählst oder WuYou beendest, spätestens beim nächsten Anmelden.
+
 ### Taskleiste und Desktop
 
 - Zeige auf ein Programm, um seine Fenster als Vorschau zu sehen. Rechtsklick zeigt zuletzt benutzte Dateien und weitere Befehle.
 - **Alt+Tab** und **Win+Tab** zeigen eigene Ansichten mit Live-Bildern der Fenster.
-- Ein Klick auf den Ring rechts öffnet WLAN, Bluetooth, Lautstärke und Helligkeit.
+- Ein Klick auf den Ring rechts öffnet WLAN, Bluetooth, Lautstärke, Wetter und die Helligkeit jedes Bildschirms.
+- **Touch:** Tippen und langes Drücken wirken wie Links- und Rechtsklick. Von der Leiste nach innen wischen öffnet das Startmenü, nach außen die Mitteilungen.
 - Widgets fügst du mit einem Rechtsklick auf die Leiste hinzu: **Add Widgets…**
 
 ## Was WuYou an Windows ändert
@@ -141,6 +158,7 @@ WuYou ersetzt keine Systemdateien, greift nicht in andere Programme ein und inst
 | Systembanner für Benachrichtigungen sind stumm | sobald du WuYou beendest |
 | Autostart mit Windows (abschaltbar) | beim Ausschalten oder Deinstallieren |
 | Eintrag im Startmenü und in der Liste der installierten Apps | beim Deinstallieren |
+| Der Windows-Explorer ist beendet (nur wenn du **Closed** wählst) | sobald du es zurückstellst oder WuYou beendest |
 | Ordner aus anderen Programmen öffnen in WuYou (nur wenn du es einschaltest) | beim Ausschalten, Beenden oder Abmelden |
 
 Einstellungen und Dateiindex liegen in `%LOCALAPPDATA%\WuYou`.
@@ -190,10 +208,10 @@ WuYou ist nicht digital signiert, deshalb kennt Windows die Dateien nicht. Start
 
 ## Für Entwickler
 
-Der Kern ist C++20 (Win32, Direct3D 11, DirectComposition), die Einstellungen sind C# mit WinUI 3, Dateimanager und Dateisuche sind Rust.
+Der Kern ist C++20 (Win32, Direct3D 11, DirectComposition), die Einstellungen sind C# mit WinUI 3, Dateimanager, Dateisuche und Task-Manager sind Rust.
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): Aufbau, Regeln und Tests
-- [docs/RUST.md](docs/RUST.md): Dateimanager und Suche
+- [docs/RUST.md](docs/RUST.md): Dateimanager, Suche und Task-Manager
 - [docs/DESIGN.md](docs/DESIGN.md): Gestaltung
 - [SECURITY.md](SECURITY.md): Sicherheitslücken melden
 
@@ -201,8 +219,8 @@ Der Kern ist C++20 (Win32, Direct3D 11, DirectComposition), die Einstellungen si
 
 Lizenz: [MIT](LICENSE).
 
-- Grundlage ist [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop) (MIT).
-- Der Dateimanager stammt aus [WinRust](https://github.com/HuhDept/WinRust) (MIT / Apache-2.0). Was übernommen und geändert wurde, steht in [rust/NOTICE.md](rust/NOTICE.md).
+- Grundlage ist [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop) (MIT), Stand 3.3.0.
+- Dateimanager und Task-Manager stammen aus [WinRust](https://github.com/HuhDept/WinRust) (MIT / Apache-2.0). Was übernommen und geändert wurde, steht in [rust/NOTICE.md](rust/NOTICE.md).
 - [CueStage](https://github.com/XXLDinosaur/CueStage-releases) war eine Anregung für den Stage Manager. Code daraus ist nicht enthalten.
 
 WuYou gehört nicht zu Apple oder Microsoft. <sub>Die Bilder sind mit den echten Maßen und Materialien von WuYou gerendert, Symbole und Inhalte sind erfunden.</sub>

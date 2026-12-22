@@ -315,12 +315,54 @@ function Stop-InstallProcesses([int]$WaitMilliseconds, [System.Diagnostics.Proce
     }
 }
 
+function Remove-ConfirmedTempDirectories {
+    $cleanup = New-Object 'System.Collections.Generic.List[string]'
+    if ($script:incoming) { $cleanup.Add($script:incoming) }
+    $backupEmpty = !$script:backup -or !(Test-Path -LiteralPath $script:backup) -or
+        (@(Get-ChildItem -LiteralPath $script:backup -Recurse -File -Force -ErrorAction SilentlyContinue).Count -eq 0)
+    if ($script:backup -and ($script:confirmed -or $backupEmpty)) { $cleanup.Add($script:backup) }
+    foreach ($temporary in $cleanup) {
+        Assert-TemporaryPath $temporary
+        if (Test-Path -LiteralPath $temporary) {
+            try { Remove-Item -LiteralPath $temporary -Recurse -Force } catch { Write-Warning $_.Exception.Message }
+        }
+    }
+}
+
+function Remove-PackageWorkDirectory {
+    $work = $script:package
+    while ($work.StartsWith($script:cache + '\', [StringComparison]::OrdinalIgnoreCase) -and (Split-Path -Parent $work) -ne $script:cache) {
+        $work = Split-Path -Parent $work
+    }
+    $absoluteWork = [IO.Path]::GetFullPath($work)
+    if ((Split-Path -Parent $absoluteWork) -eq $script:cache -and (Split-Path -Leaf $absoluteWork) -match '^package-(background|[0-9a-f]{32})$') {
+        if (Test-Path -LiteralPath $absoluteWork) {
+            try { Remove-Item -LiteralPath $absoluteWork -Recurse -Force } catch { Write-Warning $_.Exception.Message }
+        }
+    }
+    $script:packageCleaned = $true
+}
+
+function Release-UpdateMutexes {
+    if ($script:installMutexAcquired -and $script:installMutex) {
+        try { $script:installMutex.ReleaseMutex() } catch { }
+    }
+    $script:installMutexAcquired = $false
+    if ($script:installMutex) { $script:installMutex.Dispose(); $script:installMutex = $null }
+    if ($script:cacheResultMutexAcquired -and $script:cacheResultMutex) {
+        try { $script:cacheResultMutex.ReleaseMutex() } catch { }
+    }
+    $script:cacheResultMutexAcquired = $false
+    if ($script:cacheResultMutex) { $script:cacheResultMutex.Dispose(); $script:cacheResultMutex = $null }
+}
+
 function Write-Result([string]$ErrorText) {
     $temporary = "$result.$PID.$([Guid]::NewGuid().ToString('N')).tmp"
     @{ error = $ErrorText } | ConvertTo-Json | Set-Content -LiteralPath $temporary -Encoding UTF8
     Move-Item -LiteralPath $temporary -Destination $result -Force
 }
 
+$script:packageCleaned = $false
 try {
     if (!$parent -or !$name -or $install -eq [IO.Path]::GetPathRoot($install).TrimEnd('\') -or
         !$package.StartsWith($cache + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '更新目录无效。' }
@@ -474,8 +516,11 @@ try {
             $dirRel = Split-Path -Parent $dirRel
         }
     }
-    Remove-Item -LiteralPath $StatePath -Force
+    Remove-ConfirmedTempDirectories
+    if (Test-Path -LiteralPath $StatePath -PathType Leaf) { Remove-Item -LiteralPath $StatePath -Force }
     Write-Result ''
+    Remove-PackageWorkDirectory
+    Release-UpdateMutexes
 } catch {
     $failure = $_.Exception.Message
     if ($backupStarted -and !$confirmed) {
@@ -525,17 +570,7 @@ try {
 } finally {
     # Never delete an unconfirmed recovery point, and never clean up directories unless this process holds the install mutex.
     if ($installMutexAcquired) {
-        $cleanup = New-Object 'System.Collections.Generic.List[string]'
-        if ($incoming) { $cleanup.Add($incoming) }
-        $backupEmpty = !$backup -or !(Test-Path -LiteralPath $backup) -or
-            (@(Get-ChildItem -LiteralPath $backup -Recurse -File -Force -ErrorAction SilentlyContinue).Count -eq 0)
-        if ($backup -and ($confirmed -or $backupEmpty)) { $cleanup.Add($backup) }
-        foreach ($temporary in $cleanup) {
-            Assert-TemporaryPath $temporary
-            if (Test-Path -LiteralPath $temporary) {
-                try { Remove-Item -LiteralPath $temporary -Recurse -Force } catch { Write-Warning $_.Exception.Message }
-            }
-        }
+        Remove-ConfirmedTempDirectories
     }
     if ($installMutexAcquired -and !$confirmed -and (!$backupStarted -or $restored)) {
         $restoredCore = Join-Path $install 'WuYou.exe'; $backupCore = Join-Path $backup 'WuYou.exe'
@@ -550,19 +585,7 @@ try {
             catch { Write-Warning $_.Exception.Message }
         }
     }
-    if ($confirmed) {
-        $work = $package
-        while ($work.StartsWith($cache + '\', [StringComparison]::OrdinalIgnoreCase) -and (Split-Path -Parent $work) -ne $cache) {
-            $work = Split-Path -Parent $work
-        }
-        $absoluteWork = [IO.Path]::GetFullPath($work)
-        if ((Split-Path -Parent $absoluteWork) -eq $cache -and (Split-Path -Leaf $absoluteWork) -match '^package-(background|[0-9a-f]{32})$') {
-            try { Remove-Item -LiteralPath $absoluteWork -Recurse -Force } catch { Write-Warning $_.Exception.Message }
-        }
-    }
+    if ($confirmed -and !$script:packageCleaned -and $cacheResultMutexAcquired) { Remove-PackageWorkDirectory }
     foreach ($process in $started) { $process.Dispose() }
-    if ($installMutexAcquired) { try { $installMutex.ReleaseMutex() } catch { } }
-    if ($installMutex) { $installMutex.Dispose() }
-    if ($cacheResultMutexAcquired) { try { $cacheResultMutex.ReleaseMutex() } catch { } }
-    if ($cacheResultMutex) { $cacheResultMutex.Dispose() }
+    Release-UpdateMutexes
 }
