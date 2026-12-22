@@ -529,9 +529,16 @@ void SyncGamePause(bool manualResume, bool fromTimer, const std::vector<TaskItem
 
 void ResumeFromGamePause() { SyncGamePause(true); }
 
+// Without Explorer the tray icons have no other place; one that comes back is to find the place free.
+bool WantTrayHost(const Settings& s)
+{
+    const bool out = g_app.explorer && g_app.explorer->Out();
+    return g_app.shellReady && (out ? !g_app.explorer->Returning() : s.trayHost);
+}
+
 void ApplyShellSettings(const Settings& s)
 {
-    const bool wantTrayHost = s.trayHost && g_app.shellReady;
+    const bool wantTrayHost = WantTrayHost(s);
     const bool explorerOut = g_app.explorer && g_app.explorer->Out(); // closing: Windows' taskbar as it had it before
     const bool wantHideTaskbar = s.bar && s.hideTaskbar && g_app.shellReady && !explorerOut;
     const ShellTrayHostOrder trayOrder = PlanShellTrayHostOrder(wantTrayHost);

@@ -695,7 +695,7 @@ void Settings::Clamp()
         dockDisplayMode = L"follow";
     if (stageDisplayMode != L"all")
         stageDisplayMode = L"desktop";
-    if (explorerMode != L"normal") // "off" was withdrawn (shell/explorer_rest.h)
+    if (explorerMode != L"normal" && explorerMode != L"off")
         explorerMode = L"light";
     if (startupMode != L"task")
         startupMode = L"run";

@@ -103,6 +103,8 @@
                                      Style="{StaticResource SegmentStyle}" Checked="OnExplorerChecked" />
                         <RadioButton x:Name="ExplorerLight" GroupName="explorermode" Content="Saves memory" Tag="light"
                                      Style="{StaticResource SegmentStyle}" Checked="OnExplorerChecked" />
+                        <RadioButton x:Name="ExplorerOff" GroupName="explorermode" Content="Closed" Tag="off"
+                                     Style="{StaticResource SegmentStyle}" Checked="OnExplorerChecked" />
                     </local:SegmentTrack>
                     <StackPanel Spacing="6">
                         <TextBlock Style="{StaticResource RowNoteStyle}"
@@ -111,9 +113,13 @@
                                    Text="As usual: Explorer runs as Windows starts it." />
                         <TextBlock Style="{StaticResource RowNoteStyle}"
                                    Text="Saves memory: Explorer keeps running, but gives back the memory it has not used lately each time you pause, and other apps come first. Everything keeps working." />
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="Closed (experimental): about a minute and a half after you sign in, once no folder and no Store app is open, WuYou puts up its own desktop, ends Explorer and does its work: the desktop, Store apps, screenshots and Explorer's shortcuts. The first time it asks whether everything works; without an answer Explorer comes back after 30 seconds. While it is closed there are no Windows notifications, no volume and network flyouts, no clipboard history (Win+V) and no Snap layouts." />
                     </StackPanel>
                 </StackPanel>
             </Border>
+            <TextBlock Style="{StaticResource FootnoteStyle}" Margin="16,8,16,0"
+                       Text="Explorer comes back when you choose another option and when WuYou quits, hangs or crashes; signing out and in brings it back in any case. If you or a program start it sooner, it stays until WuYou starts again. While WuYou runs as administrator or its bar is off, Explorer is not closed." />
         </StackPanel>
     </StackPanel>
 </UserControl>

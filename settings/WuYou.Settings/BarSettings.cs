@@ -201,7 +201,7 @@ internal sealed partial class BarSettings
     public bool FilesExplorer { get; set; } = true;    // WuYou opens folders (Win+E too) in its own file manager
     public bool FilesDefault { get; set; }             // other programs' folders and the desktop's as well
     public bool TaskManager { get; set; } = true;      // WuYou opens WuYouTasks.exe instead of Windows' Task Manager
-    public string ExplorerMode { get; set; } = "light"; // normal | light: Windows' own shell while WuYou runs
+    public string ExplorerMode { get; set; } = "light"; // normal | light | off: Windows' own shell while WuYou runs
     public bool StartOnLogin { get; set; } = true;
     public string StartupMode { get; set; } = "run";   // run | task
     public bool AutoUpdate { get; set; } = true;

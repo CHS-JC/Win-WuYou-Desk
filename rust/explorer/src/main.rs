@@ -31,6 +31,7 @@ mod desk_metrics; // icon / cell / label numbers for the desktop size presets (p
 mod places;
 mod folder_menu; // right click on empty space, and where the switches are kept
 mod desktop; // --desktop: the desktop's window, menu and end
+mod snip; // --snip: a picture of the screen, while Explorer and so Windows' own capture are away
 mod wallpaper; // the picture behind the icons, laid out like Windows does
 mod newfile; // "New" submenu: registry ShellNew file types with their icons, plus "New file type…"
 mod listing;
@@ -660,6 +661,10 @@ unsafe fn toggle_fullscreen(h: HWND) { unsafe {
 }}
 
 fn main() {
+    if let Some(what) = snip::wanted(env::args()) {
+        ui::gdiplus_start();
+        return unsafe { snip::run(what) };
+    }
     let bin = bin_wanted();
     if let Some(t) = namespace_target().filter(|t| !bin && !is_this_pc_address(t)) {
         // control.exe opens its own window; explorer.exe given a namespace address opens it directly (no folder verb involved)

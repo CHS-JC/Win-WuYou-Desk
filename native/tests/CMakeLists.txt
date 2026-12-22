@@ -56,6 +56,7 @@ add_executable(wuyou_unit_tests
     quick_toggles.cpp
     quiet_profile.cpp
     search_query_tests.cpp
+    shell_handover.cpp
     shell_launch.cpp
     shell_stand_in.cpp
     shell_taskbar.cpp

@@ -130,12 +130,15 @@ The search stays on your PC; the file names never leave it.
 
 ### Less memory for Explorer
 
-Windows Explorer runs even when no folder is open, because it draws the desktop and Windows' notifications. Settings › Rust tools › Windows Explorer gives you two choices:
+Windows Explorer runs even when no folder is open, because it draws the desktop and Windows' notifications. Settings › Rust tools › Windows Explorer gives you three choices:
 
 | Choice | Effect |
 | --- | --- |
 | **As usual** | Explorer runs as always. |
 | **Saves memory** (chosen at first) | It keeps running but gives back the memory it does not need each time you pause. Everything works as before. |
+| **Closed** (experimental) | WuYou ends it and does its work: the desktop with its icons and wallpaper, Store apps, screenshots and its shortcuts. Meanwhile there are no Windows notifications, no volume and network flyouts, no clipboard history (Win+V) and no Snap layouts. |
+
+With **Closed**, WuYou asks the first time and after each Windows update whether everything works. If you do not answer, Explorer is back after 30 seconds. It also comes back when you choose another option and when WuYou quits, crashes or hangs, at the latest when you next sign in.
 
 ### Taskbar and desktop
 
@@ -156,6 +159,7 @@ WuYou replaces no system files, does not reach into other programs and installs 
 | Starts with Windows (can be turned off) | when turned off or uninstalled |
 | Entry in the Start menu and in the list of installed apps | when uninstalled |
 | Folders from other programs open in WuYou (only if you turn it on) | when turned off, on quitting or signing out |
+| Windows Explorer is closed (only if you choose **Closed**) | as soon as you change it back or quit WuYou |
 
 Settings and the file index are in `%LOCALAPPDATA%\WuYou`.
 

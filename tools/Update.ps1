@@ -461,7 +461,7 @@ try {
     if ($StartCore -eq '1' -or $coreRunning.Count -gt 0) {
         $quit = Start-Process -FilePath $coreExe -ArgumentList '--exit' -WorkingDirectory $workingDirectory -WindowStyle Hidden -PassThru
         try {
-            if (!$quit.WaitForExit(15000) -or $quit.ExitCode -ne 0) { throw 'WuYou 尚未正常退出，更新未安装。' }
+            if (!$quit.WaitForExit(35000) -or $quit.ExitCode -ne 0) { throw 'WuYou 尚未正常退出，更新未安装。' }
         } finally { $quit.Dispose() }
         $coreStopped = $true
     }

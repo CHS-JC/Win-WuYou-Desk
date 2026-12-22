@@ -244,6 +244,7 @@ void ResumeFromGamePause();
 void ClearGamePauseWatch();
 // The tray host and the system taskbar's chrome, which wait for Explorer (g_app.shellReady).
 void ApplyShellSettings(const Settings& s);
+bool WantTrayHost(const Settings& s); // WuYou collects the tray icons now
 // Signing in, a logon task starts WuYou before Explorer: taking the tray and hiding the taskbar
 // then would race Explorer starting. They wait for its TaskbarCreated (ShellIsReady), for its
 // taskbar up a while, or at most a minute.

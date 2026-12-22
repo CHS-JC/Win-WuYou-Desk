@@ -4,9 +4,11 @@
 #include "settings.h"
 #include "shell/own_app_bars.h"
 #include "shell/process_integrity.h"
+#include "shell/shell_handover.h"
 #include "shell/shell_taskbar.h"
 #include "win32_path.h"
 
+#include <dwmapi.h>
 #include <tlhelp32.h>
 #include <userenv.h>
 #include <winrt/base.h>
@@ -22,6 +24,7 @@ constexpr wchar_t kDesktopProgram[] = L"WuYouFiles.exe";
 constexpr wchar_t kAppRuntime[] = L"ShellAppRuntime.exe";
 constexpr int kDesktopStarts = 4; // one that keeps ending is left alone
 constexpr DWORD kStepMs = 50;
+constexpr ULONGLONG kRuntimeEveryMs = 30000;
 
 void WaitAStep() { WaitForSingleObject(GetCurrentProcess(), kStepMs); }
 
@@ -74,20 +77,6 @@ bool RunsInThisSession(const wchar_t* name)
     return found;
 }
 
-// Explorer's own note that this session's startup apps have been started. ShellAppRuntime starts them itself where it is
-// missing, those turned off in Task Manager too. Windows forgets it at the sign-out.
-bool MarkStartupAppsDone()
-{
-    DWORD session = 0;
-    ProcessIdToSessionId(GetCurrentProcessId(), &session);
-    const std::wstring path = std::format(L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\SessionInfo\\{}\\RunStuffHasBeenRun", session);
-    HKEY key = nullptr;
-    const LSTATUS error = RegCreateKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, nullptr, REG_OPTION_VOLATILE, KEY_READ, nullptr, &key, nullptr);
-    if (key)
-        RegCloseKey(key);
-    return error == ERROR_SUCCESS;
-}
-
 // Ends with its last handle, WuYou's: a crash included. What a member starts is no member.
 HANDLE MakeJob()
 {
@@ -101,44 +90,52 @@ HANDLE MakeJob()
     return job;
 }
 
-// Without a taskbar a minimized window would stay as a small title bar at the bottom of the screen. Explorer sets the
-// same as it starts.
-void HideMinimizedWindows()
-{
-    MINIMIZEDMETRICS metrics{sizeof(metrics)};
-    if (SystemParametersInfoW(SPI_GETMINIMIZEDMETRICS, sizeof(metrics), &metrics, 0) && !(metrics.iArrange & ARW_HIDE)) {
-        metrics.iArrange |= ARW_HIDE;
-        SystemParametersInfoW(SPI_SETMINIMIZEDMETRICS, sizeof(metrics), &metrics, 0);
-    }
-}
-
 } // namespace
 
-bool EndStandIns(DWORD patience)
+std::wstring FilesProgramPath()
 {
-    const ULONGLONG until = GetTickCount64() + patience;
+    const std::wstring path = BesideWuYou(kDesktopProgram);
+    return There(path) ? path : std::wstring{};
+}
+
+void EndOwnDesktop()
+{
+    const ULONGLONG until = GetTickCount64() + kStandInGoneMs;
     HWND asked = nullptr;
     while (const HWND desktop = OwnDesktop()) {
         if (desktop != asked)
             PostMessageW(desktop, RegisterWindowMessageW(L"WuYou.Desktop.Quit"), 0, 0);
         asked = desktop;
         if (GetTickCount64() >= until) {
-            Log(L"stand-in: our desktop does not answer");
-            break;
+            DWORD pid = 0;
+            GetWindowThreadProcessId(desktop, &pid);
+            const std::wstring path = ProcessImagePath(pid);
+            Log(L"stand-in: our desktop does not answer (%lu); ended", pid);
+            const winrt::handle process{path.ends_with(std::wstring(L"\\") + kDesktopProgram) ? OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid) :
+                                                                                                nullptr};
+            if (process && TerminateProcess(process.get(), 0))
+                WaitForSingleObject(process.get(), kStandInGoneMs);
+            return;
         }
         WaitAStep();
     }
-    const std::wstring runtime = System32(kAppRuntime);
-    for (;;) {
-        DWORD pid = 0;
-        if (const HWND shell = GetShellWindow())
-            GetWindowThreadProcessId(shell, &pid);
-        if (!pid)
-            return true;
-        if (_wcsicmp(ProcessImagePath(pid).c_str(), runtime.c_str()) != 0 || GetTickCount64() >= until)
-            return false;
-        WaitAStep();
-    }
+}
+
+bool OpenStoreApp()
+{
+    bool open = false;
+    EnumWindows(
+        [](HWND h, LPARAM found) -> BOOL {
+            wchar_t cls[32] = {};
+            DWORD cloaked = 0;
+            if (!IsWindowVisible(h) || !GetClassNameW(h, cls, 32) || wcscmp(cls, L"ApplicationFrameWindow") != 0 ||
+                (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked))
+                return TRUE;
+            *reinterpret_cast<bool*>(found) = true;
+            return FALSE;
+        },
+        reinterpret_cast<LPARAM>(&open));
+    return open;
 }
 
 bool StartWithUserEnvironment(const std::wstring& program, std::wstring commandLine, DWORD flags, const std::wstring& more, PROCESS_INFORMATION& pi)
@@ -168,24 +165,40 @@ bool StartWithUserEnvironment(const std::wstring& program, std::wstring commandL
 
 std::wstring ExplorerIconsPath() { return FilesDirectory() + L"\\desktop-explorer.txt"; }
 
-void ShellStandIn::Start(HWND host)
+void ShellStandIn::ShowDesktop()
+{
+    if (shown_)
+        return;
+    shown_ = true;
+    desktopStarts_ = 0;
+    WriteStrips();
+    StartDesktop();
+}
+
+void ShellStandIn::TakeOver(HWND host)
 {
     if (on_)
         return;
+    ShowDesktop();
     on_ = true;
-    desktopStarts_ = 0;
     HoldAppBars(host);
-    HideMinimizedWindows();
-    WriteStrips();
-    StartDesktop();
+    duties_ = std::make_unique<ShellDuties>(host); // its shortcuts first, before the Store apps' shell takes one
     StartAppRuntime();
 }
+
+bool ShellStandIn::DesktopUp() const
+{
+    const HWND desktop = OwnDesktop();
+    return shown_ && Running(desktop_) && desktop && IsWindowVisible(desktop) && !IsHungAppWindow(desktop);
+}
+
+bool ShellStandIn::DesktopFailed() const { return shown_ && desktopStarts_ >= kDesktopStarts && !Running(desktop_); }
 
 void ShellStandIn::StartDesktop()
 {
     Drop(desktop_);
-    const std::wstring program = BesideWuYou(kDesktopProgram);
-    if (!There(program)) {
+    const std::wstring program = FilesProgramPath();
+    if (program.empty()) {
         Log(L"stand-in: %s is not there, no desktop icons", kDesktopProgram);
         desktopStarts_ = kDesktopStarts;
         return;
@@ -205,9 +218,12 @@ void ShellStandIn::StartDesktop()
 void ShellStandIn::StartAppRuntime()
 {
     const std::wstring program = System32(kAppRuntime);
+    runtimeAsked_ = GetTickCount64();
     if (GetShellWindow() || !There(program) || RunsInThisSession(kAppRuntime))
         return;
-    if (!MarkStartupAppsDone()) {
+    Drop(runtime_);
+    // It starts the apps of the sign-in itself where this is missing, those turned off in Task Manager too.
+    if (!MarkSession(L"RunStuffHasBeenRun")) {
         Log(L"stand-in: Store apps stay without a shell, the startup apps would start twice");
         return;
     }
@@ -232,13 +248,17 @@ void ShellStandIn::StartAppRuntime()
 
 bool ShellStandIn::Tick()
 {
-    if (!on_)
+    if (!shown_)
         return false;
-    RenewWorkAreas();
     if (!Running(desktop_) && desktopStarts_ < kDesktopStarts) {
         Log(L"stand-in: the desktop has ended");
         StartDesktop();
     }
+    if (!on_)
+        return false;
+    RenewWorkAreas();
+    if (GetTickCount64() - runtimeAsked_ >= kRuntimeEveryMs) // it may end: the clipboard's pictures need it too
+        StartAppRuntime();
     const HWND desktop = OwnDesktop();
     if (desktop == seen_)
         return false;
@@ -246,22 +266,23 @@ bool ShellStandIn::Tick()
     return desktop != nullptr;
 }
 
-void ShellStandIn::Stop(bool explorerIsBack)
+void ShellStandIn::Stop()
 {
-    if (!on_)
+    if (!shown_)
         return;
-    on_ = false;
-    seen_ = nullptr;
+    duties_.reset();
     if (job_)
         TerminateJobObject(job_, 0);
-    if (runtime_)
-        WaitForSingleObject(runtime_, kStandInGoneMs);
     Drop(runtime_), Drop(job_);
-    if (Running(desktop_) && !OwnDesktop())
+    if (const HWND desktop = OwnDesktop())
+        PostMessageW(desktop, RegisterWindowMessageW(L"WuYou.Desktop.Quit"), 0, 0);
+    else if (Running(desktop_))
         TerminateProcess(desktop_, 0); // only just started: it would come up over Explorer's
     Drop(desktop_);
-    EndStandIns();
-    ReleaseAppBars(!explorerIsBack);
+    if (on_)
+        ReleaseAppBars(!ExplorerPid());
+    shown_ = on_ = false;
+    seen_ = nullptr;
     Log(L"stand-in: gone");
 }
 
@@ -273,7 +294,7 @@ void ShellStandIn::KeepClear(const std::vector<RECT>& strips)
     if (text == strips_)
         return;
     strips_ = std::move(text);
-    if (!on_)
+    if (!shown_)
         return;
     WriteStrips();
     if (const HWND desktop = OwnDesktop())

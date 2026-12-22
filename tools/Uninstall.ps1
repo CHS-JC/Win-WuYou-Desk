@@ -275,7 +275,7 @@ try {
     if (Test-Path -LiteralPath $coreExe -PathType Leaf) {
         $quit = Start-Process -FilePath $coreExe -ArgumentList '--exit' -WindowStyle Hidden -PassThru
         try {
-            if (!$quit.WaitForExit(15000) -or $quit.ExitCode -ne 0) { throw 'WuYou 未能退出，请关闭后重试。' }
+            if (!$quit.WaitForExit(35000) -or $quit.ExitCode -ne 0) { throw 'WuYou 未能退出，请关闭后重试。' }
         } finally { $quit.Dispose() }
     }
     # The search service ends with WuYou; the file manager's and the task manager's windows are the user's own and are closed here.

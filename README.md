@@ -130,12 +130,15 @@ Gesucht wird nur auf deinem PC, die Dateinamen verlassen ihn nicht.
 
 ### Weniger Speicher für den Explorer
 
-Der Windows-Explorer läuft auch ohne offenen Ordner, denn er zeichnet den Desktop und die Benachrichtigungen von Windows. Unter Einstellungen › Rust tools › Windows Explorer hast du zwei Möglichkeiten:
+Der Windows-Explorer läuft auch ohne offenen Ordner, denn er zeichnet den Desktop und die Benachrichtigungen von Windows. Unter Einstellungen › Rust tools › Windows Explorer hast du drei Möglichkeiten:
 
 | Auswahl | Wirkung |
 | --- | --- |
 | **As usual** | Der Explorer läuft wie immer. |
 | **Saves memory** (anfangs gewählt) | Er läuft weiter, gibt aber in jeder Pause den Speicher ab, den er gerade nicht braucht. Alles funktioniert wie gewohnt. |
+| **Closed** (experimentell) | WuYou beendet ihn und übernimmt seine Arbeit: Desktop mit Symbolen und Hintergrundbild, Store-Apps, Screenshots und seine Tastenkürzel. Solange fehlen Windows-Benachrichtigungen, die Fenster für Lautstärke und Netzwerk, der Verlauf der Zwischenablage (Win+V) und die Snap-Layouts. |
+
+Bei **Closed** fragt WuYou beim ersten Mal und nach jedem Windows-Update, ob alles funktioniert. Antwortest du nicht, ist der Explorer nach 30 Sekunden wieder da. Er kommt auch zurück, wenn du eine andere Möglichkeit wählst oder WuYou beendest, abstürzt oder hängt, spätestens beim nächsten Anmelden.
 
 ### Taskleiste und Desktop
 
@@ -156,6 +159,7 @@ WuYou ersetzt keine Systemdateien, greift nicht in andere Programme ein und inst
 | Autostart mit Windows (abschaltbar) | beim Ausschalten oder Deinstallieren |
 | Eintrag im Startmenü und in der Liste der installierten Apps | beim Deinstallieren |
 | Ordner aus anderen Programmen öffnen in WuYou (nur wenn du es einschaltest) | beim Ausschalten, Beenden oder Abmelden |
+| Der Windows-Explorer ist beendet (nur wenn du **Closed** wählst) | sobald du es zurückstellst oder WuYou beendest |
 
 Einstellungen und Dateiindex liegen in `%LOCALAPPDATA%\WuYou`.
 

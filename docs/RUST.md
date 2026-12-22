@@ -32,19 +32,35 @@ left out is in [rust/NOTICE.md](../rust/NOTICE.md). The search was written for W
 
 Explorer draws the desktop, Windows' taskbar and its flyouts, so Windows keeps it running without any folder window. The setting
 `explorerMode` (`native/core/shell/explorer_rest.h`) says what WuYou does about it: `normal` nothing, `light` (the default) has it
-give back memory it has not used lately whenever input rests, and nothing else.
+give back memory it has not used lately whenever input rests, and `off` (experimental) ends it while WuYou runs.
 
-**Closing it (`off`) was withdrawn.** On a real PC the desktop and the taskbar went black and windows were lost. WuYou's log and
-Windows' event log show how: asked to close, Explorer took its desktop and taskbar down, but its process did not end (`RmShutdown`
-returned 351 after 30 seconds). `StartExplorerIfLeftOut` looks for the shell's window, found none and started a second Explorer beside
-the first. That one hung, as did the two after it, until the first process crashed three minutes later; the next start was fine. Why
-the first did not end is not known. A new attempt has to make sure that the old process is gone before anything takes its place.
+The order is WinRust's, and each step waits for the one before it:
 
-The value is read as `light`, and no page offers it. What follows describes the code as it stands, which nothing starts now.
-Explorer was asked to close through the Restart Manager and started again when the setting changed, when WuYou quit and, after a
-crash, by the guard process.
+1. Explorer has been the shell for 90 seconds and has started no program for 35 (it starts the apps of the sign-in), WuYou's bar is
+   on, and no folder, copy or Store app is open. An elevated WuYou leaves it alone, for it starts apps through Explorer.
+2. Our own desktop comes up over Explorer's and has to stand for a few seconds. If it does not, nothing else happens.
+3. Windows' taskbar is put back as it was, the guard process runs, and Explorer's process is ended with exit code 1, as Task Manager
+   does it; Windows does not start it again then. Processes that only show folder windows stay.
+4. What else Explorer did is done in its place, see below.
+5. The first time, and again after each Windows update, WuYou asks whether everything works. Without an answer Explorer comes back
+   after 30 seconds and the setting goes to `light` (`explorer_question.h`).
 
-While it is closed, `native/core/shell/shell_stand_in.h` puts three things in its place, all of them gone before it starts again:
+It comes back when the setting changes, when WuYou quits, when the bar is turned off or our desktop keeps ending, and when an Explorer
+turns up that somebody else started. The guard process brings it back if WuYou crashes or does not answer for about 20 seconds. All of
+them go through `GiveExplorerBack` (`native/core/shell/shell_handover.h`), one process at a time: everything of ours goes first, an
+Explorer that runs but does not become the shell is ended, and only when none is left is a new one started. One that cannot be ended
+means trying again later. It counts as back once desktop and taskbar belong to one Explorer and answer.
+
+**Why so strict:** the first version asked Explorer to close through the Restart Manager. On a real PC it took its desktop and taskbar
+down, but its process did not end (`RmShutdown` returned 351 after 30 seconds). A look for the shell's window found none, and a second
+Explorer was started beside the first. That one hung, as did the two after it, until the first crashed three minutes later. Meanwhile
+the desktop and the taskbar were black and windows were lost. `native/tests/shell_handover.cpp` plays this and other bad turns.
+
+No setting of Windows is written. Two keys mark this session, both volatile, so Windows forgets them at the sign-out:
+`SessionInfo\<session>\RunStuffHasBeenRun` and `StartupHasBeenRun`, Explorer's own notes that the apps of the sign-in have run, or they
+would start twice. A third, `WuYouExplorerOut`, tells the guard and the next WuYou that Explorer is out.
+
+While it is closed, `native/core/shell/shell_stand_in.h` stands in its place:
 
 - **The desktop**: `WuYouFiles.exe --desktop <process id of WuYou>`. A window of the class `Progman` titled `WuYou desktop` with
   the icons, the wallpaper of each display and the menu. It ends with that process, or when asked by the registered message
@@ -52,10 +68,17 @@ While it is closed, `native/core/shell/shell_stand_in.h` puts three things in it
   In `%LOCALAPPDATA%\WuYou\files` lie `desktop-explorer.txt` (where Explorer had the icons, noted as it closes),
   `desktop-icons.txt` (where they are here) and `desktop-clear.txt` (where the bar comes up). Explorer's own arrangement is only read.
 - **Store apps**: Windows' `ShellAppRuntime.exe`, which offers them the services of a shell. It is in a job that ends with WuYou, for
-  Explorer takes the desktop only where no other shell is. The one thing written is Explorer's note that this session's startup apps
-  have run (`SessionInfo\<session>\RunStuffHasBeenRun`, volatile, normally there already), or they would start twice.
+  Explorer takes the desktop only where no other shell is. It may end by itself and is looked for every 30 seconds.
 - **The edges of the screen**: Explorer keeps them free for bars otherwise. `native/core/shell/own_app_bars.h` answers WuYou's own
   bars and sets the work area, which Windows does not keep beyond the session. Bars of other programs get no place meanwhile.
+- **Windows, shortcuts and media keys** (`native/core/shell/shell_duties.h`): minimized windows go out of sight, dialogs come up on
+  the screen, and Win+D, M, R, I, P, E, Win+arrows and the media keys work. A shortcut that another program has stays its own.
+- **Screenshots**: Windows' own capture does not come up without Explorer. `WuYouFiles.exe --snip region|screen|window` puts a PNG into
+  Pictures\Screenshots and the picture into the clipboard: Win+Shift+S, PrtSc, Win+PrtSc, Alt+PrtSc and the control centre.
+- **Tray icons**: WuYou collects them, whatever `trayHost` says.
+
+Missing meanwhile: Windows' notifications, its volume and network flyouts, the clipboard history (Win+V), screen recording with the
+Snipping Tool and Snap layouts.
 
 By hand: `WuYouFiles.exe --desktop` beside a running Explorer lies over its desktop; `Alt+F4` does not close it, Task Manager does.
 

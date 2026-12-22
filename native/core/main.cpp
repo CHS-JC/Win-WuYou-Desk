@@ -19,6 +19,7 @@
 #include "shell/earlier_install.h"
 #include "shell/explorer_rest.h"
 #include "shell/keyboard_hook.h"
+#include "shell/shell_handover.h"
 #include "shell/system_chrome.h"
 #include "shell/task_model.h"
 #include "shell/tray_model.h"
@@ -113,8 +114,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     g_app.chrome = std::make_unique<SystemChrome>();
 
     CreateHostWindow(instance);
-    StartExplorerIfLeftOut(3000); // a run that ended with Explorer closed, its guard too
-    g_app.explorer = std::make_unique<ExplorerRest>(g_app.host, WM_EXPLORER_CLOSED);
+    StartExplorerIfLeftOut(); // a run that ended with Explorer closed, its guard too
+    g_app.explorer = std::make_unique<ExplorerRest>(g_app.host, WM_EXPLORER_NEWS);
+    g_app.explorer->onReturning = [] { ApplyTrayHostSetting(g_app.tray.get(), false); };
+    g_app.explorer->onRefused = [] {
+        if (g_app.server)
+            g_app.server->Modify([](Settings& s) { s.explorerMode = L"light"; });
+    };
 
     Settings settings = LoadSettings();
     SetLanguage(settings.language);

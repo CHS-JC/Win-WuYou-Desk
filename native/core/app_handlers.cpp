@@ -862,18 +862,17 @@ void HandleUsbMessage()
     g_app.notes->Post(std::move(notice));
 }
 
-// Explorer's memory, or its closing (explorerMode). It closes with its taskbar as Windows had it: what WuYou hid is
-// put back first, and hidden again should Explorer return.
+// Explorer's memory, or its closing (explorerMode). It goes with its taskbar as Windows had it: what WuYou hid is
+// put back first, and hidden again when Explorer returns.
 void UpdateExplorer(bool rested)
 {
-    if (!g_app.explorer || !g_app.shellReady || g_app.gamePause.paused)
+    // A game pauses WuYou, but not an Explorer on its way back.
+    if (!g_app.explorer || !g_app.shellReady || (g_app.gamePause.paused && !g_app.explorer->Returning()))
         return;
-    if (g_app.explorer->Tick(rested) && g_app.widgets)
+    if (g_app.explorer->Tick(rested, g_app.barOn.value_or(false)) && g_app.widgets)
         g_app.widgets->OnShellRestart(); // on our own desktop now
-    if (!g_app.explorer->ShouldClose())
-        return;
-    Log(L"explorer: asked to close (explorerMode off)");
-    g_app.explorer->Close([] { ApplyShellSettings(g_app.displaySettings); });
+    if (g_app.explorer->ReadyToClose())
+        g_app.explorer->Close([] { ApplyShellSettings(g_app.displaySettings); });
 }
 
 bool HandleHostTimer(HWND h, WPARAM w)
@@ -902,7 +901,7 @@ bool HandleHostTimer(HWND h, WPARAM w)
             Log(L"memory: input rested %us: working set %zu -> %zu MB", unsigned(kTrimIdleMs / 1000), size_t(before.WorkingSetSize >> 20),
                 size_t(after.WorkingSetSize >> 20));
         }
-        ApplyTrayHostSetting(g_app.tray.get(), g_app.displaySettings.trayHost && g_app.shellReady); // one that failed is tried again
+        ApplyTrayHostSetting(g_app.tray.get(), WantTrayHost(g_app.displaySettings)); // one that failed is tried again
         if (g_app.chrome)
             g_app.chrome->Enforce();
         static ULONGLONG lastPruneAt = 0;
@@ -1146,10 +1145,8 @@ void HandleTaskbarCreated()
     AddTrayIcon();
     if (g_app.tray)
         g_app.tray->Refresh();
-    if (g_app.explorer && g_app.explorer->CameBack()) {
-        Log(L"explorer: it runs again");
-        ApplyShellSettings(g_app.displaySettings);
-    }
+    if (g_app.explorer)
+        g_app.explorer->OnTaskbarCreated();
     if (g_app.chrome)
         g_app.chrome->OnShellRestart();
     if (g_app.widgets)
@@ -1206,11 +1203,11 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
         return true;
     case WM_TOUCHPAD: HandleTouchpadMessage(); return true;
     case WM_TASK_KEY: OpenTaskManager(); return true;
-    case WM_EXPLORER_CLOSED:
-        g_app.explorer->Closed(w != 0);
-        ApplyShellSettings(g_app.displaySettings);
-        if (g_app.explorer->Out())
-            KeepStripsAgain(); // Explorer kept them until now
+    case WM_EXPLORER_NEWS:
+        if (g_app.explorer && g_app.explorer->OnNews(ExplorerNews(w))) {
+            ApplyShellSettings(g_app.displaySettings);
+            KeepStripsAgain();
+        }
         return true;
     case WM_JUMP_LIST_READY: HandleAppMenuJumpListReady(l); return true;
     default: return false;

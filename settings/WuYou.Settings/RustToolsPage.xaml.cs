@@ -34,7 +34,7 @@ public sealed partial class RustToolsPage : UserControl
         ShowFilesDefault();
         FastSearchSwitch.IsOn = s.FastSearch;
         TaskManagerSwitch.IsOn = s.TaskManager;
-        (s.ExplorerMode switch { "normal" => ExplorerNormal, _ => ExplorerLight }).IsChecked = true;
+        (s.ExplorerMode switch { "normal" => ExplorerNormal, "off" => ExplorerOff, _ => ExplorerLight }).IsChecked = true;
     }
 
     // The page has come up: what each program takes, read while it is on show.

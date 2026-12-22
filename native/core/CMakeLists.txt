@@ -115,7 +115,10 @@ add_library(wuyou_core_lib STATIC
     shell/earlier_install.cpp
     shell/files_program.cpp
     shell/tasks_program.cpp
+    shell/explorer_question.cpp
     shell/explorer_rest.cpp
+    shell/shell_duties.cpp
+    shell/shell_handover.cpp
     shell/own_app_bars.cpp
     shell/shell_stand_in.cpp
     shell/desktop_icons.cpp
