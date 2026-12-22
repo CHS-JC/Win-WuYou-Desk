@@ -202,7 +202,7 @@
 
 - `WuYouTasks.exe`：来自 WinRust 的任务管理器（`taskManager`）。
 - 设置里新增“Rust 工具”页：每个工具的开关、开与关的效果、当前占用的内存，以及 Windows 资源管理器的处理方式（`explorerMode`）。
-- 资源管理器“关闭”期间：来自 WinRust 的桌面（图标、壁纸、右键菜单，`WuYouFiles.exe --desktop`），用系统自带的 `ShellAppRuntime.exe` 支撑商店应用，WuYou 的栏自己保留屏幕边缘；资源管理器回来之前全部收回。
+- 资源管理器“关闭”模式（`off`）已撤下：真机上出现桌面和任务栏变黑，原因未明。代码仍在，但没有设置会用到它。
 
 ---
 
@@ -221,7 +221,7 @@
 | `switcherSpeed` | `normal` | Alt+Tab 速度 | 15df728 |
 | `overviewSpeed` | `normal` | Win+Tab 速度 | 15df728 |
 | `taskManager` | 开 | 使用 WuYou 的任务管理器 | feb9515 |
-| `explorerMode` | `light` | WuYou 运行时的资源管理器：normal / light / off | 923b645 |
+| `explorerMode` | `light` | WuYou 运行时的资源管理器：normal / light | 923b645 |
 
 已有的相关设置：`genieMinimize`（神奇效果开关）、`genieSpeed`（神奇效果速度）、`windowPeek`（窗口预览）。
 

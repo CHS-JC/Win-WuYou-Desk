@@ -101,10 +101,10 @@ Require(new BarSettings().StageAvoid && !avoidOff.StageAvoid &&
         !BarSettings.FromJson(avoidOff.ToJson(), new()).StageAvoid && !new BarSettings().SameAs(avoidOff),
     "Windows avoiding the Stage Manager strip is on by default, and off survives a round trip.");
 var ownFiles = BarSettings.FromJson(JsonNode.Parse(
-    """{"fastSearch":false,"filesExplorer":false,"filesDefault":true,"taskManager":false,"explorerMode":"off"}""")!.AsObject(), new());
+    """{"fastSearch":false,"filesExplorer":false,"filesDefault":true,"taskManager":false,"explorerMode":"normal"}""")!.AsObject(), new());
 Require(new BarSettings() is { FastSearch: true, FilesExplorer: true, FilesDefault: false, TaskManager: true, ExplorerMode: "light" } &&
         BarSettings.FromJson(ownFiles.ToJson(), new()) is
-        { FastSearch: false, FilesExplorer: false, FilesDefault: true, TaskManager: false, ExplorerMode: "off" } &&
+        { FastSearch: false, FilesExplorer: false, FilesDefault: true, TaskManager: false, ExplorerMode: "normal" } &&
         !new BarSettings().SameAs(ownFiles),
     "The file search and the file manager are on by default, other programs' folders are not taken unasked, and each choice survives a round trip.");
 var shortcutOff = BarSettings.FromJson(JsonNode.Parse("""{"stageShortcut":false}""")!.AsObject(), new());

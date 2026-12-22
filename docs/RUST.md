@@ -32,9 +32,12 @@ left out is in [rust/NOTICE.md](../rust/NOTICE.md). The search was written for W
 
 Explorer draws the desktop, Windows' taskbar and its flyouts, so Windows keeps it running without any folder window. The setting
 `explorerMode` (`native/core/shell/explorer_rest.h`) says what WuYou does about it: `normal` nothing, `light` (the default) has it
-give back memory it has not used lately whenever input rests, `off` (experimental) asks it to close through the Restart Manager.
-It is never killed and no Windows setting is written; it is started again when the setting changes, when WuYou quits and, after
-a crash, by the guard process.
+give back memory it has not used lately whenever input rests, and nothing else.
+
+**Closing it (`off`) was withdrawn.** On a real PC with this build the desktop and the taskbar went black and windows were
+lost; the cause is not known yet, and this is the part under suspicion. The value is read as `light`, and no page offers it. What follows describes the code as it stands, which nothing starts now.
+Explorer was asked to close through the Restart Manager and started again when the setting changed, when WuYou quit and, after a
+crash, by the guard process.
 
 While it is closed, `native/core/shell/shell_stand_in.h` puts three things in its place, all of them gone before it starts again:
 

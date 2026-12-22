@@ -302,8 +302,8 @@ TEST(DisplaySettingsTest, StageDragMergeAndFlags)
                 !parsed.filesExplorer && parsed.filesDefault)
         << "other programs' folders are never taken unasked";
     EXPECT_TRUE(defaults.taskManager && defaults.explorerMode == L"light" &&
-                Settings::FromJson(LR"({"taskManager":false,"explorerMode":"off"})", Settings{}, parsed) && !parsed.taskManager &&
-                parsed.explorerMode == L"off" && Settings::FromJson(LR"({"explorerMode":"gone"})", Settings{}, parsed) && parsed.explorerMode == L"light")
+                Settings::FromJson(LR"({"taskManager":false,"explorerMode":"normal"})", Settings{}, parsed) && !parsed.taskManager &&
+                parsed.explorerMode == L"normal" && Settings::FromJson(LR"({"explorerMode":"off"})", Settings{}, parsed) && parsed.explorerMode == L"light")
         << "Explorer closes only when asked for by name";
     EXPECT_TRUE(defaults.stageReserve && Settings::FromJson(LR"({"stageReserve":false})", Settings{}, parsed) && !parsed.stageReserve)
         << "stageReserve is on by default and can be turned off";

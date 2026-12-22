@@ -153,7 +153,7 @@
     "filesExplorer": {"type": "bool", "default": true},
     "filesDefault": {"type": "bool", "default": false},
     "taskManager": {"type": "bool", "default": true},
-    "explorerMode": {"type": "enum", "default": "light", "values": ["normal", "light", "off"], "fallback": "light"},
+    "explorerMode": {"type": "enum", "default": "light", "values": ["normal", "light"], "fallback": "light"},
     "startOnLogin": {"type": "bool", "default": true},
     "startupMode": {"type": "enum", "default": "run", "values": ["run", "task"], "fallback": "run"},
     "autoUpdate": {"type": "bool", "default": true},
