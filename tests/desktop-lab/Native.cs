@@ -157,13 +157,41 @@ namespace Lab
         public static void Screenshot(string path) { using (var b = Grab()) b.Save(path, ImageFormat.Png); }
         public static string PixelAt(int x, int y) { using (var b = Grab()) return ColorTranslator.ToHtml(b.GetPixel(x, y)); }
 
-        // Taken first, written after: writing a PNG takes longer than the frames are apart.
+        // Taken first, drawn after: writing a picture takes longer than the frames are apart. One sheet of up to
+        // 16 frames, each with its time.
         public static void Burst(string prefix, int ms)
         {
             var frames = new List<KeyValuePair<long, Bitmap>>();
             var sw = Stopwatch.StartNew();
             while (sw.ElapsedMilliseconds < ms && frames.Count < 60) { long t = sw.ElapsedMilliseconds; frames.Add(new KeyValuePair<long, Bitmap>(t, Grab())); Thread.Sleep(8); }
-            foreach (var f in frames) { f.Value.Save(prefix + "-" + f.Key.ToString("0000") + ".jpg", ImageFormat.Jpeg); f.Value.Dispose(); }
+            int n = Math.Min(16, frames.Count), w = 480, h = w * ScreenH / ScreenW;
+            using (var sheet = new Bitmap(w * 4, h * ((n + 3) / 4), PixelFormat.Format24bppRgb))
+            using (var g = Graphics.FromImage(sheet))
+            using (var font = new Font("Consolas", 14))
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    var f = frames[n == 1 ? 0 : i * (frames.Count - 1) / (n - 1)];
+                    int x = i % 4 * w, y = i / 4 * h;
+                    g.DrawImage(f.Value, x, y, w - 2, h - 2);
+                    g.DrawString(f.Key + " ms", font, Brushes.Black, x + 7, y + 7); g.DrawString(f.Key + " ms", font, Brushes.Yellow, x + 6, y + 6);
+                }
+                sheet.Save(prefix + "-sheet.png", ImageFormat.Png);
+            }
+            foreach (var f in frames) f.Value.Dispose();
+        }
+        // The picture as a JPEG small enough for the job's log.
+        public static string Jpeg64(string path, int width, long quality)
+        {
+            using (var b = new Bitmap(path))
+            using (var o = new Bitmap(b, Math.Min(width, b.Width), b.Height * Math.Min(width, b.Width) / b.Width))
+            using (var m = new System.IO.MemoryStream())
+            using (var p = new EncoderParameters(1))
+            {
+                p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
+                foreach (var c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") o.Save(m, c, p);
+                return Convert.ToBase64String(m.ToArray());
+            }
         }
 
         public static string ReadShared(string path)

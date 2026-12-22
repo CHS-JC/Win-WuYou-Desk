@@ -11,7 +11,9 @@ param(
     [Parameter(Mandatory)][string]$AtriumDir,
     [Parameter(Mandatory)][string]$OutDir,
     [string[]]$Scenario = @('stage', 'stage-maximized', 'genie'),
-    [switch]$ReportOnly
+    [switch]$ReportOnly,
+    # Pictures and logs go into the job's log too (artifact storage may be full): tests/desktop-lab/unpack-log.py.
+    [switch]$ToLog
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -105,6 +107,16 @@ foreach ($name in $Scenario) {
     }
 }
 ConvertTo-Json @($results) -Depth 4 | Set-Content (Join-Path $OutDir 'results.json') -Encoding UTF8
+if ($ToLog) {
+    foreach ($file in Get-ChildItem $OutDir -Recurse -File | Where-Object { $_.FullName -notlike "$OutDir\apps\*" }) {
+        $rel = $file.FullName.Substring($OutDir.Length + 1)
+        $text = if ($file.Extension -eq '.png') { $rel = $rel -replace 'png$', 'jpg'; [Lab.Native]::Jpeg64($file.FullName, 1920, 55) }
+                else { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([Lab.Native]::ReadShared($file.FullName))) }
+        Write-Host "@@FILE $rel"
+        for ($i = 0; $i -lt $text.Length; $i += 8000) { Write-Host ('@@' + $text.Substring($i, [Math]::Min(8000, $text.Length - $i))) }
+        Write-Host '@@END'
+    }
+}
 $bad = @($results | Where-Object { -not $_.ok })
 Note ("{0} checks, {1} failed" -f $results.Count, $bad.Count)
 $bad | Format-Table -AutoSize -Wrap | Out-String -Width 220 | Write-Host

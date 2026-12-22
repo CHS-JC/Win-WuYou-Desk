@@ -1,5 +1,5 @@
-# Atrium on a real Windows desktop, driven with real input (tests/desktop-lab): the build job makes Atrium.exe,
-# the lab runs it on Windows Server 2025, whose shell is Windows 11 24H2's, and keeps screenshots and logs.
+# Atrium on a real Windows desktop, driven with real input (tests/desktop-lab). Windows Server 2025 has the shell of
+# Windows 11 24H2. The pictures and logs are in the job's log: tests/desktop-lab/unpack-log.py takes them out.
 name: desktop-lab
 
 on:
@@ -7,6 +7,7 @@ on:
     branches: [claude/hopeful-hawking-o9gl6i]
     paths:
       - 'native/core/**'
+      - 'rust/**'
       - 'tests/desktop-lab/**'
       - '.github/workflows/desktop-lab.yml'
   workflow_dispatch:
@@ -19,9 +20,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: windows-2022
-    timeout-minutes: 30
+  lab:
+    runs-on: windows-2025
+    timeout-minutes: 40
     env:
       SCCACHE_GHA_ENABLED: 'true'
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
@@ -36,28 +37,5 @@ jobs:
           Copy-Item native/build/win-x64/Atrium.exe lab/Atrium
           Copy-Item locales lab/Atrium -Recurse
           Copy-Item assets/fonts/*.otf lab/Atrium/Settings/Fonts
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: atrium-exe
-          path: lab
-          retention-days: 3
-  lab:
-    needs: build
-    runs-on: windows-2025
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: atrium-exe
-          path: lab
       - shell: powershell
-        run: ./tests/desktop-lab/lab.ps1 -AtriumDir lab/Atrium -OutDir lab-out
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: lab-out
-          path: |
-            lab-out/**
-            !lab-out/apps/**
-          retention-days: 7
+        run: ./tests/desktop-lab/lab.ps1 -AtriumDir lab/Atrium -OutDir lab-out -ToLog
