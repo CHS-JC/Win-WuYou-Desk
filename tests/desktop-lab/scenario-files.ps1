@@ -65,7 +65,8 @@ foreach ($way in '', 'open') {
     CloseFiles
 }
 Stop-Atrium
-Check 'nothing of it stays in the registry' ((Test-Path $verb) -eq $had) ''
+$left = (Get-ItemProperty 'HKCU:\Software\Classes\Directory\shell' -ErrorAction SilentlyContinue).AtriumDefault
+Check 'nothing of it stays in the registry' ((Test-Path $verb) -eq $had -and $null -eq $left) ''
 Check 'the search ends with Atrium' (Until { -not (Get-Process AtriumSearch -ErrorAction SilentlyContinue) } 12000) ''
 $i = [Diagnostics.ProcessStartInfo]::new($folder); $i.UseShellExecute = $true
 [void][Diagnostics.Process]::Start($i); Start-Sleep -Milliseconds 3000; Shot 'explorer-again'

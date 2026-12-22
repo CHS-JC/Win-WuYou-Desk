@@ -17,9 +17,10 @@ left out is in [rust/NOTICE.md](../rust/NOTICE.md). The search was written for A
 - **Folders** Atrium opens itself (Win+E, the bar, folder stacks, the start menu, "open file location"): in the file
   manager, setting `filesExplorer`. A folder already shown in a window brings that window to the front (`--reuse`).
 - **Folders other programs open**: File Explorer, unless `filesDefault` is turned on. Then `open` for `Directory` and `Drive`
-  is set under `HKCU\Software\Classes` in volatile keys. They are deleted when the setting is turned off, when Atrium
-  quits and, should it crash, by its guard process; Windows itself drops them at sign-out. An entry another file manager
-  made is left as it is.
+  is set under `HKCU\Software\Classes` in volatile keys and named as their default action, for Windows names none. Both
+  are deleted when the setting is turned off, when Atrium quits and, should it crash, by its guard process; Windows
+  itself drops the keys at sign-out, and the name alone leads to File Explorer. An entry another file manager made is
+  left as it is.
 - **Files in the start menu**: below the apps, while typing.
 
 ## The search
