@@ -1078,6 +1078,8 @@
   "Full-screen": "Tam ekran",
   "Display mode": "Görüntüleme modu",
   "Close button on the cards": "Kartlarda kapat düğmesi",
+  "Maximized windows end at the strip": "Ekranı kaplayan pencereler şeritte biter",
+  "The cards keep their edge of the screen, so they stay in view beside a maximized window. Off, a maximized window covers them.": "Kartlar ekranın kendi kenarını korur, böylece ekranı kaplayan bir pencerenin yanında görünür kalır. Kapalıyken ekranı kaplayan pencere onları örter.",
   "Windows avoid the strip": "Pencereler şeritten kaçınır",
   "A window coming to the front over the cards moves beside them. Off, it stays where it is and the cards step aside.": "Kartların üzerine öne gelen bir pencere yanlarına geçer. Kapalıyken yerinde kalır ve kartlar kenara çekilir.",
   "A cross at the top right of a group in the strip closes its windows.": "Şeritteki bir grubun sağ üstündeki çarpı işareti pencerelerini kapatır.",

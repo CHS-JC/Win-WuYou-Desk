@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace atrium {
@@ -25,6 +26,9 @@ constexpr UINT WM_GENIE_RESTORE = WM_APP + 0x5F;
 constexpr UINT WM_GENIE_PRESS = WM_APP + 0x62, WM_GENIE_RELEASE = WM_APP + 0x63; // from the left-button gate (hook thread)
 // ... a release in the zone whose press came before the gate moved there (the press brought the window to the front)
 constexpr UINT WM_GENIE_LATE_RELEASE = WM_APP + 0x64;
+constexpr UINT WM_GENIE_KEY = WM_APP + 0x65; // wParam: the window Win+Down was pressed on (hook thread)
+constexpr ULONGLONG kFrontFreshMs = 5000; // the picture of the window in front is taken again this much later, if it was used since
+constexpr ULONGLONG kJustFrontMs = 600; // a window that goes down is told of a little late: another may be in front by then
 constexpr UINT_PTR kWatchTimer = 0x4751, kIdleTimer = 0x4752, kFreshTimer = 0x4753, kStateTimer = 0x4754, kHwIdleTimer = 0x4755, kDeferTimer = 0x4756,
                    kForwardTimer = 0x4757;
 constexpr UINT kWatchMs = 300, kNearWatchMs = 50, kStateMs = 16, kFreshMs = 180, kIdleMs = 4000;
@@ -80,6 +84,24 @@ void SetTransitionsDisabled(HWND h, bool disabled)
 {
     const BOOL off = disabled ? TRUE : FALSE;
     DwmSetWindowAttribute(h, DWMWA_TRANSITIONS_FORCEDISABLED, &off, sizeof(off));
+}
+
+// Snapped to a half or a quarter of the screen: Win+Down moves it on there, it does not minimize it.
+bool IsSnapped(HWND h)
+{
+    using Fn = BOOL(WINAPI*)(HWND);
+    static const Fn arranged = reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "IsWindowArranged")));
+    return arranged && arranged(h);
+}
+
+// The user pressed a key or the mouse since `tick`.
+bool UsedSince(ULONGLONG tick)
+{
+    LASTINPUTINFO last{sizeof(last)};
+    if (!GetLastInputInfo(&last))
+        return true;
+    const DWORD idle = GetTickCount() - last.dwTime;
+    return GetTickCount64() - idle > tick;
 }
 
 bool IsWindowCloaked(HWND h)
@@ -387,6 +409,11 @@ GenieMinimize::GenieMinimize(HINSTANCE instance, std::function<std::optional<REC
             OnPress(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)});
         } else if (m == WM_GENIE_RELEASE || m == WM_GENIE_LATE_RELEASE) {
             OnRelease(uint32_t(w), POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}, m == WM_GENIE_LATE_RELEASE);
+        } else if (m == WM_GENIE_KEY) {
+            const HWND window = reinterpret_cast<HWND>(w);
+            const auto minimize = [window] { PostMessageW(window, WM_SYSCOMMAND, SC_MINIMIZE, 0); };
+            if (!Minimize(window, minimize))
+                minimize();
         } else if (m == WM_TIMER && w == kIdleTimer) {
             KillTimer(surface_.Hwnd(), kIdleTimer);
             if (flights_.empty())
@@ -553,6 +580,9 @@ void GenieMinimize::Shutdown()
     if (fgHook_)
         UnhookWinEvent(fgHook_);
     hook_ = fgHook_ = nullptr;
+    keyWindow_ = nullptr;
+    if (keyToken_)
+        KeyboardHook::Instance().Remove(std::exchange(keyToken_, 0));
     primed_ = nullptr;
     primedPicture_ = 0;
     SetGate(nullptr, RECT{});
@@ -587,6 +617,8 @@ void GenieMinimize::SetEnabled(bool on)
         g_genie = this;
         hook_ = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, nullptr, OnMinimizeStart, 0, 0,
                                 WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        if (!keyToken_)
+            keyToken_ = KeyboardHook::Instance().Add(&GenieMinimize::OnKey, this);
         fgHook_ =
             SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, OnForeground, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         Pace(false);
@@ -632,6 +664,37 @@ void GenieMinimize::Quiet(HWND window, bool on)
     // while it was down (Stage Manager turns them off for a window it puts away).
     if (!transitionLeases_.Contains(window) && IsWindow(window) && !IsIconic(window))
         SetTransitionsDisabled(window, false);
+}
+
+// Win+Down on the window in front, where Windows would minimize it: kept from Windows and done as the bar's
+// click is, under a fresh picture, so no animation of Windows' runs beneath. Any other use of it (a maximized
+// window restored, a snapped one moved on) and any other window stay Windows'. On the hook thread.
+bool GenieMinimize::OnKey(void* context, DWORD vk, DWORD, bool extended, bool down, bool, ULONG_PTR extraInfo)
+{
+    auto* self = static_cast<GenieMinimize*>(context);
+    if (vk != VK_DOWN || extraInfo == kAtriumSyntheticKey)
+        return false;
+    if (!down)
+        return std::exchange(self->keyKept_, false);
+    if (self->keyKept_)
+        return true; // held down: once is enough
+    auto held = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
+    const HWND window = self->keyWindow_.load(std::memory_order_acquire);
+    if (!extended || !window || !(held(VK_LWIN) || held(VK_RWIN)) || held(VK_SHIFT) || held(VK_CONTROL) || held(VK_MENU))
+        return false;
+    if (GetForegroundWindow() != window || IsZoomed(window) || IsIconic(window) || IsSnapped(window))
+        return false;
+    if (!PostMessageW(self->surface_.Hwnd(), WM_GENIE_KEY, reinterpret_cast<WPARAM>(window), 0))
+        return false;
+    // Windows did not see the arrow: another key in its place, or the Windows key would seem pressed alone
+    // and open the start menu as it comes up (Atrium's too, WinKey: it goes by any other key).
+    INPUT mask[2]{};
+    mask[0].type = mask[1].type = INPUT_KEYBOARD;
+    mask[0].ki.wVk = mask[1].ki.wVk = 0xE8; // assigned to nothing
+    mask[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    SendInput(2, mask, sizeof(INPUT));
+    self->keyKept_ = true;
+    return true;
 }
 
 void GenieMinimize::Release(HWND window, bool restoreTransitions)
@@ -776,8 +839,11 @@ void GenieMinimize::Watch()
     if (!sameFront) {
         if (!held_ || !HasActiveHardwareMinimize(held_))
             Release(held_, !(skip_ && skip_(held_)));
+        if (front_)
+            wasFront_ = front_;
         front_ = root;
         frontSince_ = now;
+        keyWindow_ = nullptr; // until this one is known to pour
     }
     // Pictures stay of every window still open or gone down, whichever way it went, so each one pours into its
     // icon and back out of it as itself (a stand-in only for one never seen); those not in front are kept
@@ -802,6 +868,7 @@ void GenieMinimize::Watch()
         root = nullptr;
     }
     if (!root) {
+        keyWindow_ = nullptr;
         SetGate(nullptr, RECT{});
         Pace(false);
         return;
@@ -818,6 +885,7 @@ void GenieMinimize::Watch()
         meta.resizedAt = now;
     const bool settled = now - frontSince_ >= kDrawnMs && now - meta.resizedAt >= kDrawnMs;
     if (handed) {
+        keyWindow_ = nullptr;
         HandOffGate(root, meta, settled, now);
         return;
     }
@@ -847,6 +915,7 @@ void GenieMinimize::Watch()
     // released. Held while the pointer is at the buttons only where the gate cannot tell that button (an app
     // drawing its own), or the layer cannot cover the window first (no hardware layer).
     const bool gated = hardwareHost_ && icon && !quiet && meta.hitButtons;
+    keyWindow_ = hardwareHost_ && icon && !quiet && fits ? root : nullptr; // Win+Down (OnKey)
     if (atButtons && fits && icon && !gated)
         Hold(root);
     else if (held_ == root && !HasActiveHardwareMinimize(root))
@@ -862,9 +931,14 @@ void GenieMinimize::Watch()
     if (!icon || quiet || !settled)
         return;
     // One picture once the window has settled in front (at each size it takes), so a click straight on its
-    // minimize button has one at hand; fresher ones only while the pointer is near its buttons. A picture
-    // that does not come is asked for again less and less often.
-    if (fits ? (!nearButtons || now - meta.taken < (atButtons ? kNearMs : kBandMs)) : now - meta.taken < (kDrawnMs << std::min(meta.tries, kMaxBackoff)))
+    // minimize button has one at hand; fresher ones while the pointer is near its buttons, and now and then
+    // while it is used, for the ways down that do not say so before (Win+M, the app itself). A picture that
+    // does not come is asked for again less and less often.
+    if (fits ? now - meta.taken < (atButtons   ? kNearMs :
+                                   nearButtons ? kBandMs :
+                                                 kFrontFreshMs) ||
+                   (!nearButtons && !UsedSince(meta.taken)) :
+               now - meta.taken < (kDrawnMs << std::min(meta.tries, kMaxBackoff)))
         return;
     meta.taken = now;
     if (!fits)
@@ -1331,15 +1405,33 @@ void GenieMinimize::Minimizing(HWND window)
         return;
     }
     if (window != held_) {
-        // Windows animates it (not held yet): its picture, taken in front, stays for its restore. Others
-        // going down (Stage Manager's, Win+D) are not the user's minimize and are not logged.
-        const auto meta = window == front_ ? pictureMeta_.find(window) : pictureMeta_.end();
+        // Told of only now that it is down (Win+M, its menu, the app itself), another window in front by then,
+        // maybe. The picture taken while it was in front, or behind the others, starts from its place and pours
+        // over Windows' own animation. Windows of Atrium's own other animations never come here (skip_).
+        const bool front = window == front_ || (window == wasFront_ && GetTickCount64() - frontSince_ < kJustFrontMs);
+        if (front_ == window)
+            front_ = nullptr;
+        const auto meta = front ? pictureMeta_.find(window) : pictureMeta_.end();
         if (meta == pictureMeta_.end())
             return;
         meta->second.poured = true;
         const WindowPictureCache::Entry* e = pictureCache_.Find(window, meta->second.key.pid, meta->second.key.creationTime);
-        Log(L"genie: %p went down not held (picture %d, same size %d, icon %d, other owner %d)", window, e != nullptr,
-            e && SameSize(e->frame, meta->second.frame), target_ && target_(window).has_value(), skip_ && skip_(window));
+        const bool fits = e && e->picture && e->picture->ok && SameSize(e->frame, meta->second.frame);
+        const std::optional<RECT> icon = target_ ? target_(window) : std::nullopt;
+        if (!hardwareHost_ || !fits || !icon || IsRectEmpty(&meta->second.frame)) {
+            Log(L"genie: %p went down not held (picture %d, same size %d, icon %d)", window, e != nullptr, fits, icon.has_value());
+            return;
+        }
+        // Moved since the last look, its size the same: from where it was as it went.
+        bool maximized = false;
+        if (const RECT place = ComebackFrame(window, maximized); !maximized && SameSize(place, meta->second.frame))
+            meta->second.frame = place;
+        const std::optional<CachedPictureHit> hit = LookupCachedPicture(window);
+        if (!hit)
+            return;
+        eventMs_ = ClockMs();
+        LaunchHardwareFlight(window, *hit, *icon, nullptr, false, false);
+        Log(L"genie: %p went down on its own, poured from its picture", window);
         return;
     }
     if (skip_ && skip_(window)) {

@@ -825,15 +825,15 @@ void StageManager::MoveBeside(HWND window, bool allowCrossMonitor)
                     OffsetRect(&frame, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
                 }
                 RECT to = frame;
-                if (StageBesideRect(to, Zone(), WorkArea(), onRight_)) {
+                if (StageBesideRect(to, Band(), WorkArea(), onRight_)) {
                     parked->second.frame = to;
-                    EnqueueAction({Action::Kind::MoveBeside, window, frame, Zone(), WorkArea(), onRight_});
+                    EnqueueAction({Action::Kind::MoveBeside, window, frame, Band(), WorkArea(), onRight_});
                 } else {
                     parked->second.frame = frame;
                 }
                 return;
             }
-            EnqueueAction({Action::Kind::MoveBeside, window, {}, Zone(), WorkArea(), onRight_});
+            EnqueueAction({Action::Kind::MoveBeside, window, {}, Band(), WorkArea(), onRight_});
             return;
         }
     } else if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame)))) {
@@ -859,7 +859,7 @@ void StageManager::MoveBeside(HWND window, bool allowCrossMonitor)
     if (parked != parked_.end())
         parked->second.frame = to;
     if (down) {
-        EnqueueAction({Action::Kind::MoveBeside, window, frame, Zone(), WorkArea(), onRight_});
+        EnqueueAction({Action::Kind::MoveBeside, window, frame, Band(), WorkArea(), onRight_});
     } else {
         RECT r{};
         GetWindowRect(window, &r);

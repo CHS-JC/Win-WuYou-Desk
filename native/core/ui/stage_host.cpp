@@ -116,6 +116,7 @@ void StageHost::ApplyParamsToStage(StageManager& stage, bool onRight) const
     stage.SetOnRight(onRight);
     stage.SetBarEdge(barEdge_);
     stage.SetAutoHide(autoHide_);
+    stage.SetReserve(reserve_);
     stage.SetMinimizeToStrip(minimizeToStrip_);
     stage.SetDragMerge(dragMerge_);
     stage.SetOneAtATime(oneAtATime_);
@@ -184,6 +185,7 @@ void StageHost::ApplySettings(const Settings& s, const std::vector<DisplayInfo>&
     dragMerge_ = s.stageDragMerge;
     oneAtATime_ = s.stageOneAtATime;
     avoid_ = s.stageAvoid;
+    reserve_ = s.stageReserve;
     closeButton_ = s.stageCloseButton;
     scrollWrap_ = s.stageScrollWrap;
     notFullscreen_ = s.stageNotFullscreen;
@@ -273,6 +275,12 @@ void StageHost::SetBarEdge(BarEdge edge)
         stage->SetBarEdge(edge);
 }
 
+void StageHost::OnTaskbarCreated()
+{
+    for (const auto& stage : stages_)
+        stage->OnTaskbarCreated();
+}
+
 bool StageHost::OwnsMinimize(HWND window) const
 {
     return std::ranges::any_of(stages_, [window](const auto& s) { return s->OwnsMinimize(window); });
@@ -351,7 +359,7 @@ int StageHost::StageSideOnMonitor(HMONITOR monitor) const
         return 0;
     for (const auto& stage : stages_)
         if (stage->Monitor() == monitor)
-            return stage->OnRight() ? 1 : -1;
+            return stage->Reserved() ? 0 : stage->OnRight() ? 1 : -1;
     return 0;
 }
 

@@ -121,6 +121,9 @@ public:
     // A window dragged onto a group in the strip joins it (stageDragMerge).
     void SetDragMerge(bool on);
     void SetAvoid(bool on) { avoid_ = on; } // stageAvoid: a window taking the stage over the strip moves beside it
+    void SetReserve(bool on); // stageReserve: always shown, it keeps its edge of the screen; maximized windows end beside it
+    bool Reserved() const { return reserved_; }
+    void OnTaskbarCreated();
     void SetOneAtATime(bool on) { oneAtATime_ = on; } // stageOneAtATime: one window of each app on the stage
     void SetCloseButton(bool on); // stageCloseButton: a card under the pointer shows a cross that closes its windows
     void SetScrollWrap(bool on);  // stageScrollWrap: scrolling the strip wraps past the last card back to the first
@@ -304,7 +307,7 @@ private:
     static constexpr UINT kReleaseMessage = WM_APP + 0x5D; // to flight_: RunReleases
     void FlightShown();        // the flight layer showed a frame: held windows go down
     Pose EdgePose() const;     // off the screen's edge on the strip's side (the strip not out), flight DIP
-    bool Beside(RECT& frame) const { return Active() && avoid_ && !autoHide_ && !IsRectEmpty(&rect_) && StageBesideRect(frame, Zone(), WorkArea(), onRight_); }
+    bool Beside(RECT& frame) const { return Active() && avoid_ && !autoHide_ && !IsRectEmpty(&rect_) && StageBesideRect(frame, Band(), WorkArea(), onRight_); }
     void MoveBeside(HWND window, bool allowCrossMonitor = false); // the window beside the strip (minimized: where it comes back)
     void ForgetImages(const std::wstring& key, bool large)
     {
@@ -363,6 +366,10 @@ private:
     bool Covered();                              // a window on the stage is where the strip goes
     RECT Zone() const;                           // where the strip goes, to the screen's edge, px
     RECT WorkArea() const;
+    RECT Band() const; // Zone() as far as the cards reach: where no window lies while the strip is out
+    void UpdateReserve();
+    static UINT ReserveNotice(); // the app bar's callback message
+    static constexpr UINT kReserveMessage = WM_APP + 0x5B; // to surface_: UpdateReserve
     MONITORINFO MonitorInfo() const;
     D2D1_RECT_F Box(const Entry& e) const { return StageBoxRect(size_.width, e.y, onRight_); } // the windows' room, content DIP
     int EntryAt(POINT pt) const;
@@ -413,6 +420,10 @@ private:
     std::vector<StageSavedWindow> suspendedStage_;
     int closeHot_ = -1, closePressed_ = -1; // the card whose close button is under the pointer, pressed
     BarEdge barEdge_ = BarEdge::Bottom;
+    static constexpr float kBandGap = 14; // from the cards to a window beside them, DIP
+    bool reserve_ = true, reserved_ = false, reserving_ = false, reservedRight_ = false; // UpdateReserve
+    RECT reservedRect_{}, reservedWant_{}; // granted, and asked for, screen px
+    HMONITOR reservedMonitor_ = nullptr;
     std::unordered_map<HWND, RECT> up_; // the stage's windows up on this screen at the last look, and where (px)
     std::unordered_map<HWND, ULONGLONG> restoring_; // unparked without a picture, waiting to finish restoring
     HWND dragWindow_ = nullptr;

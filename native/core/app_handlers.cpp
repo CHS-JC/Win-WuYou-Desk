@@ -838,6 +838,8 @@ void HandleTaskbarCreated()
         g_app.widgets->OnShellRestart();
     if (g_app.menuBar)
         g_app.menuBar->OnTaskbarCreated();
+    if (g_app.stage)
+        g_app.stage->OnTaskbarCreated();
 }
 
 bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& result)

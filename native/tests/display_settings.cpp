@@ -248,6 +248,8 @@ TEST(DisplaySettingsTest, StageDragMergeAndFlags)
     EXPECT_TRUE(Settings::FromJson(LR"({})", off, parsed) && !parsed.stageDragMerge) << "partial updates retain disabled stageDragMerge";
     EXPECT_TRUE(Settings::FromJson(LR"({"stageDragMerge":"bad"})", off, parsed) && !parsed.stageDragMerge) << "malformed stageDragMerge retains fallback";
     EXPECT_TRUE(defaults.stageAvoid && Settings::FromJson(LR"({})", Settings{}, parsed) && parsed.stageAvoid) << "stageAvoid is on by default";
+    EXPECT_TRUE(defaults.stageReserve && Settings::FromJson(LR"({"stageReserve":false})", Settings{}, parsed) && !parsed.stageReserve)
+        << "stageReserve is on by default and can be turned off";
     EXPECT_TRUE(!defaults.stageOneAtATime && Settings::FromJson(LR"({"stageOneAtATime":true})", Settings{}, parsed) && parsed.stageOneAtATime &&
                 Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && parsed.stageOneAtATime && Settings::FromJson(LR"({})", parsed, parsed) &&
                 parsed.stageOneAtATime)

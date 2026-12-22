@@ -1078,6 +1078,8 @@
   "Full-screen": "Во весь экран",
   "Display mode": "Режим отображения",
   "Close button on the cards": "Кнопка закрытия на карточках",
+  "Maximized windows end at the strip": "Развёрнутые окна заканчиваются у полосы",
+  "The cards keep their edge of the screen, so they stay in view beside a maximized window. Off, a maximized window covers them.": "Карточки сохраняют свой край экрана и остаются видны рядом с развёрнутым окном. Если выключено, развёрнутое окно их закрывает.",
   "Windows avoid the strip": "Окна обходят полосу",
   "A window coming to the front over the cards moves beside them. Off, it stays where it is and the cards step aside.": "Окно, выходящее вперёд поверх карточек, сдвигается рядом с ними. Если выключено, оно остаётся на месте, а карточки отступают.",
   "A cross at the top right of a group in the strip closes its windows.": "Крестик в правом верхнем углу группы в полосе закрывает её окна.",

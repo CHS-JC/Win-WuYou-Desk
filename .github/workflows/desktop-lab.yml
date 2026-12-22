@@ -20,6 +20,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The file manager's and the search's own tests, on a real Windows.
+  rust:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: cargo test --workspace --no-fail-fast
+      - run: cargo build --release --workspace
+
   lab:
     runs-on: windows-2025
     timeout-minutes: 40

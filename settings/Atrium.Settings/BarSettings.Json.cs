@@ -109,6 +109,7 @@ internal sealed partial class BarSettings
             ["stageDragMerge"] = StageDragMerge,
             ["stageOneAtATime"] = StageOneAtATime,
             ["stageAvoid"] = StageAvoid,
+            ["stageReserve"] = StageReserve,
             ["stageCloseButton"] = StageCloseButton,
             ["stageScrollWrap"] = StageScrollWrap,
             ["stageNotFullscreen"] = StageNotFullscreen,
@@ -278,6 +279,7 @@ internal sealed partial class BarSettings
         s.StageDragMerge = Flag("stageDragMerge", f.StageDragMerge);
         s.StageOneAtATime = Flag("stageOneAtATime", f.StageOneAtATime);
         s.StageAvoid = Flag("stageAvoid", f.StageAvoid);
+        s.StageReserve = Flag("stageReserve", f.StageReserve);
         s.StageCloseButton = Flag("stageCloseButton", f.StageCloseButton);
         s.StageScrollWrap = Flag("stageScrollWrap", f.StageScrollWrap);
         s.StageNotFullscreen = Flag("stageNotFullscreen", f.StageNotFullscreen);

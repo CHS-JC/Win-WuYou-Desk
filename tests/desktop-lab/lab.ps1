@@ -94,6 +94,7 @@ function Stop-Atrium {
 Build-Apps
 Note "screen $([Lab.Native]::ScreenW)x$([Lab.Native]::ScreenH)"
 [Lab.Native]::SetAnimations($true)
+Note "consoles hidden: $([Lab.Native]::HideConsoles())"
 foreach ($name in $Scenario) {
     $script:scenarioName = $name
     $script:dir = Join-Path $OutDir $name

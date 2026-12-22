@@ -132,6 +132,20 @@ namespace Lab
             }, IntPtr.Zero);
             return found;
         }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+        // The runner's own console would take a place on the stage: out of the way.
+        public static int HideConsoles()
+        {
+            int n = 0;
+            EnumWindows((h, l) =>
+            {
+                var c = new StringBuilder(64); GetClassNameW(h, c, 64);
+                string s = c.ToString();
+                if (IsWindowVisible(h) && (s == "CASCADIA_HOSTING_WINDOW_CLASS" || s == "ConsoleWindowClass")) { ShowWindow(h, 0); ++n; }
+                return true;
+            }, IntPtr.Zero);
+            return n;
+        }
         public static IntPtr Named(string title) { return FindWindowExW(IntPtr.Zero, IntPtr.Zero, null, title); }
         public static string Title(IntPtr h) { var s = new StringBuilder(256); GetWindowTextW(h, s, 256); return s.ToString(); }
         public static bool IsMinimized(IntPtr h) { return IsIconic(h); }
