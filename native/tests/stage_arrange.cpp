@@ -100,6 +100,62 @@ TEST(StageArrangeTest, ASmallWindowIsNotBlownUp)
     EXPECT_GT(W(places[1]), 1700);
 }
 
+// Two columns, the right one of two windows: |A|B|
+//                                            | |C|
+const std::vector<RECT> kSlots{{0, 0, 1000, 1000}, {1012, 0, 2000, 494}, {1012, 506, 2000, 1000}};
+const std::vector<SIZE> kNoLeast(3);
+
+std::vector<RECT> Sized(size_t k, RECT to, const std::vector<SIZE>& least = kNoLeast) { return StageResize(kSlots, k, kSlots[k], to, least, 12); }
+
+TEST(StageResizeTest, TheOthersFollowABorder)
+{
+    auto r = Sized(0, {0, 0, 1200, 1000});
+    EXPECT_EQ(r[0].right, 1200);
+    EXPECT_EQ(r[1].left, 1212);
+    EXPECT_EQ(r[2].left, 1212);
+    EXPECT_EQ(r[1].right, 2000);
+    EXPECT_EQ(r[1].bottom, 494);
+    // From the other side: the window above it comes along, though only A lies between them.
+    r = Sized(2, {800, 506, 2000, 1000});
+    EXPECT_EQ(r[0].right, 788);
+    EXPECT_EQ(r[1].left, 800);
+    EXPECT_EQ(r[2].left, 800);
+    // A corner moves two borders.
+    r = Sized(1, {900, 0, 2000, 700});
+    EXPECT_EQ(r[0].right, 888);
+    EXPECT_EQ(r[1].bottom, 700);
+    EXPECT_EQ(r[2].top, 712);
+    EXPECT_EQ(r[2].left, 900);
+    EXPECT_EQ(r[0].bottom, 1000) << "A does not end at B's lower border";
+}
+
+TEST(StageResizeTest, StopsAtTheLeastSize)
+{
+    const std::vector<SIZE> least{{400, 300}, {600, 200}, {300, 200}};
+    auto r = Sized(0, {0, 0, 1900, 1000}, least);
+    EXPECT_EQ(r[1].right - r[1].left, 600);
+    EXPECT_EQ(r[0].right, r[1].left - 12) << "its own border stops too: let go, it comes back";
+    r = Sized(1, {100, 0, 2000, 494}, least);
+    EXPECT_EQ(r[0].right, 400);
+}
+
+TEST(StageResizeTest, OuterEdgesMoveAlone)
+{
+    const auto r = Sized(0, {100, 50, 1000, 1000});
+    EXPECT_EQ(r[0].left, 100);
+    EXPECT_EQ(r[0].top, 50);
+    EXPECT_TRUE(EqualRect(&r[1], &kSlots[1]) && EqualRect(&r[2], &kSlots[2]));
+}
+
+TEST(StageResizeTest, ASmallWindowMovesTheBorderOnlyPastItsSlot)
+{
+    const RECT small{300, 300, 700, 700};
+    auto r = StageResize(kSlots, 0, small, {300, 300, 900, 700}, kNoLeast, 12);
+    EXPECT_TRUE(EqualRect(&r[1], &kSlots[1]));
+    r = StageResize(kSlots, 0, small, {300, 300, 1100, 700}, kNoLeast, 12);
+    EXPECT_EQ(r[1].left, 1112);
+}
+
 TEST(StageArrangeTest, OverlapIsSeen)
 {
     EXPECT_TRUE(StageOverlap(std::vector<RECT>{{0, 0, 100, 100}, {50, 50, 150, 150}}));

@@ -1130,6 +1130,8 @@
   "The cards keep their edge of the screen, so they stay in view beside a maximized window. Off, a maximized window covers them.": "Карточки сохраняют свой край экрана и остаются видны рядом с развёрнутым окном. Если выключено, развёрнутое окно их закрывает.",
   "Arrange grouped windows": "Раскладывать окна группы",
   "Windows brought together stand beside each other instead of on top of each other. Alone again, a window goes back to the size it had. Off, every window stays where it is.": "Собранные вместе окна встают рядом, а не друг на друга. Оставшись одно, окно возвращается к прежнему размеру. Если выключено, каждое окно остаётся на месте.",
+  "Grouped windows share their borders": "Общие границы окон группы",
+  "Make one window larger or smaller and the others follow at once. Dragged over another, the two change places. Off, windows can be moved freely and overlap.": "Измените размер одного окна, и остальные сразу подстроятся. Если перетащить окно на другое, они поменяются местами. Если выключено, окна можно свободно двигать и накладывать друг на друга.",
   "Speed of windows coming in": "Скорость появления окон",
   "Speed of windows going to the side": "Скорость ухода окон в сторону",
   "Windows avoid the strip": "Окна обходят полосу",

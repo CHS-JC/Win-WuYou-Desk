@@ -31,6 +31,7 @@
 #include "shell/task_model.h"
 #include "ui/stage_arrange.h"
 #include "ui/stage_displays.h"
+#include "ui/stage_glide.h"
 #include "ui/stage_merge.h"
 #include "ui/stage_motion.h"
 #include "ui/stage_scroll.h"
@@ -152,6 +153,7 @@ public:
     void SetScrollWrap(bool on);  // stageScrollWrap: scrolling the strip wraps past the last card back to the first
     void SetNotFullscreen(bool on) { notFullscreen_ = on; } // stageNotFullscreen: the flight layer a pixel short (Launch)
     void SetArrange(bool on) { arrange_ = on; } // stageArrange: windows brought together are laid out beside each other
+    void SetAdjust(bool on); // stageAdjust: windows laid out keep the borders between them as one is sized or moved
     void SetPace(float in, float out) { inMs_ = kStageInMs * in, outMs_ = kStageOutMs * out; } // stageInSpeed, stageOutSpeed
     // A window coming back from the strip will fill this monitor (maximized): the bar may go at once.
     std::function<void(HMONITOR)> onCoverSoon;
@@ -159,7 +161,7 @@ public:
     // passes behind the bars as it then lies; HWND_TOPMOST: over everything.
     std::function<HWND()> underBars;
     std::function<RECT(HMONITOR)> freeArea; // the part of a screen the bars leave (windows laid out keep to it)
-    bool MoveSize(HWND window, bool start) { return start ? (BeginDrag(window), false) : FinishDrag(window); } // EVENT_SYSTEM_MOVESIZESTART/END
+    bool MoveSize(HWND window, bool start); // EVENT_SYSTEM_MOVESIZESTART/END
     void SetMonitor(HMONITOR monitor, bool refresh = false);
     // The task model changed (every group, also those the bar does not show).
     void Update(const std::vector<TaskItem>& items);
@@ -236,10 +238,7 @@ private:
         unsigned batch = 0; // back: flights of one pick land and fade as one
         double fadeAt = 0;  // back: its elapsed when its picture may fade (AdvanceFlight)
         bool cut = false;   // PaintFlights: it ends this frame
-        // A window of the stage on its way to another place there (MoveTo): under its picture it goes down, gets its
-        // new place, and comes up there as the picture lands.
-        bool move = false, placed = false;
-        RECT to{};             // back, moved: the window's place it flies to, px
+        RECT to{};             // back: the window's place it flies to, px
         Pose at;               // where it was drawn last: turned round, it goes on from there
     };
     using Set = std::vector<std::wstring>; // windows (WindowKey) that come and go together
@@ -296,16 +295,13 @@ private:
         bool settled = false; // seen up there: rect is what the window made of it
         bool free = false;    // moved by the user since: left alone
         int tries = 0;
-        ULONGLONG look = 0;   // not before
+        RECT slot{};          // its part of the stage, up to the others'
+        bool sized = false;   // the user has moved its borders: they count from then on
     };
-    struct Move {
-        RECT to{};
-        Own own;         // back to its own place, if `home`
-        bool home = false, activate = false;
-        ULONGLONG since = 0;
-        unsigned batch = 0;
+    struct Spot {
+        RECT to{}, slot{}; // the window's place, in its part of the stage (a small one does not fill it)
     };
-    using Tiles = std::unordered_map<HWND, RECT>;
+    using Tiles = std::unordered_map<HWND, Spot>;
     static Set Sorted(Set keys)
     {
         std::ranges::sort(keys);
@@ -324,9 +320,17 @@ private:
     void KeepTiles(const Tiles& tiles);  // remembers them, and the places the windows had before
     bool GoHome(HWND h);                 // alone again: back to the place it had (true: it had one)
     void PlaceParked(HWND h, const RECT& to, const Own* own); // a window waiting comes back there
-    void MoveTo(HWND h, const RECT& to, const Own* own, bool activate);
-    bool FlyMove(HWND h);                // its picture is there: off it goes
-    void MoveNow(HWND h);                // no picture of it: at once
+    // A window up on the stage glides there, itself (ui/stage_glide.h); `part` of the time that takes.
+    void MoveTo(HWND h, const RECT& to, const Own* own = nullptr, double part = 1);
+    void GlideDone();                    // WM_STAGE_GLIDED
+    LONG Gap() const;                    // between them, px
+    SIZE LeastOf(HWND h) const;
+    StageTile TileOf(HWND h) const;
+    bool TileUp(HWND h) const;
+    // stageAdjust: a window laid out is sized or moved by the user (MoveSize).
+    void BeginLink(HWND window);
+    void StepLink(POINT p);
+    void EndLink(bool keep);
     void TendTiles();                    // a set that lost a window closes up; what the windows made of their places
     bool TurnBack(HWND h, const std::wstring& key); // on its way onto the stage: back into the strip from where it is
     bool TilesOpen() const;              // some not looked at since they came up
@@ -345,7 +349,7 @@ private:
     Pose CarryPose(size_t j, const WindowPicture& p) const;
     Pose CardCarryPose(size_t j, const WindowPicture& p) const; // its picture as on the card, under the pointer
     static Pose Between(const Pose& a, const Pose& b, float e);
-    static Pose Flown(const Pose& a, const Pose& b, const StageStep& s, float dip);
+    static Pose Flown(const Pose& a, const Pose& b, const StageStep& s);
     bool Carried(HWND window) const { return carrying_ && std::ranges::find(carryWindows_, window) != carryWindows_.end(); }
     void PaintCarry(Canvas& c);
     // The cards' close buttons (stage_paint.cpp / stage_manager.cpp): painted at `corner` (the front picture's top right, the
@@ -473,7 +477,7 @@ private:
         return std::ranges::any_of(flights_, [window](const Flight& f) { return f.window == window && !f.toStrip; });
     }
     bool IsRestoring(HWND window, ULONGLONG now) const;
-    void PruneRestoring(ULONGLONG now);
+    void PruneRestoring(ULONGLONG now); // one still down after kSettleMs is told once more
     bool HasPicture(HWND window) const
     {
         auto it = pictures_.find(window);
@@ -523,7 +527,13 @@ private:
     std::unordered_map<HWND, Tile> tiles_;
     std::unordered_map<HWND, Own> own_;
     std::unordered_map<HWND, SIZE> least_; // the smallest a window took when it was given less, px
-    std::unordered_map<HWND, Move> moves_; // waiting for their pictures
+    bool adjust_ = true;
+    HWND linked_ = nullptr;                // the window laid out the user has hold of
+    RECT linkFrame_{};                     // where it was then
+    HWND linkOver_ = nullptr;              // whose place it is held over
+    ULONGLONG linkOverSince_ = 0;
+    HWND lastFront_ = nullptr;             // Watch: the window of the stage in front last
+    std::unordered_set<HWND> asked_;       // told twice to come up (PruneRestoring)
     std::vector<Set> asIs_;                // sorted: a window opened itself beside these; they lie as the user has them
     std::vector<HWND> dropped_;            // DropCarry: the windows let go, wanted at droppedAt_
     POINT droppedAt_{};
@@ -621,6 +631,7 @@ private:
     std::deque<Action> actions_;
     bool actionStop_ = false;
     std::thread actionWorker_;
+    StageGlide glide_; // last: its thread ends first
 };
 
 } // namespace wuyou

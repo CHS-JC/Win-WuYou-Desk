@@ -115,6 +115,7 @@ Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als k
 
 - **Wechseln:** Klick auf eine Karte.
 - **Gruppe bilden:** Ziehe eine Karte in die Mitte oder ein Fenster auf eine Karte. Umschalt+Klick auf eine Karte geht auch. Die Fenster ordnen sich nebeneinander an und liegen nie übereinander; beim Ziehen zeigt ein Umriss, wohin jedes kommt.
+- **Größe ändern:** Mach ein Fenster der Gruppe größer oder kleiner, die anderen passen sich sofort an. Schließt du eines, füllen die übrigen den Platz.
 - **Tempo einstellen:** Unter Einstellungen › Stage Manager gibt es je ein Tempo für Fenster, die kommen, und für Fenster, die an den Rand gehen.
 - **Gruppe kurz auflösen:** **Strg+Alt+G**. Noch einmal gedrückt, kommt sie zurück.
 - **Fenster einer Karte schließen:** Zeige auf die Karte und klicke auf das Kreuz.

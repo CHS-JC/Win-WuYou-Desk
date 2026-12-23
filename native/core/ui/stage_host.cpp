@@ -101,7 +101,7 @@ void StageHost::OnMoveSize(HWND window, bool start)
 void StageHost::SyncHooks()
 {
     const bool wantMin = Active() && minimizeToStrip_;
-    const bool wantMove = Active() && (dragMerge_ || stages_.size() > 1);
+    const bool wantMove = Active() && (dragMerge_ || (arrange_ && adjust_) || stages_.size() > 1);
     if (wantMin && !minimizeHook_) {
         g_stageHost = this;
         minimizeHook_ = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZESTART, nullptr, OnStageWinEvent, 0, 0,
@@ -163,6 +163,7 @@ void StageHost::ApplyParamsToStage(StageManager& stage, bool onRight) const
     stage.SetNotFullscreen(notFullscreen_);
     stage.SetAvoid(avoid_);
     stage.SetArrange(arrange_);
+    stage.SetAdjust(adjust_);
     stage.SetPace(inPace_, outPace_);
 }
 
@@ -226,6 +227,7 @@ void StageHost::ApplySettings(const Settings& s, const std::vector<DisplayInfo>&
     oneAtATime_ = s.stageOneAtATime;
     avoid_ = s.stageAvoid;
     arrange_ = s.stageArrange;
+    adjust_ = s.stageAdjust;
     inPace_ = motion::SpeedPace(s.stageInSpeed);
     outPace_ = motion::SpeedPace(s.stageOutSpeed);
     reserve_ = s.stageReserve;

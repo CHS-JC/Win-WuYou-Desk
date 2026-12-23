@@ -190,6 +190,7 @@ struct Settings {
     bool stageReserve = true;        // always shown, the strip keeps its edge of the screen: maximized windows end beside it
     bool stageShortcut = true;       // Ctrl+Alt+G: the window in front alone on the stage, or grouped again
     bool stageArrange = true;        // windows brought together on the stage are laid out beside each other
+    bool stageAdjust = true;         // laid out, they keep the borders between them: one sized, the others follow
     std::wstring stageInSpeed = L"normal";  // windows coming onto the stage: fastest | fast | normal | slow (motion::SpeedPace)
     std::wstring stageOutSpeed = L"normal"; // windows going into the strip: the same
     bool stageAvoid = true;          // always shown, a window taking the stage over the strip moves beside it

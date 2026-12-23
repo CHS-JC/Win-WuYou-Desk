@@ -1130,6 +1130,8 @@
   "The cards keep their edge of the screen, so they stay in view beside a maximized window. Off, a maximized window covers them.": "Kartlar ekranın kendi kenarını korur, böylece ekranı kaplayan bir pencerenin yanında görünür kalır. Kapalıyken ekranı kaplayan pencere onları örter.",
   "Arrange grouped windows": "Gruplanan pencereleri yerleştir",
   "Windows brought together stand beside each other instead of on top of each other. Alone again, a window goes back to the size it had. Off, every window stays where it is.": "Bir araya getirilen pencereler üst üste değil yan yana durur. Yeniden yalnız kalan pencere önceki boyutuna döner. Kapalıyken her pencere yerinde kalır.",
+  "Grouped windows share their borders": "Gruplanan pencereler sınırlarını paylaşır",
+  "Make one window larger or smaller and the others follow at once. Dragged over another, the two change places. Off, windows can be moved freely and overlap.": "Bir pencereyi büyütün ya da küçültün, diğerleri hemen uyum sağlar. Başka bir pencerenin üzerine sürüklenirse ikisi yer değiştirir. Kapalıyken pencereler serbestçe taşınabilir ve üst üste gelebilir.",
   "Speed of windows coming in": "Gelen pencerelerin hızı",
   "Speed of windows going to the side": "Kenara giden pencerelerin hızı",
   "Windows avoid the strip": "Pencereler şeritten kaçınır",

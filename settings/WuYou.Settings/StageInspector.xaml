@@ -44,6 +44,9 @@
             <local:ToggleTile x:Name="StageArrangeSwitch" Title="Arrange grouped windows" SwitchName="Arrange grouped windows"
                               Note="Windows brought together stand beside each other instead of on top of each other. Alone again, a window goes back to the size it had. Off, every window stays where it is."
                               Toggled="OnStageArrangeToggled" Flat="True" />
+            <local:ToggleTile x:Name="StageAdjustSwitch" Title="Grouped windows share their borders" SwitchName="Grouped windows share their borders"
+                              Note="Make one window larger or smaller and the others follow at once. Dragged over another, the two change places. Off, windows can be moved freely and overlap."
+                              Toggled="OnStageAdjustToggled" Flat="True" />
             <StackPanel Style="{StaticResource FlatRowStyle}">
                 <TextBlock Text="Speed of windows coming in" Style="{StaticResource RowTitleStyle}" />
                 <local:SegmentTrack>

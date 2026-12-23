@@ -115,6 +115,7 @@ The window you work with is in the middle. All others wait as small cards at the
 
 - **Switch:** click a card.
 - **Make a group:** drag a card to the middle, or a window onto a card. Shift-clicking a card works too. The windows line up side by side, never on top of each other; while you drag, an outline shows where each one goes.
+- **Resize:** make one window of the group larger or smaller and the others adapt at once. Close one and the rest fill the space.
 - **Set the pace:** Settings › Stage Manager has one speed for windows coming in and one for windows going to the side.
 - **Break the group up for a moment:** **Ctrl+Alt+G**. Pressed again, it comes back.
 - **Close a card's windows:** point at the card and click the cross.

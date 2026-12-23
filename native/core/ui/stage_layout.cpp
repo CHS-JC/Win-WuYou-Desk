@@ -534,7 +534,7 @@ bool StageManager::WatchActive(ULONGLONG now) const
         return true;
     if ((desktopStow_.desktopSince != 0 && !desktopStow_.onDesktop) || desktopStow_.buttonDown)
         return true;
-    if (!pending_.empty() || !restoring_.empty() || !moves_.empty() || TilesOpen() || NeedsAdopt(now))
+    if (!pending_.empty() || !restoring_.empty() || TilesOpen() || NeedsAdopt(now))
         return true;
     if (outCue_.moving || std::ranges::any_of(entries_, [](const Entry& e) { return e.hover.moving || e.drop.moving || e.press.moving; }))
         return true;
@@ -598,8 +598,7 @@ void StageManager::Watch()
     const ULONGLONG now = GetTickCount64();
     // A picture that never showed (the flight layer not painting): its window goes down all the same.
     for (Flight& f : flights_)
-        if (auto p = parked_.find(f.window);
-            f.down && (f.cover || f.move ? now - f.since > kDownLateMs : p == parked_.end() || now - p->second.since > kDownLateMs))
+        if (auto p = parked_.find(f.window); f.down && (f.cover ? now - f.since > kDownLateMs : p == parked_.end() || now - p->second.since > kDownLateMs))
             GoDown(f);
     // No one sees the screen: nothing to follow or picture until input comes (screen_state.h).
     if (ScreenAsleep()) {
@@ -616,6 +615,18 @@ void StageManager::Watch()
         HWND fg = GetForegroundWindow();
         wchar_t cls[16] = {};
         const bool rawDesktop = fg && GetClassNameW(fg, cls, 16) && (!wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW"));
+        // The window in front was closed or put away and Windows gave the desktop the front: the others stay, and the
+        // topmost of them is in front now. (A click on the desktop leaves the window it takes the front from up.)
+        if (!rawDesktop) {
+            if (HWND root = fg ? GetAncestor(fg, GA_ROOTOWNER) : nullptr)
+                lastFront_ = InStage(root) ? root : nullptr;
+        } else if (HWND was = std::exchange(lastFront_, nullptr); was && (!IsWindow(was) || !IsWindowVisible(was) || IsIconic(was))) {
+            HoldStageDesktopStow(desktopStow_);
+            if (HWND next = pending_.empty() ? FrontOf(stage_, was) : nullptr) {
+                Log(L"stage: %p in front, the one before it is gone", next);
+                EnqueueAction({Action::Kind::Activate, next});
+            }
+        }
         if (!rawDesktop)
             desktopFgMonitor_ = nullptr;
         else if (!desktopFgMonitor_ || (anyButtonDown && !desktopStow_.buttonDown))
@@ -643,6 +654,7 @@ void StageManager::Watch()
             }
         }
         KeepPicture();
+        StepLink(p);
         TendTiles();
     }
     if (!Active() || entries_.empty()) {

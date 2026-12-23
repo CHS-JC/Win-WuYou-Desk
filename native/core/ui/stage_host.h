@@ -86,7 +86,7 @@ private:
     bool dragMerge_ = true;
     bool oneAtATime_ = false;
     bool avoid_ = true;
-    bool arrange_ = true;
+    bool arrange_ = true, adjust_ = true;
     float inPace_ = 1, outPace_ = 1;
     bool reserve_ = true;
     bool closeButton_ = true;

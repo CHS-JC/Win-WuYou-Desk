@@ -20,7 +20,6 @@ constexpr float kShadowDrop = 6, kShadowAlpha = 0.5f;
 constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150, kFlightStepMs = 34;
 constexpr float kRestoreAt = 0.8f; // of its time: as good as there (StageEase)
 constexpr float kFanOut = 0.6f;     // the windows behind on a card step out by this under the pointer
-constexpr float kMoveDip = 0.03f;   // a window going from one place on the stage to another lifts off by this
 constexpr UINT kFlightIdleMs = 60000, kFlightOffMs = 500;
 // Into the strip: a window is minimized at the latest kDownWaitMs after its picture was first drawn,
 // and the picture waits for it at most kHoldMaxMs. Back: the picture fades kUpSettleMs after the
@@ -309,14 +308,6 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
     f.drawn = true;
     if (f.toStrip)
         return true;
-    if (f.move && !f.hold && !f.placed) { // down: its new place while no one sees it
-        f.placed = true;
-        if (const auto m = moves_.find(f.window); m != moves_.end()) {
-            const bool maximize = m->second.home && m->second.own.maximized;
-            EnqueueAction({Action::Kind::Place, f.window, maximize ? m->second.own.normal : RECT{}, {}, {}, false, m->second.to, maximize});
-            moves_.erase(m);
-        }
-    }
     if (f.elapsed >= kRestoreAt * inMs_ && !f.restored) {
         f.restored = true;
         restoring_[f.window] = GetTickCount64();
@@ -348,9 +339,9 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
     const double over = f.elapsed - fadeAt;
     if (!f.toStrip && over > 0 && !layered)
         opacity = 1 - float(std::clamp(over / kFlightFadeMs, 0.0, 1.0));
-    const Pose p = Flown(a, b, step, f.move ? kMoveDip : 0.f);
+    const Pose p = Flown(a, b, step);
     f.at = p;
-    const float toPlace = f.move ? 1.f : f.toStrip ? 1 - step.size : step.size;
+    const float toPlace = f.toStrip ? 1 - step.size : step.size;
     const float large = f.large ? SmoothStep(0.15f, 0.8f, toPlace) : 0.f;
     // Once the window is up under it (kRestoreAt), the picture's shadow fades as the window's own
     // takes over, gone by the landing: cut at once it was a shadow that vanished; kept while the
@@ -383,11 +374,10 @@ StageManager::Pose StageManager::Between(const Pose& a, const Pose& b, float e)
 }
 
 // On its way: across, up and down, size and turn each at their own pace (ui/stage_motion.h).
-StageManager::Pose StageManager::Flown(const Pose& a, const Pose& b, const StageStep& s, float dip)
+StageManager::Pose StageManager::Flown(const Pose& a, const Pose& b, const StageStep& s)
 {
-    const float k = 1 - dip * s.lean;
-    const float w = StageLength(a.rect.right - a.rect.left, b.rect.right - b.rect.left, s.size) * k;
-    const float h = StageLength(a.rect.bottom - a.rect.top, b.rect.bottom - b.rect.top, s.size) * k;
+    const float w = StageLength(a.rect.right - a.rect.left, b.rect.right - b.rect.left, s.size);
+    const float h = StageLength(a.rect.bottom - a.rect.top, b.rect.bottom - b.rect.top, s.size);
     const float x = Lerp((a.rect.left + a.rect.right) / 2, (b.rect.left + b.rect.right) / 2, s.x);
     const float y = Lerp((a.rect.top + a.rect.bottom) / 2, (b.rect.top + b.rect.bottom) / 2, s.y);
     Pose p;

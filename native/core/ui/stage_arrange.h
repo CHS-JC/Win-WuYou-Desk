@@ -142,8 +142,26 @@ inline Plan Lay(std::span<const StageTile> tiles, const RECT& area, double gap, 
 
 } // namespace stage_arrange
 
-// Places for `tiles` in `area`, `gap` px between them, in their order.
-inline std::vector<RECT> StageArrange(std::span<const StageTile> tiles, const RECT& area, LONG gap)
+// A tile in its slot: all of it, but one that cannot be sized, or is small against its slot (a calculator), is in
+// the middle of it, not blown up to fill it.
+inline RECT StageFit(const StageTile& tile, const RECT& slot, const RECT& area)
+{
+    const LONG w = slot.right - slot.left, h = slot.bottom - slot.top;
+    LONG tw = w, th = h;
+    if (tile.fixed)
+        tw = tile.own.cx, th = tile.own.cy;
+    else if (tile.own.cx > 0 && tile.own.cy > 0 && tile.own.cx * 2 < w && tile.own.cy * 2 < h)
+        tw = tile.own.cx * 3 / 2, th = tile.own.cy * 3 / 2;
+    else
+        return slot;
+    tw = std::clamp<LONG>(tw, 1, area.right - area.left), th = std::clamp<LONG>(th, 1, area.bottom - area.top);
+    const LONG x = std::clamp<LONG>(slot.left + (w - tw) / 2, area.left, area.right - tw);
+    const LONG y = std::clamp<LONG>(slot.top + (h - th) / 2, area.top, area.bottom - th);
+    return RECT{x, y, x + tw, y + th};
+}
+
+// `area` cut into slots for `tiles`, `gap` px between them, in their order.
+inline std::vector<RECT> StageSlots(std::span<const StageTile> tiles, const RECT& area, LONG gap)
 {
     const size_t n = tiles.size();
     if (n == 0 || area.right <= area.left || area.bottom <= area.top)
@@ -171,23 +189,78 @@ inline std::vector<RECT> StageArrange(std::span<const StageTile> tiles, const RE
             consider(groups);
         }
     }
-    for (size_t i = 0; i < n; ++i) {
-        // One that cannot be sized, or is small against its place (a calculator): in the middle of it, not
-        // blown up to fill it.
-        RECT& r = best.places[i];
-        const LONG w = r.right - r.left, h = r.bottom - r.top;
-        LONG tw = w, th = h;
-        const SIZE own = tiles[i].own;
-        if (tiles[i].fixed)
-            tw = own.cx, th = own.cy;
-        else if (own.cx > 0 && own.cy > 0 && own.cx * 2 < w && own.cy * 2 < h)
-            tw = own.cx * 3 / 2, th = own.cy * 3 / 2;
-        tw = std::clamp<LONG>(tw, 1, area.right - area.left), th = std::clamp<LONG>(th, 1, area.bottom - area.top);
-        const LONG x = std::clamp<LONG>(r.left + (w - tw) / 2, area.left, area.right - tw),
-                   y = std::clamp<LONG>(r.top + (h - th) / 2, area.top, area.bottom - th);
-        r = RECT{x, y, x + tw, y + th};
-    }
     return best.places;
+}
+
+inline std::vector<RECT> StageArrange(std::span<const StageTile> tiles, const RECT& area, LONG gap)
+{
+    std::vector<RECT> places = StageSlots(tiles, area, gap);
+    for (size_t i = 0; i < places.size(); ++i)
+        places[i] = StageFit(tiles[i], places[i], area);
+    return places;
+}
+
+// The user sizes window `k`, its frame going from `from` to `to`: the slots with each border it moves moved for all
+// that touch it, on both sides, as outer as each keeps its least size (`k` too: let go beyond that, it comes back).
+inline std::vector<RECT> StageResize(std::span<const RECT> slots, size_t k, const RECT& from, const RECT& to, std::span<const SIZE> least, LONG gap)
+{
+    constexpr LONG kNear = 3, kLeast = 120;
+    std::vector<RECT> out(slots.begin(), slots.end());
+    const size_t n = slots.size();
+    if (k >= n || least.size() != n)
+        return out;
+    struct Side {
+        LONG RECT::*lo, RECT::*hi, RECT::*crossLo, RECT::*crossHi;
+        bool wide;
+    };
+    constexpr Side kSides[] = {{&RECT::left, &RECT::right, &RECT::top, &RECT::bottom, true}, {&RECT::top, &RECT::bottom, &RECT::left, &RECT::right, false}};
+    for (const Side& s : kSides)
+        for (const bool outer : {true, false}) {
+            const LONG RECT::* edge = outer ? s.hi : s.lo;
+            const LONG was = slots[k].*edge;
+            LONG by = to.*edge - from.*edge;
+            if (std::abs(from.*edge - was) > kNear) // smaller than its slot: only once it is past the slot's border
+                by = outer ? std::max<LONG>(0, to.*edge - was) : std::min<LONG>(0, to.*edge - was);
+            if (by == 0)
+                continue;
+            // The border: `before` the windows that end at it, `after` those that start behind the gap. From one side
+            // to the other and back, whoever touches moves with it.
+            const LONG line = outer ? was : was - gap;
+            std::vector<char> before(n, 0), after(n, 0);
+            (outer ? before : after)[k] = 1;
+            const auto touch = [&](size_t i, const std::vector<char>& others) {
+                for (size_t j = 0; j < n; ++j)
+                    if (others[j] && std::min(slots[i].*s.crossHi, slots[j].*s.crossHi) - std::max(slots[i].*s.crossLo, slots[j].*s.crossLo) > kNear)
+                        return true;
+                return false;
+            };
+            for (bool more = true; more;) {
+                more = false;
+                for (size_t i = 0; i < n; ++i) {
+                    if (!before[i] && !after[i] && std::abs(slots[i].*s.hi - line) <= kNear && touch(i, after))
+                        before[i] = 1, more = true;
+                    if (!before[i] && !after[i] && std::abs(slots[i].*s.lo - line - gap) <= kNear && touch(i, before))
+                        after[i] = 1, more = true;
+                }
+            }
+            LONG down = -1000000, up = 1000000;
+            for (size_t i = 0; i < n; ++i) {
+                const LONG size = slots[i].*s.hi - slots[i].*s.lo;
+                const LONG spare = std::max<LONG>(0, size - std::max(kLeast, s.wide ? least[i].cx : least[i].cy));
+                if (before[i])
+                    down = std::max(down, -spare);
+                if (after[i])
+                    up = std::min(up, spare);
+            }
+            by = std::clamp(by, down, up);
+            for (size_t i = 0; i < n; ++i) {
+                if (before[i])
+                    out[i].*s.hi += by;
+                if (after[i])
+                    out[i].*s.lo += by;
+            }
+        }
+    return out;
 }
 
 // Windows lying over each other by more than a sliver: a set to lay out anew when it comes to the stage.

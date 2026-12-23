@@ -121,6 +121,7 @@
     "stageDragMerge": {"type": "bool", "default": true},
     "stageOneAtATime": {"type": "bool", "default": false},
     "stageArrange": {"type": "bool", "default": true},
+    "stageAdjust": {"type": "bool", "default": true},
     "stageInSpeed": {"type": "enum", "default": "normal", "values": ["fastest", "fast", "normal", "slow"], "fallback": "normal"},
     "stageOutSpeed": {"type": "enum", "default": "normal", "values": ["fastest", "fast", "normal", "slow"], "fallback": "normal"},
     "stageAvoid": {"type": "bool", "default": true},

@@ -262,7 +262,6 @@ void StageManager::ParkReplacedWindows(const Set& keys, Set& left, Set& others)
         bool any = false;
         for (HWND h : t.windows) {
             any |= !parked_.contains(h) && TurnBack(h, t.key);
-            moves_.erase(h);
         }
         // Least recent first: the most recent window gets the latest number and shows in front.
         // A window filling the screen (a game, a video) is left alone: minimized, a full-screen
@@ -325,9 +324,9 @@ void StageManager::Stage(const Set& keys, bool add, HWND front, bool activate, c
         const auto p = parked_.find(h);
         return p == parked_.end() || !p->second.down || std::ranges::any_of(flights_, [h](const Flight& f) { return f.window == h && f.down; });
     };
-    for (const auto& [h, to] : tiles)
+    for (const auto& [h, spot] : tiles)
         if (!waits(h))
-            PlaceParked(h, to, nullptr);
+            PlaceParked(h, spot.to, nullptr);
     const std::vector<HWND> all = tiles.empty() ? WindowsOf(whole) : std::vector<HWND>{};
     const HWND alone = all.size() == 1 ? all.front() : nullptr; // no set any more: at the size it had
     if (alone && parked_.contains(alone) && IsIconic(alone))
@@ -348,8 +347,8 @@ void StageManager::Stage(const Set& keys, bool add, HWND front, bool activate, c
                 stage_.push_back(k);
         RemoveKeysFromRecent(keys);
     }
-    for (const auto& [h, to] : tiles)
-        MoveTo(h, to, nullptr, activate && h == front);
+    for (const auto& [h, spot] : tiles)
+        MoveTo(h, spot.to);
     if (alone)
         GoHome(alone);
     NotifyStateChanged();
@@ -360,7 +359,8 @@ void StageManager::Stage(const Set& keys, bool add, HWND front, bool activate, c
 void StageManager::Park(HWND window, const std::wstring& key)
 {
     restoring_.erase(window);
-    moves_.erase(window);
+    glide_.Stop(window);
+    asked_.erase(window);
     Parked p;
     p.key = key;
     p.seq = ++seq_;
@@ -1074,7 +1074,8 @@ void StageManager::RestoreAll(bool fly)
     actions_.clear();
     lk.unlock();
     // Windows laid out beside each other go back to the places they had.
-    moves_.clear();
+    EndLink(false);
+    glide_.StopAll();
     std::unordered_map<HWND, Own> homes;
     for (const auto& [h, t] : tiles_)
         if (const auto own = own_.find(h); !t.free && own != own_.end() && IsWindow(h))
@@ -1182,6 +1183,15 @@ bool StageManager::IsRestoring(HWND window, ULONGLONG now) const
 
 void StageManager::PruneRestoring(ULONGLONG now)
 {
+    // Still down long after it was told to come up (a busy app): told once more, before it is taken for one the user
+    // put away and goes back into the strip.
+    for (auto& [h, since] : restoring_)
+        if (IsWindow(h) && IsIconic(h) && !FlyingFromStrip(h) && now - since > kSettleMs && asked_.insert(h).second) {
+            Log(L"stage: %p did not come up, told again", h);
+            since = now;
+            EnqueueAction({Action::Kind::ShowQuietly, h});
+        }
+    std::erase_if(asked_, [this](HWND h) { return !IsWindow(h) || !IsIconic(h) || !restoring_.contains(h); });
     std::erase_if(restoring_, [this, now](const auto& kv) {
         return !IsWindow(kv.first) || !IsWindowVisible(kv.first) || !IsIconic(kv.first) || (!FlyingFromStrip(kv.first) && now - kv.second > kSettleMs);
     });
@@ -1236,8 +1246,6 @@ void StageManager::PictureTaken()
         if (parked_.contains(r.window))
             Log(L"stage: picture of %p %s", r.window,
                 r.picture.ok ? (std::to_wstring(r.picture.width) + L"x" + std::to_wstring(r.picture.height)).c_str() : L"(none)");
-        if (!r.picture.ok && moves_.contains(r.window) && !Flying(r.window) && !FlyMove(r.window))
-            MoveNow(r.window);
         if (!r.picture.ok) {
             // None taken (or a blank one): an earlier picture flies, if there is one; otherwise back off retries.
             auto old = pictures_.find(r.window);
@@ -1263,8 +1271,6 @@ void StageManager::PictureTaken()
             SetTransitions(r.window, false);
         ScheduleOldLargeShrinks();
         PutDown(r.window, true);
-        if (moves_.contains(r.window) && !Flying(r.window) && !FlyMove(r.window))
-            MoveNow(r.window);
     }
     surface_.Invalidate();
 }

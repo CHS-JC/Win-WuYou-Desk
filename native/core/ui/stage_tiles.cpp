@@ -1,9 +1,9 @@
 // Stage Manager's sets laid out: windows brought together stand beside each other (ui/stage_arrange.h), glide to
-// their places under their pictures, close up as one leaves, and go back to the place they had once alone again.
+// their places (the windows themselves: ui/stage_glide.h), close up as one leaves, and go back to the place they
+// had once alone again.
 //
-// A window already on the stage moves as one picked in the strip comes: its picture over it, the window down, its
-// place changed while no one sees it draw itself, and up again as the picture lands. Moved by the user, it is left
-// alone from then on.
+// They know the borders between them (stageAdjust): one made larger or smaller, the others follow as it goes; one
+// dragged over another, the two change places. Off, a window the user moves or sizes is left alone from then on.
 #include "ui/stage_manager.h"
 
 #include "clock.h"
@@ -23,7 +23,9 @@ namespace {
 constexpr float kTileGap = 12;               // DIP between windows laid out, and to the screen's edges
 constexpr LONG kLaidPx = 6;                  // a window this near its place is where it was laid
 constexpr LONG kLeastPx = 8;                 // larger than its place by this: the least size it takes
-constexpr ULONGLONG kTileLookMs = 200;       // a window put right: looked at again after
+constexpr double kGlideMs = 340;             // to another place on the stage, at normal speed (stageInSpeed)
+constexpr double kSettleGlide = 0.6;         // of that: back into its place after the user let go of it
+constexpr ULONGLONG kSwapMs = 140;           // held over another window's place: the two change places
 constexpr float kCarriedPart = 0.5f;         // a card carried over the stage, against the place it would get
 constexpr motion::Spring kPreviewGlide{0.32f, 0.9f};
 
@@ -61,7 +63,7 @@ RECT StageManager::ArrangeArea() const
     RECT area = freeArea && monitor_ ? freeArea(monitor_) : WorkArea();
     if (IsRectEmpty(&area))
         area = WorkArea();
-    const LONG gap = LONG(std::lround(kTileGap * PopupScale(WorkArea())));
+    const LONG gap = Gap();
     InflateRect(&area, -gap, -gap);
     if (!autoHide_ && !IsRectEmpty(&rect_)) {
         const RECT band = Band(); // with room of its own to the cards
@@ -75,8 +77,8 @@ RECT StageManager::ArrangeArea() const
 
 RECT StageManager::PlaceOf(HWND h) const
 {
-    if (const auto m = moves_.find(h); m != moves_.end())
-        return m->second.to; // on its way there
+    if (RECT to{}; glide_.Target(h, to))
+        return to; // on its way there
     if (const auto home = home_.find(h); home != home_.end())
         return home->second;
     if (const auto p = parked_.find(h); p != parked_.end() && !IsRectEmpty(&p->second.frame))
@@ -131,18 +133,17 @@ std::vector<HWND> StageManager::WindowsOf(const Set& keys) const
 StageManager::Tiles StageManager::PlanTiles(const std::vector<HWND>& windows, const std::vector<HWND>& held, POINT at) const
 {
     const RECT area = ArrangeArea();
-    const float s = PopupScale(WorkArea());
     std::vector<StageTile> tiles;
     LONG step = 0;
     for (HWND h : windows) {
         const RECT place = PlaceOf(h);
         const auto tile = tiles_.find(h);
         const auto own = own_.find(h);
-        const RECT& size = tile != tiles_.end() && !tile->second.free && own != own_.end() ? own->second.frame : place;
+        const bool laid = tile != tiles_.end() && !tile->second.free && own != own_.end();
+        const RECT& size = laid ? (tile->second.sized ? tile->second.slot : own->second.frame) : place; // sized by the user: that counts
         StageTile t;
         t.own = SIZE{std::max<LONG>(1, size.right - size.left), std::max<LONG>(1, size.bottom - size.top)};
-        if (const auto least = least_.find(h); least != least_.end())
-            t.least = least->second;
+        t.least = LeastOf(h);
         t.fixed = !Sizable(h);
         if (std::ranges::find(held, h) != held.end()) {
             t.at = POINT{at.x + step, at.y + step};
@@ -154,11 +155,21 @@ StageManager::Tiles StageManager::PlanTiles(const std::vector<HWND>& windows, co
         }
         tiles.push_back(t);
     }
-    const std::vector<RECT> places = StageArrange(tiles, area, LONG(std::lround(kTileGap * s)));
+    const std::vector<RECT> slots = StageSlots(tiles, area, Gap());
     Tiles out;
-    for (size_t i = 0; i < places.size(); ++i)
-        out[windows[i]] = places[i];
+    for (size_t i = 0; i < slots.size(); ++i)
+        out[windows[i]] = Spot{StageFit(tiles[i], slots[i], area), slots[i]};
     return out;
+}
+
+LONG StageManager::Gap() const { return LONG(std::lround(kTileGap * PopupScale(WorkArea()))); }
+
+SIZE StageManager::LeastOf(HWND h) const
+{
+    SIZE least = glide_.Least(h);
+    if (const auto seen = least_.find(h); seen != least_.end())
+        least.cx = std::max(least.cx, seen->second.cx), least.cy = std::max(least.cy, seen->second.cy);
+    return least;
 }
 
 StageManager::Tiles StageManager::LayOut(const Set& whole, bool made)
@@ -198,10 +209,10 @@ StageManager::Tiles StageManager::LayOut(const Set& whole, bool made)
 void StageManager::KeepTiles(const Tiles& tiles)
 {
     Set group;
-    for (const auto& [h, rect] : tiles)
+    for (const auto& [h, spot] : tiles)
         group.push_back(KeyOf(h));
     group = Sorted(std::move(group));
-    for (const auto& [h, rect] : tiles) {
+    for (const auto& [h, spot] : tiles) {
         const RECT place = PlaceOf(h);
         const auto old = tiles_.find(h);
         const bool laid = old != tiles_.end() && !old->second.free && own_.contains(h) && StageNearRect(place, old->second.rect, kLaidPx);
@@ -212,7 +223,12 @@ void StageManager::KeepTiles(const Tiles& tiles)
                 own.maximized = true, own.normal = wp.rcNormalPosition;
             own_[h] = own;
         }
-        tiles_[h] = Tile{rect, group};
+        Tile tile;
+        tile.rect = spot.to;
+        tile.slot = spot.slot;
+        tile.group = group;
+        tile.sized = laid && old->second.sized;
+        tiles_[h] = tile;
     }
 }
 
@@ -244,73 +260,38 @@ bool StageManager::GoHome(HWND h)
     if (parked_.contains(h))
         PlaceParked(h, own.frame, &own);
     else
-        MoveTo(h, own.frame, &own, false);
+        MoveTo(h, own.frame, &own);
     return true;
 }
 
-void StageManager::MoveTo(HWND h, const RECT& to, const Own* own, bool activate)
+void StageManager::MoveTo(HWND h, const RECT& to, const Own* own, double part)
 {
-    if (!IsWindow(h) || IsIconic(h) || !IsWindowVisible(h) || !IsWindowEnabled(h) || Flying(h) || IsRectEmpty(&to))
+    if (!IsWindow(h) || IsIconic(h) || !IsWindowVisible(h) || Flying(h) || IsRectEmpty(&to))
         return;
     const bool maximize = own && own->maximized;
-    if (!maximize && !IsZoomed(h) && StageNearRect(PlaceOf(h), to, 2))
+    if (!maximize && !IsZoomed(h) && StageNearRect(PlaceOf(h), to, 1))
         return;
-    Move m;
-    m.to = to;
-    if (own)
-        m.own = *own, m.home = true;
-    m.activate = activate || ForegroundRoot() == h; // it goes down on its way: in front again after
-    m.since = GetTickCount64();
-    m.batch = batch_;
-    moves_[h] = m;
-    const auto p = pictures_.find(h);
-    if (p != pictures_.end() && p->second.picture && p->second.picture->ok && m.since - p->second.taken < kFreshMs && FlyMove(h))
-        return;
-    RequestPicture(h, true); // PictureTaken: off then; or at once, without one, after kDownMs
-    SetTimer(surface_.Hwnd(), kDownTimer, kDownMs, nullptr);
-    SyncWatchTimer(m.since);
+    if (IsZoomed(h))
+        SetTransitions(h, false); // an ordinary window at once: it glides from there (GlideDone gives them back)
+    StageGlide::End end;
+    end.maximize = maximize;
+    if (maximize)
+        end.normal = own->normal;
+    glide_.To(h, to, kGlideMs * (inMs_ / kStageInMs) * part, end);
+    SyncWatchTimer(GetTickCount64());
 }
 
-bool StageManager::FlyMove(HWND h)
+// All windows are where they go: what each made of its place is looked at.
+void StageManager::GlideDone()
 {
-    const auto m = moves_.find(h);
-    if (m == moves_.end() || Flying(h) || !IsWindow(h) || IsIconic(h))
-        return false;
-    RECT frame{};
-    std::wstring key;
-    auto picture = CoverPicture(h, frame, key);
-    if (!picture)
-        return false;
-    SetTransitions(h, false);
-    Flight f;
-    f.window = h;
-    f.picture = picture;
-    f.key = key;
-    f.toStrip = false;
-    f.move = f.hold = f.down = true;
-    f.from = f.at = PlacePose(frame);
-    f.place = PlacePose(m->second.to);
-    f.to = m->second.to;
-    f.activate = m->second.activate;
-    f.batch = m->second.batch;
-    f.since = GetTickCount64();
-    SetLarge(f);
-    flights_.insert(flights_.begin(), std::move(f)); // under those coming out of the strip
-    Launch();
-    return true;
-}
-
-void StageManager::MoveNow(HWND h)
-{
-    const auto it = moves_.find(h);
-    if (it == moves_.end())
-        return;
-    const Move m = it->second;
-    moves_.erase(it);
-    const bool maximize = m.home && m.own.maximized;
-    EnqueueAction({Action::Kind::Place, h, maximize ? m.own.normal : RECT{}, {}, {}, false, m.to, maximize});
-    if (m.activate)
-        EnqueueAction({Action::Kind::Activate, h});
+    for (const auto& [h, frame] : up_)
+        SetTransitions(h, !minimizeToStrip_ || !HasPicture(h));
+    if (!minimizeToStrip_)
+        for (const auto& [h, t] : tiles_)
+            if (IsWindow(h) && !parked_.contains(h) && !Flying(h))
+                SetTransitions(h, true);
+    TendTiles();
+    SyncWatchTimer(GetTickCount64());
 }
 
 // Its set is not wanted after all (another card picked, the desktop clicked) while it is still on its way: it
@@ -320,8 +301,6 @@ bool StageManager::TurnBack(HWND h, const std::wstring& key)
     const auto f = std::ranges::find_if(flights_, [h](const Flight& x) { return x.window == h && !x.toStrip; });
     if (f == flights_.end() || f->up >= 0 || (!f->restored && !IsIconic(h)))
         return false; // up, or not down yet
-    const auto moving = moves_.find(h);
-    const Own* own = moving != moves_.end() && moving->second.home ? &moving->second.own : nullptr;
     Parked p;
     p.key = key;
     p.seq = ++seq_;
@@ -331,11 +310,9 @@ bool StageManager::TurnBack(HWND h, const std::wstring& key)
     restoring_.erase(h);
     if (f->restored) // told to come up already: down again after that
         EnqueueAction({Action::Kind::Down, h});
-    if (f->move && !f->placed)
-        PlaceParked(h, f->to, own);
     f->place = f->at;
     f->toStrip = true;
-    f->move = f->hold = f->down = f->restored = f->activate = false;
+    f->hold = f->down = f->restored = f->activate = false;
     f->elapsed = 0;
     f->batch = 0;
     return true;
@@ -344,16 +321,15 @@ bool StageManager::TurnBack(HWND h, const std::wstring& key)
 bool StageManager::Settling() const
 {
     const ULONGLONG now = GetTickCount64();
-    return !moves_.empty() || (!pending_.empty() && now <= pendingUntil_) || std::ranges::any_of(flights_, [](const Flight& f) { return !f.toStrip; }) ||
+    return (!pending_.empty() && now <= pendingUntil_) || std::ranges::any_of(flights_, [](const Flight& f) { return !f.toStrip; }) ||
            std::ranges::any_of(restoring_, [now](const auto& r) { return IsWindow(r.first) && IsIconic(r.first) && now - r.second <= kSettleMs; });
 }
 
+bool StageManager::TileUp(HWND h) const { return !parked_.contains(h) && IsWindowVisible(h) && !IsIconic(h) && InStage(h) && OnMonitor(h, monitor_); }
+
 bool StageManager::TilesOpen() const
 {
-    return std::ranges::any_of(tiles_, [this](const auto& t) {
-        return !t.second.settled && !t.second.free && !parked_.contains(t.first) && IsWindowVisible(t.first) && !IsIconic(t.first) && InStage(t.first) &&
-               OnMonitor(t.first, monitor_);
-    });
+    return linked_ || std::ranges::any_of(tiles_, [this](const auto& t) { return !t.second.settled && !t.second.free && TileUp(t.first); });
 }
 
 void StageManager::TendTiles()
@@ -361,36 +337,41 @@ void StageManager::TendTiles()
     const auto dead = [](const auto& kv) { return !IsWindow(kv.first); };
     std::erase_if(own_, dead);
     std::erase_if(least_, dead);
-    std::erase_if(moves_, dead);
     if (!arrange_) {
         tiles_.clear();
         own_.clear();
     }
     std::erase_if(tiles_, dead);
-    if (tiles_.empty() || carrying_ || dragWindow_ || Settling() || ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000))
+    if (tiles_.empty() || carrying_ || dragWindow_ || linked_ || Settling() || ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000))
         return;
-    const ULONGLONG now = GetTickCount64();
     std::vector<HWND> live; // laid out and up on the stage
-    bool again = false;     // one takes more room than it was given
-    for (auto& [h, t] : tiles_) {
-        if (parked_.contains(h) || !IsWindowVisible(h) || IsIconic(h) || !InStage(h) || !OnMonitor(h, monitor_))
-            continue;
-        live.push_back(h);
-        if (t.free || now < t.look)
+    Set up;
+    for (const auto& [h, t] : tiles_)
+        if (TileUp(h))
+            live.push_back(h), up.push_back(KeyOf(h));
+    bool again = false; // one takes more room than it was given
+    // A window of the set has gone, or is back (minimized for a while, or slow to come up).
+    const bool lost = std::ranges::any_of(live, [&, all = Sorted(up)](HWND h) { return tiles_[h].group != all; });
+    for (HWND h : live) {
+        Tile& t = tiles_[h];
+        if (glide_.Moving(h))
             continue;
         const RECT is = PlaceOf(h);
+        if (t.free) { // maximized or full screen for a while, and back in its place
+            t.free = !adjust_ || IsZoomed(h) || !StageNearRect(is, t.rect, kLaidPx);
+            continue;
+        }
         if (IsZoomed(h)) {
             t.free = true;
         } else if (t.settled) {
             t.free = !StageNearRect(is, t.rect, kLaidPx);
         } else if (StageNearRect(is, t.rect, 2)) {
             t.settled = true;
-        } else if (t.tries++ == 0) { // its frame is other than most windows', or it only took part of it: put right once
-            EnqueueAction({Action::Kind::Place, h, {}, {}, {}, false, t.rect});
-            t.look = now + kTileLookMs;
+        } else if (t.tries++ == 0) { // it only took part of it: put right once
+            MoveTo(h, t.rect, nullptr, kSettleGlide);
         } else {
             const LONG w = is.right - is.left, tall = is.bottom - is.top;
-            SIZE least = least_.contains(h) ? least_[h] : SIZE{};
+            SIZE least = LeastOf(h);
             bool more = false;
             // Only ever more, by more than a line of text: an app that sizes itself in steps does not go round in circles.
             const LONG most = 4 * kLeastPx;
@@ -399,40 +380,157 @@ void StageManager::TendTiles()
             if (tall > t.rect.bottom - t.rect.top + kLeastPx && (least.cy == 0 || tall > least.cy + most))
                 least.cy = tall, more = true;
             if (more)
-                least_[h] = least, again = true;
+                least_[h] = least, again |= !t.sized;
             t.rect = is;
             t.settled = true;
         }
-        if (t.free)
+        if (t.free && !adjust_)
             own_.erase(h);
     }
-    if (std::ranges::any_of(live, [&](HWND h) { return now < tiles_[h].look; }))
+    if (!lost && !again)
         return;
-    Set up;
-    for (HWND h : live)
-        up.push_back(KeyOf(h));
+    // Who closes up: all but those the user has put elsewhere; with borders that hold (stageAdjust), those too.
     std::vector<HWND> mine;
-    bool lost = false;
-    for (HWND h : live) {
-        const Tile& t = tiles_[h];
-        if (t.free)
-            continue;
-        mine.push_back(h);
-        lost |= std::ranges::any_of(t.group, [&](const std::wstring& k) { return !HasKey(up, k); });
-    }
-    if (mine.empty() || (!lost && !again))
-        return;
-    ++batch_;
-    if (mine.size() == 1) {
+    for (HWND h : live)
+        if (!IsZoomed(h) && !Transient(h) && !FillsScreen(h) && (adjust_ || !tiles_[h].free))
+            mine.push_back(h);
+    if (live.size() == 1) {
         if (lost)
-            GoHome(mine.front());
+            GoHome(live.front());
+        return;
+    }
+    if (mine.size() < 2) { // the others lie where the user has them
+        for (HWND h : live)
+            tiles_[h].group = Sorted(up);
         return;
     }
     const Tiles tiles = PlanTiles(mine);
     KeepTiles(tiles);
+    for (HWND h : live)
+        tiles_[h].group = Sorted(up);
     Log(L"stage: %zu windows close up%s", mine.size(), again ? L" (one takes more room)" : L"");
-    for (const auto& [h, to] : tiles)
-        MoveTo(h, to, nullptr, false);
+    for (const auto& [h, spot] : tiles)
+        MoveTo(h, spot.to);
+}
+
+// ---- the borders between them (stageAdjust) ------------------------------------------------------
+
+// The user takes hold of a window laid out, to size it or to move it.
+void StageManager::BeginLink(HWND window)
+{
+    EndLink(false);
+    const auto held = tiles_.find(window);
+    if (!Active() || !arrange_ || !adjust_ || held == tiles_.end() || held->second.free || IsZoomed(window) || !TileUp(window) || Flying(window))
+        return;
+    glide_.Stop(window); // it is the user's now
+    linkFrame_ = PlaceOf(window);
+    if (!StageNearRect(linkFrame_, held->second.rect, 4 * kLaidPx))
+        return; // on its way there still
+    std::vector<StageGlide::Linked> links{{window, TileOf(window), held->second.slot}};
+    for (const auto& [h, t] : tiles_)
+        if (h != window && !t.free && TileUp(h) && !IsZoomed(h))
+            links.push_back({h, TileOf(h), t.slot});
+    if (links.size() < 2)
+        return;
+    linked_ = window;
+    linkOver_ = nullptr;
+    glide_.Link(std::move(links), 0, linkFrame_, ArrangeArea(), Gap());
+    SyncWatchTimer(GetTickCount64());
+}
+
+StageTile StageManager::TileOf(HWND h) const
+{
+    StageTile tile;
+    const auto t = tiles_.find(h);
+    const auto own = own_.find(h);
+    const RECT& size = t != tiles_.end() && t->second.sized ? t->second.slot : own != own_.end() ? own->second.frame : t->second.rect;
+    tile.own = SIZE{size.right - size.left, size.bottom - size.top};
+    tile.least = LeastOf(h);
+    tile.fixed = !Sizable(h);
+    if (tile.fixed)
+        tile.own = SIZE{t->second.rect.right - t->second.rect.left, t->second.rect.bottom - t->second.rect.top};
+    return tile;
+}
+
+// Moved over another's place and held there a moment: that one goes where this one was, at once.
+void StageManager::StepLink(POINT p)
+{
+    if (!linked_)
+        return;
+    if (!IsWindow(linked_) || IsIconic(linked_) || !tiles_.contains(linked_)) {
+        glide_.Unlink();
+        linked_ = nullptr;
+        return;
+    }
+    RECT is{};
+    if (FAILED(DwmGetWindowAttribute(linked_, DWMWA_EXTENDED_FRAME_BOUNDS, &is, sizeof(is))) || is.right - is.left != linkFrame_.right - linkFrame_.left ||
+        is.bottom - is.top != linkFrame_.bottom - linkFrame_.top || EqualRect(&is, &linkFrame_) || dragHover_ >= 0 || dragOut_)
+        return; // sized, or not moved yet, or on its way to the strip
+    HWND over = nullptr;
+    for (const auto& [h, t] : tiles_)
+        if (h != linked_ && !t.free && TileUp(h) && PtInRect(&t.slot, p))
+            over = h;
+    const ULONGLONG now = GetTickCount64();
+    if (over != linkOver_)
+        linkOver_ = over, linkOverSince_ = now;
+    if (!over || now - linkOverSince_ < kSwapMs)
+        return;
+    linkOver_ = nullptr;
+    Tile &mine = tiles_[linked_], &other = tiles_[over];
+    std::swap(mine.slot, other.slot);
+    mine.sized = other.sized = true; // as the user has them
+    mine.rect = StageFit(TileOf(linked_), mine.slot, ArrangeArea());
+    other.rect = StageFit(TileOf(over), other.slot, ArrangeArea());
+    other.settled = false;
+    other.tries = 0;
+    MoveTo(over, other.rect);
+}
+
+// Let go: the others are where they followed it to; it goes back into its place if it is out of it.
+void StageManager::EndLink(bool keep)
+{
+    const HWND window = std::exchange(linked_, nullptr);
+    if (!window)
+        return;
+    const bool sized = glide_.Unlink();
+    const auto held = tiles_.find(window);
+    if (!keep || held == tiles_.end() || !IsWindow(window) || IsIconic(window) || !TileUp(window) || !arrange_ || !adjust_)
+        return;
+    RECT is{};
+    if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &is, sizeof(is))))
+        return;
+    const bool same = is.right - is.left == linkFrame_.right - linkFrame_.left && is.bottom - is.top == linkFrame_.bottom - linkFrame_.top;
+    if (IsZoomed(window) || (!sized && !same)) { // let go at the screen's edge: Windows has placed it
+        held->second.free = true;
+        return;
+    }
+    const RECT area = ArrangeArea();
+    if (sized) {
+        std::vector<HWND> windows{window};
+        std::vector<RECT> slots{held->second.slot};
+        std::vector<SIZE> least{LeastOf(window)};
+        for (const auto& [h, t] : tiles_)
+            if (h != window && !t.free && TileUp(h) && !IsZoomed(h))
+                windows.push_back(h), slots.push_back(t.slot), least.push_back(LeastOf(h));
+        slots = StageResize(slots, 0, linkFrame_, is, least, Gap());
+        for (size_t i = 0; i < windows.size(); ++i) {
+            Tile& t = tiles_[windows[i]];
+            if (EqualRect(&t.slot, &slots[i]))
+                continue;
+            t.slot = slots[i];
+            t.sized = true;
+        }
+        held->second.sized = true;
+    }
+    for (auto& [h, t] : tiles_) {
+        if (t.free || !TileUp(h) || IsZoomed(h))
+            continue;
+        t.rect = StageFit(TileOf(h), t.slot, area);
+        t.settled = false;
+        t.tries = 0;
+        MoveTo(h, t.rect, nullptr, kSettleGlide);
+    }
+    SyncWatchTimer(GetTickCount64());
 }
 
 // ---- a card carried over the stage ---------------------------------------------------------------
@@ -456,7 +554,7 @@ SIZE StageManager::CarriedSize(HWND h, float aspect) const
     const auto to = carryPlan_.find(h);
     if (to == carryPlan_.end())
         return SIZE{};
-    float w = float(to->second.right - to->second.left) * kCarriedPart, tall = float(to->second.bottom - to->second.top) * kCarriedPart;
+    float w = float(to->second.to.right - to->second.to.left) * kCarriedPart, tall = float(to->second.to.bottom - to->second.to.top) * kCarriedPart;
     if (aspect > 0.1f)
         w / tall > aspect ? w = tall* aspect : tall = w / aspect;
     return SIZE{std::max<LONG>(1, LONG(std::lround(w))), std::max<LONG>(1, LONG(std::lround(tall)))};
@@ -475,8 +573,8 @@ void StageManager::PaintPreview(Canvas& c)
     }
     bool moving = previewShown_.moving;
     std::erase_if(preview_, [&](const auto& kv) { return on && !carryPlan_.contains(kv.first); });
-    for (const auto& [h, to] : carryPlan_) {
-        const D2D1_RECT_F goal = PlacePose(to).rect;
+    for (const auto& [h, spot] : carryPlan_) {
+        const D2D1_RECT_F goal = PlacePose(spot.to).rect;
         const float target[4] = {goal.left, goal.top, goal.right, goal.bottom};
         auto [it, fresh] = preview_.try_emplace(h);
         Preview& p = it->second;

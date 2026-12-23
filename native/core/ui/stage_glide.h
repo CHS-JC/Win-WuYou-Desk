@@ -1,0 +1,115 @@
+// Windows on the stage going to another place there, or following the one the user sizes: the windows themselves, a
+// step each frame, so that each app lays itself out as it grows or shrinks, as when it is sized by hand.
+//
+// On a thread of its own, in step with the screen. The steps are posted to the apps, never waited for; a window gets its
+// next one when it has taken the last (StagePace), straight to where it should be by then: a slow app takes fewer
+// steps, and none lags behind a queue of old ones.
+#pragma once
+
+#include "ui/stage_arrange.h"
+
+#include <windows.h>
+
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+
+namespace wuyou {
+
+// When a window may have its next step.
+struct StagePace {
+    static constexpr double kLeastMs = 7; // between two: an app draws only once nothing else waits for it
+    static constexpr double kWaitMs = 60, kMostMs = 500;
+
+    RECT before{}, sent{};
+    double at = 0, cost = 0, wait = kWaitMs;
+    bool waiting = false;
+
+    // `is`: where the window is (its window rectangle), as `sent`.
+    bool Ready(const RECT& is, double now)
+    {
+        if (waiting) {
+            const bool taken = EqualRect(&is, &sent) || !EqualRect(&is, &before); // all of it, or as much as it takes
+            if (!taken && now - at < wait)
+                return false;
+            waiting = false;
+            wait = taken ? kWaitMs : std::min(wait * 2, kMostMs); // not answering: asked less and less
+            cost = taken ? cost * 0.6 + (now - at) * 0.4 : cost;
+        }
+        return now - at >= std::max(kLeastMs, cost * 0.5);
+    }
+    void Sent(const RECT& is, const RECT& to, double now) { before = is, sent = to, at = now, waiting = true; }
+};
+
+class StageGlide {
+public:
+    struct Linked {
+        HWND window = nullptr;
+        StageTile tile;
+        RECT slot{};
+    };
+    // What comes after a glide, and before it: a maximized window is an ordinary one while it is laid out.
+    struct End {
+        bool maximize = false;
+        RECT normal{}; // WINDOWPLACEMENT's rcNormalPosition of the maximized one
+    };
+
+    StageGlide(HWND notify, UINT message); // posted when all is still
+    ~StageGlide();
+    StageGlide(const StageGlide&) = delete;
+    StageGlide& operator=(const StageGlide&) = delete;
+
+    void To(HWND window, const RECT& frame, double ms, const End& end);
+    void Stop(HWND window);
+    void StopAll();
+    bool Moving(HWND window) const;
+    bool Any() const;
+    bool Target(HWND window, RECT& frame) const;
+
+    // While the user sizes links[k]: the others follow each frame (StageResize).
+    void Link(std::vector<Linked> links, size_t k, const RECT& from, const RECT& area, LONG gap);
+    bool Unlink(); // true: it was sized (not only moved)
+
+    void Learn(HWND window); // asks for the least size it accepts, once
+    SIZE Least(HWND window) const;
+    void Forget(HWND window);
+
+private:
+    struct Job {
+        RECT from{}, to{};
+        double start = -1, ms = 0;
+        End end;
+        bool follow = false;  // no way of its own: there as soon as it can
+        bool opened = false;  // looked at (its borders), no longer maximized
+        double openAt = -1;
+        bool last = false;    // its last step is sent
+        double lastAt = 0;
+        RECT border{};        // its window rectangle against its frame
+        bool bordered = false;
+        StagePace pace;
+    };
+
+    void Run();
+    void Tick(double now);
+    bool Step(HWND window, Job& job, double now); // false: done
+    void StepLink();
+    void LearnNow(std::unique_lock<std::mutex>& lock);
+
+    HWND notify_;
+    UINT message_;
+    mutable std::mutex lock_;
+    std::condition_variable wake_;
+    std::unordered_map<HWND, Job> jobs_;
+    std::vector<Linked> links_;
+    size_t held_ = 0;
+    RECT heldFrom_{}, heldLast_{}, heldBorder_{}, area_{};
+    LONG gap_ = 0;
+    bool sized_ = false, stop_ = false;
+    std::vector<HWND> ask_;
+    std::unordered_map<HWND, SIZE> least_;
+    std::thread thread_;
+};
+
+} // namespace wuyou

@@ -18,6 +18,7 @@ namespace wuyou {
 namespace {
 
 constexpr UINT WM_STAGE_PICTURE = WM_APP + 0x5C; // a window's picture was taken
+constexpr UINT WM_STAGE_GLIDED = WM_APP + 0x5D;  // windows gliding on the stage (StageGlide) are there
 constexpr float kCloseHitR = 14;                 // DIP
 
 bool KeyMatchesWindow(const std::wstring& key, const std::wstring& suffix) { return key.size() > suffix.size() && key.ends_with(suffix); }
@@ -30,7 +31,8 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
       flight_(instance, L"WuYou Stage Flight", false, 0, false, true),
       snapshots_(surface_.Hwnd(), WM_STAGE_PICTURE),
       displayId_(std::move(displayId)),
-      actionWorker_([this] { ActionWorker(); })
+      actionWorker_([this] { ActionWorker(); }),
+      glide_(surface_.Hwnd(), WM_STAGE_GLIDED)
 {
     surface_.SetGlassless(true);
     flight_.SetGlassless(true);
@@ -307,7 +309,10 @@ void StageManager::ReleaseWindow(HWND window)
     restoring_.erase(window);
     tiles_.erase(window);
     own_.erase(window);
-    moves_.erase(window);
+    glide_.Forget(window);
+    asked_.erase(window);
+    if (linked_ == window)
+        EndLink(false);
     if (DropFlights([window](const Flight& f) { return f.window == window; }) > 0)
         changed = true;
     ForgetWindowPicture(window);
@@ -458,7 +463,7 @@ void StageManager::Update(const std::vector<TaskItem>& items)
                     asIs_.push_back(Sorted(std::move(beside)));
                 }
                 Stage(keys, join, root, false, &from);
-                if (!moves_.contains(root) && !Flying(root))
+                if (!glide_.Moving(root) && !Flying(root))
                     MoveBeside(root); // a window taking the stage over the strip moves beside it
             }
         }
@@ -466,6 +471,10 @@ void StageManager::Update(const std::vector<TaskItem>& items)
     if (!cameBack.empty() && std::ranges::none_of(parked_, [&](const auto& kv) { return kv.second.key == cameBack; }))
         RemoveKeysFromRecent(Set{cameBack}); // up on its own, not in front: no longer waiting
     AdoptMinimized(); // the stage's windows as they are now, ready to be minimized
+    if (arrange_)
+        for (const TaskItem& t : items_)
+            for (HWND h : t.windows)
+                glide_.Learn(h); // the least size each takes, known before it is laid out
     TendTiles();
     Rebuild();
 }
@@ -661,14 +670,7 @@ bool StageManager::OnTimerMessage(WPARAM w)
                 late.push_back(h);
         for (HWND h : late)
             PutDown(h, false); // no picture in time: it waits without one
-        std::vector<HWND> slow;
-        for (const auto& [h, m] : moves_)
-            if (!Flying(h) && GetTickCount64() - m.since >= kDownMs - 20)
-                slow.push_back(h);
-        for (HWND h : slow)
-            MoveNow(h);
-        if (std::ranges::any_of(parked_, [](const auto& kv) { return !kv.second.down; }) ||
-            std::ranges::any_of(moves_, [this](const auto& m) { return !Flying(m.first); }))
+        if (std::ranges::any_of(parked_, [](const auto& kv) { return !kv.second.down; }))
             SetTimer(surface_.Hwnd(), kDownTimer, kDownMs / 4, nullptr);
         SyncWatchTimer(GetTickCount64());
         return true;
@@ -717,6 +719,7 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
     POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
     switch (m) {
     case WM_STAGE_PICTURE: PictureTaken(); return true;
+    case WM_STAGE_GLIDED: GlideDone(); return true;
     case WM_TIMER: return OnTimerMessage(w);
     case WM_MOUSEWHEEL:
     case WM_MOUSEHWHEEL: {
@@ -821,6 +824,28 @@ int StageManager::EntryAt(POINT pt) const
         boxes.push_back(Box(e));
     const float s = surface_.Scale();
     return StageEntryAt(boxes, float(pt.x) / s, float(pt.y) / s);
+}
+
+bool StageManager::MoveSize(HWND window, bool start)
+{
+    if (start) {
+        BeginLink(window);
+        BeginDrag(window);
+        return false;
+    }
+    const bool joined = FinishDrag(window); // into the strip, or its set
+    if (window == linked_)
+        EndLink(!joined);
+    if (joined)
+        TendTiles();
+    return joined;
+}
+
+void StageManager::SetAdjust(bool on)
+{
+    adjust_ = on;
+    if (!on)
+        EndLink(false);
 }
 
 void StageManager::BeginDrag(HWND window)

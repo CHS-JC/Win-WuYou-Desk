@@ -115,6 +115,7 @@ internal sealed partial class BarSettings
             ["stageDragMerge"] = StageDragMerge,
             ["stageOneAtATime"] = StageOneAtATime,
             ["stageArrange"] = StageArrange,
+            ["stageAdjust"] = StageAdjust,
             ["stageInSpeed"] = StageInSpeed,
             ["stageOutSpeed"] = StageOutSpeed,
             ["stageAvoid"] = StageAvoid,
@@ -344,6 +345,7 @@ internal sealed partial class BarSettings
         s.StageDragMerge = Flag("stageDragMerge", f.StageDragMerge);
         s.StageOneAtATime = Flag("stageOneAtATime", f.StageOneAtATime);
         s.StageArrange = Flag("stageArrange", f.StageArrange);
+        s.StageAdjust = Flag("stageAdjust", f.StageAdjust);
         s.StageInSpeed = NormalizeGenieSpeed(Str("stageInSpeed", f.StageInSpeed));
         s.StageOutSpeed = NormalizeGenieSpeed(Str("stageOutSpeed", f.StageOutSpeed));
         s.StageAvoid = Flag("stageAvoid", f.StageAvoid);

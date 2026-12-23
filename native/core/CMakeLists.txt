@@ -173,6 +173,7 @@ add_library(wuyou_core_lib STATIC
     ui/stage_layout.cpp
     ui/stage_paint.cpp
     ui/stage_fade.cpp
+    ui/stage_glide.cpp
     ui/stage_tiles.cpp
     ui/stage_windows.cpp
     ui/window_snapshot.cpp

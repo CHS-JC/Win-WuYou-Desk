@@ -62,6 +62,7 @@ add_executable(wuyou_unit_tests
     shell_taskbar.cpp
     stage_arrange.cpp
     stage_displays.cpp
+    stage_glide.cpp
     stage_excluded.cpp
     stage_scroll.cpp
     stage_sets.cpp
