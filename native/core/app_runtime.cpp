@@ -37,12 +37,14 @@
 #include "shell/file_search.h"
 #include "shell/explorer_rest.h"
 #include "shell/file_dialogs.h"
+#include "shell/folder_takeover.h"
 #include "shell/files_program.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
 #include "ui/control_center.h"
 #include "ui/desktop_gestures.h"
 #include "ui/desktop_widgets.h"
+#include "ui/edge_dock.h"
 #include "ui/genie_minimize.h"
 #include "ui/glass_menu.h"
 #include "ui/ime_bubble.h"
@@ -210,6 +212,8 @@ void OnTasksChanged()
     WithdrawForegroundMessenger(g_app.alerts, g_app.notes.get(), &g_app.messengerBadges, g_app.wechat.get(), g_app.tray.get(), g_app.tasks.get());
     WithdrawForegroundBadgeApp();
     const std::vector<TaskItem> all = g_app.tasks->Snapshot(true);
+    if (g_app.edgeDock)
+        g_app.edgeDock->Update(all); // before the stage: it leaves these out
     RecordGames(all);
     SyncGamePause(false, false, &all);
     if (g_app.gamePause.paused)
@@ -565,6 +569,16 @@ void SetStageManager(bool on)
     g_app.server->Modify([on](Settings& s) { s.stageManager = on; });
 }
 
+// An app's window docked at the screen's edge, or an ordinary one again.
+void DockAtEdge(const std::wstring& key, bool on)
+{
+    g_app.server->Modify([&](Settings& s) {
+        std::erase_if(s.edgeDockApps, [&](const std::wstring& entry) { return StageAppExcluded({entry}, key); });
+        if (on)
+            s.edgeDockApps.push_back(EdgeDockEntry(key));
+    });
+}
+
 AppMenuEnv MenuEnv()
 {
     return {
@@ -587,6 +601,8 @@ AppMenuEnv MenuEnv()
         SetStageManager,
         [] { return g_app.gamePause.paused; },
         ResumeFromGamePause,
+        [](const std::wstring& key) { return StageAppExcluded(g_app.userSettings.edgeDockApps, key); },
+        DockAtEdge,
     };
 }
 
@@ -689,7 +705,14 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     };
     g_app.stage->underBars = UnderBars;
     g_app.stage->freeArea = OverviewArea;
-    g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget, [](HWND window) { return g_app.stage && g_app.stage->OwnsMinimize(window); });
+    g_app.edgeDock = std::make_unique<EdgeDock>(instance);
+    g_app.edgeDock->freeArea = OverviewArea;
+    g_app.edgeDock->onRight = [](HMONITOR monitor) { return !g_app.stage->StripOnRight(monitor); };
+    g_app.edgeDock->taken = [](HWND window) { g_app.stage->Release(window); };
+    g_app.edgeDock->staged = [] { return g_app.stage->Enabled(); };
+    g_app.edgeDock->undocked = [](const std::wstring& key) { DockAtEdge(key, false); };
+    g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget,
+                                                  [](HWND window) { return EdgeDocked(window) || (g_app.stage && g_app.stage->OwnsMinimize(window)); });
     g_app.genie->SetHandOff([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverMinimize(window, std::move(release)); },
                             [](HWND window) {
                                 if (g_app.stage)
@@ -726,6 +749,8 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     // before it goes, the bar's click on one waiting brings its set back.
     TaskModel::SetWindowSteps(
         [](HWND w, std::function<void()> step) {
+            if (g_app.edgeDock && g_app.edgeDock->Minimize(w, step))
+                return true;
             if (g_app.stage && g_app.stage->CoverMinimize(w, step))
                 return true;
             return g_app.genie && g_app.genie->Minimize(w, std::move(step));
@@ -887,6 +912,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     ClearAgentPid();
     if (g_app.chrome)
         g_app.chrome->RestoreForExit();
+    g_app.edgeDock.reset(); // its windows on the screen again
     g_app.stage->RestoreAll();
     g_app.stage->SignalSnapshotStop();
     if (g_app.genie) {
@@ -895,6 +921,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     }
     g_app.winKey.reset(), g_app.switchKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
     g_app.touchpad.reset(); // Windows' own swipes as they were
+    SetFolderTakeover(false);
     SetFolderVerb(false);
     SetFileDialogs(false);
     g_app.taskKey.reset();

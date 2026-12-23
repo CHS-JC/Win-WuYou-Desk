@@ -116,9 +116,8 @@ struct Settings {
     int folderStackMax = 8;          // 4..24
     std::vector<std::wstring> folderStacks;    // folder paths (max 32)
     std::vector<std::wstring> folderStackFiles; // file paths (max 32)
-    // The interface language of the bar, its popups, the widgets and the settings app.
-    // auto follows Windows' UI language (Chinese -> zh, anything else -> en).
-    std::wstring language = L"auto"; // auto | zh | en
+    // The language of the settings window alone: the bar, its popups and the tools speak Windows' display language.
+    std::wstring language = L"auto"; // auto | a locale file's tag
     std::wstring textColor = L"auto"; // auto | light | dark
     // When the bar steps out of the way: never | fullscreen (a maximized or full-screen app is in front) | always (waits at the screen edge).
     // The pointer at the edge brings it up. With barDodge (not in always), any overlapping non-transient window also hides it.
@@ -200,6 +199,7 @@ struct Settings {
     // Apps Stage Manager leaves alone: their windows are never put away. Defaults cover the
     // screenshot tools whose own overlay/control bar must stay on screen while recording.
     std::vector<std::wstring> stageExcluded = DefaultStageExcluded();
+    std::vector<std::wstring> edgeDockApps; // docked at the screen's edge (ui/edge_dock.h); entries as in stageExcluded
     // The widgets' material: glass (the bar's, its ink adapting) | dusk (the glass dimmed, white ink;
     // macOS's dimmed desktop widgets) | color (their own opaque faces, as macOS's full-colour widgets).
     std::wstring widgetMaterial = L"glass";

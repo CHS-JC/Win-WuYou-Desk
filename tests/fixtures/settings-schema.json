@@ -131,6 +131,7 @@
     "stageScrollWrap": {"type": "bool", "default": true},
     "stageNotFullscreen": {"type": "bool", "default": true},
     "stageExcluded": {"type": "stringArray", "default": ["snippingtool.exe", "screenclippinghost.exe", "microsoft.screensketch_"]},
+    "edgeDockApps": {"type": "stringArray", "default": []},
     "imeStatus": {"type": "bool", "default": true},
     "imeBubble": {"type": "bool", "default": true},
     "hideTaskbar": {"type": "bool", "default": true},

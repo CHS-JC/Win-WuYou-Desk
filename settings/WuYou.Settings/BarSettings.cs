@@ -178,6 +178,7 @@ internal sealed partial class BarSettings
     // Keep in step with DefaultStageExcluded() in native/core/stage_excluded.h.
     public static readonly string[] StageExcludedDefaults = ["snippingtool.exe", "screenclippinghost.exe", "microsoft.screensketch_"];
     public List<string> StageExcluded { get; set; } = [.. StageExcludedDefaults];
+    public List<string> EdgeDockApps { get; set; } = []; // docked at the screen's edge; entries as in StageExcluded
     public string WidgetMaterial { get; set; } = "glass"; // glass (the bar's) | dusk (dimmed glass, white ink) | color (their own faces)
     public string WidgetLocationMode { get; set; } = "auto"; // auto (Windows location) | manual (selected city)
     public string WidgetLocationCountry { get; set; } = "";
@@ -274,6 +275,7 @@ internal sealed partial class BarSettings
         copy.Materials = [.. Materials];
         copy.Pins = Pins == null ? null : [.. Pins];
         copy.StageExcluded = [.. StageExcluded];
+        copy.EdgeDockApps = [.. EdgeDockApps];
         copy.NowPlayingApps = [.. NowPlayingApps];
         copy.FolderStacks = [.. FolderStacks];
         copy.FolderStackFiles = [.. FolderStackFiles];
@@ -342,7 +344,8 @@ internal sealed partial class BarSettings
         StageAvoid == o.StageAvoid && StageArrange == o.StageArrange && StageAdjust == o.StageAdjust &&
         StageInSpeed == o.StageInSpeed && StageOutSpeed == o.StageOutSpeed &&
         StageReserve == o.StageReserve && StageShortcut == o.StageShortcut &&
-        StageExcluded.SequenceEqual(o.StageExcluded, StringComparer.OrdinalIgnoreCase) && WidgetMaterial == o.WidgetMaterial &&
+        StageExcluded.SequenceEqual(o.StageExcluded, StringComparer.OrdinalIgnoreCase) &&
+        EdgeDockApps.SequenceEqual(o.EdgeDockApps, StringComparer.OrdinalIgnoreCase) && WidgetMaterial == o.WidgetMaterial &&
         WidgetLocationMode == o.WidgetLocationMode && WidgetLocationCountry == o.WidgetLocationCountry &&
         WidgetLocationRegion == o.WidgetLocationRegion && WidgetLocationCity == o.WidgetLocationCity &&
         WidgetLocationCoords == o.WidgetLocationCoords && WidgetLocationTimezone == o.WidgetLocationTimezone &&

@@ -1,5 +1,5 @@
 // Windows on the stage going to another size there: their pictures slide, drawn by the graphics card, while the windows
-// themselves are unseen (ui/stage_veil.h), take their new size once and have the way's time to draw themselves in it.
+// themselves are unseen (shell/stage_veil.h), take their new size once and have the way's time to draw themselves in it.
 // The picture is not stretched: it keeps its size, cut where its place is smaller, its edges drawn out where it is
 // larger, and fades into the window as it lands.
 //

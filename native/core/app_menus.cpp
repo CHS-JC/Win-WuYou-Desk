@@ -68,6 +68,7 @@ enum MenuCmd : UINT {
     CmdStage,
     CmdWidgetsModule,
     CmdStageAdd,
+    CmdEdgeDock,
     CmdRunAs,
     CmdProperties,
     CmdResumeGamePause,
@@ -197,6 +198,7 @@ void ExecuteAppMenuCommand(const AppCommandContext& ctx, int cmd)
         else
             ctx.target.launch();
         break;
+    case CmdEdgeDock: ctx.env.edgeDock(ctx.target.key, !ctx.env.edgeDocked(ctx.target.key)); break;
     case CmdPin: ModifyPins(ctx.env.server, [&pin = ctx.target.pin](std::vector<PinnedApp>& pins) { return AddUniquePin(pins, pin); }); break;
     case CmdUnpin:
         ModifyPins(ctx.env.server,
@@ -392,6 +394,9 @@ std::vector<MenuEntry> BuildAppMenuEntries(const AppMenuEnv& env, const AppMenuT
     entries.push_back({target.windows.empty() || !target.multipleWindows ? Tr(L"Open") : Tr(L"Open New Window"), CmdNewWindow});
     if (env.stage && !env.stage->Excluded(target.key))
         entries.push_back({Tr(L"Open / Add to Current Group"), CmdStageAdd});
+    if (env.edgeDock && env.edgeDocked && !target.key.empty())
+        if (const bool docked = env.edgeDocked(target.key); docked || !target.windows.empty())
+            entries.push_back({Tr(L"Dock at the Screen's Edge"), CmdEdgeDock, docked});
     AppendJumpEntries(sections, entries, outListed);
     if (windowsEntries && !appPath.empty() && FoldCase(appPath).find(L"\\windowsapps\\") == std::wstring::npos)
         entries.push_back({Tr(L"Run as administrator"), CmdRunAs});

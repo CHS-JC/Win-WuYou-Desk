@@ -1265,6 +1265,12 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
         return true;
     case WM_TOUCHPAD: HandleTouchpadMessage(); return true;
     case WM_TASK_KEY: OpenTaskManager(); return true;
+    case WM_FOLDER_TAKEN:
+        if (w && g_app.explorer)
+            g_app.explorer->FolderTaken();
+        if (!w && g_app.tasks)
+            g_app.tasks->LookAgain(); // a window of Explorer's after all
+        return true;
     case WM_EXPLORER_NEWS:
         if (g_app.explorer && g_app.explorer->OnNews(ExplorerNews(w), l)) {
             ApplyShellSettings(g_app.displaySettings);

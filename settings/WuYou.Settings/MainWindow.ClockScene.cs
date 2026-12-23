@@ -129,7 +129,7 @@ public sealed partial class MainWindow
             Box(_time, edge, top, tw + 4, bh);
             int todayWd = ((int)now.DayOfWeek + 6) % 7;
             _date.Text = Loc.English
-                ? $"{Loc.T(WeekShort[todayWd])}, {Loc.T(Months[now.Month - 1])} {now.Day}"
+                ? $"{Loc.T(WeekShort[todayWd])}, {Loc.MonthDay(now)}"
                 : $"{now.Month}月{now.Day}日 星期{WeekNames[todayWd]}";
             _lunar.Text = WidgetFaces.LunarLine(now);
             double tl = edge + tw + 16, mid = top + bh / 2;

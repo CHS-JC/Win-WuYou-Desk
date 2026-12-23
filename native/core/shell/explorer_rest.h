@@ -107,6 +107,9 @@ public:
     // The message has come. True: who keeps the strips of the screen has changed, the shell's settings apply anew.
     bool OnNews(ExplorerNews news, LPARAM l = 0);
     void OnTaskbarCreated(); // perhaps Explorer's
+    // Another program had Windows open a folder, and the file manager shows it now (shell/folder_takeover.h). Explorer
+    // was started for no more than that: it goes again, as after Windows' Settings.
+    void FolderTaken();
     // Ended by WuYou or about to be: nothing of Windows' taskbar is to be hidden meanwhile.
     bool Out() const { return state_ != ExplorerState::In && state_ != ExplorerState::Preparing; }
     // It is on its way: our taskbar stand-in has to be out of its way, too.
@@ -139,7 +142,7 @@ private:
     ExplorerWait waiting_ = ExplorerWait::Nothing;
     unsigned told_ = 0; // a bit for each ExplorerWait
     DWORD lowered_ = 0; // the process whose memory priority was lowered
-    ULONGLONG preparedAt_ = 0, steadySince_ = 0, lookedAt_ = 0, returnedAt_ = 0;
+    ULONGLONG preparedAt_ = 0, steadySince_ = 0, lookedAt_ = 0, returnedAt_ = 0, startedAt_ = 0, folderAt_ = 0; // startedAt_: by somebody else
     HANDLE stop_ = nullptr; // WuYou quits
     std::thread worker_;
     std::thread settingsWorker_;

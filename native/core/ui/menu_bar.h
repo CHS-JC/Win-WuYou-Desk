@@ -112,7 +112,6 @@ public:
     // Now playing (ExtrasHost): whether a player's session shows the entry, its level, and the track.
     void SetMusic(std::shared_ptr<MusicFeed> feed, bool shown, std::wstring tip);
     void WakeMusic(); // the music started again: its bars move
-    void ReloadLanguage();
     // The bar's glass on screen (popups open below it), and an entry's ("#control", "#clock").
     RECT BarRect() const { return rect_; }
     RECT EntryRect(const std::wstring& key) const;

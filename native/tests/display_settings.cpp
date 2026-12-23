@@ -157,6 +157,9 @@ TEST(DisplaySettingsTest, SettingsRoundTripAndDefaults)
     settings.stageExcluded = {L"wechat.exe", L"tencent.qq_"};
     EXPECT_TRUE(Settings::FromJson(settings.ToJson(), Settings{}, parsed)) << "the Stage Manager blacklist survives saving";
     EXPECT_EQ(parsed.stageExcluded, (std::vector<std::wstring>{L"wechat.exe", L"tencent.qq_"})) << "the Stage Manager blacklist survives saving";
+    EXPECT_TRUE(Settings{}.edgeDockApps.empty()) << "no app is docked at the edge unless chosen";
+    settings.edgeDockApps = {L"wechat.exe"};
+    EXPECT_TRUE(Settings::FromJson(settings.ToJson(), Settings{}, parsed) && parsed.edgeDockApps == settings.edgeDockApps) << "docked apps survive saving";
     EXPECT_TRUE(Settings::FromJson(LR"({"stageExcluded":[]})", Settings{}, parsed) && parsed.stageExcluded.empty())
         << "an empty blacklist stays empty instead of falling back to the defaults";
     EXPECT_TRUE(Settings::FromJson(LR"({"stageExcluded":"wechat.exe"})", Settings{}, parsed) && parsed.stageExcluded == DefaultStageExcluded())

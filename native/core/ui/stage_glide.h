@@ -70,8 +70,9 @@ public:
     bool Any() const;
     bool Target(HWND window, RECT& frame) const;
 
-    // Its picture is over it: unseen (ui/stage_veil.h), at its new place at once, until Reveal().
+    // Its picture is over it: unseen (shell/stage_veil.h), at its new place at once, until Reveal().
     void Under(HWND window, const RECT& frame, const End& end);
+    void Unfold(HWND window, const RECT& frame); // minimized: up again there, unseen, without the keys; as Under() from then on
     void WasVeiled(HWND window);      // unseen already, by another thread: looked after from here
     bool Veiled(HWND window) const;
     double SizedFor(HWND window) const; // ms it has had its new place; -1: not yet
@@ -113,8 +114,10 @@ private:
         bool under = false; // else: given back
         RECT to{};
         End end;
+        bool unfold = false;
     };
-    static bool Place(HWND window, const RECT& to, const End& end);
+    static bool Place(HWND window, const RECT& to, const End& end, bool unfold);
+    void Cover(HWND window, const RECT& frame, const End& end, bool unfold);
     void ObeyNow(std::unique_lock<std::mutex>& lock);
     void StepVeils(double now);
 

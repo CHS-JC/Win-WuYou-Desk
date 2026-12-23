@@ -109,6 +109,14 @@ std::wstring LunarDay(int d)
     return std::wstring(tens) + kDigits[(d - 1) % 10];
 }
 
+std::wstring NumericLunar(int month, int day)
+{
+    std::wstring text = Tr(L"Lunar {0}");
+    if (const size_t at = text.find(L"{0}"); at != std::wstring::npos)
+        text.replace(at, 3, std::to_wstring(month) + L"/" + std::to_wstring(day));
+    return text;
+}
+
 std::wstring LunarMonth(int m, bool leap) { return std::wstring(leap ? L"闰" : L"") + kLunarMonths[std::clamp(m, 1, 12) - 1] + L"月"; }
 
 } // namespace
@@ -181,7 +189,7 @@ std::wstring ChineseCalendar::Line(int y, int m, int d) const
     if (!Lunar(y, m, d, lm, ld, leap, cy))
         return {};
     if (LanguageIsEnglish())
-        return L"Lunar " + std::to_wstring(lm) + L"/" + std::to_wstring(ld);
+        return NumericLunar(lm, ld);
     static constexpr wchar_t kStems[] = L"甲乙丙丁戊己庚辛壬癸";
     static constexpr wchar_t kBranches[] = L"子丑寅卯辰巳午未申酉戌亥";
     std::wstring year;
@@ -196,7 +204,7 @@ std::wstring ChineseCalendar::MonthDay(int y, int m, int d) const
     bool leap = false;
     if (!Lunar(y, m, d, lm, ld, leap, cy))
         return {};
-    return LanguageIsEnglish() ? L"Lunar " + std::to_wstring(lm) + L"/" + std::to_wstring(ld) : LunarMonth(lm, leap) + LunarDay(ld);
+    return LanguageIsEnglish() ? NumericLunar(lm, ld) : LunarMonth(lm, leap) + LunarDay(ld);
 }
 
 std::wstring ChineseCalendar::DayLabel(int y, int m, int d, bool* festival) const

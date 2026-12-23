@@ -60,6 +60,7 @@ add_executable(wuyou_unit_tests
     shell_launch.cpp
     shell_stand_in.cpp
     shell_taskbar.cpp
+    edge_dock.cpp
     stage_arrange.cpp
     stage_displays.cpp
     stage_glide.cpp

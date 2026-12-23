@@ -36,11 +36,13 @@
 #include "shell/file_search.h"
 #include "shell/explorer_rest.h"
 #include "shell/file_dialogs.h"
+#include "shell/folder_takeover.h"
 #include "shell/files_program.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
 #include "ui/control_center.h"
 #include "ui/desktop_widgets.h"
+#include "ui/edge_dock.h"
 #include "ui/genie_minimize.h"
 #include "ui/glass_menu.h"
 #include "ui/menu_bar.h"
@@ -186,6 +188,11 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     Settings stageSettings = s;
     stageSettings.stageManager = g_app.userSettings.stageManager;
     g_app.stage->ApplySettings(stageSettings, displays, g_app.gamePause.paused);
+    if (g_app.edgeDock->SetApps(s.edgeDockApps)) {
+        const std::vector<TaskItem> all = g_app.tasks->Snapshot(true);
+        g_app.edgeDock->Update(all);
+        g_app.stage->Update(all);
+    }
     if (const bool shortcut = s.stageShortcut && g_app.stage->Enabled(); shortcut != g_app.stageHotKey) {
         if (!shortcut)
             UnregisterHotKey(g_app.host, kStageHotKey);
@@ -223,6 +230,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
 
     UseFilesProgram(s.filesExplorer);
     SetFolderVerb(s.filesDefault);
+    SetFolderTakeover(s.filesDefault && !LowIntegrity(), g_app.host, WM_FOLDER_TAKEN);
     SetFileDialogs(s.filesDialogs);
     UseTasksProgram(s.taskManager);
     if (const bool key = !TasksProgram().empty() && !LowIntegrity(); key != bool(g_app.taskKey))
@@ -409,11 +417,6 @@ void FinishGamePauseResume()
 
 void ApplyEffectiveSettings(const Settings& s, bool refreshDisplays)
 {
-    if (SetLanguage(s.language)) {
-        if (g_app.widgets)
-            g_app.widgets->ReloadLanguage();
-        ForMenuBars([](MenuBar& bar) { bar.ReloadLanguage(); });
-    }
     ApplyImeSettings(s);
     const bool badgesChanged = g_app.displaySettings.barBadges != s.barBadges;
     g_app.desktopDisplay = s.desktopDisplay;
@@ -938,6 +941,8 @@ void UpdateDesktopMonitor(bool notify)
 {
     const auto& displays = CachedDisplays();
     g_app.stage->SyncDisplays(displays, true);
+    if (g_app.edgeDock)
+        g_app.edgeDock->SyncDisplays();
     g_app.widgets->SetDisplays(BuildWidgetDisplays(g_app.displaySettings, displays), ResolveDisplayId(displays, g_app.desktopDisplay),
                                g_app.displaySettings.widgetDisplayMode == L"all", true);
     if (notify)

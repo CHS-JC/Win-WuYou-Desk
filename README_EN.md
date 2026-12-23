@@ -98,10 +98,13 @@ Open the settings with a **double-click on WuYou's icon** in the notification ar
 | **File search** in the Start menu and Spotlight | Settings › Rust tools › Find files at once | on |
 | **WuYou's file manager** on Win+E | Settings › Rust tools › Open folders in WuYou's file manager | on |
 | **WuYou's task manager** on Ctrl+Shift+Esc | Settings › Rust tools › Use WuYou's task manager | on |
+| **“Show in folder”** and folders from other programs in WuYou's file manager | Settings › Rust tools › Folders from other programs too | off |
+
+Not sure where something is? Type it into **Search settings** (**Ctrl+F**), such as “startup” or “design style”.
 
 The page **Rust tools** says what each of these tools does and how much memory it takes right now. It is also where you choose what becomes of Windows Explorer, see [Less memory for Explorer](#less-memory-for-explorer).
 
-The interface comes in English, Chinese, Russian and Turkish (Settings › System › Language).
+WuYou speaks English, German, Chinese, Russian and Turkish. The taskbar, the menus, the file manager and the task manager follow the language of Windows. The settings window may have another one: Settings › System › Interface language.
 
 ## How to use it
 
@@ -121,6 +124,17 @@ The window you work with is in the middle. All others wait as small cards at the
 - **Close a card's windows:** point at the card and click the cross.
 
 When you turn Stage Manager off or quit WuYou, all windows are back where they were.
+
+### Chats at the screen's edge
+
+For narrow windows such as WeChat or WhatsApp: right-click the app on the bar › **Dock at the Screen's Edge**. Its window then waits outside the screen, across from Stage Manager's cards, and takes no room.
+
+- **Bring it in:** let the pointer rest on that edge for a moment, or click the app on the bar. You can also drag a file to the edge and drop it on the chat.
+- **Away:** it stays while you use it and goes when you work elsewhere.
+- **Resize:** drag its frame; WuYou remembers the size.
+- **Undock:** drag the window away from the edge, or click **Dock at the Screen's Edge** again.
+
+With several docked apps, each has its part of the edge, from top to bottom. The list is under Settings › Stage Manager.
 
 ### Find and open files
 

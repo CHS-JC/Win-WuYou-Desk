@@ -165,6 +165,7 @@ internal sealed partial class BarSettings
             return array;
         }
         o["stageExcluded"] = ToStringArray(StageExcluded);
+        o["edgeDockApps"] = ToStringArray(EdgeDockApps);
         o["nowPlayingApps"] = ToStringArray(NowPlayingApps);
         o["folderStacks"] = ToStringArray(FolderStacks);
         o["folderStackFiles"] = ToStringArray(FolderStackFiles);
@@ -355,6 +356,7 @@ internal sealed partial class BarSettings
         s.StageScrollWrap = Flag("stageScrollWrap", f.StageScrollWrap);
         s.StageNotFullscreen = Flag("stageNotFullscreen", f.StageNotFullscreen);
         s.StageExcluded = ReadStringArray(o, "stageExcluded", f.StageExcluded);
+        s.EdgeDockApps = ReadStringArray(o, "edgeDockApps", f.EdgeDockApps);
         ReadExtrasJson(o, s, f);
         string widgetMaterial = Str("widgetMaterial", f.WidgetMaterial);
         s.WidgetMaterial = widgetMaterial is "dusk" or "color" ? widgetMaterial : "glass";

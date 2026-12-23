@@ -1,6 +1,6 @@
 #include "clock.h"
 #include "ui/stage_glide.h"
-#include "ui/stage_veil.h"
+#include "shell/stage_veil.h"
 
 #include <dwmapi.h>
 #include <gtest/gtest.h>

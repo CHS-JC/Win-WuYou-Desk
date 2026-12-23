@@ -7,6 +7,7 @@
 
 #include "shell/task_model_impl.h"
 #include "shell/app_processes.h"
+#include "shell/folder_takeover.h"
 #include "shell/task_rules.h"
 
 #include "log.h"
@@ -178,6 +179,8 @@ void TaskModel::Impl::OnEvent(DWORD event, HWND hwnd)
     } else if (GetAncestor(hwnd, GA_PARENT) != GetDesktopWindow()) {
         return; // child window
     }
+    if (event == EVENT_OBJECT_SHOW || event == EVENT_OBJECT_UNCLOAKED)
+        FolderWindowTaken(hwnd, nullptr); // at once: unseen before it has faded in
     if (event == EVENT_OBJECT_SHOW || event == EVENT_OBJECT_UNCLOAKED || event == EVENT_OBJECT_CREATE)
         infos.erase(hwnd); // identity (AUMID) may have been set meanwhile
     MarkDirty();
@@ -880,5 +883,7 @@ bool TaskModel::HandleMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result) {
 void TaskModel::SetMinimizeTarget(MinimizeTarget target) { impl_->minimizeTarget = std::move(target); }
 
 void TaskModel::RenewShellHook() { impl_->RenewShellHook(); }
+
+void TaskModel::LookAgain() { impl_->MarkDirty(); }
 
 } // namespace wuyou

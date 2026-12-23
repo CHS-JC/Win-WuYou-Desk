@@ -258,7 +258,11 @@ public sealed partial class MainWindow
         switch (id)
         {
             case "ime": return label("中");
-            case "clock": return label(DateTime.Now.ToString(Loc.English ? "ddd MMM d  h:mm tt" : "M月d日 ddd  HH:mm", Loc.DateCulture));
+            case "clock":
+                var now = DateTime.Now;
+                return label(Loc.Chinese ?
+                    now.ToString("M月d日 ddd  HH:mm", Loc.DateCulture) :
+                    $"{now.ToString("ddd", Loc.DateCulture)} {Loc.MonthDay(now, true)}  {now:t}");
             case "weather":
                 row.Children.Add(SunGlyph(16, ink));
                 row.Children.Add(label("23°"));

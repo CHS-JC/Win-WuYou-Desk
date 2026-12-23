@@ -17,6 +17,8 @@
                         <ComboBoxItem Content="Chinese (Simplified)" Tag="zh-Hans" />
                         <ComboBoxItem Content="English" Tag="en" />
                     </ComboBox>
+                    <TextBlock Text="Only this window's language. The taskbar, its menus, the file manager and the task manager speak the language of Windows."
+                               Style="{StaticResource RowNoteStyle}" />
                 </StackPanel>
             </Border>
         </StackPanel>

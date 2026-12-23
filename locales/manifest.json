@@ -8,6 +8,10 @@
       "name": "English"
     },
     {
+      "tag": "de",
+      "name": "Deutsch"
+    },
+    {
       "tag": "zh-Hans",
       "name": "简体中文"
     },

@@ -262,6 +262,7 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"hideBanners", s.hideBanners);
     flag(L"trayHost", s.trayHost);
     ReadStringArrayJson(o, L"stageExcluded", s.stageExcluded);
+    ReadStringArrayJson(o, L"edgeDockApps", s.edgeDockApps);
     flag(L"remoteVisible", s.remoteVisible);
     flag(L"pauseDuringGames", s.pauseDuringGames);
     flag(L"winKeyStart", s.winKeyStart);
@@ -571,6 +572,7 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"stageScrollWrap", s.stageScrollWrap);
     flag(L"stageNotFullscreen", s.stageNotFullscreen);
     WriteStringArrayJson(o, L"stageExcluded", s.stageExcluded);
+    WriteStringArrayJson(o, L"edgeDockApps", s.edgeDockApps);
     flag(L"hideTaskbar", s.hideTaskbar);
     flag(L"hideTaskbarKeepWindow", s.hideTaskbarKeepWindow);
     flag(L"genieMinimize", s.genieMinimize);
@@ -734,6 +736,7 @@ void Settings::Clamp()
         folderStackLayout = L"fan";
     folderStackMax = std::clamp(folderStackMax, 4, 24);
     NormalizeStringList(stageExcluded);
+    NormalizeStringList(edgeDockApps, 16);
     NormalizeStringList(nowPlayingApps, 64);
     NormalizeFolderStacks(folderStacks, 32, true);
     NormalizeFolderStacks(folderStackFiles, 32, false);

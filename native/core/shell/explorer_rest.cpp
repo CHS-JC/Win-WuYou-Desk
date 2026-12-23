@@ -19,6 +19,7 @@ namespace wuyou {
 namespace {
 
 constexpr DWORD kExitMs = 15000; // for Explorer to be back while WuYou quits; the guard sees to the rest
+constexpr ULONGLONG kFolderStartMs = 60000; // between a start of Explorer and the folder it was started for
 
 // Where the icons are, for our desktop. On a thread of its own: Explorer is asked, and it may take its time.
 void NoteIcons()
@@ -209,6 +210,7 @@ bool ExplorerRest::Tick(bool rested, bool barUp)
     if (Since(lookedAt_) >= kLookEveryMs - 500) { // the timer is no more exact
         lookedAt_ = GetTickCount64();
         if (ExplorerThere()) {
+            startedAt_ = lookedAt_;
             Return(L"somebody has started it");
             Waiting(ExplorerWait::Started);
             return false;
@@ -340,7 +342,7 @@ bool ExplorerRest::OnNews(ExplorerNews news, LPARAM l)
             return false;
         To(ExplorerState::In);
         trimmed_ = false;
-        borrowed_ = std::exchange(lent_, false);
+        borrowed_ = std::exchange(lent_, false) || (startedAt_ && folderAt_ && Since(folderAt_) < kFolderStartMs);
         if (borrowed_)
             tried_ = false;
         if (const auto wanted = std::exchange(settings_, std::nullopt))
@@ -377,9 +379,20 @@ bool ExplorerRest::OnNews(ExplorerNews news, LPARAM l)
 void ExplorerRest::OnTaskbarCreated()
 {
     if (state_ == ExplorerState::Out && ExplorerThere()) {
+        startedAt_ = GetTickCount64();
         Return(L"its taskbar is there");
         Waiting(ExplorerWait::Started);
     }
+}
+
+void ExplorerRest::FolderTaken()
+{
+    folderAt_ = GetTickCount64();
+    if (state_ != ExplorerState::In || borrowed_ || !startedAt_ || Since(startedAt_) >= kFolderStartMs)
+        return;
+    startedAt_ = 0;
+    borrowed_ = true;
+    tried_ = false;
 }
 
 void ExplorerRest::RestoreForExit()

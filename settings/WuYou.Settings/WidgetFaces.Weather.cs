@@ -27,10 +27,6 @@ internal static partial class WidgetFaces
 
     private static bool WeatherCacheMatches(JsonObject o, BarSettings? location)
     {
-        string cacheLang = (string?)o["cacheLang"] ?? "";
-        string wantLang = Loc.English ? "en" : "zh";
-        if (cacheLang.Length > 0 && !string.Equals(cacheLang, wantLang, StringComparison.OrdinalIgnoreCase))
-            return false;
         if (location == null)
             return true;
         bool cacheManual = (bool?)o["cacheManual"] ?? false;

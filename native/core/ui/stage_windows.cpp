@@ -1,6 +1,6 @@
 // Stage Manager window lifecycle: staging, minimizing/adopting, picture capture, cache pruning, and beside-strip placement.
 #include "ui/stage_manager.h"
-#include "ui/stage_veil.h"
+#include "shell/stage_veil.h"
 
 #include "log.h"
 #include "shell/displays.h"

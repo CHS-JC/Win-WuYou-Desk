@@ -107,14 +107,15 @@ public sealed partial class SourceVm : AppRowVm
     }
 }
 
-// An app Stage Manager leaves alone: one entry of stageExcluded (or the Snipping Tool's three).
+// An app of a list: one Stage Manager leaves alone (an entry of stageExcluded, or the Snipping Tool's three), or one docked
+// at the screen's edge (MainWindow.EdgeDock.cs).
 public sealed partial class ExcludedVm : AppRowVm
 {
-    private readonly MainWindow _owner;
+    private readonly Action<ExcludedVm> _remove;
 
-    internal ExcludedVm(MainWindow owner, string title, string icon, string[] programs, IReadOnlyList<string> entries, bool named = false)
+    internal ExcludedVm(Action<ExcludedVm> remove, string title, string icon, string[] programs, IReadOnlyList<string> entries, bool named = false)
     {
-        _owner = owner;
+        _remove = remove;
         Title = title;
         IconSource = icon;
         Programs = programs;
@@ -126,7 +127,7 @@ public sealed partial class ExcludedVm : AppRowVm
 
     internal IReadOnlyList<string> Entries { get; }
     public string RemoveName { get; }
-    public void Remove() => _owner.RemoveExcluded(this);
+    public void Remove() => _remove(this);
 }
 
 public sealed partial class MainWindow
@@ -197,6 +198,7 @@ public sealed partial class MainWindow
             "Limited by what WeChat lets other apps read: chat names and text are read only after WeChat's window has been opened once (until then a card only says there is a new message), and only from the chats near the top of its list.");
         foreach (var vm in _sources) _ = LoadRowIconAsync(vm);
         ExcludedList.ItemsSource = _excluded;
+        DockedList.ItemsSource = _dockedApps;
     }
 
     private void RefreshSources()
@@ -228,11 +230,11 @@ public sealed partial class MainWindow
             {
                 if (snippingAdded) continue;
                 snippingAdded = true;
-                _excluded.Add(new ExcludedVm(this, Loc.T("Snipping Tool"), SnippingToolIcon, [], snipping));
+                _excluded.Add(new ExcludedVm(RemoveExcluded, Loc.T("Snipping Tool"), SnippingToolIcon, [], snipping));
                 continue;
             }
             bool program = entry.EndsWith(".exe", StringComparison.OrdinalIgnoreCase), path = entry.Contains('\\') && !GameFinder.IsFolder(entry);
-            _excluded.Add(new ExcludedVm(this, ExcludedTitle(entry), path ? entry : "", program && !path ? [entry] : [], [entry]));
+            _excluded.Add(new ExcludedVm(RemoveExcluded, ExcludedTitle(entry), path ? entry : "", program && !path ? [entry] : [], [entry]));
         }
         foreach (var vm in _excluded) _ = LoadRowIconAsync(vm);
         RefreshExcluded();
@@ -253,7 +255,7 @@ public sealed partial class MainWindow
         RefreshExcluded();
     }
 
-    internal void RemoveExcluded(ExcludedVm vm)
+    private void RemoveExcluded(ExcludedVm vm)
     {
         if (!_excluded.Remove(vm)) return;
         SyncExcluded();
@@ -279,7 +281,7 @@ public sealed partial class MainWindow
             bool program = entry.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
             if (program && app.Exe.Length > 0) lock (ProgramPaths) ProgramPaths[entry] = app.Exe;
             string icon = app.Path.Length > 0 ? app.Path : app.Aumid.Length > 0 ? @"shell:AppsFolder\" + app.Aumid : "";
-            last = new ExcludedVm(this, app.Name.Length > 0 ? app.Name : ExcludedTitle(entry), icon, [], [entry], named: app.Name.Length > 0);
+            last = new ExcludedVm(RemoveExcluded, app.Name.Length > 0 ? app.Name : ExcludedTitle(entry), icon, [], [entry], named: app.Name.Length > 0);
             _excluded.Add(last);
             _ = LoadRowIconAsync(last);
         }
@@ -326,7 +328,7 @@ public sealed partial class MainWindow
         foreach (var (box, game) in rows)
         {
             if (box.IsChecked != true || !seen.Add(game.Entry)) continue;
-            last = new ExcludedVm(this, game.Title, game.Icon, [], [game.Entry], named: true);
+            last = new ExcludedVm(RemoveExcluded, game.Title, game.Icon, [], [game.Entry], named: true);
             _excluded.Add(last);
             _ = LoadRowIconAsync(last);
         }

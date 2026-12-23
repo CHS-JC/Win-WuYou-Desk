@@ -23,6 +23,10 @@ left out is in [rust/NOTICE.md](../rust/NOTICE.md). The search was written for W
   are deleted when the setting is turned off, when WuYou quits and, should it crash, by its guard process; Windows
   itself drops the keys at sign-out, and the name alone leads to File Explorer. An entry another file manager made is
   left as it is.
+  Some programs ask Explorer itself to show a file in its folder (Chrome's "Show in folder"); no key is asked then. With
+  the same setting on, a new Explorer window is kept unseen for a moment, its folder and the marked file are read, shown in
+  the file manager, and the window is closed (`native/core/shell/folder_takeover.h`). Places that are no folders (This PC, a
+  ZIP, a phone) and windows that were open before stay Explorer's.
 - **Other programs' open and save dialogs**, setting `filesDialogs` (on, while `filesExplorer` is). `WuYouDialogs.dll`
   (`native/dialogs`) stands in for the two classes `FileOpenDialog` and `FileSaveDialog`, for this user only. The keys below
   `HKCU\Software\Classes\CLSID` are volatile, too, and go as those above do (`native/core/shell/file_dialogs.h`); another program's

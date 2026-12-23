@@ -16,6 +16,28 @@ static void Require(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 
+// The settings window's search.
+{
+    SearchEntry[] all =
+    [
+        new("Material", "", "", "", SettingsSearch.PageWords["Material"], 0),
+        new("Mit Windows starten", "System", "Windows", "WuYou bei der Anmeldung starten.", SettingsSearch.Synonyms["Start with Windows"], 7),
+        new("Stage Manager", "", "", "", SettingsSearch.PageWords["Stage Manager"], 5),
+        new("Gruppierte Fenster anordnen", "Stage Manager", "Fenster", "", "", 5),
+        new("Tempo ankommender Fenster", "Stage Manager", "Fenster", "", "Aus Schnell Normal", 5),
+        new("Größe der Symbole", "Taskleiste", "", "", SettingsSearch.Synonyms["Icon size"], 2),
+    ];
+    string First(string query) => SettingsSearch.Find(all, e => e, query, 5).FirstOrDefault()?.Title ?? "";
+    Require(First("Systemstart") == "Mit Windows starten" && First("autostart") == "Mit Windows starten", "Search: other words for a setting.");
+    Require(First("stagemanager") == "Stage Manager" && First("STAGE man") == "Stage Manager", "Search: without spaces, case or the end.");
+    Require(First("stage tempo") == "Tempo ankommender Fenster", "Search: every word, the page's name among them.");
+    Require(First("grosse") == "Größe der Symbole" && First("große") == "Größe der Symbole", "Search: accents and ß.");
+    Require(First("materail") == "Material" && First("fesnter") != "", "Search: one slip in a longer word.");
+    Require(First("开机") == "Mit Windows starten", "Search: Chinese words.");
+    Require(First("xyzzy") == "" && First("  ") == "" && First("stage xyzzy") == "", "Search: nothing where nothing fits.");
+    Require(SettingsSearch.Close("materail", "material") && !SettingsSearch.Close("fenster", "ordner"), "Search: only one letter apart.");
+}
+
 var settings = new BarSettings
 {
     DockDisplayMode = "all",
@@ -181,6 +203,10 @@ Require(excludedEmpty.StageExcluded.Count == 0 && BarSettings.FromJson(excludedE
 var excludedMalformed = BarSettings.FromJson(JsonNode.Parse("""{"stageExcluded":false}""")!.AsObject(), excluded);
 Require(excludedMalformed.StageExcluded.SequenceEqual(excluded.StageExcluded),
     "A malformed Stage Manager blacklist must retain the current list.");
+var docked = BarSettings.FromJson(JsonNode.Parse("""{"edgeDockApps":["wechat.exe"]}""")!.AsObject(), new());
+Require(new BarSettings().EdgeDockApps.Count == 0 && docked.EdgeDockApps.SequenceEqual(["wechat.exe"]) && !new BarSettings().SameAs(docked) &&
+        BarSettings.FromJson(docked.ToJson(), new()).SameAs(docked) && BarSettings.FromJson([], docked).SameAs(docked),
+    "No app is docked at the edge unless chosen; the choice survives a round trip and partial updates.");
 Require(!BarSettings.FromJson([], new()).ShowClockSeconds, "Old files must keep the clock at minutes.");
 Require(!new BarSettings().MagnifyNear && !BarSettings.FromJson([], new()).MagnifyNear,
     "Icons must not magnify above the bar unless chosen.");

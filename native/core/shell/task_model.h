@@ -135,6 +135,7 @@ public:
     // The shell restarted (TaskbarCreated): its taskbar has registered its shell hook again, after ours.
     // Registering again puts WuYou's answer to HSHELL_GETMINRECT after the taskbar's.
     void RenewShellHook();
+    void LookAgain(); // at the open windows, soon
 
     // Forwarded from the UI window procedure; returns true if handled, with the procedure's result in
     // `result` (HSHELL_GETMINRECT answers TRUE when it set the rectangle).

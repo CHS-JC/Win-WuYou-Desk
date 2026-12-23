@@ -7,19 +7,19 @@
     Title="WuYou Settings">
     <!-- Three columns (DESIGN.md §8): the sidebar on the window's material; the workspace (live preview,
          the page's main choices) scrolling on its own; the inspector (the page's other parameters) on the right,
-         scrolling on its own. A narrow window folds the inspector under the workspace (OnContentSizeChanged). -->
-    <Grid x:Name="RootGrid">
+         scrolling on its own. A narrow window folds the inspector under the workspace (OnContentSizeChanged); a narrower
+         one shows the sidebar as a rail of its icons (OnRootSizeChanged). -->
+    <Grid x:Name="RootGrid" SizeChanged="OnRootSizeChanged">
         <Grid.RowDefinitions><RowDefinition Height="56" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="256" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarColumn" Width="256" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <!-- Both scrolling columns start below this fixed title bar. -->
         <Border Grid.ColumnSpan="2" Background="{ThemeResource PageBrush}" BorderBrush="{ThemeResource CardStrokeBrush}" BorderThickness="0,0,0,1">
             <Grid ColumnSpacing="16">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="144" /></Grid.ColumnDefinitions>
                 <Grid x:Name="AppTitleBar" Background="Transparent">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="256" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="22,0,0,0" VerticalAlignment="Center">
+                    <StackPanel x:Name="TitleRow" Orientation="Horizontal" Spacing="10" Margin="22,0,0,0" VerticalAlignment="Center">
                         <Image x:Name="TitleLogo" Width="26" Height="26" />
-                        <TextBlock Text="WuYou" FontFamily="{StaticResource TitleFont}" FontSize="16" VerticalAlignment="Center" />
+                        <TextBlock x:Name="TitleName" Text="WuYou" FontFamily="{StaticResource TitleFont}" FontSize="16" VerticalAlignment="Center" />
                     </StackPanel>
                 </Grid>
                 <!-- Outside the draggable element, so both actions receive normal pointer input. -->
@@ -36,13 +36,19 @@
         <!-- ============ Sidebar ============ -->
         <!-- The list scrolls under the footer (the core's state, an update), which a gradient mask on the
              list keeps clear (MainWindow.xaml.cs); the mask grows with the footer. -->
-        <Grid Grid.Row="1" Padding="12,16,12,0">
-            <Grid x:Name="NavHost">
+        <Grid x:Name="Sidebar" Grid.Row="1" Padding="12,16,12,0">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <Button x:Name="SearchButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,12,12" Click="OnSearchClicked"
+                    AutomationProperties.Name="Search settings">
+                <local:NavLabel x:Name="SearchLabel" Glyph="&#xE721;" Text="Search settings" />
+            </Button>
+            <Grid x:Name="NavHost" Grid.Row="1">
                 <ListView x:Name="Nav" SelectionMode="Single" SelectionChanged="OnNavChanged" Padding="0,0,12,0"
                           AutomationProperties.Name="Navigation" ItemContainerStyle="{StaticResource NavItemStyle}">
                     <!-- Sections: the glass and its shape; the bar's features in the bar's order, left to right (Launchpad,
                          Spotlight, File Stacks and Now Playing are added by MainWindow.Extras.cs); the modules; the rest. -->
-                    <ListViewItem Style="{StaticResource NavHeaderStyle}" Padding="12,2,12,4"><TextBlock Text="Appearance" /></ListViewItem>
+                    <ListViewItem Tag="21" AutomationProperties.Name="Overview"><local:NavLabel Glyph="&#xE80F;" Text="Overview" /></ListViewItem>
+                    <ListViewItem Style="{StaticResource NavHeaderStyle}"><TextBlock Text="Appearance" /></ListViewItem>
                     <ListViewItem Tag="0" AutomationProperties.Name="Material"><local:NavLabel Glyph="&#xE790;" Text="Material" /></ListViewItem>
                     <ListViewItem Tag="1" AutomationProperties.Name="Shape"><local:NavLabel Glyph="&#xE7C9;" Text="Shape" /></ListViewItem>
                     <ListViewItem Style="{StaticResource NavHeaderStyle}"><TextBlock Text="Features" /></ListViewItem>
@@ -68,7 +74,7 @@
                 </ListView>
             </Grid>
 
-            <StackPanel x:Name="SidebarFooter" VerticalAlignment="Bottom" Spacing="4" Margin="10,0,18,18">
+            <StackPanel x:Name="SidebarFooter" Grid.Row="1" VerticalAlignment="Bottom" Spacing="4" Margin="10,0,18,18">
                 <Button x:Name="UpdateAvailableButton" Content="Update available" Visibility="Collapsed"
                         HorizontalAlignment="Stretch" Margin="0,0,0,10"
                         Style="{StaticResource PrimaryButtonStyle}" Click="OnOpenUpdate"
@@ -138,7 +144,7 @@
                         </Border>
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <local:SegmentTrack>
                                 <RadioButton x:Name="BgSpecimen" GroupName="herobg" Content="Flow" Tag="flow" Style="{StaticResource SegmentStyle}"
@@ -450,19 +456,62 @@
                             <TextBlock x:Name="StageCaption" Style="{StaticResource FootnoteStyle}" VerticalAlignment="Center" Margin="4,0,0,0" />
                             <Button x:Name="StageReplay" Content="Demo switch" Click="OnStageReplay" HorizontalAlignment="Right" />
                         </Grid>
+                        <!-- The apps with a window docked at the screen's edge (edgeDockApps) -->
+                        <StackPanel Margin="0,14,0,0">
+                            <TextBlock Text="Dock windows at the edge" Tag="list" Style="{StaticResource SectionStyle}" Margin="4,0,0,4" />
+                            <TextBlock Style="{StaticResource FootnoteStyle}" Margin="4,0,0,10" TextWrapping="Wrap"
+                                       Text="For chats like WeChat or WhatsApp: their window waits outside the screen, across from Stage Manager's cards, and takes no room. It slides in when the pointer rests on that edge, stays while you use it, and goes again. Dragged away from the edge, it is an ordinary window again. An app's menu on the taskbar docks it, too." />
+                            <local:WrapRow Margin="0,0,0,10">
+                                <Button Content="Add app…" Click="OnAddDocked" Style="{StaticResource PrimaryButtonStyle}" />
+                            </local:WrapRow>
+                            <Border Style="{StaticResource GroupStyle}">
+                                <Grid>
+                                    <ListView x:Name="DockedList" SelectionMode="None" ItemContainerStyle="{StaticResource PinItemStyle}"
+                                              AutomationProperties.Name="Dock windows at the edge" Padding="0,4,0,4">
+                                        <ListView.ItemsPanel>
+                                            <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
+                                        </ListView.ItemsPanel>
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="local:ExcludedVm">
+                                                <Grid Padding="14,8,10,8" ColumnSpacing="14" MinHeight="60" Background="Transparent"
+                                                      Loaded="OnLocalizeTemplate">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid Width="40" Height="40" VerticalAlignment="Center">
+                                                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="20" Visibility="{x:Bind FallbackVisibility, Mode=OneWay}"
+                                                                  Foreground="{ThemeResource InkSecondaryBrush}" />
+                                                        <Image Source="{x:Bind Icon, Mode=OneWay}" Width="36" Height="36" />
+                                                    </Grid>
+                                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind Title, Mode=OneWay}"
+                                                               Style="{StaticResource RowTitleStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                    <Button Grid.Column="2" Style="{StaticResource IconButtonStyle}" Click="{x:Bind Remove}"
+                                                            VerticalAlignment="Center" AutomationProperties.Name="{x:Bind RemoveName}"
+                                                            ToolTipService.ToolTip="Remove">
+                                                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                                                    </Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                    <StackPanel x:Name="DockedEmpty" Visibility="Collapsed" Padding="24,36,24,36" Spacing="6" HorizontalAlignment="Center">
+                                        <TextBlock Text="No app is docked yet" Style="{StaticResource TitleStyle}" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
                         <!-- The apps Stage Manager leaves alone (stageExcluded), shown as the pinned apps are -->
                         <StackPanel Margin="0,14,0,0">
-                            <Grid Margin="0,0,0,10">
-                                <TextBlock Text="Excluded from Stage Manager" Style="{StaticResource SectionStyle}" Margin="4,0,0,0"
-                                           VerticalAlignment="Center" />
-                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                                    <Button x:Name="ExcludedDefaultsButton" Content="Restore defaults" Click="OnStageExcludedDefaults" />
-                                    <Button Content="Find games…" Click="OnFindGames"
-                                            ToolTipService.ToolTip="Lists the games installed with Steam, Epic or seen by the Xbox Game Bar; the ones you choose are never put away." />
-                                    <Button Content="Add app…" Click="OnAddExcluded" Style="{StaticResource PrimaryButtonStyle}"
-                                            ToolTipService.ToolTip="Their windows are never put away by Stage Manager: screenshot and recording tools whose controls must stay on screen." />
-                                </StackPanel>
-                            </Grid>
+                            <TextBlock Text="Excluded from Stage Manager" Tag="list" Style="{StaticResource SectionStyle}" Margin="4,0,0,8" />
+                            <local:WrapRow Margin="0,0,0,10">
+                                <Button Content="Add app…" Click="OnAddExcluded" Style="{StaticResource PrimaryButtonStyle}"
+                                        ToolTipService.ToolTip="Their windows are never put away by Stage Manager: screenshot and recording tools whose controls must stay on screen." />
+                                <Button Content="Find games…" Click="OnFindGames"
+                                        ToolTipService.ToolTip="Lists the games installed with Steam, Epic or seen by the Xbox Game Bar; the ones you choose are never put away." />
+                                <Button x:Name="ExcludedDefaultsButton" Content="Restore defaults" Click="OnStageExcludedDefaults" />
+                            </local:WrapRow>
                             <Border Style="{StaticResource GroupStyle}">
                                 <Grid>
                                     <ListView x:Name="ExcludedList" SelectionMode="None" ItemContainerStyle="{StaticResource PinItemStyle}"

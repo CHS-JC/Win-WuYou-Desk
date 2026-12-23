@@ -2,7 +2,7 @@
 
 #include "clock.h"
 #include "ui/stage_motion.h"
-#include "ui/stage_veil.h"
+#include "shell/stage_veil.h"
 
 #include <dwmapi.h>
 
@@ -151,7 +151,11 @@ void StageGlide::Forget(HWND window)
     least_.erase(window);
 }
 
-void StageGlide::Under(HWND window, const RECT& frame, const End& end)
+void StageGlide::Under(HWND window, const RECT& frame, const End& end) { Cover(window, frame, end, false); }
+
+void StageGlide::Unfold(HWND window, const RECT& frame) { Cover(window, frame, {}, true); }
+
+void StageGlide::Cover(HWND window, const RECT& frame, const End& end, bool unfold)
 {
     {
         std::lock_guard lock(lock_);
@@ -162,7 +166,7 @@ void StageGlide::Under(HWND window, const RECT& frame, const End& end)
         veil.to = end.maximize ? RECT{} : frame;
         veil.on = on;
         veils_[window] = veil;
-        orders_.push_back({window, true, frame, end});
+        orders_.push_back({window, true, frame, end, unfold});
     }
     wake_.notify_all();
 }
@@ -217,9 +221,9 @@ void StageGlide::RevealAll()
 }
 
 // To its new place in one step.
-bool StageGlide::Place(HWND h, const RECT& to, const End& end)
+bool StageGlide::Place(HWND h, const RECT& to, const End& end, bool unfold)
 {
-    if (!end.maximize && !IsZoomed(h)) {
+    if (!end.maximize && !IsZoomed(h) && !unfold) {
         const RECT at = Plus(to, BorderOf(h));
         return SetWindowPos(h, nullptr, at.left, at.top, at.right - at.left, at.bottom - at.top, kMoveFlags) != FALSE;
     }
@@ -248,7 +252,7 @@ void StageGlide::ObeyNow(std::unique_lock<std::mutex>& lock)
         lock.unlock();
         const bool on = o.under && stage_veil::On(o.window);
         if (o.under)
-            Place(o.window, o.to, o.end); // seen or not: its picture is over it
+            Place(o.window, o.to, o.end, o.unfold); // seen or not: its picture is over it
         else
             stage_veil::Off(o.window);
         lock.lock();
@@ -279,7 +283,7 @@ void StageGlide::StepVeils(double now)
                 stage_veil::Alpha(h, BYTE(std::clamp(t, 0.0, 1.0) * 255));
             return false;
         }
-        orders_.push_back({h, false, {}, {}});
+        orders_.push_back({h, false, {}, {}, false});
         return true;
     });
 }

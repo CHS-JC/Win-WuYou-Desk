@@ -35,6 +35,7 @@ class DesktopAgentClient;
 class DesktopGestures;
 class DesktopIconAvoider;
 class DesktopWidgets;
+class EdgeDock;
 class ExplorerRest;
 class ExtrasHost;
 class FeishuSource;
@@ -160,6 +161,7 @@ struct AppState {
     std::wstring menuMusicTip;
     std::unique_ptr<WindowPreview> preview;
     std::unique_ptr<StageHost> stage;
+    std::unique_ptr<EdgeDock> edgeDock;
     std::unique_ptr<GenieMinimize> genie;
     std::unique_ptr<WinKey> winKey;
     std::unique_ptr<SwitchKey> switchKey;      // Alt+Tab, while altTabSwitcher

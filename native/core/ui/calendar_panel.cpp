@@ -1,6 +1,7 @@
 #include "ui/calendar_panel.h"
 
 #include "bar_edge.h"
+#include "ui/local_dates.h"
 #include "localization.h"
 #include "clock.h"
 #include "log.h"
@@ -24,8 +25,7 @@ constexpr double kMonthMs = 260;
 
 D2D1_COLOR_F Alpha(D2D1_COLOR_F c, float a) { return D2D1::ColorF(c.r, c.g, c.b, c.a * a); }
 bool In(const D2D1_RECT_F& r, float x, float y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
-const wchar_t* const kWeekNamesEn[] = {L"M", L"T", L"W", L"T", L"F", L"S", L"S"};
-const wchar_t* WeekHeader(int wd) { return LanguageIsEnglish() ? kWeekNamesEn[wd] : kCalendarWeekNames[wd]; }
+std::wstring WeekHeader(int wd) { return LanguageIsEnglish() ? WeekdayInitial(wd) : kCalendarWeekNames[wd]; }
 void OpenUri(const wchar_t* uri)
 {
     LaunchRequest req;
@@ -153,7 +153,7 @@ void CalendarPanel::PaintNavButton(Canvas& c, const Theme& t, const std::wstring
 void CalendarPanel::PaintMonthHeader(Canvas& c, const Theme& t, D2D1_RECT_F card, const SYSTEMTIME& now)
 {
     const float w = card.right - card.left;
-    const std::wstring title = LanguageIsEnglish() ? std::wstring(kCalendarMonthsEn[std::clamp(month_, 1, 12) - 1]) + L" " + std::to_wstring(year_) :
+    const std::wstring title = LanguageIsEnglish() ? std::wstring(Tr(kCalendarMonthsEn[std::clamp(month_, 1, 12) - 1])) + L" " + std::to_wstring(year_) :
                                                      std::to_wstring(year_) + L"年" + std::to_wstring(month_) + L"月";
     c.Text(title, D2D1::RectF(kPad + 6, card.top, w / 2 + 20, card.top + kMonthH), 16, t.text, DWRITE_FONT_WEIGHT_SEMI_BOLD);
     const float by = card.top + kMonthH / 2;
@@ -260,6 +260,9 @@ void CalendarPanel::PaintCapsule(Canvas& c, const Theme& t, D2D1_RECT_F cap)
     // The selected day (today unless another was picked).
     int wd = Weekday(selected_.wYear, selected_.wMonth, selected_.wDay);
     std::wstring date = CalendarCapsuleDate(selected_.wYear, selected_.wMonth, selected_.wDay, wd, now.wYear, LanguageIsEnglish());
+    if (LanguageHasOwnDates())
+        date = MonthDayText(selected_.wYear, selected_.wMonth, selected_.wDay, L"ddd, ") +
+               (selected_.wYear != now.wYear ? L" " + std::to_wstring(selected_.wYear) : std::wstring());
     std::wstring lunar = lunar_.Line(selected_.wYear, selected_.wMonth, selected_.wDay);
     D2D1_RECT_F text = D2D1::RectF(cap.left + edge + tw + 16, cap.top, cap.right - edge, cap.bottom);
     if (lunar.empty()) {

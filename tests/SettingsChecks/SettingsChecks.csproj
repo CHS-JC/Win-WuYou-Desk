@@ -18,6 +18,7 @@
     <Compile Include="../../settings/WuYou.Settings/ReleaseInfo.cs" Link="ReleaseInfo.cs" />
     <Compile Include="../../settings/WuYou.Settings/ReleaseInstaller.cs" Link="ReleaseInstaller.cs" />
     <Compile Include="../../settings/WuYou.Settings/ReleaseValidation.cs" Link="ReleaseValidation.cs" />
+    <Compile Include="../../settings/WuYou.Settings/SettingsSearch.cs" Link="SettingsSearch.cs" />
     <Compile Include="../../settings/WuYou.Settings/SettingsSession.cs" Link="SettingsSession.cs" />
     <Compile Include="../../settings/WuYou.Settings/ShellIcons.cs" Link="ShellIcons.cs" />
   </ItemGroup>

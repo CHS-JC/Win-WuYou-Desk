@@ -377,6 +377,13 @@ bool StageHost::BringBack(HWND window)
     return owner >= 0 && stages_[static_cast<size_t>(owner)]->BringBack(window);
 }
 
+void StageHost::Release(HWND window)
+{
+    const StageManager::BusyScope busy;
+    for (const auto& stage : stages_)
+        stage->ReleaseWindow(window);
+}
+
 void StageHost::Update(const std::vector<TaskItem>& items)
 {
     if (!Active())
@@ -431,6 +438,12 @@ int StageHost::StageSideOnMonitor(HMONITOR monitor) const
         if (stage->Monitor() == monitor)
             return stage->Reserved() ? 0 : stage->OnRight() ? 1 : -1;
     return 0;
+}
+
+bool StageHost::StripOnRight(HMONITOR monitor) const
+{
+    const auto it = std::ranges::find_if(stages_, [monitor](const auto& s) { return s->Monitor() == monitor; });
+    return Active() && it != stages_.end() ? (*it)->OnRight() : onRight_;
 }
 
 void StageHost::RestoreAll()

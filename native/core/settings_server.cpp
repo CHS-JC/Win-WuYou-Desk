@@ -285,7 +285,10 @@ std::optional<std::string> SettingsServer::HandlePick(const std::wstring& op, co
         if (!host_)
             return Reply(L"error", L"no host window");
         const std::wstring target(o.GetNamedString(L"for", L""));
-        const PickPurpose purpose = target == L"stage" ? PickPurpose::Stage : target == L"dock" ? PickPurpose::Dock : PickPurpose::MenuBar;
+        const PickPurpose purpose = target == L"stage" ? PickPurpose::Stage :
+                                    target == L"dock"  ? PickPurpose::Dock :
+                                    target == L"edge"  ? PickPurpose::Edge :
+                                                         PickPurpose::MenuBar;
         uint64_t id = 0;
         {
             std::lock_guard g(pickLock_);

@@ -91,17 +91,20 @@ Die Einstellungen öffnest du mit einem **Doppelklick auf das WuYou-Symbol** im 
 | Was du willst | Wo du es einschaltest | Anfangs |
 | --- | --- | --- |
 | **Stage Manager** | Rechtsklick auf eine freie Stelle der Leiste › Stage Manager | aus |
-| **Genie-Effekt** beim Minimieren | Einstellungen › Taskbar › Genie effect | aus |
-| **Windows-Taste** öffnet das Startmenü von WuYou | Einstellungen › System › Win key opens Start menu | aus |
-| **Menüleiste** oben am Bildschirm | Einstellungen › Menu bar | aus |
+| **Genie-Effekt** beim Minimieren | Einstellungen › Taskleiste › Flaschengeist-Effekt | aus |
+| **Windows-Taste** öffnet das Startmenü von WuYou | Einstellungen › System › Win-Taste öffnet das Startmenü | aus |
+| **Menüleiste** oben am Bildschirm | Einstellungen › Menüleiste | aus |
 | **Spotlight**: Programme, Dateien und Einstellungen suchen mit **Alt+Leertaste** | Einstellungen › Spotlight | an |
-| **Dateisuche** im Startmenü und in Spotlight | Einstellungen › Rust tools › Find files at once | an |
-| **Dateimanager** von WuYou bei Win+E | Einstellungen › Rust tools › Open folders in WuYou's file manager | an |
-| **Task-Manager** von WuYou bei Strg+Umschalt+Esc | Einstellungen › Rust tools › Use WuYou's task manager | an |
+| **Dateisuche** im Startmenü und in Spotlight | Einstellungen › Rust-Werkzeuge › Dateien sofort finden | an |
+| **Dateimanager** von WuYou bei Win+E | Einstellungen › Rust-Werkzeuge › Ordner im Dateimanager von WuYou öffnen | an |
+| **Task-Manager** von WuYou bei Strg+Umschalt+Esc | Einstellungen › Rust-Werkzeuge › Task-Manager von WuYou verwenden | an |
+| **„In Ordner anzeigen“** und Ordner aus anderen Programmen im Dateimanager von WuYou | Einstellungen › Rust-Werkzeuge › Auch Ordner aus anderen Programmen | aus |
 
-Die Seite **Rust tools** zeigt zu jedem dieser Werkzeuge, was es bewirkt und wie viel Speicher es gerade belegt. Dort legst du auch fest, was mit dem Windows-Explorer geschieht, siehe [Weniger Speicher für den Explorer](#weniger-speicher-für-den-explorer).
+Weißt du nicht, wo etwas ist? Tippe es in den Einstellungen in **Einstellungen suchen** ein (**Strg+F**), zum Beispiel „Systemstart“ oder „Designstil“.
 
-Die Oberfläche gibt es auf Englisch, Chinesisch, Russisch und Türkisch (Einstellungen › System › Language). Auf Deutsch gibt es bisher nur den Dateimanager und den Task-Manager.
+Die Seite **Rust-Werkzeuge** zeigt zu jedem dieser Werkzeuge, was es bewirkt und wie viel Speicher es gerade belegt. Dort legst du auch fest, was mit dem Windows-Explorer geschieht, siehe [Weniger Speicher für den Explorer](#weniger-speicher-für-den-explorer).
+
+WuYou gibt es auf Deutsch, Englisch, Chinesisch, Russisch und Türkisch. Taskleiste, Menüs, Dateimanager und Task-Manager richten sich nach der Sprache von Windows. Für das Fenster der Einstellungen kannst du eine andere wählen: Einstellungen › System › Sprache der Einstellungen.
 
 ## So benutzt du es
 
@@ -122,6 +125,17 @@ Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als k
 
 Schaltest du den Stage Manager aus oder beendest WuYou, stehen alle Fenster wieder dort, wo sie waren.
 
+### Chats am Bildschirmrand
+
+Für schmale Fenster wie WeChat oder WhatsApp: Rechtsklick auf das Programm in der Leiste › **Am Bildschirmrand andocken**. Das Fenster wartet dann außerhalb des Bildschirms und braucht keinen Platz, auf der Seite gegenüber den Karten des Stage Managers.
+
+- **Holen:** Lass den Mauszeiger kurz an diesem Rand ruhen oder klicke auf das Programm in der Leiste. Du kannst auch eine Datei an den Rand ziehen und im Chat ablegen.
+- **Weg:** Es bleibt, solange du es benutzt, und verschwindet, wenn du woanders weiterarbeitest.
+- **Größe ändern:** Zieh an seinem Rahmen; WuYou merkt sich die Größe.
+- **Lösen:** Zieh das Fenster vom Rand weg oder klicke noch einmal auf **Am Bildschirmrand andocken**.
+
+Bei mehreren angedockten Programmen hat jedes seinen Teil des Randes, von oben nach unten. Die Liste steht unter Einstellungen › Stage Manager.
+
 ### Dateien finden und öffnen
 
 - **Suchen:** Drücke **Alt+Leertaste** für Spotlight oder öffne das Startmenü von WuYou und tippe einfach los. Unter den Programmen erscheinen passende Dateien von allen fest eingebauten Laufwerken. Nach dem ersten Start braucht WuYou etwas Zeit, bis es alle Dateinamen kennt.
@@ -132,15 +146,15 @@ Gesucht wird nur auf deinem PC, die Dateinamen verlassen ihn nicht.
 
 ### Weniger Speicher für den Explorer
 
-Der Windows-Explorer läuft auch ohne offenen Ordner, denn er zeichnet den Desktop und die Benachrichtigungen von Windows. Unter Einstellungen › Rust tools › Windows Explorer hast du drei Möglichkeiten:
+Der Windows-Explorer läuft auch ohne offenen Ordner, denn er zeichnet den Desktop und die Benachrichtigungen von Windows. Unter Einstellungen › Rust-Werkzeuge › Windows-Explorer hast du drei Möglichkeiten:
 
 | Auswahl | Wirkung |
 | --- | --- |
-| **As usual** | Der Explorer läuft wie immer. |
-| **Saves memory** (anfangs gewählt) | Er läuft weiter, gibt aber in jeder Pause den Speicher ab, den er gerade nicht braucht. Alles funktioniert wie gewohnt. |
-| **Closed** (experimentell) | WuYou beendet ihn und übernimmt seine Arbeit: Desktop mit Symbolen und Hintergrundbild, Store-Apps, Screenshots und seine Tastenkürzel. Solange fehlen Windows-Benachrichtigungen, die Fenster für Lautstärke und Netzwerk, der Verlauf der Zwischenablage (Win+V) und die Snap-Layouts. |
+| **Wie gewohnt** | Der Explorer läuft wie immer. |
+| **Spart Speicher** (anfangs gewählt) | Er läuft weiter, gibt aber in jeder Pause den Speicher ab, den er gerade nicht braucht. Alles funktioniert wie gewohnt. |
+| **Beendet** (experimentell) | WuYou beendet ihn und übernimmt seine Arbeit: Desktop mit Symbolen und Hintergrundbild, Store-Apps, Screenshots und seine Tastenkürzel. Solange fehlen Windows-Benachrichtigungen, die Fenster für Lautstärke und Netzwerk, der Verlauf der Zwischenablage (Win+V) und die Snap-Layouts. |
 
-Bei **Closed** fragt WuYou beim ersten Mal und nach jedem Windows-Update, ob alles funktioniert. Antwortest du nicht, ist der Explorer nach 30 Sekunden wieder da. Er kommt auch zurück, wenn du eine andere Möglichkeit wählst oder WuYou beendest, abstürzt oder hängt, spätestens beim nächsten Anmelden.
+Bei **Beendet** fragt WuYou beim ersten Mal und nach jedem Windows-Update, ob alles funktioniert. Antwortest du nicht, ist der Explorer nach 30 Sekunden wieder da. Er kommt auch zurück, wenn du eine andere Möglichkeit wählst oder WuYou beendest, abstürzt oder hängt, spätestens beim nächsten Anmelden.
 
 ### Taskleiste und Desktop
 
@@ -148,7 +162,7 @@ Bei **Closed** fragt WuYou beim ersten Mal und nach jedem Windows-Update, ob all
 - **Alt+Tab** und **Win+Tab** zeigen eigene Ansichten mit Live-Bildern der Fenster.
 - Ein Klick auf den Ring rechts öffnet WLAN, Bluetooth, Lautstärke, Wetter und die Helligkeit jedes Bildschirms.
 - **Touch:** Tippen und langes Drücken wirken wie Links- und Rechtsklick. Von der Leiste nach innen wischen öffnet das Startmenü, nach außen die Mitteilungen.
-- Widgets fügst du mit einem Rechtsklick auf die Leiste hinzu: **Add Widgets…**
+- Widgets fügst du mit einem Rechtsklick auf die Leiste hinzu: **Widgets hinzufügen…**
 
 ## Was WuYou an Windows ändert
 
@@ -161,11 +175,11 @@ WuYou ersetzt keine Systemdateien, greift nicht in andere Programme ein und inst
 | Autostart mit Windows (abschaltbar) | beim Ausschalten oder Deinstallieren |
 | Eintrag im Startmenü und in der Liste der installierten Apps | beim Deinstallieren |
 | Ordner aus anderen Programmen öffnen in WuYou (nur wenn du es einschaltest) | beim Ausschalten, Beenden oder Abmelden |
-| Der Windows-Explorer ist beendet (nur wenn du **Closed** wählst) | sobald du es zurückstellst oder WuYou beendest |
+| Der Windows-Explorer ist beendet (nur wenn du **Beendet** wählst) | sobald du es zurückstellst oder WuYou beendest |
 
 Einstellungen und Dateiindex liegen in `%LOCALAPPDATA%\WuYou`.
 
-**Beenden:** Rechtsklick auf eine freie Stelle der Leiste oder auf das WuYou-Symbol › **Quit WuYou**. Danach ist die Windows-Taskleiste wieder da.
+**Beenden:** Rechtsklick auf eine freie Stelle der Leiste oder auf das WuYou-Symbol › **WuYou beenden**. Danach ist die Windows-Taskleiste wieder da.
 
 ## Aktualisieren
 
@@ -195,8 +209,8 @@ WuYou ist nicht digital signiert, deshalb kennt Windows die Dateien nicht. Start
 
 | Problem | Lösung |
 | --- | --- |
-| Die Windows-Taskleiste fehlt, WuYou läuft aber nicht mehr | `WuYou.exe` noch einmal starten und über **Quit WuYou** beenden. Hilft das nicht: im Task-Manager „Windows-Explorer“ neu starten. |
-| WuYou fehlt in Fernwartung oder Bildschirmaufnahme | Einstellungen › System › Remote control compatibility einschalten |
+| Die Windows-Taskleiste fehlt, WuYou läuft aber nicht mehr | `WuYou.exe` noch einmal starten und über **WuYou beenden** beenden. Hilft das nicht: im Task-Manager „Windows-Explorer“ neu starten. |
+| WuYou fehlt in Fernwartung oder Bildschirmaufnahme | Einstellungen › System › Für Fernsteuerung sichtbar einschalten |
 | `build.ps1` meldet `Rust is missing` oder findet `cmake` nicht | PowerShell schließen, neu öffnen und den Bau noch einmal starten |
 | `build.ps1` meldet `dist/WuYou is in use` | WuYou läuft aus dem Ordner `dist`. Erst beenden, dann bauen. |
 | Etwas anderes | [Issue öffnen](https://github.com/CHS-JC/Win-WuYou-Desk/issues) und beschreiben, was passiert ist. Hilfreich ist die Datei `%LOCALAPPDATA%\WuYou\logs\core.log`. Sieh sie vorher durch, falls etwas Privates darin steht. |
