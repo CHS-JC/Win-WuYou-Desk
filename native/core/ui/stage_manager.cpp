@@ -763,6 +763,7 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
             surface_.Invalidate();
         }
         CloseInput(m, pt);
+        HoverIcon(pt);
         SyncWatchTimer(GetTickCount64());
         return true;
     }
@@ -771,6 +772,7 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
             return true; // a card pressed (or carried): it is still the strip's
         tracking_ = false, inside_ = false;
         hover_ = pressed_ = closeHot_ = closePressed_ = -1;
+        iconHot_.clear();
         surface_.Invalidate();
         SyncWatchTimer(GetTickCount64());
         return true;
@@ -781,6 +783,7 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
         }
         Foresee();
         pressed_ = shown_ ? EntryAt(pt) : -1;
+        iconPressed_ = pressed_ >= 0 ? IconAt(pt) : Set{};
         if (pressed_ >= 0) {
             pressAt_ = pt;
             SetCapture(surface_.Hwnd()); // dragged out of the strip, the card follows the pointer
@@ -850,6 +853,14 @@ bool StageManager::MoveSize(HWND window, bool start)
     if (joined)
         TendTiles();
     return joined;
+}
+
+void StageManager::LetGo(HWND window)
+{
+    if (window == dragWindow_)
+        CancelDrag();
+    if (window == linked_)
+        EndLink(false);
 }
 
 void StageManager::SetAdjust(bool on)
@@ -1087,11 +1098,15 @@ bool StageManager::CarryInput(UINT m, WPARAM w, POINT pt)
         carryAt_ = screen;
         // Over another card: it lights up, the two become one set when let go.
         const RECT zone = Zone();
-        int onto = PtInRect(&zone, screen) && surface_.Visible() ? EntryAt(surface_.ScreenToContent(screen)) : -1;
-        if (onto >= 0 && (size_t(onto) >= entries_.size() || entries_[size_t(onto)].keys == carryKeys_))
+        const bool strip = PtInRect(&zone, screen) && surface_.Visible();
+        int onto = strip ? EntryAt(surface_.ScreenToContent(screen)) : -1;
+        const bool own = onto >= 0 && (size_t(onto) >= entries_.size() || entries_[size_t(onto)].keys == carryFrom_);
+        const bool alone = strip && onto < 0 && carryFrom_ != carryKeys_; // one window of a card: a card of its own there
+        if (own)
             onto = -1;
-        if (onto != dragHover_) {
+        if (onto != dragHover_ || alone != dragOut_) {
             dragHover_ = onto;
+            dragOut_ = alone;
             surface_.Invalidate();
         }
         PlanCarry();
@@ -1113,8 +1128,14 @@ void StageManager::BeginCarry()
         return;
     const Entry& e = entries_[size_t(pressed_)];
     carrying_ = true;
-    carryKeys_ = e.keys;
+    carryKeys_ = carryFrom_ = e.keys;
     carryWindows_ = e.windows;
+    carryDepth_ = 0;
+    plucked_ = {};
+    if (!iconPressed_.empty())
+        carryWindows_ = Pluck();
+    iconHot_.clear();
+    iconPressed_.clear();
     GetCursorPos(&carryAt_);
     // Held where it was pressed: the pointer keeps its place on the picture.
     const MONITORINFO mi = MonitorInfo();
@@ -1224,7 +1245,10 @@ void StageManager::DropCarry(POINT screen, bool cancel)
             at[h] = CarryPose(j, *p);
     }
     const Set keys = std::move(carryKeys_);
+    const bool plucked = keys != carryFrom_;
     carryKeys_.clear();
+    carryFrom_.clear();
+    const bool alone = std::exchange(dragOut_, false);
     carryWindows_.clear();
     carryInfo_.clear();
     carryPlan_.clear();
@@ -1252,7 +1276,9 @@ void StageManager::DropCarry(POINT screen, bool cancel)
         dropped_.clear();
     } else {
         // Let go over another card: one set now, its pictures fall into that card (StripPose follows it).
-        if (!cancel && Active() && onto >= 0 && size_t(onto) < entries_.size() && entries_[size_t(onto)].keys != keys)
+        if (!cancel && Active() && plucked)
+            DropPlucked(keys, onto, alone);
+        else if (!cancel && Active() && onto >= 0 && size_t(onto) < entries_.size() && entries_[size_t(onto)].keys != keys)
             MergeCards(keys, entries_[size_t(onto)].keys);
         for (const auto& [h, pose] : at) {
             std::wstring key;
@@ -1280,7 +1306,9 @@ void StageManager::CancelCarry()
         return;
     carrying_ = false;
     dragHover_ = -1;
+    dragOut_ = false;
     carryKeys_.clear();
+    carryFrom_.clear();
     carryWindows_.clear();
     carryInfo_.clear();
     carryPlan_.clear();

@@ -16,7 +16,6 @@ internal static class SettingsSearch
     // window has.
     internal static readonly Dictionary<string, string> Synonyms = new(StringComparer.Ordinal)
     {
-        ["Dock windows at the edge"] = "wechat whatsapp telegram chat messenger slide over sidebar pin andocken anheften bildschirmrand seitlich 停靠 边缘 侧边 微信",
         ["Excluded from Stage Manager"] = "exception ignore games blacklist ausnahme ausschließen spiele 排除 例外 游戏",
         ["Start with Windows"] = "autostart startup boot login sign in systemstart anmelden hochfahren starten 开机 启动 自启",
         ["Startup method"] = "autostart scheduled task registry systemstart aufgabe registrierung 开机 计划任务",

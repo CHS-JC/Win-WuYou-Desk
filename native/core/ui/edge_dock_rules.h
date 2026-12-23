@@ -68,6 +68,43 @@ inline EdgeDockAway EdgeDockOutside(const RECT& out, const RECT& screen, std::sp
     return {RECT{end + by, out.top, end + by + w, out.bottom}, false};
 }
 
+// A window dragged towards the edge it can be docked at. Near: the hint looks out of the edge; In: let go there, it is
+// docked. The pointer decides, or the window itself, once most of it is past the edge. Not at the ends of the edge, where
+// Windows puts a window into a quarter of the screen.
+enum class EdgeDockPull { None, Near, In };
+
+inline constexpr float kEdgeDockIn = 64, kEdgeDockNear = 280; // DIP from the edge
+
+inline EdgeDockPull EdgeDockDragged(POINT p, const RECT& frame, const RECT& screen, const RECT& free, bool right, bool seam, float scale)
+{
+    const LONG end = std::lround(56 * scale);
+    if (!PtInRect(&screen, p) || p.y < free.top + end || p.y >= free.bottom - end)
+        return EdgeDockPull::None;
+    const LONG away = right ? free.right - p.x : p.x - free.left;
+    // Another screen beside it: the window is as likely on its way there, only the pointer counts.
+    const LONG past = seam ? 0 : right ? frame.right - free.right : free.left - frame.left;
+    const float part = float(past) / float(std::max<LONG>(1, frame.right - frame.left));
+    if (away <= std::lround(kEdgeDockIn * scale) || part >= 0.5f)
+        return EdgeDockPull::In;
+    return away <= std::lround(kEdgeDockNear * scale) || part >= 0.12f ? EdgeDockPull::Near : EdgeDockPull::None;
+}
+
+// Sized, not moved: one of its corners stands still. (One let out of being maximized changes size and place.)
+inline bool EdgeDockSized(const RECT& was, const RECT& is)
+{
+    if (was.right - was.left == is.right - is.left && was.bottom - was.top == is.bottom - is.top)
+        return false;
+    return (was.left == is.left || was.right == is.right) && (was.top == is.top || was.bottom == is.bottom);
+}
+
+// Dragged away from the edge: as large as it was before it was docked, under the pointer still, on the screen.
+inline RECT EdgeDockFreed(const RECT& is, SIZE was, const RECT& work)
+{
+    const LONG w = std::clamp<LONG>(was.cx, 1, work.right - work.left), h = std::clamp<LONG>(was.cy, 1, work.bottom - work.top);
+    const LONG left = std::clamp<LONG>((is.left + is.right - w) / 2, work.left, work.right - w), top = std::clamp<LONG>(is.top, work.top, work.bottom - h);
+    return RECT{left, top, left + w, top + h};
+}
+
 // Which of `count` windows docked at one edge the pointer calls: each has its part of it, from the top. -1: none
 // (the corner, where a maximized window has its close button).
 inline int EdgeDockPart(LONG y, const RECT& work, int count, float scale)

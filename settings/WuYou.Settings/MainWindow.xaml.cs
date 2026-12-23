@@ -442,7 +442,6 @@ public sealed partial class MainWindow : Window, IDisposable
         SideWidgets.Load(CurrentSettings);
         SideStage.Load(CurrentSettings);
         RebuildExcluded();
-        RebuildDocked();
         MainSystem.Load(CurrentSettings);
         MainTools.Load(CurrentSettings);
         MainAbout.Load(CurrentSettings);

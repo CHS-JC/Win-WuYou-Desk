@@ -294,6 +294,7 @@ void StageManager::Rebuild(bool keepAnchor)
         e.appear = old.appear;
         e.va = old.va;
         e.closeAt = old.closeAt;
+        e.pluck = old.pluck;
         old.keys.clear(); // taken
         kept[i] = true;
     };
@@ -303,9 +304,11 @@ void StageManager::Rebuild(bool keepAnchor)
     for (size_t i = 0; i < next.size(); ++i) {
         if (kept[i])
             continue;
-        const auto shares = [&](const Entry& o) { return std::ranges::any_of(o.keys, [&](const std::wstring& k) { return HasKey(next[i].keys, k); }); };
-        if (auto old = std::ranges::find_if(entries_, shares); old != entries_.end()) {
-            keep(i, *old);
+        std::vector<Set> before; // empty: taken
+        for (const Entry& o : entries_)
+            before.push_back(o.keys);
+        if (const int old = StageSameCard(before, next[i].keys); old >= 0) {
+            keep(i, entries_[size_t(old)]);
             continue;
         }
         next[i].appear = visible ? 0.f : 1.f; // a new card fades in; a strip coming out slides as a whole

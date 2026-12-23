@@ -1357,14 +1357,13 @@
   "Clear this place": "清空这个位置",
   "Pick a layout for each row, then click a place to choose what goes there: in a round place a module is a round button, in the others a tile. A row with places left empty closes up in the control centre. Wi-Fi, Bluetooth, battery, casting, brightness and sound always stay.": "为每一行选一种格局，再点格子选择放什么：放在圆形格子里的模块显示为圆形按钮，其余显示为磁贴。没填满的行在控制中心里会自动收拢。Wi‑Fi、蓝牙、电池、投屏、亮度和声音始终保留。",
   "Round buttons": "圆形按钮",
-  "Choose apps to dock at the screen's edge": "选择要停靠在屏幕边缘的应用",
   "Dock at the Screen's Edge": "停靠到屏幕边缘",
   "About “{0}”": "关于“{0}”",
   "What are you looking for?": "您在找什么？",
   "Search settings": "搜索设置",
   "Pinned apps, where the bar is, when it hides": "固定的应用、任务栏的位置和隐藏方式",
   "How the glass looks: for everything, or for one part": "玻璃的外观：全部或单独某一部分",
-  "Windows in groups, side by side, or docked at the screen's edge": "窗口分组、并排，或停靠在屏幕边缘",
+  "Windows in groups, and side by side": "窗口分组和并排",
   "Its size, what it shows, how it opens": "大小、显示内容和打开方式",
   "File manager, task manager, fast file search": "文件管理器、任务管理器、快速文件搜索",
   "Where messages appear, and how long": "消息显示的位置和时长",
@@ -1373,7 +1372,6 @@
   "Areas": "分区",
   "Position of the taskbar": "任务栏的位置",
   "Speed of the animations": "动画速度",
-  "Dock windows at the edge": "窗口停靠到边缘",
   "File manager": "文件管理器",
   "Often looked for": "常用设置",
   "Design style": "外观风格",
@@ -1387,9 +1385,9 @@
   "Nothing found. Try another word, or fewer letters.": "没有找到。请换个词，或少输入几个字。",
   "Open “{0}”": "打开“{0}”",
   "Overview": "概览",
-  "No app is docked yet": "还没有停靠的应用",
-  "For chats like WeChat or WhatsApp: their window waits outside the screen, across from Stage Manager's cards, and takes no room. It slides in when the pointer rests on that edge, stays while you use it, and goes again. Dragged away from the edge, it is an ordinary window again. An app's menu on the taskbar docks it, too.": "适合微信、WhatsApp 等聊天应用：它们的窗口停在屏幕之外、台前调度卡片的对侧，不占用桌面空间。指针停在那一侧边缘时滑入，使用期间一直显示，之后自动滑出。把它从边缘拖开，就恢复为普通窗口。也可以通过应用在任务栏上的菜单停靠。",
   "Only this window's language. The taskbar, its menus, the file manager and the task manager speak the language of Windows.": "仅设置此窗口的语言。任务栏及其菜单、文件管理器和任务管理器使用 Windows 的语言。",
-  "On: folders and drives on the desktop and in other programs open there as well, also a browser's “Show in folder”.": "开启：桌面和其他程序中的文件夹和驱动器也在其中打开，浏览器的“在文件夹中显示”也是如此。"
+  "On: folders and drives on the desktop and in other programs open there as well, also a browser's “Show in folder”.": "开启：桌面和其他程序中的文件夹和驱动器也在其中打开，浏览器的“在文件夹中显示”也是如此。",
+  "Let go to dock it here": "松开即可停靠在这里",
+  "It slides out of the way and comes back when you point at this edge. Hold Ctrl to let it lie as it is.": "它会滑到一旁，指向这条边缘时再回来。按住 Ctrl 则不停靠。"
  }
 }

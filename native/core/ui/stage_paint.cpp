@@ -206,23 +206,28 @@ void StageManager::PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_
         c.Continue();
     const int iconPx = int(std::lround(kIcon * s));
     static const IconImage kShadow = SoftShadow(96, 96);
-    std::vector<std::wstring> apps; // one icon an app, though several of its windows are in the set
-    for (const std::wstring& key : e.keys)
-        if (icons && !HasKey(apps, AppKeyOf(key)) && apps.size() < 3)
-            apps.push_back(AppKeyOf(key));
-    for (size_t j = apps.size(); j-- > 0;) {
-        IconImage icon = tasks_.Icon(apps[j], iconPx);
-        if (icon.Empty())
-            continue;
+    const std::vector<Set> sets = icons ? IconSets(e) : std::vector<Set>{};
+    e.spots.clear();
+    // The pointer on them: further apart, so that each can be taken hold of.
+    const float apart = 24 + 12 * e.pluck.Step(live && std::ranges::any_of(sets, [&](const Set& set) { return !iconHot_.empty() && set == iconHot_; }), c.now);
+    if (e.pluck.moving)
+        c.Continue();
+    for (size_t j = sets.size(); j-- > 0;) {
+        const std::wstring app = AppKeyOf(sets[j].front());
+        IconImage icon = tasks_.Icon(app, iconPx);
+        if (icon.Empty() || (carrying_ && sets[j] == carryKeys_ && carryFrom_ != carryKeys_))
+            continue; // taken out
         const float come = up >= 1 ? 1.f : SmoothStep(0.18f * float(j), 0.64f + 0.18f * float(j), up);
         if (come < 0.01f)
             continue;
-        const float size = kIcon * (0.55f + 0.45f * motion::EaseOutBack(come, 1.4f));
-        const float ix = (onRight_ ? box.right : box.left) + dir * (10 + 24 * float(j)), iy = bottom - 6 + 8 * (1 - come);
+        const float size = kIcon * (0.55f + 0.45f * motion::EaseOutBack(come, 1.4f)) * (sets[j] == iconHot_ ? 1.14f : 1.f);
+        const float ix = (onRight_ ? box.right : box.left) + dir * (10 + apart * float(j)), iy = bottom - 6 + 8 * (1 - come);
+        if (live && sets.size() > 1)
+            e.spots.emplace_back(sets[j], D2D1::Point2F(cx + (ix - cx) * k + slide, cy + (iy - cy) * k));
         const D2D1_RECT_F ir = D2D1::RectF(ix - size / 2, iy - size / 2, ix + size / 2, iy + size / 2);
         const float sp = size * float(kShadowPad) / 96;
         c.Image(L"stage|shadow", kShadow, D2D1::RectF(ir.left - sp, ir.top - sp + 2, ir.right + sp, ir.bottom + sp + 2), 0.45f * come);
-        c.Image(L"stage|" + apps[j] + L"|" + std::to_wstring(iconPx), icon, ir, come);
+        c.Image(L"stage|" + app + L"|" + std::to_wstring(iconPx), icon, ir, come);
     }
     const D2D1_POINT_2F corner = Project(m, front.rect.right * s, front.rect.top * s);
     const D2D1_POINT_2F at{corner.x / s, corner.y / s};
@@ -428,11 +433,12 @@ StageManager::Pose StageManager::CardCarryPose(size_t j, const WindowPicture& p)
     Pose pose;
     pose.cx = pose.ox = float(carryAt_.x - mi.rcMonitor.left) / s - carryGrab_.x;
     pose.cy = pose.oy = float(carryAt_.y - mi.rcMonitor.top) / s - carryGrab_.y;
+    const float back = float(j) + carryDepth_ * (1 - plucked_.value); // taken out from behind others: it comes forward
     pose.angle = dir * kTilt * (1 - lift);
-    pose.z = -kStackZ * float(j);
-    const float f = std::min(kBoxW / float(p.width), kBoxH / float(p.height)) * std::pow(0.93f, float(j)) * k;
+    pose.z = -kStackZ * back;
+    const float f = std::min(kBoxW / float(p.width), kBoxH / float(p.height)) * std::pow(0.93f, back) * k;
     const float w = float(p.width) * f, h = float(p.height) * f;
-    const float x = pose.cx - w / 2 + dir * kStackDx * k * float(j), y = pose.cy - h / 2 - kStackDy * k * float(j);
+    const float x = pose.cx - w / 2 + dir * kStackDx * k * back, y = pose.cy - h / 2 - kStackDy * k * back;
     pose.rect = D2D1::RectF(x, y, x + w, y + h);
     return pose;
 }
@@ -441,6 +447,9 @@ void StageManager::PaintCarry(Canvas& c)
 {
     if (!carrying_)
         return;
+    plucked_.Step(true, c.now);
+    if (plucked_.moving)
+        c.Continue();
     for (size_t j = carryWindows_.size(); j-- > 0;) {
         const HWND h = carryWindows_[j];
         auto parked = parked_.find(h);
@@ -457,6 +466,7 @@ void StageManager::PaintCarry(Canvas& c)
         if (large > 0)
             DrawPicture(c, *pic->second.large, key + L"|L", pose, large, 0.f);
     }
+    PaintPlucked(c);
 }
 
 // The pictures in flight, over everything: into the strip (the card shows them once they land) or

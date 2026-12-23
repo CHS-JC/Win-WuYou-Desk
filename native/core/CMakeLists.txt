@@ -169,12 +169,15 @@ add_library(wuyou_core_lib STATIC
     ui/launchpad_drag.cpp
     ui/now_playing_card.cpp
     ui/spotlight.cpp
+    ui/dock_slide.cpp
     ui/edge_dock.cpp
+    ui/edge_dock_hint.cpp
     ui/local_dates.cpp
     ui/stage_host.cpp
     ui/stage_manager.cpp
     ui/stage_layout.cpp
     ui/stage_paint.cpp
+    ui/stage_pluck.cpp
     ui/stage_fade.cpp
     ui/stage_glide.cpp
     ui/stage_slide.cpp

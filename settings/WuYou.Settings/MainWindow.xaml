@@ -456,52 +456,6 @@
                             <TextBlock x:Name="StageCaption" Style="{StaticResource FootnoteStyle}" VerticalAlignment="Center" Margin="4,0,0,0" />
                             <Button x:Name="StageReplay" Content="Demo switch" Click="OnStageReplay" HorizontalAlignment="Right" />
                         </Grid>
-                        <!-- The apps with a window docked at the screen's edge (edgeDockApps) -->
-                        <StackPanel Margin="0,14,0,0">
-                            <TextBlock Text="Dock windows at the edge" Tag="list" Style="{StaticResource SectionStyle}" Margin="4,0,0,4" />
-                            <TextBlock Style="{StaticResource FootnoteStyle}" Margin="4,0,0,10" TextWrapping="Wrap"
-                                       Text="For chats like WeChat or WhatsApp: their window waits outside the screen, across from Stage Manager's cards, and takes no room. It slides in when the pointer rests on that edge, stays while you use it, and goes again. Dragged away from the edge, it is an ordinary window again. An app's menu on the taskbar docks it, too." />
-                            <local:WrapRow Margin="0,0,0,10">
-                                <Button Content="Add app…" Click="OnAddDocked" Style="{StaticResource PrimaryButtonStyle}" />
-                            </local:WrapRow>
-                            <Border Style="{StaticResource GroupStyle}">
-                                <Grid>
-                                    <ListView x:Name="DockedList" SelectionMode="None" ItemContainerStyle="{StaticResource PinItemStyle}"
-                                              AutomationProperties.Name="Dock windows at the edge" Padding="0,4,0,4">
-                                        <ListView.ItemsPanel>
-                                            <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
-                                        </ListView.ItemsPanel>
-                                        <ListView.ItemTemplate>
-                                            <DataTemplate x:DataType="local:ExcludedVm">
-                                                <Grid Padding="14,8,10,8" ColumnSpacing="14" MinHeight="60" Background="Transparent"
-                                                      Loaded="OnLocalizeTemplate">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <Grid Width="40" Height="40" VerticalAlignment="Center">
-                                                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="20" Visibility="{x:Bind FallbackVisibility, Mode=OneWay}"
-                                                                  Foreground="{ThemeResource InkSecondaryBrush}" />
-                                                        <Image Source="{x:Bind Icon, Mode=OneWay}" Width="36" Height="36" />
-                                                    </Grid>
-                                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind Title, Mode=OneWay}"
-                                                               Style="{StaticResource RowTitleStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                                    <Button Grid.Column="2" Style="{StaticResource IconButtonStyle}" Click="{x:Bind Remove}"
-                                                            VerticalAlignment="Center" AutomationProperties.Name="{x:Bind RemoveName}"
-                                                            ToolTipService.ToolTip="Remove">
-                                                        <FontIcon Glyph="&#xE711;" FontSize="12" />
-                                                    </Button>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ListView.ItemTemplate>
-                                    </ListView>
-                                    <StackPanel x:Name="DockedEmpty" Visibility="Collapsed" Padding="24,36,24,36" Spacing="6" HorizontalAlignment="Center">
-                                        <TextBlock Text="No app is docked yet" Style="{StaticResource TitleStyle}" HorizontalAlignment="Center" />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                        </StackPanel>
                         <!-- The apps Stage Manager leaves alone (stageExcluded), shown as the pinned apps are -->
                         <StackPanel Margin="0,14,0,0">
                             <TextBlock Text="Excluded from Stage Manager" Tag="list" Style="{StaticResource SectionStyle}" Margin="4,0,0,8" />

@@ -161,7 +161,9 @@ public:
     // passes behind the bars as it then lies; HWND_TOPMOST: over everything.
     std::function<HWND()> underBars;
     std::function<RECT(HMONITOR)> freeArea; // the part of a screen the bars leave (windows laid out keep to it)
+    std::function<bool(HWND)> docking; // the window dragged is at the edge where it is docked, let go
     bool MoveSize(HWND window, bool start); // EVENT_SYSTEM_MOVESIZESTART/END
+    void LetGo(HWND window);                // of the drag, as if it had never been
     void SetMonitor(HMONITOR monitor, bool refresh = false);
     // The task model changed (every group, also those the bar does not show).
     void Update(const std::vector<TaskItem>& items);
@@ -266,6 +268,8 @@ private:
         float y = 0, vy = 0, targetY = 0;
         float appear = 0, va = 0, targetAppear = 1;
         D2D1_POINT_2F closeAt{-1e6f, -1e6f}; // its close button, content DIP, as last painted
+        std::vector<std::pair<Set, D2D1_POINT_2F>> spots; // its icons: whose they are, and where, content DIP, as last painted
+        motion::Follow pluck; // one of them under the pointer
     };
 
     static constexpr UINT_PTR kWatchTimer = 0x5C01, kDownTimer = 0x5C02, kRaiseTimer = 0x5C03, kHideTimer = 0x5C04, kFlightTimer = 0x5C05, kSlideTimer = 0x5C06;
@@ -375,6 +379,14 @@ private:
     void BeginCarry();
     void DropCarry(POINT screen, bool cancel);
     void CancelCarry();
+    // One window of a card taken out by its icon (ui/stage_pluck.cpp): carried as a card is, onto another card it joins
+    // that one, elsewhere on the strip it gets a card of its own.
+    std::vector<Set> IconSets(const Entry& e) const; // what each icon under a card stands for, the front one first
+    Set IconAt(POINT pt) const;                      // the icon under the pointer (none: empty)
+    void HoverIcon(POINT pt);
+    std::vector<HWND> Pluck();                       // carryKeys_ set to what is taken out; its windows, the front one first
+    void PaintPlucked(Canvas& c);
+    void DropPlucked(const Set& keys, int onto, bool alone); // onto a card, or a card of its own
     float CarryLift() const; // 0 over the strip, 1 well off it
     Pose CarryPose(size_t j, const WindowPicture& p) const;
     Pose CardCarryPose(size_t j, const WindowPicture& p) const; // its picture as on the card, under the pointer
@@ -583,7 +595,10 @@ private:
     double previewLast_ = 0;
     std::unordered_map<HWND, RECT> home_; // windows dragged to the strip: their places to come back to, px
     bool carrying_ = false;               // a card carried out of the strip
-    Set carryKeys_;
+    Set carryKeys_, carryFrom_;           // what is carried, and the card it is from (all of it, or one icon's)
+    Set iconHot_, iconPressed_;           // the icon under the pointer, pressed
+    motion::Follow plucked_;              // taken out: from its place in the card to under the pointer
+    float carryDepth_ = 0;                // how far back it lay in the card
     std::vector<HWND> carryWindows_;      // front first, as on the card
     POINT pressAt_{};                     // where the card was pressed, content px
     POINT carryAt_{};                     // the pointer, screen px

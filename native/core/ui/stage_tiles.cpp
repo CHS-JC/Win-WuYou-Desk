@@ -572,8 +572,8 @@ void StageManager::StepLink(POINT p)
     }
     RECT is{};
     if (FAILED(DwmGetWindowAttribute(linked_, DWMWA_EXTENDED_FRAME_BOUNDS, &is, sizeof(is))) || is.right - is.left != linkFrame_.right - linkFrame_.left ||
-        is.bottom - is.top != linkFrame_.bottom - linkFrame_.top || EqualRect(&is, &linkFrame_) || dragHover_ >= 0 || dragOut_)
-        return; // sized, or not moved yet, or on its way to the strip
+        is.bottom - is.top != linkFrame_.bottom - linkFrame_.top || EqualRect(&is, &linkFrame_) || dragHover_ >= 0 || dragOut_ || (docking && docking(linked_)))
+        return; // sized, or not moved yet, or on its way to the strip, or to the other edge
     HWND over = nullptr;
     for (const auto& [h, t] : tiles_)
         if (h != linked_ && !t.free && TileUp(h) && PtInRect(&t.slot, p))

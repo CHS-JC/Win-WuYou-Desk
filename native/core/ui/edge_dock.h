@@ -2,12 +2,15 @@
 // window is outside the screen and takes no room; it slides in over the others while the pointer rests on that edge,
 // stays while it is used, and slides out again.
 //
-// The apps are chosen in their menu on the bar or in the settings (edgeDockApps); each has one window docked, its
-// others stay ordinary ones. Stage Manager leaves a docked window out (EdgeDocked). It carries a mark, so that one left
+// A window is docked by dragging it to that edge (a hint shows as it comes near, ui/edge_dock_hint.h), or in its app's
+// menu on the bar. Its app is remembered (edgeDockApps): started anew, it is docked again. Each app has one window docked,
+// its others stay ordinary ones. Stage Manager leaves a docked window out (EdgeDocked). It carries a mark, so that one left
 // outside by a WuYou that ended just then is brought back at the next start.
 #pragma once
 
 #include "shell/task_model.h"
+#include "ui/dock_slide.h"
+#include "ui/edge_dock_hint.h"
 #include "ui/edge_dock_rules.h"
 #include "ui/stage_glide.h"
 
@@ -17,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -37,6 +41,9 @@ public:
     // The bar's click on the one in front: it slides out first, and `release` minimizes it once nothing is seen of it (the
     // keys go to the next window then). False: not a docked window, or not in sight.
     bool Minimize(HWND window, std::function<void()> release);
+    // The user takes hold of an ordinary window (start) and lets go of it. True: let go at the edge, it is docked now.
+    bool Drag(HWND window, bool start);
+    bool Taking(HWND window) const { return drag_.window == window && drag_.pull == EdgeDockPull::In; } // were it let go now
     void RestoreAll(); // on the screen again, ordinary windows: WuYou ends
 
     std::function<bool(HMONITOR)> onRight;       // the side they are docked at there
@@ -44,6 +51,7 @@ public:
     std::function<void(HWND)> taken;             // docked from now on: Stage Manager lets go of it
     std::function<bool()> staged;                // Stage Manager finds a place for one no longer docked
     std::function<void(const std::wstring&)> undocked; // the user dragged this app's window away from the edge
+    std::function<void(const std::wstring&)> dock;     // or one to it: its app is to be remembered, and Update to follow
 
 private:
     enum class Way { None, Slide, Cover, Unfold };
@@ -51,6 +59,8 @@ private:
         HWND window = nullptr;
         std::wstring key;
         RECT before{};     // where it was as an ordinary window
+        POINT at{};        // a point of the screen it is docked at
+        RECT from{};       // where it was let go at the edge: its first way starts there
         EdgeDockSize size;
         bool out = false, here = false; // here: among the windows of the last Update
         bool fitted = false, held = false, wasTop = false, leave = false;
@@ -64,6 +74,16 @@ private:
         std::function<void()> release;
     };
 
+    struct Dragged {
+        HWND window = nullptr;
+        std::wstring key;
+        RECT before{}, at{}; // where it was, and is
+        POINT pointer{};
+        EdgeDockPull pull = EdgeDockPull::None;
+        ULONGLONG since = 0; // pull
+        bool seam = false;
+    };
+
     static LRESULT CALLBACK Proc(HWND h, UINT msg, WPARAM w, LPARAM l);
     void Watch();
     void Step(Docked& d, bool called, ULONGLONG now);
@@ -71,6 +91,8 @@ private:
     void Settle(Docked& d); // the user moved or sized it
     void Go(Docked& d, bool out);
     void Dock(const TaskItem& item, HWND window);
+    void StepDrag(ULONGLONG now);
+    void DockDragged();
     void Undock(Docked& d, bool leave);
     bool InUse(const Docked& d) const;
     bool PointerOn(const Docked& d, POINT p) const;
@@ -85,10 +107,15 @@ private:
     void Save() const;
 
     HWND host_ = nullptr;
+    HINSTANCE instance_ = nullptr;
     std::unique_ptr<StageGlide> glide_;
+    std::unique_ptr<DockSlide> slide_;
+    std::unique_ptr<EdgeDockHint> hint_;
+    Dragged drag_, wanted_; // wanted_: let go at the edge, docked with the next Update
     std::vector<std::wstring> apps_;
     std::vector<std::unique_ptr<Docked>> docked_;
-    std::unordered_set<HWND> windows_, refused_;
+    std::unordered_map<HWND, std::wstring> windows_; // the ordinary windows of all apps, and whose they are
+    std::unordered_set<HWND> refused_; // ordinary windows of docked apps
     std::map<std::wstring, EdgeDockSize> sizes_;
     EdgeDockCall call_;
     HWND front_ = nullptr;

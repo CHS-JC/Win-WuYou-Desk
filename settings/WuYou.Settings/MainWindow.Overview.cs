@@ -78,7 +78,7 @@ public sealed partial class MainWindow
         {
             ("\uE718", Loc.T("Taskbar"), Loc.T("Pinned apps, where the bar is, when it hides"), 2),
             ("\uE790", Loc.T("Material"), Loc.T("How the glass looks: for everything, or for one part"), 0),
-            ("\uE7C4", Loc.T("Stage Manager"), Loc.T("Windows in groups, side by side, or docked at the screen's edge"), 5),
+            ("\uE7C4", Loc.T("Stage Manager"), Loc.T("Windows in groups, and side by side"), 5),
             ("\uE8FC", Loc.T("Start menu"), Loc.T("Its size, what it shows, how it opens"), 10),
             ("\uE8B7", Loc.T("Rust tools"), Loc.T("File manager, task manager, fast file search"), 20),
             ("\uEA8F", Loc.T("Notifications"), Loc.T("Where messages appear, and how long"), 3),
@@ -106,7 +106,6 @@ public sealed partial class MainWindow
             new(Loc.T("Language"), 7, Loc.T("Interface language")),
             new(Loc.T("Position of the taskbar"), 2, Loc.T("Position")),
             new(Loc.T("Speed of the animations"), 5, Loc.T("Speed of windows coming in")),
-            new(Loc.T("Dock windows at the edge"), 5, Loc.T("Dock windows at the edge")),
             new(Loc.T("File manager"), 20, Loc.T("Open folders in WuYou's file manager")),
             new(Loc.T("Check for updates"), 9),
         })

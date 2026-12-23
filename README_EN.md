@@ -118,6 +118,7 @@ The window you work with is in the middle. All others wait as small cards at the
 
 - **Switch:** click a card.
 - **Make a group:** drag a card to the middle, or a window onto a card. Shift-clicking a card works too. The windows line up side by side, never on top of each other; while you drag, an outline shows where each one goes.
+- **Move one window:** under a card with several windows, each has its icon. Drag the icon onto another card, and the window belongs to that group; to the middle, and it joins the windows there; to a free spot beside the cards, and it gets a card of its own.
 - **Resize:** make one window of the group larger or smaller and the others adapt at once. Close one and the rest fill the space.
 - **Set the pace:** Settings › Stage Manager has one speed for windows coming in and one for windows going to the side.
 - **Break the group up for a moment:** **Ctrl+Alt+G**. Pressed again, it comes back.
@@ -127,14 +128,16 @@ When you turn Stage Manager off or quit WuYou, all windows are back where they w
 
 ### Chats at the screen's edge
 
-For narrow windows such as WeChat or WhatsApp: right-click the app on the bar › **Dock at the Screen's Edge**. Its window then waits outside the screen, across from Stage Manager's cards, and takes no room.
+For narrow windows such as WeChat or WhatsApp: drag the window with the mouse to the edge across from Stage Manager's cards. As you come near, WuYou shows you the place; let go, and the window is docked. It then waits outside the screen and takes no room.
 
 - **Bring it in:** let the pointer rest on that edge for a moment, or click the app on the bar. You can also drag a file to the edge and drop it on the chat.
 - **Away:** it stays while you use it and goes when you work elsewhere.
 - **Resize:** drag its frame; WuYou remembers the size.
-- **Undock:** drag the window away from the edge, or click **Dock at the Screen's Edge** again.
+- **Undock:** drag the window away from the edge; it is then as large as before.
+- **Not docked:** hold Ctrl as you let go, or let go in a corner. Then Windows does what it does there.
+- **Without dragging:** right-click the app on the bar › **Dock at the Screen's Edge**. Click it again to undock.
 
-With several docked apps, each has its part of the edge, from top to bottom. The list is under Settings › Stage Manager.
+With several docked apps, each has its part of the edge, from top to bottom. WuYou remembers docked apps: started anew, an app is docked again. There is nothing to set up.
 
 ### Find and open files
 

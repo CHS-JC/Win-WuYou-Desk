@@ -1355,14 +1355,13 @@
   "Clear this place": "Bu yeri boşalt",
   "Pick a layout for each row, then click a place to choose what goes there: in a round place a module is a round button, in the others a tile. A row with places left empty closes up in the control centre. Wi-Fi, Bluetooth, battery, casting, brightness and sound always stay.": "Her satır için bir düzen seçin, ardından oraya ne geleceğini seçmek için bir yere tıklayın: yuvarlak bir yerde modül yuvarlak bir düğmedir, diğerlerinde bir kutucuk. Boş yeri kalan bir satır denetim merkezinde kapanır. Wi-Fi, Bluetooth, pil, yansıtma, parlaklık ve ses her zaman kalır.",
   "Round buttons": "Yuvarlak düğmeler",
-  "Choose apps to dock at the screen's edge": "Ekran kenarına sabitlenecek uygulamaları seçin",
   "Dock at the Screen's Edge": "Ekran Kenarına Sabitle",
   "About “{0}”": "“{0}” hakkında",
   "What are you looking for?": "Ne arıyorsunuz?",
   "Search settings": "Ayarlarda ara",
   "Pinned apps, where the bar is, when it hides": "Sabitlenen uygulamalar, çubuğun yeri, gizlenmesi",
   "How the glass looks: for everything, or for one part": "Camın görünümü: her şey ya da tek bir parça için",
-  "Windows in groups, side by side, or docked at the screen's edge": "Gruplar hâlinde, yan yana ya da kenara sabitlenmiş pencereler",
+  "Windows in groups, and side by side": "Gruplar hâlinde ve yan yana pencereler",
   "Its size, what it shows, how it opens": "Boyutu, içeriği ve nasıl açıldığı",
   "File manager, task manager, fast file search": "Dosya yöneticisi, görev yöneticisi, hızlı dosya arama",
   "Where messages appear, and how long": "İletilerin nerede ve ne kadar süre görüneceği",
@@ -1371,7 +1370,6 @@
   "Areas": "Alanlar",
   "Position of the taskbar": "Görev çubuğunun konumu",
   "Speed of the animations": "Animasyonların hızı",
-  "Dock windows at the edge": "Pencereleri kenara sabitle",
   "File manager": "Dosya yöneticisi",
   "Often looked for": "Sık arananlar",
   "Design style": "Tasarım stili",
@@ -1385,9 +1383,9 @@
   "Nothing found. Try another word, or fewer letters.": "Bir şey bulunamadı. Başka bir sözcük ya da daha az harf deneyin.",
   "Open “{0}”": "“{0}” öğesini aç",
   "Overview": "Genel bakış",
-  "No app is docked yet": "Henüz sabitlenen uygulama yok",
-  "For chats like WeChat or WhatsApp: their window waits outside the screen, across from Stage Manager's cards, and takes no room. It slides in when the pointer rests on that edge, stays while you use it, and goes again. Dragged away from the edge, it is an ordinary window again. An app's menu on the taskbar docks it, too.": "WeChat veya WhatsApp gibi sohbetler için: Pencereleri ekranın dışında, Sahne Yöneticisi kartlarının karşı tarafında bekler ve yer kaplamaz. İşaretçi o kenarda durunca içeri kayar, siz kullandıkça kalır ve sonra yeniden gider. Kenardan uzağa sürüklenirse yeniden sıradan bir pencere olur. Uygulamanın görev çubuğundaki menüsü de onu sabitler.",
   "Only this window's language. The taskbar, its menus, the file manager and the task manager speak the language of Windows.": "Yalnızca bu pencerenin dili. Görev çubuğu, menüleri, dosya yöneticisi ve görev yöneticisi Windows'un dilini kullanır.",
-  "On: folders and drives on the desktop and in other programs open there as well, also a browser's “Show in folder”.": "Açık: Masaüstündeki ve diğer programlardaki klasörler ve sürücüler de orada açılır; tarayıcının “Klasörde göster” komutu da."
+  "On: folders and drives on the desktop and in other programs open there as well, also a browser's “Show in folder”.": "Açık: Masaüstündeki ve diğer programlardaki klasörler ve sürücüler de orada açılır; tarayıcının “Klasörde göster” komutu da.",
+  "Let go to dock it here": "Buraya sabitlemek için bırakın",
+  "It slides out of the way and comes back when you point at this edge. Hold Ctrl to let it lie as it is.": "Kenara çekilir ve bu kenarı gösterdiğinizde geri gelir. Sabitlememek için Ctrl tuşunu basılı tutun."
  }
 }

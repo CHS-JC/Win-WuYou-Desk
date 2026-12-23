@@ -179,7 +179,6 @@ void PickAppsForSettings(uint64_t id, PickPurpose purpose)
     namespace json = winrt::Windows::Data::Json;
     const wchar_t* title = purpose == PickPurpose::Stage ? Tr(L"Choose apps Stage Manager leaves alone") :
                            purpose == PickPurpose::Dock  ? Tr(L"Choose apps for the taskbar") :
-                           purpose == PickPurpose::Edge  ? Tr(L"Choose apps to dock at the screen's edge") :
                                                            Tr(L"Choose apps for the menu bar");
     g_app.extras->PickApps(title, {}, [id](const std::optional<std::vector<CatalogApp>>& picked) {
         json::JsonObject r;

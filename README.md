@@ -118,6 +118,7 @@ Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als k
 
 - **Wechseln:** Klick auf eine Karte.
 - **Gruppe bilden:** Ziehe eine Karte in die Mitte oder ein Fenster auf eine Karte. Umschalt+Klick auf eine Karte geht auch. Die Fenster ordnen sich nebeneinander an und liegen nie übereinander; beim Ziehen zeigt ein Umriss, wohin jedes kommt.
+- **Einzelnes Fenster umhängen:** Unter einer Karte mit mehreren Fenstern hat jedes sein Symbol. Zieh das Symbol auf eine andere Karte, und das Fenster gehört zu dieser Gruppe; in die Mitte, und es kommt zu den Fenstern dort; auf eine freie Stelle neben den Karten, und es bekommt eine eigene.
 - **Größe ändern:** Mach ein Fenster der Gruppe größer oder kleiner, die anderen passen sich sofort an. Schließt du eines, füllen die übrigen den Platz.
 - **Tempo einstellen:** Unter Einstellungen › Stage Manager gibt es je ein Tempo für Fenster, die kommen, und für Fenster, die an den Rand gehen.
 - **Gruppe kurz auflösen:** **Strg+Alt+G**. Noch einmal gedrückt, kommt sie zurück.
@@ -127,14 +128,16 @@ Schaltest du den Stage Manager aus oder beendest WuYou, stehen alle Fenster wied
 
 ### Chats am Bildschirmrand
 
-Für schmale Fenster wie WeChat oder WhatsApp: Rechtsklick auf das Programm in der Leiste › **Am Bildschirmrand andocken**. Das Fenster wartet dann außerhalb des Bildschirms und braucht keinen Platz, auf der Seite gegenüber den Karten des Stage Managers.
+Für schmale Fenster wie WeChat oder WhatsApp: Zieh das Fenster mit der Maus an den Rand gegenüber den Karten des Stage Managers. Sobald du in die Nähe kommst, zeigt dir WuYou den Platz; lass los, und das Fenster ist angedockt. Es wartet dann außerhalb des Bildschirms und braucht keinen Platz.
 
 - **Holen:** Lass den Mauszeiger kurz an diesem Rand ruhen oder klicke auf das Programm in der Leiste. Du kannst auch eine Datei an den Rand ziehen und im Chat ablegen.
 - **Weg:** Es bleibt, solange du es benutzt, und verschwindet, wenn du woanders weiterarbeitest.
 - **Größe ändern:** Zieh an seinem Rahmen; WuYou merkt sich die Größe.
-- **Lösen:** Zieh das Fenster vom Rand weg oder klicke noch einmal auf **Am Bildschirmrand andocken**.
+- **Lösen:** Zieh das Fenster vom Rand weg; es ist dann wieder so groß wie vorher.
+- **Nicht andocken:** Halte beim Loslassen Strg gedrückt, oder lass das Fenster in einer Ecke los. Dann gilt, was Windows dort sonst tut.
+- **Ohne Ziehen:** Rechtsklick auf das Programm in der Leiste › **Am Bildschirmrand andocken**. Noch einmal geklickt, löst es sich.
 
-Bei mehreren angedockten Programmen hat jedes seinen Teil des Randes, von oben nach unten. Die Liste steht unter Einstellungen › Stage Manager.
+Bei mehreren angedockten Programmen hat jedes seinen Teil des Randes, von oben nach unten. WuYou merkt sich angedockte Programme: Startest du eines neu, ist es wieder angedockt. Einzustellen gibt es dafür nichts.
 
 ### Dateien finden und öffnen
 

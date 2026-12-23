@@ -84,6 +84,11 @@ void StageHost::OnMoveSize(HWND window, bool start)
     if (!Active())
         return;
     const StageManager::BusyScope busy;
+    if (dragged && dragged(window, start)) { // docked at the edge: no stage's any more
+        for (const auto& stage : stages_)
+            stage->LetGo(window);
+        return;
+    }
     bool merged = false;
     for (const auto& stage : stages_)
         merged |= stage->MoveSize(window, start);
@@ -101,7 +106,7 @@ void StageHost::OnMoveSize(HWND window, bool start)
 void StageHost::SyncHooks()
 {
     const bool wantMin = Active() && minimizeToStrip_;
-    const bool wantMove = Active() && (dragMerge_ || (arrange_ && adjust_) || stages_.size() > 1);
+    const bool wantMove = Active() && (dragged || dragMerge_ || (arrange_ && adjust_) || stages_.size() > 1);
     if (wantMin && !minimizeHook_) {
         g_stageHost = this;
         minimizeHook_ = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZESTART, nullptr, OnStageWinEvent, 0, 0,
@@ -175,6 +180,7 @@ void StageHost::ConfigureStage(StageManager& stage, const StageDisplayTarget& ta
     };
     stage.underBars = [this] { return underBars ? underBars() : HWND_TOPMOST; };
     stage.freeArea = [this](HMONITOR monitor) { return freeArea ? freeArea(monitor) : RECT{}; };
+    stage.docking = [this](HWND window) { return docking && docking(window); };
     stage.onStateChanged = [this] {
         if (!suppressSave_)
             SaveToDisk();

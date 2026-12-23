@@ -711,6 +711,17 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.edgeDock->taken = [](HWND window) { g_app.stage->Release(window); };
     g_app.edgeDock->staged = [] { return g_app.stage->Enabled(); };
     g_app.edgeDock->undocked = [](const std::wstring& key) { DockAtEdge(key, false); };
+    g_app.edgeDock->dock = [](const std::wstring& key) {
+        if (!StageAppExcluded(g_app.userSettings.edgeDockApps, key)) {
+            DockAtEdge(key, true);
+            return;
+        }
+        const std::vector<TaskItem> all = g_app.tasks->Snapshot(true); // its app has one docked, or had: this one now
+        g_app.edgeDock->Update(all);
+        g_app.stage->Update(all);
+    };
+    g_app.stage->dragged = [](HWND window, bool start) { return g_app.edgeDock && g_app.edgeDock->Drag(window, start); };
+    g_app.stage->docking = [](HWND window) { return g_app.edgeDock && g_app.edgeDock->Taking(window); };
     g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget,
                                                   [](HWND window) { return EdgeDocked(window) || (g_app.stage && g_app.stage->OwnsMinimize(window)); });
     g_app.genie->SetHandOff([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverMinimize(window, std::move(release)); },

@@ -62,6 +62,9 @@ public:
     // The window Stage Manager's flight layer goes right under (the lowest bar): see StageManager::underBars.
     std::function<HWND()> underBars;
     std::function<RECT(HMONITOR)> freeArea; // what the bars leave of a screen (StageManager::freeArea)
+    // The user takes hold of a window, or lets go of it. True: it was let go at the edge it is docked at.
+    std::function<bool(HWND window, bool start)> dragged;
+    std::function<bool(HWND)> docking; // let go now, it would be docked: StageManager::docking
 
 private:
     bool Active() const { return enabled_ && !suspended_; }

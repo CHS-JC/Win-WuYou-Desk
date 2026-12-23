@@ -1,3 +1,4 @@
+#include "ui/dock_slide.h"
 #include "ui/edge_dock_rules.h"
 
 #include <gtest/gtest.h>
@@ -96,4 +97,55 @@ TEST(EdgeDock, SettingsKeepTheProgramNotItsFolderOrProcess)
 {
     EXPECT_EQ(EdgeDockEntry(L"c:\\program files\\tencent\\weixin\\weixin.exe#pid:1234"), L"weixin.exe");
     EXPECT_EQ(EdgeDockEntry(L"5319275a.whatsappdesktop_cv1g1gvanyjgm!app"), L"5319275a.whatsappdesktop_cv1g1gvanyjgm!app");
+}
+
+TEST(EdgeDock, DraggedToItsEdgeAWindowIsOfferedThePlace)
+{
+    const RECT frame{1000, 300, 1800, 1200}, over{3300, 300, 4300, 1200};
+    const auto at = [&](LONG x, LONG y, const RECT& f, bool seam = false) { return EdgeDockDragged(POINT{x, y}, f, kScreen, kFree, true, seam, 1.f); };
+    EXPECT_EQ(at(2000, 900, frame), EdgeDockPull::None);
+    EXPECT_EQ(at(3620, 900, frame), EdgeDockPull::Near) << "the hint looks out as the pointer comes near";
+    EXPECT_EQ(at(3800, 900, frame), EdgeDockPull::In);
+    EXPECT_EQ(at(3839, 900, frame), EdgeDockPull::In) << "at the very edge, too";
+    EXPECT_EQ(at(3839, 20, frame), EdgeDockPull::None) << "the corners are Windows' (a quarter of the screen)";
+    EXPECT_EQ(at(3839, 2030, frame), EdgeDockPull::None);
+    EXPECT_EQ(at(3400, 900, over), EdgeDockPull::Near) << "part of the window is past the edge";
+    EXPECT_EQ(at(3500, 900, RECT{3400, 300, 4400, 1200}), EdgeDockPull::In) << "most of it is";
+    EXPECT_EQ(at(3400, 900, over, true), EdgeDockPull::None) << "or is on its way to the screen beside";
+    EXPECT_EQ(EdgeDockDragged(POINT{30, 900}, frame, kScreen, kFree, false, false, 1.f), EdgeDockPull::In) << "docked at the left";
+}
+
+TEST(EdgeDock, OnlyAWindowMovedIsDocked)
+{
+    const RECT was{100, 100, 900, 700};
+    EXPECT_FALSE(EdgeDockSized(was, RECT{2000, 300, 2800, 900}));
+    EXPECT_TRUE(EdgeDockSized(was, RECT{100, 100, 3800, 700})) << "its right border was dragged to the edge";
+    EXPECT_TRUE(EdgeDockSized(was, RECT{50, 100, 900, 720}));
+    EXPECT_FALSE(EdgeDockSized(RECT{0, 0, 3840, 2060}, RECT{1200, 40, 2400, 900})) << "let out of being maximized";
+}
+
+TEST(EdgeDock, FreedItIsAsLargeAsItWas)
+{
+    const RECT is{2000, 300, 2700, 2300};
+    const RECT free = EdgeDockFreed(is, SIZE{1200, 800}, kFree);
+    EXPECT_TRUE(free.left == 1750 && free.top == 300 && free.right == 2950 && free.bottom == 1100);
+    const RECT low = EdgeDockFreed(RECT{3700, 1900, 4400, 3900}, SIZE{1200, 800}, kFree);
+    EXPECT_TRUE(low.right == 3840 && low.bottom == 2060) << "on the screen";
+}
+
+TEST(DockSlide, SettlesInAndSetsOffSoftly)
+{
+    const RECT away{3880, 8, 4580, 2052}, out{3132, 8, 3832, 2052};
+    for (const bool in : {true, false}) {
+        LONG last = in ? away.left : out.left;
+        for (int i = 0; i <= 40; ++i) {
+            const RECT r = in ? DockSlideAt(away, out, float(i) / 40, true) : DockSlideAt(out, away, float(i) / 40, false);
+            EXPECT_TRUE(r.right - r.left == 700 && r.bottom - r.top == 2044) << "never a pixel wider on its way";
+            EXPECT_TRUE(in ? r.left <= last : r.left >= last);
+            last = r.left;
+        }
+        EXPECT_EQ(last, in ? out.left : away.left);
+    }
+    EXPECT_GT(DockSlideEase(0.25f, true), 0.6f) << "coming, most of the way at once";
+    EXPECT_LT(DockSlideEase(0.25f, false), 0.1f);
 }
