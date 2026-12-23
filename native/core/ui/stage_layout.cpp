@@ -528,7 +528,7 @@ bool StageManager::NeedsAdopt(ULONGLONG now) const
 
 bool StageManager::WatchActive(ULONGLONG now) const
 {
-    if (dragWindow_ != nullptr || carrying_ || !flights_.empty() || !leaving_.empty() || lastStep_ != 0)
+    if (dragWindow_ != nullptr || carrying_ || !flights_.empty() || !slides_.empty() || !leaving_.empty() || lastStep_ != 0)
         return true;
     if (peek_ || edgeSince_ != 0 || inside_ || pressed_ >= 0 || closePressed_ >= 0)
         return true;

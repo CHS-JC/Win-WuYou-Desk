@@ -17,8 +17,8 @@ namespace wuyou {
 
 namespace {
 
+constexpr size_t kFlightImages = 256ULL * 1024 * 1024; // a 4K screen of windows is 33 MB, twice as they slide
 constexpr UINT WM_STAGE_PICTURE = WM_APP + 0x5C; // a window's picture was taken
-constexpr UINT WM_STAGE_GLIDED = WM_APP + 0x5D;  // windows gliding on the stage (StageGlide) are there
 constexpr float kCloseHitR = 14;                 // DIP
 
 bool KeyMatchesWindow(const std::wstring& key, const std::wstring& suffix) { return key.size() > suffix.size() && key.ends_with(suffix); }
@@ -32,11 +32,12 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
       snapshots_(surface_.Hwnd(), WM_STAGE_PICTURE),
       displayId_(std::move(displayId)),
       actionWorker_([this] { ActionWorker(); }),
-      glide_(surface_.Hwnd(), WM_STAGE_GLIDED)
+      glide_(surface_.Hwnd(), kGlidedMessage)
 {
     surface_.SetGlassless(true);
     flight_.SetGlassless(true);
     flight_.SetUnderGlass(true);
+    flight_.SetImageRoom(kFlightImages);
     flight_.paint = [this](Canvas& c) { PaintFlights(c); };
     flight_.onPresented = [this] { FlightShown(); };
     flight_.message = [this](UINT m, WPARAM w, LPARAM, LRESULT&) {
@@ -47,8 +48,9 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
         if (m != WM_TIMER || w != kFlightTimer)
             return false;
         KillTimer(flight_.Hwnd(), kFlightTimer);
-        if (flights_.empty()) {
+        if (flights_.empty() && slides_.empty()) {
             flight_.Hide(false); // idle for a while: its buffers go
+            flight_.ForgetImages();
             if (!enabled_)
                 ForgetPictures(false); // the last pictures flown back as Stage Manager was turned off
             PruneSurfaceCaches();
@@ -309,6 +311,7 @@ void StageManager::ReleaseWindow(HWND window)
     restoring_.erase(window);
     tiles_.erase(window);
     own_.erase(window);
+    StopMove(window);
     glide_.Forget(window);
     asked_.erase(window);
     if (linked_ == window)
@@ -463,7 +466,7 @@ void StageManager::Update(const std::vector<TaskItem>& items)
                     asIs_.push_back(Sorted(std::move(beside)));
                 }
                 Stage(keys, join, root, false, &from);
-                if (!glide_.Moving(root) && !Flying(root))
+                if (!Moving(root) && !Flying(root))
                     MoveBeside(root); // a window taking the stage over the strip moves beside it
             }
         }
@@ -662,6 +665,10 @@ bool StageManager::OnTimerMessage(WPARAM w)
         Watch();
         return true;
     }
+    if (w == kSlideTimer) {
+        StartSlides();
+        return true;
+    }
     if (w == kDownTimer) {
         KillTimer(surface_.Hwnd(), kDownTimer);
         std::vector<HWND> late;
@@ -719,7 +726,7 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
     POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
     switch (m) {
     case WM_STAGE_PICTURE: PictureTaken(); return true;
-    case WM_STAGE_GLIDED: GlideDone(); return true;
+    case kGlidedMessage: GlideDone(); return true;
     case WM_TIMER: return OnTimerMessage(w);
     case WM_MOUSEWHEEL:
     case WM_MOUSEHWHEEL: {

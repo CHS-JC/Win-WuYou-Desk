@@ -1,5 +1,6 @@
 #include "clock.h"
 #include "ui/stage_glide.h"
+#include "ui/stage_veil.h"
 
 #include <dwmapi.h>
 #include <gtest/gtest.h>
@@ -7,6 +8,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -196,6 +198,99 @@ TEST(StageGlideTest, LearnsTheLeastSize)
     glide.Learn(apps.windows[0]);
     EXPECT_TRUE(Until([&] { return glide.Least(apps.windows[0]).cx > 0; }, 1000));
     EXPECT_NEAR(glide.Least(apps.windows[0]).cx, 640, 20);
+}
+
+// A window of another process: this program again, with this test only.
+TEST(StageVeilTest, DISABLED_App)
+{
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
+        if (m == WM_DESTROY)
+            PostQuitMessage(0);
+        return DefWindowProcW(h, m, w, l);
+    };
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"StageVeilApp";
+    RegisterClassW(&wc);
+    HWND h = CreateWindowExW(0, wc.lpszClassName, L"app", WS_OVERLAPPEDWINDOW, 100, 100, 400, 300, nullptr, nullptr, wc.hInstance, nullptr);
+    ShowWindow(h, SW_SHOWNOACTIVATE);
+    SetTimer(h, 1, 20000, [](HWND w, UINT, UINT_PTR, DWORD) { DestroyWindow(w); });
+    MSG msg;
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0)
+        DispatchMessageW(&msg);
+}
+
+struct OtherApp {
+    PROCESS_INFORMATION info{};
+    HWND window = nullptr;
+    OtherApp()
+    {
+        wchar_t self[MAX_PATH] = {};
+        GetModuleFileNameW(nullptr, self, MAX_PATH);
+        std::wstring line = L"\"" + std::wstring(self) + L"\" --gtest_also_run_disabled_tests --gtest_filter=StageVeilTest.DISABLED_App";
+        STARTUPINFOW si{sizeof(si)};
+        CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &info);
+        Until([&] { return (window = FindWindowW(L"StageVeilApp", nullptr)) != nullptr && IsWindowVisible(window); }, 10000);
+        Pause(200);
+    }
+    ~OtherApp()
+    {
+        PostMessageW(window, WM_CLOSE, 0, 0);
+        WaitForSingleObject(info.hProcess, 3000);
+        CloseHandle(info.hThread);
+        CloseHandle(info.hProcess);
+    }
+    bool Layered() const { return (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_LAYERED) != 0; }
+    int Alpha() const
+    {
+        BYTE alpha = 255;
+        DWORD flags = 0;
+        return GetLayeredWindowAttributes(window, nullptr, &alpha, &flags) && (flags & LWA_ALPHA) ? alpha : 255;
+    }
+};
+
+TEST(StageVeilTest, SizedUnseenAndGivenBack)
+{
+    OtherApp app;
+    ASSERT_TRUE(app.window);
+    const RECT to{300, 50, 1000, 700};
+    {
+        StageGlide glide(nullptr, 0);
+        glide.Under(app.window, to, {});
+        ASSERT_TRUE(Until([&] { return glide.Veiled(app.window) && glide.SizedFor(app.window) > 0; }, 2000));
+        EXPECT_TRUE(app.Layered());
+        EXPECT_EQ(app.Alpha(), 0);
+        RECT is{};
+        if (FAILED(DwmGetWindowAttribute(app.window, DWMWA_EXTENDED_FRAME_BOUNDS, &is, sizeof(is))))
+            GetWindowRect(app.window, &is);
+        EXPECT_TRUE(StageNearRect(is, to, 2));
+        glide.Reveal(app.window);
+        EXPECT_TRUE(Until([&] { return !stage_veil::Is(app.window); }, 1000));
+        EXPECT_FALSE(app.Layered()) << "as it was";
+        // Never told to show it again: after a while it is, all the same.
+        glide.Under(app.window, {100, 100, 700, 500}, {});
+        ASSERT_TRUE(Until([&] { return app.Alpha() == 0; }, 1000));
+        EXPECT_TRUE(Until([&] { return !app.Layered(); }, 3500));
+        glide.Under(app.window, to, {});
+        ASSERT_TRUE(Until([&] { return app.Alpha() == 0; }, 1000));
+    }
+    EXPECT_FALSE(app.Layered()) << "WuYou ends: given back at once";
+}
+
+TEST(StageVeilTest, LeftUnseenIsFoundAgain)
+{
+    OtherApp app;
+    ASSERT_TRUE(app.window);
+    ASSERT_TRUE(stage_veil::On(app.window));
+    EXPECT_EQ(app.Alpha(), 0);
+    stage_veil::Sweep();
+    EXPECT_FALSE(app.Layered());
+    EXPECT_FALSE(stage_veil::Is(app.window));
+    // One with an opacity of its own is left alone.
+    SetWindowLongPtrW(app.window, GWL_EXSTYLE, GetWindowLongPtrW(app.window, GWL_EXSTYLE) | WS_EX_LAYERED);
+    SetLayeredWindowAttributes(app.window, 0, 200, LWA_ALPHA);
+    EXPECT_FALSE(stage_veil::On(app.window));
+    EXPECT_EQ(app.Alpha(), 200);
 }
 
 } // namespace

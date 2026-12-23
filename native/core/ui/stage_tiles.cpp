@@ -79,6 +79,9 @@ RECT StageManager::PlaceOf(HWND h) const
 {
     if (RECT to{}; glide_.Target(h, to))
         return to; // on its way there
+    for (const Slide& s : slides_)
+        if (s.window == h)
+            return s.to;
     if (const auto home = home_.find(h); home != home_.end())
         return home->second;
     if (const auto p = parked_.find(h); p != parked_.end() && !IsRectEmpty(&p->second.frame))
@@ -271,12 +274,12 @@ void StageManager::MoveTo(HWND h, const RECT& to, const Own* own, double part)
     const bool maximize = own && own->maximized;
     if (!maximize && !IsZoomed(h) && StageNearRect(PlaceOf(h), to, 1))
         return;
-    if (IsZoomed(h))
-        SetTransitions(h, false); // an ordinary window at once: it glides from there (GlideDone gives them back)
     StageGlide::End end;
     end.maximize = maximize;
     if (maximize)
         end.normal = own->normal;
+    if (!linked_ && SlideTo(h, to, end, part)) // its picture is over all windows, the one the user holds too
+        return;
     glide_.To(h, to, kGlideMs * (inMs_ / kStageInMs) * part, end);
     SyncWatchTimer(GetTickCount64());
 }
@@ -299,7 +302,7 @@ void StageManager::GlideDone()
 bool StageManager::TurnBack(HWND h, const std::wstring& key)
 {
     const auto f = std::ranges::find_if(flights_, [h](const Flight& x) { return x.window == h && !x.toStrip; });
-    if (f == flights_.end() || f->up >= 0 || (!f->restored && !IsIconic(h)))
+    if (f == flights_.end() || (f->up >= 0 && (!f->unseen || f->restored)) || (!f->restored && !f->unseen && !IsIconic(h)))
         return false; // up, or not down yet
     Parked p;
     p.key = key;
@@ -308,8 +311,11 @@ bool StageManager::TurnBack(HWND h, const std::wstring& key)
     p.frame = f->to;
     parked_[h] = p;
     restoring_.erase(h);
-    if (f->restored) // told to come up already: down again after that
+    if (f->restored || f->unseen) // told to come up already: down again after that
         EnqueueAction({Action::Kind::Down, h});
+    glide_.RevealDown(h);
+    f->unseen = false;
+    f->up = -1;
     f->place = f->at;
     f->toStrip = true;
     f->hold = f->down = f->restored = f->activate = false;
@@ -354,7 +360,7 @@ void StageManager::TendTiles()
     const bool lost = std::ranges::any_of(live, [&, all = Sorted(up)](HWND h) { return tiles_[h].group != all; });
     for (HWND h : live) {
         Tile& t = tiles_[h];
-        if (glide_.Moving(h))
+        if (Moving(h))
             continue;
         const RECT is = PlaceOf(h);
         if (t.free) { // maximized or full screen for a while, and back in its place
@@ -422,7 +428,7 @@ void StageManager::BeginLink(HWND window)
     const auto held = tiles_.find(window);
     if (!Active() || !arrange_ || !adjust_ || held == tiles_.end() || held->second.free || IsZoomed(window) || !TileUp(window) || Flying(window))
         return;
-    glide_.Stop(window); // it is the user's now
+    StopMove(window); // it is the user's now
     linkFrame_ = PlaceOf(window);
     if (!StageNearRect(linkFrame_, held->second.rect, 4 * kLaidPx))
         return; // on its way there still

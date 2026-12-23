@@ -174,7 +174,9 @@ add_library(wuyou_core_lib STATIC
     ui/stage_paint.cpp
     ui/stage_fade.cpp
     ui/stage_glide.cpp
+    ui/stage_slide.cpp
     ui/stage_tiles.cpp
+    ui/stage_veil.cpp
     ui/stage_windows.cpp
     ui/window_snapshot.cpp
     shell/weather.cpp

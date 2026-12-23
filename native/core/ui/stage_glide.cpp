@@ -2,6 +2,7 @@
 
 #include "clock.h"
 #include "ui/stage_motion.h"
+#include "ui/stage_veil.h"
 
 #include <dwmapi.h>
 
@@ -17,6 +18,7 @@ constexpr double kOpenMs = 300;   // a maximized window gets this long to become
 constexpr double kArriveMs = 400; // the last step: taken by then, or as good as it gets
 constexpr auto kNoFrame = std::chrono::milliseconds(8); // DWM gives no frames (the screen is off), or does not wait for one
 constexpr UINT kAskMs = 100;
+constexpr double kVeilMostMs = 2000; // unseen this long: something went wrong, seen again
 
 bool FrameOf(HWND h, RECT& frame)
 {
@@ -149,6 +151,139 @@ void StageGlide::Forget(HWND window)
     least_.erase(window);
 }
 
+void StageGlide::Under(HWND window, const RECT& frame, const End& end)
+{
+    {
+        std::lock_guard lock(lock_);
+        jobs_.erase(window);
+        const bool on = veils_.contains(window) && veils_[window].on;
+        Veil veil;
+        veil.since = ClockMs();
+        veil.to = end.maximize ? RECT{} : frame;
+        veil.on = on;
+        veils_[window] = veil;
+        orders_.push_back({window, true, frame, end});
+    }
+    wake_.notify_all();
+}
+
+void StageGlide::WasVeiled(HWND window)
+{
+    {
+        std::lock_guard lock(lock_);
+        Veil veil;
+        veil.since = ClockMs();
+        veil.on = true;
+        veils_[window] = veil;
+    }
+    wake_.notify_all();
+}
+
+bool StageGlide::Veiled(HWND window) const
+{
+    std::lock_guard lock(lock_);
+    const auto veil = veils_.find(window);
+    return veil != veils_.end() && veil->second.on;
+}
+
+double StageGlide::SizedFor(HWND window) const
+{
+    std::lock_guard lock(lock_);
+    const auto veil = veils_.find(window);
+    return veil != veils_.end() && veil->second.sized >= 0 ? ClockMs() - veil->second.sized : -1;
+}
+
+void StageGlide::Reveal(HWND window, bool atOnce)
+{
+    std::lock_guard lock(lock_);
+    if (const auto veil = veils_.find(window); veil != veils_.end() && (veil->second.reveal < 0 || atOnce)) {
+        veil->second.reveal = atOnce ? 0 : ClockMs();
+        veil->second.down = false;
+    }
+}
+
+void StageGlide::RevealDown(HWND window)
+{
+    std::lock_guard lock(lock_);
+    if (const auto veil = veils_.find(window); veil != veils_.end() && veil->second.reveal < 0)
+        veil->second.down = true;
+}
+
+void StageGlide::RevealAll()
+{
+    std::lock_guard lock(lock_);
+    for (auto& [h, veil] : veils_)
+        veil.reveal = 0;
+}
+
+// To its new place in one step.
+bool StageGlide::Place(HWND h, const RECT& to, const End& end)
+{
+    if (!end.maximize && !IsZoomed(h)) {
+        const RECT at = Plus(to, BorderOf(h));
+        return SetWindowPos(h, nullptr, at.left, at.top, at.right - at.left, at.bottom - at.top, kMoveFlags) != FALSE;
+    }
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    if (!GetWindowPlacement(h, &wp))
+        return false;
+    wp.showCmd = end.maximize ? SW_SHOWMAXIMIZED : SW_SHOWNOACTIVATE;
+    wp.flags = WPF_ASYNCWINDOWPLACEMENT;
+    if (end.maximize) {
+        wp.rcNormalPosition = end.normal;
+    } else {
+        const UINT dpi = GetDpiForWindow(h); // the borders it will have once it is an ordinary window
+        const int b =
+            GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME ? GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) : 0;
+        wp.rcNormalPosition = RECT{to.left - b, to.top, to.right + b, to.bottom + b};
+        MONITORINFO mi{sizeof(mi)};
+        if (!(GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) && GetMonitorInfoW(MonitorFromRect(&to, MONITOR_DEFAULTTONEAREST), &mi))
+            OffsetRect(&wp.rcNormalPosition, mi.rcMonitor.left - mi.rcWork.left, mi.rcMonitor.top - mi.rcWork.top);
+    }
+    return SetWindowPlacement(h, &wp) != FALSE;
+}
+
+void StageGlide::ObeyNow(std::unique_lock<std::mutex>& lock)
+{
+    for (const Order& o : std::exchange(orders_, {})) {
+        lock.unlock();
+        const bool on = o.under && stage_veil::On(o.window);
+        if (o.under)
+            Place(o.window, o.to, o.end); // seen or not: its picture is over it
+        else
+            stage_veil::Off(o.window);
+        lock.lock();
+        if (const auto veil = veils_.find(o.window); o.under && veil != veils_.end())
+            veil->second.on = on;
+    }
+}
+
+void StageGlide::StepVeils(double now)
+{
+    std::erase_if(veils_, [&](auto& kv) {
+        auto& [h, veil] = kv;
+        if (!IsWindow(h))
+            return true;
+        if (veil.sized < 0) {
+            RECT is{};
+            const bool there = IsRectEmpty(&veil.to) ? !IsIconic(h) && IsWindowVisible(h) : FrameOf(h, is) && StageNearRect(is, veil.to, 2);
+            if (there || (!IsRectEmpty(&veil.to) && now - veil.since > kArriveMs)) // or as good as it gets (a least size)
+                veil.sized = now;
+        }
+        if (veil.reveal < 0 && ((veil.down && IsIconic(h)) || now - veil.since > kVeilMostMs))
+            veil.reveal = 0;
+        if (veil.reveal < 0)
+            return false;
+        const double t = veil.reveal > 0 ? (now - veil.reveal) / kRevealMs : 1;
+        if (t < 1) {
+            if (veil.on)
+                stage_veil::Alpha(h, BYTE(std::clamp(t, 0.0, 1.0) * 255));
+            return false;
+        }
+        orders_.push_back({h, false, {}, {}});
+        return true;
+    });
+}
+
 // As Windows asks it before the user sizes it; an app that does not answer at once has said nothing.
 void StageGlide::LearnNow(std::unique_lock<std::mutex>& lock)
 {
@@ -178,17 +313,26 @@ void StageGlide::LearnNow(std::unique_lock<std::mutex>& lock)
 
 void StageGlide::Run()
 {
+    static std::once_flag swept; // left unseen by a WuYou that ended just then
+    std::call_once(swept, stage_veil::Sweep);
     std::unique_lock lock(lock_);
     for (;;) {
-        wake_.wait(lock, [this] { return stop_ || !jobs_.empty() || !links_.empty() || !ask_.empty(); });
-        if (stop_)
+        wake_.wait(lock, [this] { return stop_ || !jobs_.empty() || !links_.empty() || !ask_.empty() || !veils_.empty() || !orders_.empty(); });
+        if (stop_) {
+            for (const auto& [h, veil] : veils_)
+                stage_veil::Off(h);
+            for (const Order& o : orders_)
+                stage_veil::Off(o.window);
             return;
+        }
+        ObeyNow(lock);
         if (!ask_.empty())
             LearnNow(lock);
         const bool busy = !jobs_.empty();
-        if (!busy && links_.empty())
+        if (!busy && links_.empty() && veils_.empty())
             continue;
         Tick(ClockMs());
+        StepVeils(ClockMs());
         if (busy && jobs_.empty() && links_.empty())
             PostMessageW(notify_, message_, 0, 0);
         const double before = ClockMs();

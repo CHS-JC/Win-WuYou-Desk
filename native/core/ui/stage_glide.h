@@ -56,6 +56,8 @@ public:
         RECT normal{}; // WINDOWPLACEMENT's rcNormalPosition of the maximized one
     };
 
+    static constexpr double kRevealMs = 60;
+
     StageGlide(HWND notify, UINT message); // posted when all is still
     ~StageGlide();
     StageGlide(const StageGlide&) = delete;
@@ -67,6 +69,15 @@ public:
     bool Moving(HWND window) const;
     bool Any() const;
     bool Target(HWND window, RECT& frame) const;
+
+    // Its picture is over it: unseen (ui/stage_veil.h), at its new place at once, until Reveal().
+    void Under(HWND window, const RECT& frame, const End& end);
+    void WasVeiled(HWND window);      // unseen already, by another thread: looked after from here
+    bool Veiled(HWND window) const;
+    double SizedFor(HWND window) const; // ms it has had its new place; -1: not yet
+    void Reveal(HWND window, bool atOnce = false);
+    void RevealDown(HWND window);     // once it is minimized
+    void RevealAll();
 
     // While the user sizes links[k]: the others follow each frame (StageResize).
     void Link(std::vector<Linked> links, size_t k, const RECT& from, const RECT& area, LONG gap);
@@ -91,6 +102,22 @@ private:
         StagePace pace;
     };
 
+    // Unseen windows, and what is to be done to them (off the lock: their apps are asked).
+    struct Veil {
+        double since = 0, sized = -1, reveal = -1;
+        RECT to{}; // empty: any
+        bool on = false, down = false;
+    };
+    struct Order {
+        HWND window = nullptr;
+        bool under = false; // else: given back
+        RECT to{};
+        End end;
+    };
+    static bool Place(HWND window, const RECT& to, const End& end);
+    void ObeyNow(std::unique_lock<std::mutex>& lock);
+    void StepVeils(double now);
+
     void Run();
     void Tick(double now);
     bool Step(HWND window, Job& job, double now); // false: done
@@ -108,6 +135,8 @@ private:
     LONG gap_ = 0;
     bool sized_ = false, stop_ = false;
     std::vector<HWND> ask_;
+    std::unordered_map<HWND, Veil> veils_;
+    std::vector<Order> orders_;
     std::unordered_map<HWND, SIZE> least_;
     std::thread thread_;
 };

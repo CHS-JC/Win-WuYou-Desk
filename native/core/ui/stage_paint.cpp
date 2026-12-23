@@ -19,6 +19,8 @@ constexpr float kStackDx = 9, kStackDy = 8, kStackZ = 26;
 constexpr float kShadowDrop = 6, kShadowAlpha = 0.5f;
 constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150, kFlightStepMs = 34;
 constexpr float kRestoreAt = 0.8f; // of its time: as good as there (StageEase)
+constexpr float kSeenAt = 0.62f;   // one that came up unseen is seen from here, if it has been up kDrawnMs
+constexpr double kDrawnMs = 150, kSeenLateMs = 200;
 constexpr float kFanOut = 0.6f;     // the windows behind on a card step out by this under the pointer
 constexpr UINT kFlightIdleMs = 60000, kFlightOffMs = 500;
 // Into the strip: a window is minimized at the latest kDownWaitMs after its picture was first drawn,
@@ -308,7 +310,28 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
     f.drawn = true;
     if (f.toStrip)
         return true;
+    if (f.unseen && f.up < 0 && IsWindow(f.window) && !IsIconic(f.window) && IsWindowVisible(f.window))
+        f.up = std::max(0.0, f.elapsed);
+    if (f.unseen && !f.restored && glide_.Veiled(f.window)) {
+        // Up under its picture and drawn: the picture fades as it lands, nothing to wait for.
+        if (f.elapsed >= kSeenAt * inMs_ && f.up >= 0 && (f.elapsed - f.up >= kDrawnMs || f.elapsed >= inMs_ + kSeenLateMs)) {
+            f.restored = true;
+            f.up = f.elapsed;
+            glide_.Reveal(f.window);
+            if (f.activate)
+                EnqueueAction({Action::Kind::Activate, f.window});
+        }
+        f.fadeAt = std::max(0.78 * inMs_, f.elapsed + StageGlide::kRevealMs);
+        return true;
+    }
+    if (f.unseen && f.restored) {
+        f.fadeAt = std::max(0.78 * inMs_, f.up + StageGlide::kRevealMs);
+        return true;
+    }
     if (f.elapsed >= kRestoreAt * inMs_ && !f.restored) {
+        f.unseen = false; // it could not be brought up unseen: as it lands
+        f.up = -1;
+        glide_.Reveal(f.window);
         f.restored = true;
         restoring_[f.window] = GetTickCount64();
         EnqueueAction({f.activate ? Action::Kind::Activate : Action::Kind::ShowQuietly, f.window});
@@ -440,10 +463,11 @@ void StageManager::PaintCarry(Canvas& c)
 // back to their windows' places (the windows come up under them, then they fade); and a card carried.
 void StageManager::PaintFlights(Canvas& c)
 {
-    const bool drew = !flights_.empty(), unseen = flightUnseen_;
+    const bool drew = !flights_.empty() || !slides_.empty(), unseen = flightUnseen_;
     bool ended = false;
     flightsPainted_ = drew || carrying_; // FlightShown: a frame of the layer's own to show
     PaintPreview(c);
+    PaintSlides(c);
     // The windows of one pick come up together, and their pictures fade as one, once the last is up: in one
     // layer, so where one lies over another only the one in front shows, as on the screen under them (faded
     // one by one, a picture behind showed through the window in front as a ghost).
@@ -523,10 +547,12 @@ void StageManager::PaintFlights(Canvas& c)
         primedShown_ = primed_;
     }
     PaintCarry(c);
-    if (!flights_.empty() || drew) {
+    if (!flights_.empty() || !slides_.empty() || drew) {
         c.Continue();
     } else if (!carrying_ && preview_.empty()) {
-        // Clicks go through until the next flight; the layer goes if none comes for a while.
+        // Clicks go through until the next flight; the layer goes if none comes for a while, its pictures at once.
+        if (!unseen)
+            flight_.ForgetImages();
         HRGN none = CreateRectRgn(0, 0, 0, 0);
         if (!SetWindowRgn(flight_.Hwnd(), none, FALSE))
             DeleteObject(none);

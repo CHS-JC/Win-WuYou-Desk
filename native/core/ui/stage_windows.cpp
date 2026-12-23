@@ -1,5 +1,6 @@
 // Stage Manager window lifecycle: staging, minimizing/adopting, picture capture, cache pruning, and beside-strip placement.
 #include "ui/stage_manager.h"
+#include "ui/stage_veil.h"
 
 #include "log.h"
 #include "shell/displays.h"
@@ -126,6 +127,13 @@ void StageManager::ActionWorker()
             continue;
         if (a.kind == Action::Kind::Activate || a.kind == Action::Kind::ShowQuietly) {
             a.kind == Action::Kind::Activate ? TaskModel::ActivateWindowDirect(a.window) : ShowQuietly(a.window);
+            continue;
+        }
+        if (a.kind == Action::Kind::ShowUnseen) {
+            if (IsIconic(a.window) && stage_veil::On(a.window)) {
+                glide_.WasVeiled(a.window);
+                ShowQuietly(a.window);
+            }
             continue;
         }
         if (a.kind == Action::Kind::Place) {
@@ -359,7 +367,7 @@ void StageManager::Stage(const Set& keys, bool add, HWND front, bool activate, c
 void StageManager::Park(HWND window, const std::wstring& key)
 {
     restoring_.erase(window);
-    glide_.Stop(window);
+    StopMove(window);
     asked_.erase(window);
     Parked p;
     p.key = key;
@@ -403,6 +411,8 @@ void StageManager::Foresee()
 
 void StageManager::RequestPicture(HWND window, bool urgent)
 {
+    if (glide_.Veiled(window))
+        return; // unseen: nothing to picture
     const float s = PopupScale(WorkArea());
     snapshots_.Request(window, int(kBoxW * kPictureScale * s), int(kBoxH * kPictureScale * s), kPictureRadius * kPictureScale * s, kLargeMax, urgent);
 }
@@ -482,6 +492,7 @@ bool StageManager::CoverMinimize(HWND window, std::function<void()> release)
         primedShown_ = nullptr; // its own cover, as this flight's first frame draws it: seen at once
     primed_ = nullptr;
     primedPicture_ = nullptr;
+    StopMove(window);
     restoring_.erase(window); // just picked or not: it goes now
     up_[window] = frame;      // where it comes back to
     SetTransitions(window, false);
@@ -516,8 +527,12 @@ bool StageManager::BringBack(HWND window)
 size_t StageManager::DropFlights(const std::function<bool(const Flight&)>& which)
 {
     for (Flight& f : flights_)
-        if (f.release && which(f))
-            GoDown(f);
+        if (which(f)) {
+            if (f.release)
+                GoDown(f);
+            if (f.unseen)
+                glide_.Reveal(f.window, true);
+        }
     return std::erase_if(flights_, which);
 }
 
@@ -543,7 +558,7 @@ void StageManager::PrimeCover(HWND window)
     primedPicture_ = std::move(picture);
     primedKey_ = std::move(cacheKey);
     primedFrame_ = frame;
-    if (!flights_.empty() || carrying_)
+    if (!flights_.empty() || !slides_.empty() || carrying_)
         return; // the layer is busy and seen: a cover drawn on it now would show
     if (window && !flight_.Visible())
         Launch(false);
@@ -581,6 +596,7 @@ void StageManager::FlightShown()
     for (Flight& f : flights_)
         if (f.down && f.drawn && ++f.shown >= 2)
             GoDown(f);
+    SlidesShown();
 }
 
 // The stage's windows get their own minimize animation back (the option off, Stage Manager off, exit):
@@ -742,6 +758,8 @@ void StageManager::KeepPicture()
     const bool hasPicture = it != pictures_.end() && it->second.picture && it->second.picture->ok;
     const int misses = it == pictures_.end() ? 0 : it->second.misses;
     const ULONGLONG age = it == pictures_.end() || it->second.taken == 0 ? ULLONG_MAX : now - it->second.taken;
+    if (titleBar && tiles_.contains(root))
+        Foresee(); // it may be closed or put away: the others grow then, their pictures ready
     if (!ShouldTakeStagePicture(hasPicture, titleBar, misses, now - frontSince_, age))
         return;
     pictures_[root].taken = now; // asked for: not again meanwhile
@@ -1026,8 +1044,11 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
     int nth = 0;
     for (const auto& [seq, h] : std::views::reverse(mine))
         for (Flight& f : flights_)
-            if (f.window == h && f.batch == batch)
+            if (f.window == h && f.batch == batch) {
                 f.elapsed = -kStageStaggerMs * (inMs_ / kStageInMs) * std::min(h == front ? 0 : ++nth, kStageStaggerMost);
+                if (f.unseen = IsIconic(h) != FALSE; f.unseen) // up at once, unseen: drawn by the time its picture lands
+                    EnqueueAction({Action::Kind::ShowUnseen, h});
+            }
     // The front one last: drawn over the others, as its window comes up over theirs.
     std::ranges::stable_partition(flights_, [&](const Flight& f) { return f.batch != batch || f.window != front; });
     if (flying)
@@ -1076,6 +1097,7 @@ void StageManager::RestoreAll(bool fly)
     // Windows laid out beside each other go back to the places they had.
     EndLink(false);
     glide_.StopAll();
+    StopSlides();
     std::unordered_map<HWND, Own> homes;
     for (const auto& [h, t] : tiles_)
         if (const auto own = own_.find(h); !t.free && own != own_.end() && IsWindow(h))

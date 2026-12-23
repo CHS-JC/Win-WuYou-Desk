@@ -127,6 +127,11 @@ public:
     void ImageQuad(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, const std::array<D2D1_POINT_2F, 4>& quad, float opacity = 1);
     // An image as Image draws it into `r`, then through `perspective`: a 4x4 transform in px of the
     // content (what Px gives), before the group's transform.
+    // `image` at its own size (px), its px `origin` on r's corner: cut at r, and drawn out (the px at the edges of its
+    // part `inner` repeated) where r is larger. r's corners are rounded by `corner` px. `whole`: how much its own rim
+    // is seen over that.
+    void ImageDrawnOut(const std::wstring& key, const IconImage& image, const D2D1_RECT_U& inner, D2D1_POINT_2F origin, D2D1_RECT_F r, float corner,
+                       float opacity, float whole);
     void ImagePerspective(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, const D2D1_MATRIX_4X4_F& perspective, float opacity = 1);
     bool Cached(const std::wstring& key) const;
     // A press ripple: a soft disc growing from (x, y) inside the rounded
@@ -231,6 +236,10 @@ public:
     POINT ContentToScreen(POINT content) const { return POINT{content.x + rect_.left, content.y + rect_.top}; }
     bool TouchDown() const { return touchPan_.TouchDown(); }
     // Drops an image Canvas::Image cached under `key` (it is replaced by another).
+    // More than that is seen at once on some (whole windows of a large screen): with less room than one frame needs, each
+    // frame uploads them all again.
+    void SetImageRoom(size_t bytes) { bitmapRoom_ = bytes; }
+    void ForgetImages() { bitmaps_.clear(), bitmapBytes_ = 0; } // all of them
     void ForgetImage(const std::wstring& key)
     {
         if (const auto it = bitmaps_.find(key); it != bitmaps_.end()) {
@@ -348,6 +357,7 @@ private:
     float roundedMaskRadius_ = 0;
     static constexpr size_t kMaxBitmapBytes = 24ULL * 1024 * 1024;
     static constexpr size_t kMaxBitmapCount = 256;
+    size_t bitmapRoom_ = kMaxBitmapBytes;
     struct CachedBitmap {
         winrt::com_ptr<ID2D1Bitmap> bitmap;
         size_t bytes = 0;

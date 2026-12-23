@@ -197,7 +197,7 @@ private:
         // Shift: a window down comes back at `to` instead of `frame` (px). Place: a window down comes back as
         // an ordinary window (not maximized) with its frame at `to` (screen px); up, it goes there; with `maximize`
         // it is maximized, `frame` its restored place (WINDOWPLACEMENT's). Down: minimized, without activation.
-        enum class Kind { MoveBeside, Activate, ShowQuietly, Shift, Place, Down } kind = Kind::MoveBeside;
+        enum class Kind { MoveBeside, Activate, ShowQuietly, ShowUnseen, Shift, Place, Down } kind = Kind::MoveBeside;
         HWND window = nullptr;
         RECT frame{}, zone{}, workArea{};
         bool onRight = false;
@@ -240,6 +240,19 @@ private:
         bool cut = false;   // PaintFlights: it ends this frame
         RECT to{};             // back: the window's place it flies to, px
         Pose at;               // where it was drawn last: turned round, it goes on from there
+        bool unseen = false;   // back: told to come up unseen as it sets off (Action::Kind::ShowUnseen)
+    };
+    // A window of the stage going to another size there, its picture on the way (ui/stage_slide.cpp).
+    struct Slide {
+        HWND window = nullptr;
+        std::shared_ptr<const WindowPicture> picture, large; // the small one for its shadow
+        std::wstring key, largeKey;
+        RECT from{}, to{};
+        StageGlide::End end;
+        double ms = 1, elapsed = 0, last = 0, held = 0, revealed = -1, fadeAt = -1;
+        ULONGLONG since = 0; // told to go: it waits for its picture
+        int shown = 0;
+        bool asked = false, going = false, drawn = false, under = false, moving = false;
     };
     using Set = std::vector<std::wstring>; // windows (WindowKey) that come and go together
     struct Entry {
@@ -253,7 +266,8 @@ private:
         D2D1_POINT_2F closeAt{-1e6f, -1e6f}; // its close button, content DIP, as last painted
     };
 
-    static constexpr UINT_PTR kWatchTimer = 0x5C01, kDownTimer = 0x5C02, kRaiseTimer = 0x5C03, kHideTimer = 0x5C04, kFlightTimer = 0x5C05;
+    static constexpr UINT_PTR kWatchTimer = 0x5C01, kDownTimer = 0x5C02, kRaiseTimer = 0x5C03, kHideTimer = 0x5C04, kFlightTimer = 0x5C05, kSlideTimer = 0x5C06;
+    static constexpr UINT kGlidedMessage = WM_APP + 0x5D; // windows gliding or sliding on the stage are there
     static constexpr UINT kWatchActiveMs = 30, kWatchIdleMs = 250, kDownMs = 700, kRaiseMs = 220;
     static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kSettleMs = 2000, kDownLateMs = 400;
     double inMs_ = kStageInMs, outMs_ = kStageOutMs; // a flight onto the stage, into the strip
@@ -322,7 +336,17 @@ private:
     void PlaceParked(HWND h, const RECT& to, const Own* own); // a window waiting comes back there
     // A window up on the stage glides there, itself (ui/stage_glide.h); `part` of the time that takes.
     void MoveTo(HWND h, const RECT& to, const Own* own = nullptr, double part = 1);
-    void GlideDone();                    // WM_STAGE_GLIDED
+    void GlideDone();                    // kGlidedMessage
+    bool SlideTo(HWND h, const RECT& to, const StageGlide::End& end, double part);
+    bool SlidePicture(Slide& s);
+    void StartSlides();                  // kSlideTimer
+    void SlidesShown();
+    void PaintSlides(Canvas& c);
+    void StopMove(HWND h);
+    void StopSlides();
+    Slide* SlideOf(HWND h);
+    RECT SlideRect(const Slide& s) const; // where it is now, px
+    bool Moving(HWND h) const;           // gliding or sliding
     LONG Gap() const;                    // between them, px
     SIZE LeastOf(HWND h) const;
     StageTile TileOf(HWND h) const;
@@ -409,6 +433,7 @@ private:
             surface_.ForgetImage(key + faded);
         if (large)
             flight_.ForgetImage(key + L"|L");
+        flight_.ForgetImage(key + L"|L|in");
     }
     void EnqueueAction(Action action)
     {
@@ -608,6 +633,7 @@ private:
     std::vector<Entry> entries_;
     std::vector<Entry> leaving_;       // cards fading out (picked, or their windows gone)
     std::vector<Flight> flights_;
+    std::vector<Slide> slides_;
     double lastStep_ = 0;
     RECT region_{};                    // the window region last set, client px
     RECT rect_{};                      // the strip, screen px: room for Capacity() cards

@@ -9,7 +9,7 @@
 #![windows_subsystem = "windows"]
 use std::{cell::RefCell, env, fs, os::windows::fs::MetadataExt, path::{Path, PathBuf}, ptr, sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed}};
 use wuyou_common::{t, tf, THIS_PC, is_this_pc_address};
-use windows_sys::Win32::{Foundation::*, Graphics::Gdi::{ClientToScreen, GetStockObject, InvalidateRect, ScreenToClient}, System::LibraryLoader::GetModuleHandleW, UI::{Controls::*, HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::{GetCapture, GetFocus, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture, SetFocus}, Shell::*, WindowsAndMessaging::*}};
+use windows_sys::Win32::{Foundation::*, Graphics::Gdi::{ClientToScreen, GetStockObject, InvalidateRect, RedrawWindow, ScreenToClient, RDW_ALLCHILDREN, RDW_UPDATENOW}, System::LibraryLoader::GetModuleHandleW, UI::{Controls::*, HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::{GetCapture, GetFocus, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture, SetFocus}, Shell::*, WindowsAndMessaging::*}};
 
 mod handlers;
 use handlers::*;
@@ -317,6 +317,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 }
                 ui::layout_children(cw, ch);
                 InvalidateRect(h, ptr::null(), 0);
+                // Drawn with the size, not after it: the next size is waiting already (sized by the mouse, or by Stage
+                // Manager), WM_PAINT comes last of all, and the window stayed empty until it was let go.
+                if IsWindowVisible(h) != 0 { RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_UPDATENOW | RDW_ALLCHILDREN); }
                 if WAS_MINIMIZED.swap(false, Relaxed) && ST.with_borrow(|st| !st.dir.as_os_str().is_empty()) {
                     let dir = cur_dir();
                     maybe_auto_calc_folder_sizes(h, &dir);
