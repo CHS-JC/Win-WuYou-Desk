@@ -34,6 +34,11 @@ public sealed partial class StageInspector : UserControl
         StageCloseButtonSwitch.IsOn = s.StageCloseButton;
         StageScrollWrapSwitch.IsOn = s.StageScrollWrap;
         StageNotFullscreenSwitch.IsOn = s.StageNotFullscreen;
+        StageArrangeSwitch.IsOn = s.StageArrange;
+        (s.StageInSpeed switch
+        { "fastest" => StageInSpeedFastest, "fast" => StageInSpeedFast, "slow" => StageInSpeedSlow, _ => StageInSpeedNormal }).IsChecked = true;
+        (s.StageOutSpeed switch
+        { "fastest" => StageOutSpeedFastest, "fast" => StageOutSpeedFast, "slow" => StageOutSpeedSlow, _ => StageOutSpeedNormal }).IsChecked = true;
         StageAvoidSwitch.IsOn = s.StageAvoid;
         StageReserveSwitch.IsOn = s.StageReserve;
         StageShortcutSwitch.IsOn = s.StageShortcut;
@@ -80,6 +85,21 @@ public sealed partial class StageInspector : UserControl
         Apply(s => s.StageReserve = StageReserveSwitch.IsOn);
     private void OnStageShortcutToggled(object sender, RoutedEventArgs e) =>
         Apply(s => s.StageShortcut = StageShortcutSwitch.IsOn);
+
+    private void OnStageArrangeToggled(object sender, RoutedEventArgs e) =>
+        Apply(s => s.StageArrange = StageArrangeSwitch.IsOn);
+
+    private void OnStageInSpeedChecked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton { Tag: string tag }) return;
+        Apply(s => s.StageInSpeed = tag);
+    }
+
+    private void OnStageOutSpeedChecked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton { Tag: string tag }) return;
+        Apply(s => s.StageOutSpeed = tag);
+    }
 
     private void OnStageAvoidToggled(object sender, RoutedEventArgs e) =>
         Apply(s => s.StageAvoid = StageAvoidSwitch.IsOn);

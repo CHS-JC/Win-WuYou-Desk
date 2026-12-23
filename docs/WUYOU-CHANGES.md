@@ -152,6 +152,8 @@
 | `genieSpeed` | 神奇效果 | 最快 / 快 / 正常 / 慢 |
 | `switcherSpeed` | 系统页 → Alt+Tab 速度（开关打开时才显示） | 同上 |
 | `overviewSpeed` | 系统页 → Win+Tab 速度（开关打开时才显示） | 同上 |
+| `stageInSpeed` | 台前调度 → 窗口上台的速度 | 同上 |
+| `stageOutSpeed` | 台前调度 → 窗口收到侧边的速度 | 同上 |
 
 四档对应的时长倍数是 0.5 / 0.72 / 1 / 1.4（`motion::SpeedPace`）。弹簧的阻尼不变；触控板手势仍然跟随手指（15df728）。
 
@@ -220,6 +222,8 @@
 | `touchpadGestures` | 开 | 触控板手势 | a03d7a2 |
 | `switcherSpeed` | `normal` | Alt+Tab 速度 | 15df728 |
 | `overviewSpeed` | `normal` | Win+Tab 速度 | 15df728 |
+| `stageArrange` | 开 | 台前调度：组合的窗口并排放置 | 本次 |
+| `stageInSpeed` / `stageOutSpeed` | `normal` | 台前调度：窗口来去的速度 | 本次 |
 | `taskManager` | 开 | 使用 WuYou 的任务管理器 | feb9515 |
 | `explorerMode` | `light` | WuYou 运行时的资源管理器：normal / light / off | 923b645 |
 

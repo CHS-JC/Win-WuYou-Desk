@@ -100,6 +100,12 @@ var avoidOff = BarSettings.FromJson(JsonNode.Parse("""{"stageAvoid":false}""")!.
 Require(new BarSettings().StageAvoid && !avoidOff.StageAvoid &&
         !BarSettings.FromJson(avoidOff.ToJson(), new()).StageAvoid && !new BarSettings().SameAs(avoidOff),
     "Windows avoiding the Stage Manager strip is on by default, and off survives a round trip.");
+var stageLook = BarSettings.FromJson(JsonNode.Parse("""{"stageArrange":false,"stageInSpeed":"slow","stageOutSpeed":"fastest"}""")!.AsObject(), new());
+Require(new BarSettings() is { StageArrange: true, StageInSpeed: "normal", StageOutSpeed: "normal" } &&
+        BarSettings.FromJson(stageLook.ToJson(), new()) is { StageArrange: false, StageInSpeed: "slow", StageOutSpeed: "fastest" } &&
+        BarSettings.FromJson(JsonNode.Parse("""{"stageInSpeed":"warp"}""")!.AsObject(), new()).StageInSpeed == "normal" &&
+        !new BarSettings().SameAs(stageLook),
+    "Stage Manager lays out a group by default; that and its two speeds survive a round trip, an unknown speed is the normal one.");
 var ownFiles = BarSettings.FromJson(JsonNode.Parse(
     """{"fastSearch":false,"filesExplorer":false,"filesDefault":true,"filesDialogs":false,"taskManager":false,"explorerMode":"off"}""")!.AsObject(), new());
 Require(new BarSettings() is { FastSearch: true, FilesExplorer: true, FilesDefault: false, FilesDialogs: true, TaskManager: true, ExplorerMode: "light" } &&

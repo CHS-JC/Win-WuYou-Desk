@@ -189,6 +189,9 @@ struct Settings {
     bool stageOneAtATime = false;    // one window of each app on the stage, its others on its card (macOS's One at a Time)
     bool stageReserve = true;        // always shown, the strip keeps its edge of the screen: maximized windows end beside it
     bool stageShortcut = true;       // Ctrl+Alt+G: the window in front alone on the stage, or grouped again
+    bool stageArrange = true;        // windows brought together on the stage are laid out beside each other
+    std::wstring stageInSpeed = L"normal";  // windows coming onto the stage: fastest | fast | normal | slow (motion::SpeedPace)
+    std::wstring stageOutSpeed = L"normal"; // windows going into the strip: the same
     bool stageAvoid = true;          // always shown, a window taking the stage over the strip moves beside it
     bool stageCloseButton = true;    // a card in the strip shows a close button (its top right) under the pointer
     bool stageScrollWrap = true;     // scrolling the strip wraps past the last card back to the first

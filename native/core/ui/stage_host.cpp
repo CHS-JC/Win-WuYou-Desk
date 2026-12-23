@@ -162,6 +162,8 @@ void StageHost::ApplyParamsToStage(StageManager& stage, bool onRight) const
     stage.SetScrollWrap(scrollWrap_);
     stage.SetNotFullscreen(notFullscreen_);
     stage.SetAvoid(avoid_);
+    stage.SetArrange(arrange_);
+    stage.SetPace(inPace_, outPace_);
 }
 
 void StageHost::ConfigureStage(StageManager& stage, const StageDisplayTarget& target, HMONITOR legacyMonitor)
@@ -171,6 +173,7 @@ void StageHost::ConfigureStage(StageManager& stage, const StageDisplayTarget& ta
             onCoverSoon(monitor);
     };
     stage.underBars = [this] { return underBars ? underBars() : HWND_TOPMOST; };
+    stage.freeArea = [this](HMONITOR monitor) { return freeArea ? freeArea(monitor) : RECT{}; };
     stage.onStateChanged = [this] {
         if (!suppressSave_)
             SaveToDisk();
@@ -222,6 +225,9 @@ void StageHost::ApplySettings(const Settings& s, const std::vector<DisplayInfo>&
     dragMerge_ = s.stageDragMerge;
     oneAtATime_ = s.stageOneAtATime;
     avoid_ = s.stageAvoid;
+    arrange_ = s.stageArrange;
+    inPace_ = motion::SpeedPace(s.stageInSpeed);
+    outPace_ = motion::SpeedPace(s.stageOutSpeed);
     reserve_ = s.stageReserve;
     closeButton_ = s.stageCloseButton;
     scrollWrap_ = s.stageScrollWrap;

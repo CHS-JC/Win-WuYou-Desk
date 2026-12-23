@@ -228,6 +228,7 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"stageMinimize", s.stageMinimize);
     flag(L"stageDragMerge", s.stageDragMerge);
     flag(L"stageOneAtATime", s.stageOneAtATime);
+    flag(L"stageArrange", s.stageArrange);
     flag(L"stageAvoid", s.stageAvoid);
     flag(L"stageReserve", s.stageReserve);
     flag(L"stageShortcut", s.stageShortcut);
@@ -241,6 +242,10 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
         s.genieSpeed = std::wstring(o.GetNamedString(L"genieSpeed"));
     if (o.HasKey(L"genieQuality") && o.GetNamedValue(L"genieQuality").ValueType() == json::JsonValueType::String)
         s.genieQuality = std::wstring(o.GetNamedString(L"genieQuality"));
+    if (o.HasKey(L"stageInSpeed") && o.GetNamedValue(L"stageInSpeed").ValueType() == json::JsonValueType::String)
+        s.stageInSpeed = std::wstring(o.GetNamedString(L"stageInSpeed"));
+    if (o.HasKey(L"stageOutSpeed") && o.GetNamedValue(L"stageOutSpeed").ValueType() == json::JsonValueType::String)
+        s.stageOutSpeed = std::wstring(o.GetNamedString(L"stageOutSpeed"));
     flag(L"windowPeek", s.windowPeek);
     flag(L"altTabSwitcher", s.altTabSwitcher);
     flag(L"winTabOverview", s.winTabOverview);
@@ -554,6 +559,9 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"stageMinimize", s.stageMinimize);
     flag(L"stageDragMerge", s.stageDragMerge);
     flag(L"stageOneAtATime", s.stageOneAtATime);
+    flag(L"stageArrange", s.stageArrange);
+    str(L"stageInSpeed", s.stageInSpeed);
+    str(L"stageOutSpeed", s.stageOutSpeed);
     flag(L"stageAvoid", s.stageAvoid);
     flag(L"stageReserve", s.stageReserve);
     flag(L"stageShortcut", s.stageShortcut);
@@ -708,7 +716,7 @@ void Settings::Clamp()
     NormalizeWidgetSettings(*this);
     if (genieSpeed != L"fastest" && genieSpeed != L"fast" && genieSpeed != L"slow")
         genieSpeed = L"normal";
-    for (std::wstring* speed : {&switcherSpeed, &overviewSpeed})
+    for (std::wstring* speed : {&switcherSpeed, &overviewSpeed, &stageInSpeed, &stageOutSpeed})
         if (*speed != L"fastest" && *speed != L"fast" && *speed != L"slow")
             *speed = L"normal";
     if (genieQuality != L"efficient" && genieQuality != L"sharp")

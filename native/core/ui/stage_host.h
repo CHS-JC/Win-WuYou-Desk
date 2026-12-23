@@ -59,6 +59,7 @@ public:
     std::function<void(HMONITOR)> onCoverSoon;
     // The window Stage Manager's flight layer goes right under (the lowest bar): see StageManager::underBars.
     std::function<HWND()> underBars;
+    std::function<RECT(HMONITOR)> freeArea; // what the bars leave of a screen (StageManager::freeArea)
 
 private:
     bool Active() const { return enabled_ && !suspended_; }
@@ -85,6 +86,8 @@ private:
     bool dragMerge_ = true;
     bool oneAtATime_ = false;
     bool avoid_ = true;
+    bool arrange_ = true;
+    float inPace_ = 1, outPace_ = 1;
     bool reserve_ = true;
     bool closeButton_ = true;
     bool scrollWrap_ = true;

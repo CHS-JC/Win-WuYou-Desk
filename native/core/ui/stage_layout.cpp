@@ -281,21 +281,35 @@ void StageManager::Rebuild(bool keepAnchor)
     if (!sameSlot(closePressed_))
         closePressed_ = -1;
     const bool visible = shown_ && surface_.Visible();
-    // A set keeps its card (where it is, how far it is hovered).
-    for (Entry& e : next) {
-        auto old = std::ranges::find_if(entries_, [&](const Entry& o) { return o.keys == e.keys; });
-        if (old != entries_.end()) {
-            e.hover = old->hover;
-            e.drop = old->drop;
-            e.y = old->y;
-            e.vy = old->vy;
-            e.appear = old->appear;
-            e.va = old->va;
-            e.closeAt = old->closeAt;
-            old->keys.clear(); // taken
-        } else {
-            e.appear = visible ? 0.f : 1.f; // a new card fades in; a strip coming out slides as a whole
+    // A set keeps its card (where it is, how far it is hovered), also as a window joins or leaves it.
+    std::vector<bool> kept(next.size(), false);
+    const auto keep = [&](size_t i, Entry& old) {
+        Entry& e = next[i];
+        e.hover = old.hover;
+        e.drop = old.drop;
+        e.press = old.press;
+        e.icons = old.icons;
+        e.y = old.y;
+        e.vy = old.vy;
+        e.appear = old.appear;
+        e.va = old.va;
+        e.closeAt = old.closeAt;
+        old.keys.clear(); // taken
+        kept[i] = true;
+    };
+    for (size_t i = 0; i < next.size(); ++i)
+        if (auto old = std::ranges::find_if(entries_, [&](const Entry& o) { return o.keys == next[i].keys; }); old != entries_.end())
+            keep(i, *old);
+    for (size_t i = 0; i < next.size(); ++i) {
+        if (kept[i])
+            continue;
+        const auto shares = [&](const Entry& o) { return std::ranges::any_of(o.keys, [&](const std::wstring& k) { return HasKey(next[i].keys, k); }); };
+        if (auto old = std::ranges::find_if(entries_, shares); old != entries_.end()) {
+            keep(i, *old);
+            continue;
         }
+        next[i].appear = visible ? 0.f : 1.f; // a new card fades in; a strip coming out slides as a whole
+        next[i].icons.value = 1;
     }
     // Cards that went fade out where they were.
     for (Entry& old : entries_) {
@@ -304,6 +318,7 @@ void StageManager::Rebuild(bool keepAnchor)
         old.targetAppear = 0;
         old.hover = motion::Follow{};
         old.drop = motion::Follow{};
+        old.press = motion::Follow{};
         leaving_.push_back(std::move(old));
     }
     if (!visible)
@@ -519,9 +534,9 @@ bool StageManager::WatchActive(ULONGLONG now) const
         return true;
     if ((desktopStow_.desktopSince != 0 && !desktopStow_.onDesktop) || desktopStow_.buttonDown)
         return true;
-    if (!pending_.empty() || !restoring_.empty() || NeedsAdopt(now))
+    if (!pending_.empty() || !restoring_.empty() || !moves_.empty() || TilesOpen() || NeedsAdopt(now))
         return true;
-    if (outCue_.moving || std::ranges::any_of(entries_, [](const Entry& e) { return e.hover.moving || e.drop.moving; }))
+    if (outCue_.moving || std::ranges::any_of(entries_, [](const Entry& e) { return e.hover.moving || e.drop.moving || e.press.moving; }))
         return true;
     return std::ranges::any_of(parked_, [](const auto& kv) { return !kv.second.down; });
 }
@@ -530,7 +545,7 @@ void StageManager::SyncWatchTimer(ULONGLONG now)
 {
     if (!Active())
         return;
-    if (entries_.empty() && !minimizeToStrip_ && leaving_.empty() && flights_.empty() && dragWindow_ == nullptr) {
+    if (entries_.empty() && !minimizeToStrip_ && leaving_.empty() && flights_.empty() && dragWindow_ == nullptr && tiles_.empty()) {
         if (watchMs_ != 0) {
             KillTimer(surface_.Hwnd(), kWatchTimer);
             watchMs_ = 0;
@@ -583,7 +598,8 @@ void StageManager::Watch()
     const ULONGLONG now = GetTickCount64();
     // A picture that never showed (the flight layer not painting): its window goes down all the same.
     for (Flight& f : flights_)
-        if (auto p = parked_.find(f.window); f.down && (f.cover ? now - f.since > kDownLateMs : p == parked_.end() || now - p->second.since > kDownLateMs))
+        if (auto p = parked_.find(f.window);
+            f.down && (f.cover || f.move ? now - f.since > kDownLateMs : p == parked_.end() || now - p->second.since > kDownLateMs))
             GoDown(f);
     // No one sees the screen: nothing to follow or picture until input comes (screen_state.h).
     if (ScreenAsleep()) {
@@ -605,10 +621,19 @@ void StageManager::Watch()
         else if (!desktopFgMonitor_ || (anyButtonDown && !desktopStow_.buttonDown))
             desktopFgMonitor_ = MonitorFromPoint(p, MONITOR_DEFAULTTONULL);
         const bool atDesktop = rawDesktop && IsDesktopStowOnMonitor(monitor_, desktopFgMonitor_);
+        // A press counts as one on the desktop only there: one on a card, the desktop still in front, picks its set.
+        if (anyButtonDown && !pressSeen_) {
+            wchar_t under[16] = {};
+            HWND at = WindowFromPoint(p);
+            at = at ? GetAncestor(at, GA_ROOT) : nullptr;
+            pressOnDesktop_ = at && GetClassNameW(at, under, 16) && (!wcscmp(under, L"Progman") || !wcscmp(under, L"WorkerW"));
+        }
+        pressSeen_ = anyButtonDown;
         // A window minimized on the stage goes to the strip even when nothing else told of it.
         if (NeedsAdopt(now) && AdoptMinimized())
             Rebuild();
-        if (StepStageDesktopStow(desktopStow_, atDesktop, anyButtonDown, p, GetSystemMetrics(SM_CXDRAG), GetSystemMetrics(SM_CYDRAG), now, kDesktopMs)) {
+        if (StepStageDesktopStow(desktopStow_, atDesktop, anyButtonDown && pressOnDesktop_, p, GetSystemMetrics(SM_CXDRAG), GetSystemMetrics(SM_CYDRAG), now,
+                                 kDesktopMs, Settling())) {
             if (AdoptMinimized())
                 Rebuild();
             if (!stage_.empty()) {
@@ -618,6 +643,7 @@ void StageManager::Watch()
             }
         }
         KeepPicture();
+        TendTiles();
     }
     if (!Active() || entries_.empty()) {
         peek_ = false;
@@ -653,7 +679,8 @@ void StageManager::Show()
         for (Entry& e : entries_) {
             e.y = e.targetY, e.vy = 0;
             e.appear = e.targetAppear = 1, e.va = 0;
-            e.hover = e.drop = motion::Follow{};
+            e.hover = e.drop = e.press = motion::Follow{};
+            e.icons.value = 1;
         }
         region_ = RECT{};
         const MONITORINFO mi = MonitorInfo();

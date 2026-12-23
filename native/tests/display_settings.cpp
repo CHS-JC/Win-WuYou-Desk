@@ -297,6 +297,11 @@ TEST(DisplaySettingsTest, StageDragMergeAndFlags)
     EXPECT_TRUE(Settings::FromJson(LR"({})", off, parsed) && !parsed.stageDragMerge) << "partial updates retain disabled stageDragMerge";
     EXPECT_TRUE(Settings::FromJson(LR"({"stageDragMerge":"bad"})", off, parsed) && !parsed.stageDragMerge) << "malformed stageDragMerge retains fallback";
     EXPECT_TRUE(defaults.stageAvoid && Settings::FromJson(LR"({})", Settings{}, parsed) && parsed.stageAvoid) << "stageAvoid is on by default";
+    EXPECT_TRUE(defaults.stageArrange && defaults.stageInSpeed == L"normal" && defaults.stageOutSpeed == L"normal" &&
+                Settings::FromJson(LR"({"stageArrange":false,"stageInSpeed":"slow","stageOutSpeed":"fastest"})", Settings{}, parsed) &&
+                Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && !parsed.stageArrange && parsed.stageInSpeed == L"slow" &&
+                parsed.stageOutSpeed == L"fastest" && Settings::FromJson(LR"({"stageInSpeed":"warp"})", Settings{}, parsed) && parsed.stageInSpeed == L"normal")
+        << "a group is laid out by default; that and Stage Manager's two speeds survive saving";
     EXPECT_TRUE(defaults.fastSearch && defaults.filesExplorer && !defaults.filesDefault && defaults.filesDialogs &&
                 Settings::FromJson(LR"({"fastSearch":false,"filesExplorer":false,"filesDefault":true,"filesDialogs":false})", Settings{}, parsed) &&
                 !parsed.fastSearch && !parsed.filesExplorer && parsed.filesDefault && !parsed.filesDialogs)

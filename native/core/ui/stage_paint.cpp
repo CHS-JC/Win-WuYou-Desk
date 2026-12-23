@@ -13,11 +13,14 @@ namespace wuyou {
 
 namespace {
 
+constexpr float kHoverGrow = 0.06f, kPressShrink = 0.04f;
 constexpr float kHoverTilt = 0.7f, kDepth = 340, kComeTilt = 34, kKeystone = 0.45f;
 constexpr float kStackDx = 9, kStackDy = 8, kStackZ = 26;
 constexpr float kShadowDrop = 6, kShadowAlpha = 0.5f;
 constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150, kFlightStepMs = 34;
-constexpr float kRestoreAt = 0.86f;
+constexpr float kRestoreAt = 0.8f; // of its time: as good as there (StageEase)
+constexpr float kFanOut = 0.6f;     // the windows behind on a card step out by this under the pointer
+constexpr float kMoveDip = 0.03f;   // a window going from one place on the stage to another lifts off by this
 constexpr UINT kFlightIdleMs = 60000, kFlightOffMs = 500;
 // Into the strip: a window is minimized at the latest kDownWaitMs after its picture was first drawn,
 // and the picture waits for it at most kHoldMaxMs. Back: the picture fades kUpSettleMs after the
@@ -35,7 +38,6 @@ D2D1::Matrix4x4F Tilt(float cx, float cy, float ox, float oy, float angle, float
            M::Translation(ox, oy, 0);
 }
 
-float EaseInOut(float t) { return t < 0.5f ? 4 * t * t * t : 1 - std::pow(-2 * t + 2, 3.f) / 2; }
 float Lerp(float a, float b, float t) { return a + (b - a) * t; }
 
 D2D1_POINT_2F Project(const D2D1_MATRIX_4X4_F& m, float x, float y)
@@ -64,7 +66,8 @@ StageManager::Pose StageManager::PoseOf(const Entry& e, size_t j, const WindowPi
     pose.z = -kStackZ * float(j);
     const float f = std::min(kBoxW / float(p.width), kBoxH / float(p.height)) * std::pow(0.93f, float(j)); // DIP per picture px
     const float w = float(p.width) * f, h = float(p.height) * f;
-    const float x = pose.cx - w / 2 + dir * kStackDx * float(j), y = pose.cy - h / 2 - kStackDy * float(j);
+    const float out = 1 + kFanOut * e.hover.value;
+    const float x = pose.cx - w / 2 + dir * kStackDx * out * float(j), y = pose.cy - h / 2 - kStackDy * out * float(j);
     pose.rect = D2D1::RectF(x, y, x + w, y + h);
     return pose;
 }
@@ -90,7 +93,7 @@ StageManager::Pose StageManager::EdgePose() const
     return b;
 }
 
-bool StageManager::StripPose(HWND window, Pose& pose)
+bool StageManager::StripPose(HWND window, Pose& pose, bool now)
 {
     if (!shown_)
         return false;
@@ -104,8 +107,12 @@ bool StageManager::StripPose(HWND window, Pose& pose)
         if (!p || !p->ok)
             return false;
         Entry rest = e;
-        rest.y = rest.targetY;
-        pose = PoseOf(rest, size_t(at - e.windows.begin()), *p, (onRight_ ? -1.f : 1.f) * kTilt);
+        if (!now)
+            rest.y = rest.targetY; // the card under the pointer is a little larger: it lands so
+        const float hv = rest.hover.value, k = (1 + kHoverGrow * hv) * (1 - kPressShrink * rest.press.value);
+        pose = PoseOf(rest, size_t(at - e.windows.begin()), *p, (onRight_ ? -1.f : 1.f) * kTilt * (1 - kHoverTilt * hv));
+        pose.rect = D2D1::RectF(pose.cx + (pose.rect.left - pose.cx) * k, pose.cy + (pose.rect.top - pose.cy) * k, pose.cx + (pose.rect.right - pose.cx) * k,
+                                pose.cy + (pose.rect.bottom - pose.cy) * k);
         const D2D1_POINT_2F o = StripOffset();
         pose.rect = D2D1::RectF(pose.rect.left + o.x, pose.rect.top + o.y, pose.rect.right + o.x, pose.rect.bottom + o.y);
         pose.cx += o.x, pose.ox += o.x, pose.cy += o.y, pose.oy += o.y;
@@ -192,6 +199,10 @@ void StageManager::PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_
     const D2D1::Matrix4x4F m = Tilt(front.cx * s, front.cy * s, front.ox * s, front.oy * s, front.angle, kDepth * s, front.z * s);
     const float outer = onRight_ ? front.rect.right : front.rect.left;
     const float bottom = Project(m, outer * s, front.rect.bottom * s).y / s;
+    // Up a little out of nothing once the pictures are there, the front app's first.
+    const float up = e.icons.Step(true, c.now);
+    if (e.icons.moving)
+        c.Continue();
     const int iconPx = int(std::lround(kIcon * s));
     static const IconImage kShadow = SoftShadow(96, 96);
     std::vector<std::wstring> apps; // one icon an app, though several of its windows are in the set
@@ -202,11 +213,15 @@ void StageManager::PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_
         IconImage icon = tasks_.Icon(apps[j], iconPx);
         if (icon.Empty())
             continue;
-        const float ix = (onRight_ ? box.right : box.left) + dir * (10 + 24 * float(j)), iy = bottom - 6;
-        const D2D1_RECT_F ir = D2D1::RectF(ix - kIcon / 2, iy - kIcon / 2, ix + kIcon / 2, iy + kIcon / 2);
-        const float sp = kIcon * float(kShadowPad) / 96;
-        c.Image(L"stage|shadow", kShadow, D2D1::RectF(ir.left - sp, ir.top - sp + 2, ir.right + sp, ir.bottom + sp + 2), 0.45f);
-        c.Image(L"stage|" + apps[j] + L"|" + std::to_wstring(iconPx), icon, ir);
+        const float come = up >= 1 ? 1.f : SmoothStep(0.18f * float(j), 0.64f + 0.18f * float(j), up);
+        if (come < 0.01f)
+            continue;
+        const float size = kIcon * (0.55f + 0.45f * motion::EaseOutBack(come, 1.4f));
+        const float ix = (onRight_ ? box.right : box.left) + dir * (10 + 24 * float(j)), iy = bottom - 6 + 8 * (1 - come);
+        const D2D1_RECT_F ir = D2D1::RectF(ix - size / 2, iy - size / 2, ix + size / 2, iy + size / 2);
+        const float sp = size * float(kShadowPad) / 96;
+        c.Image(L"stage|shadow", kShadow, D2D1::RectF(ir.left - sp, ir.top - sp + 2, ir.right + sp, ir.bottom + sp + 2), 0.45f * come);
+        c.Image(L"stage|" + apps[j] + L"|" + std::to_wstring(iconPx), icon, ir, come);
     }
     const D2D1_POINT_2F corner = Project(m, front.rect.right * s, front.rect.top * s);
     const D2D1_POINT_2F at{corner.x / s, corner.y / s};
@@ -218,16 +233,22 @@ void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fad
     const float dir = onRight_ ? -1.f : 1.f;
     const float hv = e.hover.Step(live && (index == hover_ || index == dragHover_), c.now);
     const float into = e.drop.Step(live && index == dragHover_, c.now);
-    if (e.hover.moving || e.drop.moving)
+    const float down = e.press.Step(live && index == pressed_, c.now);
+    if (e.hover.moving || e.drop.moving || e.press.moving)
         c.Continue();
     const float rv = Reveal(std::max(index, 0), c.now);
     const float opacity = e.appear * std::clamp(rv * 1.6f, 0.f, 1.f);
     // A card whose pictures are all on their way in (or out, or carried) shows once they are there.
-    if (opacity < 0.004f || std::ranges::all_of(e.windows, [&](HWND h) { return Flying(h) || Carried(h); }))
+    const auto away = [&](HWND h) { return Flying(h) || Carried(h); };
+    if (std::ranges::all_of(e.windows, away)) {
+        e.icons = motion::Follow{}; // they come up again as the pictures land
+        return;
+    }
+    if (opacity < 0.004f)
         return;
     const D2D1_RECT_F box = Box(e);
     const float cx = (box.left + box.right) / 2, cy = (box.top + box.bottom) / 2;
-    const float k = (0.9f + 0.1f * e.appear) * (1 + 0.06f * hv + 0.04f * into) * (live && index == pressed_ ? 0.96f : 1.f);
+    const float k = (0.9f + 0.1f * e.appear) * (1 + kHoverGrow * hv + 0.04f * into) * (1 - kPressShrink * down);
     // Out of the screen's edge, turning to the eye as it comes.
     const float slide = onRight_ ? (size_.width - box.left + 24) * (1 - rv) : -(box.right + 24) * (1 - rv);
     const float angle = dir * (kTilt * (1 - kHoverTilt * hv) + kComeTilt * (1 - rv));
@@ -288,17 +309,25 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
     f.drawn = true;
     if (f.toStrip)
         return true;
-    if (f.elapsed >= kRestoreAt * kFlightMs && !f.restored) {
+    if (f.move && !f.hold && !f.placed) { // down: its new place while no one sees it
+        f.placed = true;
+        if (const auto m = moves_.find(f.window); m != moves_.end()) {
+            const bool maximize = m->second.home && m->second.own.maximized;
+            EnqueueAction({Action::Kind::Place, f.window, maximize ? m->second.own.normal : RECT{}, {}, {}, false, m->second.to, maximize});
+            moves_.erase(m);
+        }
+    }
+    if (f.elapsed >= kRestoreAt * inMs_ && !f.restored) {
         f.restored = true;
         restoring_[f.window] = GetTickCount64();
         EnqueueAction({f.activate ? Action::Kind::Activate : Action::Kind::ShowQuietly, f.window});
     }
     // The picture fades once the window is up under it: an app slow to come back is not left a hole.
-    f.fadeAt = kFlightMs + kFlightHoldMs;
+    f.fadeAt = inMs_ + kFlightHoldMs;
     if (f.restored && IsWindow(f.window)) {
-        if (f.up < 0 && f.elapsed < kFlightMs + kUpWaitMs && !IsIconic(f.window) && IsWindowVisible(f.window))
+        if (f.up < 0 && f.elapsed < inMs_ + kUpWaitMs && !IsIconic(f.window) && IsWindowVisible(f.window))
             f.up = f.elapsed;
-        f.fadeAt = f.up >= 0 ? std::max(f.fadeAt, f.up + kUpSettleMs) : kFlightMs + kUpWaitMs;
+        f.fadeAt = f.up >= 0 ? std::max(f.fadeAt, f.up + kUpSettleMs) : inMs_ + kUpWaitMs;
     }
     return true;
 }
@@ -307,24 +336,26 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
 // it is drawn in fades). True: it has landed (and faded).
 bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
 {
-    const float t = float(std::clamp(f.elapsed / kFlightMs, 0.0, 1.0)), e = EaseInOut(t);
+    const float t = float(std::clamp(f.elapsed / FlightMs(f), 0.0, 1.0));
+    const StageStep step = StageFlightStep(t, f.toStrip);
     Pose a = f.toStrip ? f.place : f.from, b = f.toStrip ? Pose{} : f.place;
     float opacity = 1;
     if (f.toStrip && !StripPose(f.window, b)) {
         // The strip is not out: into the screen's edge.
         b = EdgePose();
-        opacity = 1 - e * e;
+        opacity = 1 - step.x * step.x;
     }
     const double over = f.elapsed - fadeAt;
     if (!f.toStrip && over > 0 && !layered)
         opacity = 1 - float(std::clamp(over / kFlightFadeMs, 0.0, 1.0));
-    const Pose p = Between(a, b, e);
-    const float toPlace = f.toStrip ? 1 - e : e;
+    const Pose p = Flown(a, b, step, f.move ? kMoveDip : 0.f);
+    f.at = p;
+    const float toPlace = f.move ? 1.f : f.toStrip ? 1 - step.size : step.size;
     const float large = f.large ? SmoothStep(0.15f, 0.8f, toPlace) : 0.f;
     // Once the window is up under it (kRestoreAt), the picture's shadow fades as the window's own
     // takes over, gone by the landing: cut at once it was a shadow that vanished; kept while the
     // picture fades it would darken the window under it for a moment.
-    const float shade = f.toStrip ? 1.f : 1.f - SmoothStep(kRestoreAt - 0.04f, 1.f, t);
+    const float shade = (f.toStrip ? 1.f : 1.f - SmoothStep(kRestoreAt - 0.04f, 1.f, t)) * (1 + 0.5f * step.lean); // lifted on its way
     DrawPicture(c, *f.picture, f.key, p, opacity, shade, large < 0.999f);
     if (large > 0)
         DrawPicture(c, *f.large, f.largeKey, p, opacity * large, 0.f);
@@ -348,6 +379,21 @@ StageManager::Pose StageManager::Between(const Pose& a, const Pose& b, float e)
                          Lerp(a.rect.bottom, b.rect.bottom, e));
     p.cx = Lerp(a.cx, b.cx, e), p.cy = Lerp(a.cy, b.cy, e), p.ox = Lerp(a.ox, b.ox, e), p.oy = Lerp(a.oy, b.oy, e);
     p.angle = Lerp(a.angle, b.angle, e), p.z = Lerp(a.z, b.z, e);
+    return p;
+}
+
+// On its way: across, up and down, size and turn each at their own pace (ui/stage_motion.h).
+StageManager::Pose StageManager::Flown(const Pose& a, const Pose& b, const StageStep& s, float dip)
+{
+    const float k = 1 - dip * s.lean;
+    const float w = StageLength(a.rect.right - a.rect.left, b.rect.right - b.rect.left, s.size) * k;
+    const float h = StageLength(a.rect.bottom - a.rect.top, b.rect.bottom - b.rect.top, s.size) * k;
+    const float x = Lerp((a.rect.left + a.rect.right) / 2, (b.rect.left + b.rect.right) / 2, s.x);
+    const float y = Lerp((a.rect.top + a.rect.bottom) / 2, (b.rect.top + b.rect.bottom) / 2, s.y);
+    Pose p;
+    p.rect = D2D1::RectF(x - w / 2, y - h / 2, x + w / 2, y + h / 2);
+    p.cx = Lerp(a.cx, b.cx, s.x), p.cy = Lerp(a.cy, b.cy, s.y), p.ox = Lerp(a.ox, b.ox, s.x), p.oy = Lerp(a.oy, b.oy, s.y);
+    p.angle = Lerp(a.angle, b.angle, s.turn), p.z = Lerp(a.z, b.z, s.turn);
     return p;
 }
 
@@ -407,16 +453,18 @@ void StageManager::PaintFlights(Canvas& c)
     const bool drew = !flights_.empty(), unseen = flightUnseen_;
     bool ended = false;
     flightsPainted_ = drew || carrying_; // FlightShown: a frame of the layer's own to show
+    PaintPreview(c);
     // The windows of one pick come up together, and their pictures fade as one, once the last is up: in one
     // layer, so where one lies over another only the one in front shows, as on the screen under them (faded
     // one by one, a picture behind showed through the window in front as a ghost).
-    std::unordered_map<unsigned, double> fadeAt;
+    // Each sets off a little after the one before it: the last to be up counts.
+    std::unordered_map<unsigned, double> overOf;
     std::unordered_map<unsigned, int> count;
     for (Flight& f : flights_) {
         f.cut = !AdvanceFlight(c.now, f);
         if (!f.toStrip && f.batch != 0 && !f.cut) {
-            auto [at, fresh] = fadeAt.try_emplace(f.batch, f.fadeAt);
-            at->second = std::max(at->second, f.fadeAt);
+            auto [at, fresh] = overOf.try_emplace(f.batch, f.elapsed - f.fadeAt);
+            at->second = std::min(at->second, f.elapsed - f.fadeAt);
             ++count[f.batch];
         }
     }
@@ -433,10 +481,9 @@ void StageManager::PaintFlights(Canvas& c)
         for (Flight& f : flights_) {
             if (f.cut || f.toStrip == back)
                 continue;
-            const auto at = !f.toStrip && f.batch != 0 ? fadeAt.find(f.batch) : fadeAt.end();
-            const double fade = at != fadeAt.end() ? at->second : f.fadeAt;
-            const double over = f.elapsed - fade;
-            const bool layered = at != fadeAt.end() && count[f.batch] > 1 && over > 0;
+            const auto at = !f.toStrip && f.batch != 0 ? overOf.find(f.batch) : overOf.end();
+            const double over = at != overOf.end() ? at->second : f.elapsed - f.fadeAt;
+            const bool layered = at != overOf.end() && count[f.batch] > 1 && over > 0;
             if (layer != (layered ? f.batch : 0)) {
                 endLayer();
                 if (layered) {
@@ -444,7 +491,7 @@ void StageManager::PaintFlights(Canvas& c)
                     layer = f.batch;
                 }
             }
-            f.cut = DrawFlight(c, f, fade, layered);
+            f.cut = DrawFlight(c, f, f.elapsed - over, layered);
         }
     endLayer();
     for (auto it = flights_.begin(); it != flights_.end();) {
@@ -488,7 +535,7 @@ void StageManager::PaintFlights(Canvas& c)
     PaintCarry(c);
     if (!flights_.empty() || drew) {
         c.Continue();
-    } else if (!carrying_) {
+    } else if (!carrying_ && preview_.empty()) {
         // Clicks go through until the next flight; the layer goes if none comes for a while.
         HRGN none = CreateRectRgn(0, 0, 0, 0);
         if (!SetWindowRgn(flight_.Hwnd(), none, FALSE))

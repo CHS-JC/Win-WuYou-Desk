@@ -62,4 +62,33 @@ TEST(StageWatchTest, DesktopDragDoesNotStowAndSelfResets)
     EXPECT_TRUE(wuyou::StepStageDesktopStow(minState, true, false, start, 4, 4, 2260, 250)) << "no-click desktop entry stows after 250ms";
 }
 
+TEST(StageWatchTest, SetOnItsWayIsNotStowed)
+{
+    // A card picked: the replaced window goes down, Windows puts the desktop in front until the set has come. It stowed
+    // the set before it had landed; its front window then came up alone.
+    wuyou::StageDesktopStowState state{};
+    const POINT at{100, 500};
+    wuyou::HoldStageDesktopStow(state);
+    for (ULONGLONG now = 1000; now <= 1900; now += 16)
+        EXPECT_FALSE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, now, 250, true)) << now;
+    EXPECT_FALSE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, 1916, 250, false)) << "landed, the desktop still in front";
+    EXPECT_FALSE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, 2400, 250, false));
+    EXPECT_FALSE(wuyou::StepStageDesktopStow(state, false, false, at, 4, 4, 2416, 250, false)) << "the set's window in front";
+
+    // Asked for from then on as ever: the desktop in front for a while, no click needed.
+    EXPECT_FALSE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, 5000, 250, false));
+    EXPECT_TRUE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, 5260, 250, false));
+}
+
+TEST(StageWatchTest, ClickOnTheDesktopCountsWhileASetComes)
+{
+    wuyou::StageDesktopStowState state{};
+    const POINT at{900, 500};
+    wuyou::HoldStageDesktopStow(state);
+    EXPECT_FALSE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, 1000, 250, true));
+    EXPECT_FALSE(wuyou::StepStageDesktopStow(state, true, true, at, 4, 4, 1050, 250, true));
+    EXPECT_FALSE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, 1100, 250, true));
+    EXPECT_TRUE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, 1360, 250, true)) << "changed one's mind: put away";
+}
+
 } // namespace

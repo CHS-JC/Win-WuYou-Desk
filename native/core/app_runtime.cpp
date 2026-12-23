@@ -688,6 +688,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
         });
     };
     g_app.stage->underBars = UnderBars;
+    g_app.stage->freeArea = OverviewArea;
     g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget, [](HWND window) { return g_app.stage && g_app.stage->OwnsMinimize(window); });
     g_app.genie->SetHandOff([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverMinimize(window, std::move(release)); },
                             [](HWND window) {

@@ -114,7 +114,8 @@ Die Oberfläche gibt es auf Englisch, Chinesisch, Russisch und Türkisch (Einste
 Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als kleine Karten am Rand.
 
 - **Wechseln:** Klick auf eine Karte.
-- **Gruppe bilden:** Ziehe eine Karte in die Mitte oder ein Fenster auf eine Karte. Umschalt+Klick auf eine Karte geht auch.
+- **Gruppe bilden:** Ziehe eine Karte in die Mitte oder ein Fenster auf eine Karte. Umschalt+Klick auf eine Karte geht auch. Die Fenster ordnen sich nebeneinander an und liegen nie übereinander; beim Ziehen zeigt ein Umriss, wohin jedes kommt.
+- **Tempo einstellen:** Unter Einstellungen › Stage Manager gibt es je ein Tempo für Fenster, die kommen, und für Fenster, die an den Rand gehen.
 - **Gruppe kurz auflösen:** **Strg+Alt+G**. Noch einmal gedrückt, kommt sie zurück.
 - **Fenster einer Karte schließen:** Zeige auf die Karte und klicke auf das Kreuz.
 
