@@ -223,14 +223,14 @@ Reply Ask(const std::wstring& program, const Request& request, const std::atomic
         if (quit)
             break;
     }
+    if (disabled)
+        EnableWindow(owner, TRUE); // before the file manager's window goes, or a third program's comes to the front
     if (quit || closing.load())
         TerminateProcess(process.get(), 1);
     // What it wrote before it ended is still to be read; a pipe end some other program inherited must not hold this up.
     const bool read = WaitForSingleObject(thread.get(), 1000) == WAIT_OBJECT_0;
     if (!read)
         CancelSynchronousIo(thread.get());
-    if (disabled)
-        EnableWindow(owner, TRUE);
     if (quit)
         PostQuitMessage(int(quitCode)); // for the program's own loop
     if (quit || closing.load()) {
