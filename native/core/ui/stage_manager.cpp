@@ -458,14 +458,15 @@ void StageManager::Update(const std::vector<TaskItem>& items)
                 const std::unordered_map<HWND, Pose> from = CardPoses(keys, root);
                 if (onWindowClaimed)
                     onWindowClaimed(root);
-                if (join) { // the app opened it beside the others itself: where it put it
+                const bool lay = join && arrange_ && adjust_; // beside the others, whatever place the app gave it
+                if (join && !lay) { // the app opened it beside the others itself: where it put it
                     Set beside = stage_;
                     beside.push_back(active->key);
                     if (asIs_.size() >= kAsIsMost)
                         asIs_.erase(asIs_.begin());
                     asIs_.push_back(Sorted(std::move(beside)));
                 }
-                Stage(keys, join, root, false, &from);
+                Stage(keys, join, root, false, &from, lay);
                 if (!Moving(root) && !Flying(root))
                     MoveBeside(root); // a window taking the stage over the strip moves beside it
             }

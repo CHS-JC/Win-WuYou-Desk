@@ -192,6 +192,17 @@ inline std::vector<RECT> StageSlots(std::span<const StageTile> tiles, const RECT
     return best.places;
 }
 
+// The slots are too small for what the windows take: they would lie over each other.
+inline bool StageCrowded(std::span<const StageTile> tiles, std::span<const RECT> slots)
+{
+    constexpr LONG kSlack = 8;
+    for (size_t i = 0; i < tiles.size() && i < slots.size(); ++i)
+        if (stage_arrange::LeastOf(tiles[i], true) > double(slots[i].right - slots[i].left + kSlack) ||
+            stage_arrange::LeastOf(tiles[i], false) > double(slots[i].bottom - slots[i].top + kSlack))
+            return true;
+    return false;
+}
+
 inline std::vector<RECT> StageArrange(std::span<const StageTile> tiles, const RECT& area, LONG gap)
 {
     std::vector<RECT> places = StageSlots(tiles, area, gap);

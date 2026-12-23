@@ -22,6 +22,9 @@ namespace {
 
 constexpr float kTileGap = 12;               // DIP between windows laid out, and to the screen's edges
 constexpr LONG kLaidPx = 6;                  // a window this near its place is where it was laid
+constexpr ULONGLONG kOverMs = 350;           // lying over each other so long: they are parted
+constexpr ULONGLONG kPartedMs = 10000;       // apart so long: that counts as settled
+constexpr int kPartMost = 3;                 // so often in a row
 constexpr LONG kLeastPx = 8;                 // larger than its place by this: the least size it takes
 constexpr double kGlideMs = 340;             // to another place on the stage, at normal speed (stageInSpeed)
 constexpr double kSettleGlide = 0.6;         // of that: back into its place after the user let go of it
@@ -191,7 +194,7 @@ StageManager::Tiles StageManager::LayOut(const Set& whole, bool made)
     } else {
         // Coming back: as it was. Unless it never was laid out and its windows lie over each other (cards let go
         // over each other in the strip), or it was laid out with a window no longer in it.
-        if (std::ranges::find(asIs_, group) != asIs_.end())
+        if (!adjust_ && std::ranges::find(asIs_, group) != asIs_.end())
             return {};
         bool same = true, partly = false;
         std::vector<RECT> frames;
@@ -338,6 +341,43 @@ bool StageManager::TilesOpen() const
     return linked_ || std::ranges::any_of(tiles_, [this](const auto& t) { return !t.second.settled && !t.second.free && TileUp(t.first); });
 }
 
+// Who goes: the one longest not used of those on the stage; one that comes, or is in front, is wanted there.
+HWND StageManager::Crowded(const std::vector<HWND>& windows, const Tiles& tiles, HWND keep) const
+{
+    if (windows.size() < 2 || tiles.empty())
+        return nullptr;
+    std::vector<StageTile> wants;
+    std::vector<RECT> slots;
+    for (const auto& [h, spot] : tiles) {
+        StageTile t;
+        const RECT place = PlaceOf(h);
+        t.own = SIZE{place.right - place.left, place.bottom - place.top};
+        t.least = LeastOf(h);
+        t.fixed = !Sizable(h);
+        wants.push_back(t);
+        slots.push_back(spot.slot);
+    }
+    if (!StageCrowded(wants, slots))
+        return nullptr;
+    std::unordered_map<HWND, int> depth;
+    int n = 0;
+    for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT))
+        depth[h] = n++;
+    HWND out = nullptr;
+    for (const bool up : {true, false}) { // on the stage first, then those that would come out of the strip
+        for (HWND h : windows) {
+            if (!tiles.contains(h) || h == keep || std::ranges::find(dropped_, h) != dropped_.end() || parked_.contains(h) == up)
+                continue;
+            const auto later = [&](HWND a, HWND b) { return up ? depth[a] > depth[b] : parked_.at(a).seq < parked_.at(b).seq; };
+            if (!out || later(h, out))
+                out = h;
+        }
+        if (out)
+            return out;
+    }
+    return nullptr;
+}
+
 void StageManager::TendTiles()
 {
     const auto dead = [](const auto& kv) { return !IsWindow(kv.first); };
@@ -410,13 +450,75 @@ void StageManager::TendTiles()
             tiles_[h].group = Sorted(up);
         return;
     }
-    const Tiles tiles = PlanTiles(mine);
-    KeepTiles(tiles);
     for (HWND h : live)
         tiles_[h].group = Sorted(up);
-    Log(L"stage: %zu windows close up%s", mine.size(), again ? L" (one takes more room)" : L"");
+    LayBeside(mine, up, again ? L" (one takes more room)" : L"");
+}
+
+// The windows go beside each other where they are up; one there is no room for waits in the strip.
+void StageManager::LayBeside(const std::vector<HWND>& windows, const Set& up, PCWSTR why)
+{
+    const Tiles tiles = PlanTiles(windows);
+    if (HWND out = Crowded(windows, tiles, ForegroundRoot())) {
+        const std::wstring gone = KeyOf(out);
+        Set rest;
+        for (const std::wstring& k : stage_)
+            if (k != gone)
+                rest.push_back(k);
+        if (!gone.empty() && !rest.empty()) {
+            Log(L"stage: no room beside the others for %s, to the strip", gone.c_str());
+            pending_ = rest;
+            pendingUntil_ = GetTickCount64() + kPendingMs;
+            Stage(rest, false, FrontOf(rest, out), false, nullptr, true);
+            Rebuild();
+            return;
+        }
+    }
+    KeepTiles(tiles);
+    for (HWND h : windows)
+        tiles_[h].group = Sorted(up);
+    Log(L"stage: %zu windows close up%s", windows.size(), why);
     for (const auto& [h, spot] : tiles)
         MoveTo(h, spot.to);
+}
+
+// stageAdjust: no window of the stage lies over another, whatever put it there (an app that sizes or moves its window
+// itself, a window it opens over the others, one let go over them). A maximized one is meant to cover the others.
+void StageManager::PartWindows()
+{
+    if (!Active() || !arrange_ || !adjust_ || stage_.size() < 2 || carrying_ || dragWindow_ || linked_ || Settling() || TilesOpen() || !flights_.empty() ||
+        ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000))
+        return;
+    std::vector<HWND> windows;
+    std::vector<RECT> frames;
+    Set up;
+    for (HWND h : WindowsOf(stage_)) {
+        if (!TileUp(h))
+            continue;
+        if (Moving(h))
+            return;
+        up.push_back(KeyOf(h));
+        if (IsZoomed(h))
+            continue;
+        windows.push_back(h);
+        frames.push_back(PlaceOf(h));
+    }
+    const ULONGLONG now = GetTickCount64();
+    if (windows.size() < 2 || !StageOverlap(frames)) {
+        overSince_ = 0;
+        if (now - partedAt_ > kPartedMs)
+            parted_ = 0;
+        return;
+    }
+    if (overSince_ == 0)
+        overSince_ = now;
+    // Not while the app is still at it, and not for ever against one that insists on its place.
+    if (now - overSince_ < kOverMs || parted_ >= kPartMost)
+        return;
+    overSince_ = 0;
+    partedAt_ = now;
+    ++parted_;
+    LayBeside(windows, up, L" (they lay over each other)");
 }
 
 // ---- the borders between them (stageAdjust) ------------------------------------------------------

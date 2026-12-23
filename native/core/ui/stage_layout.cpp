@@ -656,6 +656,7 @@ void StageManager::Watch()
         KeepPicture();
         StepLink(p);
         TendTiles();
+        PartWindows();
     }
     if (!Active() || entries_.empty()) {
         peek_ = false;

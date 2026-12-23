@@ -186,6 +186,7 @@ private:
         unsigned gen = 0;          // its images' cache keys change with it
         unsigned shrinkingGen = 0; // gen currently queued/running for background downsampling
         ULONGLONG taken = 0;       // when it was taken (or asked for)
+        SIZE full{};               // the window's size then, px
         int misses = 0;            // consecutive failed/blank captures before a picture exists
     };
     struct Placeholder {
@@ -240,6 +241,7 @@ private:
         bool cut = false;   // PaintFlights: it ends this frame
         RECT to{};             // back: the window's place it flies to, px
         Pose at;               // where it was drawn last: turned round, it goes on from there
+        bool other = false;    // `large` is a picture of another size (SetLarge): the small one, stretched, goes sooner
         bool unseen = false;   // back: told to come up unseen as it sets off (Action::Kind::ShowUnseen)
     };
     // A window of the stage going to another size there, its picture on the way (ui/stage_slide.cpp).
@@ -355,6 +357,10 @@ private:
     void BeginLink(HWND window);
     void StepLink(POINT p);
     void EndLink(bool keep);
+    // `whole` cannot stand beside each other, for the least sizes they take: the one to do without (none: they can).
+    HWND Crowded(const std::vector<HWND>& windows, const Tiles& tiles, HWND keep) const;
+    void LayBeside(const std::vector<HWND>& windows, const Set& up, PCWSTR why);
+    void PartWindows();                  // stageAdjust: none lies over another, whatever put it there
     void TendTiles();                    // a set that lost a window closes up; what the windows made of their places
     bool TurnBack(HWND h, const std::wstring& key); // on its way onto the stage: back into the strip from where it is
     bool TilesOpen() const;              // some not looked at since they came up
@@ -411,7 +417,10 @@ private:
     void UnparkDirect(HWND h, bool showQuietly, ULONGLONG now);
     void KeepPicture();        // a picture of the window in front, ready for when it is minimized
     void RequestPicture(HWND window, bool urgent = false);
-    void SetLarge(Flight& f);  // the flight's large picture, if the window has one
+    // The flight's large picture, if the window has one; taken at another size than `frame` (laid out beside others, then
+    // back at its own size), as it would lie in that, not stretched to it.
+    void SetLarge(Flight& f, const RECT& frame);
+    bool PictureFits(HWND window, const RECT& frame) const; // taken at that size
     void GoDown(Flight& f);    // a held flight's window is minimized (or its own minimize let go), under its picture
     // The window's picture as it is, to cover it at `frame` (its frame now): none if there is none of its size.
     std::shared_ptr<const WindowPicture> CoverPicture(HWND window, RECT& frame, std::wstring& cacheKey);
@@ -553,6 +562,8 @@ private:
     std::unordered_map<HWND, Own> own_;
     std::unordered_map<HWND, SIZE> least_; // the smallest a window took when it was given less, px
     bool adjust_ = true;
+    ULONGLONG overSince_ = 0, partedAt_ = 0; // PartWindows
+    int parted_ = 0;                       // so often in a row
     HWND linked_ = nullptr;                // the window laid out the user has hold of
     RECT linkFrame_{};                     // where it was then
     HWND linkOver_ = nullptr;              // whose place it is held over

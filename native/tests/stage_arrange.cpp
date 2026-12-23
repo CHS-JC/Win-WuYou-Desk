@@ -91,6 +91,16 @@ TEST(StageArrangeTest, LeastSizesAreKept)
     EXPECT_EQ(H(kept[0]), 640);
 }
 
+TEST(StageArrangeTest, KnowsWhenThereIsNoRoom)
+{
+    // A 4K screen at 150 %: settings, a chat and an editor that all want to be wide.
+    std::vector<StageTile> three{
+        {{1500, 1100}, {1470, 1020}, false, kMiddle}, {{1300, 1100}, {1200, 1000}, false, kMiddle}, {{2400, 1500}, {1200, 1000}, false, kMiddle}};
+    EXPECT_TRUE(StageCrowded(three, StageSlots(three, kArea, 24)));
+    three.pop_back();
+    EXPECT_FALSE(StageCrowded(three, StageSlots(three, kArea, 24)));
+}
+
 TEST(StageArrangeTest, ASmallWindowIsNotBlownUp)
 {
     const std::vector<StageTile> two{{{500, 700}, {}, false, {900, 900}}, {{2400, 1500}, {}, false, {2600, 900}}};

@@ -416,6 +416,45 @@ WindowPicture Smaller(const WindowPicture& picture, int largeMax)
     return out;
 }
 
+WindowPicture DrawnOut(const WindowPicture& picture, int width, int height, float corner)
+{
+    const int rim = int(std::ceil(picture.corner)) + 1, pw = picture.width, ph = picture.height;
+    if (!picture.ok || width <= 0 || height <= 0 || pw <= 2 * rim || ph <= 2 * rim)
+        return picture;
+    const int from = picture.image.width, w = width + 2 * kPicturePad, h = height + 2 * kPicturePad;
+    const auto* src = reinterpret_cast<const uint32_t*>(picture.image.Data());
+    std::vector<uint8_t> px(size_t(w) * h * 4);
+    auto* out = reinterpret_cast<uint32_t*>(px.data());
+    for (int y = 0; y < height; ++y) {
+        const bool edge = y < rim || y >= ph - rim; // in line with its corners: their px are not whole
+        const uint32_t* row = src + size_t(kPicturePad + std::min(y, ph - 1)) * from + kPicturePad;
+        const uint32_t* inner = src + size_t(kPicturePad + std::clamp(y, rim, ph - 1 - rim)) * from + kPicturePad;
+        uint32_t* to = out + size_t(kPicturePad + y) * w + kPicturePad;
+        std::copy_n(row, std::min(width, pw), to);
+        if (edge) {
+            std::copy_n(inner, std::min(width, rim), to);
+            if (width > pw - rim)
+                std::copy_n(inner + pw - rim, std::min(width, pw) - (pw - rim), to + pw - rim);
+        }
+        if (width > pw)
+            std::fill_n(to + pw, width - pw, (edge ? inner : row)[pw - 1]);
+    }
+    const int cut = std::min({int(std::ceil(corner)), width, height});
+    for (int y = 0; y < cut; ++y)
+        for (int x = 0; x < cut; ++x) {
+            const float part = RoundedCoverage(x, y, width, height, corner);
+            for (const auto& [cx, cy] : {std::pair{x, y}, {width - 1 - x, y}, {x, height - 1 - y}, {width - 1 - x, height - 1 - y}}) {
+                uint8_t* p = px.data() + (size_t(kPicturePad + cy) * w + kPicturePad + cx) * 4;
+                for (int k = 0; k < 4; ++k)
+                    p[k] = uint8_t(std::lround(p[k] * part));
+            }
+        }
+    WindowPicture result;
+    result.image = IconImage(w, h, std::move(px));
+    result.width = width, result.height = height, result.corner = corner, result.ok = !result.image.Empty();
+    return result;
+}
+
 WindowPicture PlaceholderPicture(const IconImage& icon, int width, int height, bool dark)
 {
     std::vector<uint8_t> px(size_t(width) * height * 4);

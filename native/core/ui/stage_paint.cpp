@@ -365,7 +365,7 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
     const Pose p = Flown(a, b, step);
     f.at = p;
     const float toPlace = f.toStrip ? 1 - step.size : step.size;
-    const float large = f.large ? SmoothStep(0.15f, 0.8f, toPlace) : 0.f;
+    const float large = f.large ? (f.other ? SmoothStep(0.f, 0.3f, toPlace) : SmoothStep(0.15f, 0.8f, toPlace)) : 0.f;
     // Once the window is up under it (kRestoreAt), the picture's shadow fades as the window's own
     // takes over, gone by the landing: cut at once it was a shadow that vanished; kept while the
     // picture fades it would darken the window under it for a moment.
@@ -542,7 +542,7 @@ void StageManager::PaintFlights(Canvas& c)
         f.key = primedKey_;
         f.place = PlacePose(primedFrame_);
         f.toStrip = true;
-        SetLarge(f);
+        SetLarge(f, primedFrame_);
         DrawFlight(c, f, 0, false);
         primedShown_ = primed_;
     }
