@@ -5,6 +5,8 @@
 #include "shell/shell_taskbar.h"
 #include "shell/stage_veil.h"
 
+#include <objbase.h> // before exdisp.h, which does not bring `interface` along
+
 #include <dwmapi.h>
 #include <exdisp.h>
 #include <servprov.h>
@@ -55,6 +57,11 @@ struct CoFree {
     void operator()(void* p) const { CoTaskMemFree(p); }
 };
 
+struct IdFree {
+    using pointer = PIDLIST_ABSOLUTE; // __unaligned, which a plain pointer to the list is not
+    void operator()(pointer id) const { ILFree(id); }
+};
+
 bool Seen(HWND window)
 {
     DWORD cloak = 0;
@@ -83,7 +90,7 @@ FolderShown Read(IFolderView* view)
     PIDLIST_ABSOLUTE raw = nullptr;
     if (FAILED(view->GetFolder(IID_PPV_ARGS(persist.put()))) || !persist || FAILED(persist->GetCurFolder(&raw)) || !raw)
         return shown;
-    const std::unique_ptr<ITEMIDLIST_ABSOLUTE, CoFree> id(raw);
+    const std::unique_ptr<ITEMIDLIST, IdFree> id(raw);
     shown.known = true;
     winrt::com_ptr<IShellItem> folder;
     SFGAOF kind = 0;
