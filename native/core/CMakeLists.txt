@@ -113,9 +113,17 @@ add_library(wuyou_core_lib STATIC
     shell/jump_list.cpp
     shell/folder_stacks.cpp
     shell/earlier_install.cpp
+    shell/file_dialogs.cpp
     shell/files_program.cpp
     shell/tasks_program.cpp
+    shell/explorer_question.cpp
     shell/explorer_rest.cpp
+    shell/shell_duties.cpp
+    shell/shell_handover.cpp
+    shell/own_app_bars.cpp
+    shell/shell_stand_in.cpp
+    shell/keyboard_layouts.cpp
+    shell/windows_settings.cpp
     shell/desktop_icons.cpp
     shell/desktop_shelf.cpp
     shell/wechat_source.cpp
@@ -153,6 +161,7 @@ add_library(wuyou_core_lib STATIC
     ui/menu_bar.cpp
     ui/menu_bar_paint.cpp
     ui/ime_bubble.cpp
+    ui/layout_panel.cpp
     ui/launchpad.cpp
     ui/launchpad_categories_ui.cpp
     ui/launchpad_input.cpp

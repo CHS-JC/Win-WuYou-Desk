@@ -36,8 +36,10 @@ constexpr UINT WM_GAME_WATCH = WM_APP + 28;      // watched game process exited 
 constexpr UINT WM_SWITCH_KEY = WM_APP + 29;      // Alt+Tab (SwitchKey): a SwitchCommand in wParam
 constexpr UINT WM_TOUCHPAD = WM_APP + 30;        // three or four fingers on the touchpad (TouchpadInput::Take)
 constexpr UINT WM_TASK_KEY = WM_APP + 31;        // Ctrl+Shift+Esc (TaskKey)
-constexpr UINT WM_EXPLORER_CLOSED = WM_APP + 32; // wParam 1: Explorer has closed as asked (ExplorerRest)
+constexpr UINT WM_EXPLORER_NEWS = WM_APP + 32;   // wParam: ExplorerNews (ExplorerRest)
 constexpr UINT WM_JUMP_LIST_READY = WM_APP + 33; // lParam: async jump list payload ready for open GlassMenu
 constexpr UINT WM_OPEN_SETTINGS_QUEUED = WM_APP + 34; // host-owned queue wakeup for LifecycleServer open-settings
+// Windows' own Settings, 1: display, 2: personalization; posted by rust/explorer/src/desktop.rs and the settings app.
+constexpr UINT WM_WINDOWS_SETTINGS = WM_APP + 35;
 
 } // namespace wuyou

@@ -1,4 +1,5 @@
 #include "displays.h"
+#include "log.h"
 #include "shell/games.h"
 #include "shell/task_model.h"
 #include "win32_path.h"
@@ -8,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 namespace wuyou {
 
@@ -164,7 +166,7 @@ HWND FrontAppWindowOnMonitor(HMONITOR monitor, bool& shellChromeForeground)
         if (!IsWindowVisible(w) || IsIconic(w))
             continue;
         const LONG_PTR ex = GetWindowLongPtrW(w, GWL_EXSTYLE);
-        if (IsClickThroughLayered(ex) || IsCloakedWindow(w) || IsRemoteDesktopConnectionBarWindow(w))
+        if (IsClickThroughLayered(ex) || IsCloakedWindow(w) || IsRemoteDesktopConnectionBarWindow(w) || ((ex & WS_EX_TOPMOST) && IsIdleCover(w)))
             continue;
         if (IsShellChromeWindow(w)) {
             if (IsDesktopHostForMonitor(w, desktopFgRoot, monitor, monRect)) {
@@ -184,11 +186,11 @@ HWND FrontAppWindowOnMonitor(HMONITOR monitor, bool& shellChromeForeground)
     return nullptr;
 }
 
-bool HasTopmostCover(HMONITOR monitor, bool allowlistedExempt)
+HWND TopmostCover(HMONITOR monitor, bool allowlistedExempt)
 {
     MONITORINFO mi{sizeof(mi)};
     if (!GetMonitorInfoW(monitor, &mi))
-        return false;
+        return nullptr;
     const DWORD selfPid = GetCurrentProcessId();
     for (HWND w = GetTopWindow(nullptr); w; w = GetWindow(w, GW_HWNDNEXT)) {
         const LONG_PTR ex = GetWindowLongPtrW(w, GWL_EXSTYLE);
@@ -203,12 +205,12 @@ bool HasTopmostCover(HMONITOR monitor, bool allowlistedExempt)
         RECT r{};
         if (GetWindowRect(w, &r) && r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right &&
             r.bottom >= mi.rcMonitor.bottom) {
-            if (allowlistedExempt && IsEdgeSummonAllowlistedWindow(w))
+            if (IsIdleCover(w) || (allowlistedExempt && IsEdgeSummonAllowlistedWindow(w)))
                 continue;
-            return true;
+            return w;
         }
     }
-    return false;
+    return nullptr;
 }
 
 bool IsFullscreenGameWindow(HWND w, HMONITOR monitor)
@@ -371,7 +373,7 @@ bool BlocksEdgeReveal(HMONITOR monitor)
         return false;
     if (GameInFront(monitor) || IsExclusiveD3dOnMonitor(monitor))
         return true;
-    if (HasTopmostCover(monitor, true))
+    if (TopmostCover(monitor, true))
         return true;
     bool shellChromeFg = false;
     HWND front = FrontAppWindowOnMonitor(monitor, shellChromeFg);
@@ -404,6 +406,39 @@ bool IsRemoteDesktopExe(std::wstring_view exePathOrStem)
     return std::ranges::find(kRemoteDesktop, std::wstring_view(stem)) != kRemoteDesktop.end();
 }
 
+namespace {
+
+// Why the pointer at the edge brings nothing up, once for each reason and window.
+void LogHeldAtEdge(const wchar_t* why, HWND by = nullptr)
+{
+    static std::pair<const wchar_t*, HWND> last;
+    if (last == std::pair{why, by})
+        return;
+    last = {why, by};
+    if (!by)
+        return Log(L"bar: held at the edge by %s", why);
+    wchar_t cls[64] = {};
+    RECT r{};
+    GetClassNameW(by, cls, 64), GetWindowRect(by, &r);
+    Log(L"bar: held at the edge by %s: %s '%s' (%ld,%ld,%ld,%ld, style %08lX, ex %08lX)", why, LowerExeStem(WindowExePath(by)).c_str(), cls, r.left, r.top,
+        r.right, r.bottom, DWORD(GetWindowLongPtrW(by, GWL_STYLE)), DWORD(GetWindowLongPtrW(by, GWL_EXSTYLE)));
+}
+
+} // namespace
+
+bool IsIdleCover(std::wstring_view cls, LONG_PTR exStyle, bool inFront)
+{
+    return !inFront && (cls == L"Windows.UI.Core.CoreWindow" || (!(exStyle & WS_EX_APPWINDOW) && (exStyle & WS_EX_NOACTIVATE)));
+}
+
+bool IsIdleCover(HWND window)
+{
+    wchar_t cls[64] = {};
+    GetClassNameW(window, cls, 64);
+    const HWND front = GetForegroundWindow(), root = front ? GetAncestor(front, GA_ROOT) : nullptr;
+    return IsIdleCover(cls, GetWindowLongPtrW(window, GWL_EXSTYLE), root && (root == window || GetWindow(window, GW_OWNER) == root));
+}
+
 bool AllowsMouseEdgeSummon(HMONITOR monitor, bool* requireDwell)
 {
     if (requireDwell)
@@ -433,12 +468,16 @@ bool AllowsMouseEdgeSummon(HMONITOR monitor, bool* requireDwell)
                 in.buttonDownOrCaptured = true;
         }
     }
-    if (EvaluateMouseEdgeSummon(in) == EdgeSummonVerdict::Blocked)
+    if (EvaluateMouseEdgeSummon(in) == EdgeSummonVerdict::Blocked) {
+        if (!in.cursorShowing || in.cursorConfined)
+            LogHeldAtEdge(in.cursorConfined ? L"a pointer kept inside a part of the screen" : L"a hidden pointer");
         return false;
+    }
 
     // Layer 1: foreground + multi-monitor fullscreen policy.
     in.exclusiveD3d = IsExclusiveD3dOnMonitor(monitor);
-    in.topmostNonAllowlistedCover = HasTopmostCover(monitor, true);
+    HWND cover = TopmostCover(monitor, true);
+    in.topmostNonAllowlistedCover = cover != nullptr;
     bool shellChromeFg = false;
     if (HWND front = FrontAppWindowOnMonitor(monitor, shellChromeFg); !shellChromeFg && front) {
         const bool isGame = IsFullscreenGameWindow(front, monitor);
@@ -450,8 +489,15 @@ bool AllowsMouseEdgeSummon(HMONITOR monitor, bool* requireDwell)
         }
     }
     const EdgeSummonVerdict verdict = EvaluateMouseEdgeSummon(in);
-    if (verdict == EdgeSummonVerdict::Blocked)
+    if (verdict == EdgeSummonVerdict::Blocked) {
+        if (cover)
+            LogHeldAtEdge(L"a topmost window over the display", cover);
+        else if (!in.exclusiveD3d)
+            LogHeldAtEdge(L"a full-screen window", FrontAppWindowOnMonitor(monitor, shellChromeFg));
+        else
+            LogHeldAtEdge(L"an exclusive full screen");
         return false;
+    }
     if (requireDwell)
         *requireDwell = verdict == EdgeSummonVerdict::Dwell;
     return true;

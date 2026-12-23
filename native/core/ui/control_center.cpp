@@ -4,6 +4,8 @@
 #include "localization.h"
 #include "log.h"
 #include "shell/bluetooth_audio.h"
+#include "shell/shell_duties.h"
+#include "shell/shell_handover.h"
 #include "shell/shell_launch.h"
 #include "ui/control_layout.h"
 
@@ -82,6 +84,10 @@ void SendWinK()
 
 void ControlCenter::OpenUri(const wchar_t* uri)
 {
+    if (!wcscmp(uri, L"ms-screenclip:") && !ExplorerPid()) { // Windows' own does not come up without Explorer
+        TakeScreenshot(Capture::Region);
+        return;
+    }
     LaunchRequest req;
     req.target = uri;
     req.verb = L"open";

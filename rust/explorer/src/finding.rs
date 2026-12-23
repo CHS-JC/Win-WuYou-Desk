@@ -240,6 +240,10 @@ fn ask_index(q: &str, within: Option<&str>, stale: impl Fn() -> bool) -> Option<
         found.dir = f.dir;
         rows.push(found);
     }
+    if pick::on() {
+        rows.retain(|r| pick::shows(&r.name, r.dir));
+        total = rows.len();
+    }
     Some((rows, total, r.complete))
 }
 
@@ -382,7 +386,7 @@ pub(super) fn on_search_step(h: HWND, step: SearchStep) {
     let (list, n) = ST.with_borrow_mut(|st| {
         if first { st.rows.clear(); }
         if !step.rows.is_empty() {
-            st.rows.extend(step.rows);
+            st.rows.extend(step.rows.into_iter().filter(|r| pick::shows(&r.name, r.dir)));
         }
         (st.list, st.rows.len())
     });
@@ -470,7 +474,7 @@ fn has_wildcards(q: &str) -> bool {
 
 /// Case-insensitive wildcard match for file names: `*` is any run of characters (also none), `?` is exactly one
 /// character; every other character is literal. Used when the search text has `*` or `?`, like Windows search.
-fn wildcard_match(name: &str, pattern: &str) -> bool {
+pub(super) fn wildcard_match(name: &str, pattern: &str) -> bool {
     let n: Vec<char> = name.chars().flat_map(char::to_lowercase).collect();
     let p: Vec<char> = pattern.chars().flat_map(char::to_lowercase).collect();
     let (mut ni, mut pi) = (0usize, 0usize);

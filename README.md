@@ -136,9 +136,9 @@ Der Windows-Explorer läuft auch ohne offenen Ordner, denn er zeichnet den Deskt
 | --- | --- |
 | **As usual** | Der Explorer läuft wie immer. |
 | **Saves memory** (anfangs gewählt) | Er läuft weiter, gibt aber in jeder Pause den Speicher ab, den er gerade nicht braucht. Alles funktioniert wie gewohnt. |
-| **Closed** (experimentell) | WuYou bittet ihn, sich zu beenden, und sein ganzer Speicher wird frei. Bis er zurück ist, fehlen Desktopsymbole, Windows-Benachrichtigungen und Snap-Layouts, und manche Store-Apps öffnen sich nicht. |
+| **Closed** (experimentell) | WuYou beendet ihn und übernimmt seine Arbeit: Desktop mit Symbolen und Hintergrundbild, Store-Apps, Screenshots und seine Tastenkürzel. Solange fehlen Windows-Benachrichtigungen, die Fenster für Lautstärke und Netzwerk, der Verlauf der Zwischenablage (Win+V) und die Snap-Layouts. |
 
-Er kommt zurück, sobald du eine andere Möglichkeit wählst oder WuYou beendest, spätestens beim nächsten Anmelden.
+Bei **Closed** fragt WuYou beim ersten Mal und nach jedem Windows-Update, ob alles funktioniert. Antwortest du nicht, ist der Explorer nach 30 Sekunden wieder da. Er kommt auch zurück, wenn du eine andere Möglichkeit wählst oder WuYou beendest, abstürzt oder hängt, spätestens beim nächsten Anmelden.
 
 ### Taskleiste und Desktop
 
@@ -158,8 +158,8 @@ WuYou ersetzt keine Systemdateien, greift nicht in andere Programme ein und inst
 | Systembanner für Benachrichtigungen sind stumm | sobald du WuYou beendest |
 | Autostart mit Windows (abschaltbar) | beim Ausschalten oder Deinstallieren |
 | Eintrag im Startmenü und in der Liste der installierten Apps | beim Deinstallieren |
-| Der Windows-Explorer ist beendet (nur wenn du **Closed** wählst) | sobald du es zurückstellst oder WuYou beendest |
 | Ordner aus anderen Programmen öffnen in WuYou (nur wenn du es einschaltest) | beim Ausschalten, Beenden oder Abmelden |
+| Der Windows-Explorer ist beendet (nur wenn du **Closed** wählst) | sobald du es zurückstellst oder WuYou beendest |
 
 Einstellungen und Dateiindex liegen in `%LOCALAPPDATA%\WuYou`.
 

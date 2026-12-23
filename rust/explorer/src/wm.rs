@@ -22,16 +22,19 @@ pub(crate) const WM_JOB: u32 = WM_APP + 5; // jobs.rs worker finished: wp = Box<
 pub(crate) const WM_SHELL_SELECT: u32 = WM_APP + 6; // shell RPC thread -> UI: wp = Box<PathBuf>
 pub(crate) const WM_DIRSIZE: u32 = WM_APP + 7; // folder-size worker -> UI: wp = Box<(era, folder name, time, bytes)> (#147)
 pub(crate) const WM_SELECT: u32 = WM_APP + 8; // wp = Box<String>: row to select once the window is up (/select)
+pub(crate) const WM_DESKCHANGED: u32 = WM_APP + 9; // something appeared or vanished on the desktop
 pub(crate) const WM_TAB: u32 = WM_APP + 10; // wp = Box<String>: "folder\0file to select" from another rust-explorer
 pub(crate) const WM_RETRY: u32 = WM_APP + 11; // a rename refused for bad characters: explain and reopen its editor (#683)
 pub(crate) const WM_CLIPCUE: u32 = WM_APP + 12; // posted by WM_CLIPBOARDUPDATE: read the clipboard again
 pub(crate) const WM_RENAMED: u32 = WM_APP + 13; // rename finished: wp = Box<(row, name)>
 pub(crate) const WM_SEARCH: u32 = WM_APP + 14; // background local/network search worker -> UI: wp = Box<finding::SearchStep>
 pub(crate) const WM_IMAGE: u32 = WM_APP + 20; // preview worker -> list: wp = hover seq, lp = HBITMAP
+pub(crate) const WM_DESK_RENDER: u32 = WM_APP + 30; // desktop compositor dirty-rect render trigger
 pub(crate) const WM_APPS: u32 = WM_APP + 31; // appchooser worker -> window: full list is waiting in inbox
 pub(crate) const WM_KEYSTEP: u32 = WM_APP + 32; // appchooser search field -> window: wp = virtual key
 pub(crate) const WM_LABEL_FULL: u32 = WM_APP + 40; // thumbnail rename box: wp = Box<(Vec<u16>, usize)> whole name + stem len
 pub(crate) const WM_NET: u32 = WM_APP + 41; // network share login worker -> UI: wp = Box<(path, reached)> (#23)
+pub(crate) const WM_DESTHUMB: u32 = WM_APP + 42; // desktop thumbnail worker -> UI: wp = Box<desk_thumbs::ThumbResult> (#1109)
 pub(crate) const WM_TAB_DRAG: u32 = WM_APP + 43; // a tab dragged from another explorer is over this window: wp = screen x, lp = screen y; result = insert slot + 1, or 0
 pub(crate) const WM_TAB_DRAG_LEAVE: u32 = WM_APP + 44; // that drag left this window
 pub(crate) const WM_TAB_MOVE: u32 = WM_APP + 45; // wp = Box<(slot, folder)>: the tab dropped here becomes a tab of this window
@@ -92,6 +95,7 @@ pub(crate) const RENAMED: Msg<(usize, String)> = Msg::new(WM_RENAMED);
 pub(crate) const SEARCH: Msg<crate::finding::SearchStep> = Msg::new(WM_SEARCH);
 pub(crate) const LABEL_FULL: Msg<(Vec<u16>, usize)> = Msg::new(WM_LABEL_FULL);
 pub(crate) const NET: Msg<(PathBuf, bool)> = Msg::new(WM_NET);
+pub(crate) const DESTHUMB: Msg<crate::desk_thumbs::ThumbResult> = Msg::new(WM_DESTHUMB);
 
 /// Wrapping generation counter shared between UI state and background workers.
 pub(crate) struct Epoch(AtomicU32);
@@ -134,16 +138,19 @@ mod tests {
             ("WM_SHELL_SELECT", WM_SHELL_SELECT),
             ("WM_DIRSIZE", WM_DIRSIZE),
             ("WM_SELECT", WM_SELECT),
+            ("WM_DESKCHANGED", WM_DESKCHANGED),
             ("WM_TAB", WM_TAB),
             ("WM_RETRY", WM_RETRY),
             ("WM_CLIPCUE", WM_CLIPCUE),
             ("WM_RENAMED", WM_RENAMED),
             ("WM_SEARCH", WM_SEARCH),
             ("WM_IMAGE", WM_IMAGE),
+            ("WM_DESK_RENDER", WM_DESK_RENDER),
             ("WM_APPS", WM_APPS),
             ("WM_KEYSTEP", WM_KEYSTEP),
             ("WM_LABEL_FULL", WM_LABEL_FULL),
             ("WM_NET", WM_NET),
+            ("WM_DESTHUMB", WM_DESTHUMB),
             ("WM_TAB_DRAG", WM_TAB_DRAG),
             ("WM_TAB_DRAG_LEAVE", WM_TAB_DRAG_LEAVE),
             ("WM_TAB_MOVE", WM_TAB_MOVE),

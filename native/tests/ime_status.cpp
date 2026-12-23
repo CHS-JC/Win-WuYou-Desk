@@ -1,4 +1,5 @@
 #include "shell/ime_status.h"
+#include "shell/keyboard_layouts.h"
 #include "ui/menu_bar.h"
 
 #include <gtest/gtest.h>
@@ -16,6 +17,17 @@ ImeStatus Status(DWORD layout, bool ime, bool open, bool native, bool upper = fa
     status.native = native;
     status.upper = upper;
     return status;
+}
+
+TEST(KeyboardLayoutsTest, NamesAndOrder)
+{
+    EXPECT_EQ(KeyboardLayoutKey(0x04070C07), L"00000407") << "the German keyboard, for Austria";
+    EXPECT_EQ(KeyboardLayoutKey(0xE0010804), L"e0010804") << "an input method of its own";
+    EXPECT_EQ(KeyboardLayoutKey(0xF0C00409), L"") << "found by its id";
+    EXPECT_EQ(NextKeyboardLayout(0, 3, false), 1u);
+    EXPECT_EQ(NextKeyboardLayout(2, 3, false), 0u);
+    EXPECT_EQ(NextKeyboardLayout(0, 3, true), 2u);
+    EXPECT_EQ(NextKeyboardLayout(3, 3, false), 0u) << "the one in use is not in the list";
 }
 
 TEST(ImeStatusTest, Glyphs)

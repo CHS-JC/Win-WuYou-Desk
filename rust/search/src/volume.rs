@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
     ptr,
     sync::{Condvar, Mutex, RwLock, atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::*}},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use windows_sys::Win32::{Foundation::*, Storage::FileSystem::*, System::{IO::DeviceIoControl, Ioctl::*, Threading::*}};
 use crate::index::{Index, ROOT};
@@ -234,6 +234,7 @@ impl Volume {
 
     /// Brings the index in line with the drive for every path that was touched. Runs on a thread of its own.
     pub fn apply(&self) {
+        let mut read: Option<Instant> = None; // the whole drive, because changes were lost
         while !self.gone.load(SeqCst) {
             let (paths, lost) = {
                 let mut t = self.touched.lock().unwrap();
@@ -245,8 +246,11 @@ impl Volume {
             };
             for p in paths { self.settle(&p); }
             if lost && self.complete.load(SeqCst) && !self.gone.load(SeqCst) {
-                std::thread::sleep(Duration::from_secs(20)); // whatever makes that many files should finish first
+                // Whatever makes that many files should finish first; a long build must not have the drive read over and over.
+                let wait = if read.is_some_and(|t| t.elapsed() < Duration::from_secs(900)) { 300 } else { 20 };
+                for _ in 0..wait { if self.gone.load(SeqCst) { return; } std::thread::sleep(Duration::from_secs(1)); }
                 self.rescan(2, true);
+                read = Some(Instant::now());
             }
         }
     }

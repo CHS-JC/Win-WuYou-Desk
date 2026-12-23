@@ -220,7 +220,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
         (MENU_CMD, cmd_label()),
         (MENU_ZIP, t!("Сжать в ZIP", "Compress to ZIP", ja: "ZIP に圧縮", pt: "Compactar em ZIP", zh: "压缩为 ZIP", es: "Comprimir en ZIP", de: "In ZIP-Datei komprimieren", fr: "Compresser en ZIP", tr: "ZIP olarak sıkıştır", tw: "壓縮為 ZIP", uk: "Стиснути в ZIP")),
     ];
-    if matches!(paths, [p] if p.is_dir()) { extra.insert(0, (MENU_OPEN_TAB, open_tab_label())); }
+    if !desk() && matches!(paths, [p] if p.is_dir()) { extra.insert(0, (MENU_OPEN_TAB, open_tab_label())); }
     if !paths.is_empty() && code().is_some() && (paths.len() == 1 || paths.iter().all(|p| p.is_file())) {
         extra.insert(1, (MENU_CODE, code_label()));
     }
@@ -311,6 +311,7 @@ pub(super) fn item_menu(h: HWND, dir: &Path, paths: &[PathBuf], at: Option<POINT
             jobs::zip(h as isize, paths.to_vec(), dest);
         }
         Ok(sh::MenuChoice::Custom(MENU_EXTRACT)) => _ = jobs::extract(h as isize, paths.to_vec(), dir.to_path_buf()),
+        Ok(sh::MenuChoice::Dismissed) | Err(_) if desk() => {} // keep the desktop selection when no command ran
         _ => reload(h),
     }
 }
@@ -343,7 +344,7 @@ fn quick_nav_menu(h: HWND, path: &Path, pinned: bool, onedrive: Option<(u32, &st
         let m = CreatePopupMenu();
         let add = |id: u32, glyph: &'static str, label: &str| menu::item(m, id as usize, glyph, label, false);
         add(MENU_OPEN, "\u{E8E5}", open_label());
-        if real { add(MENU_OPEN_TAB, "\u{E8A9}", open_tab_label()); }
+        if real && !desk() { add(MENU_OPEN_TAB, "\u{E8A9}", open_tab_label()); }
         if pinned { add(MENU_PIN, "\u{E718}", pins::Action::Unpin.label()); }
         if let Some((id, label)) = onedrive { add(id, "\u{E753}", label); }
         menu::sep(m);

@@ -19,10 +19,12 @@
 #include "shell/earlier_install.h"
 #include "shell/explorer_rest.h"
 #include "shell/keyboard_hook.h"
+#include "shell/shell_handover.h"
 #include "shell/system_chrome.h"
 #include "shell/task_model.h"
 #include "shell/tray_model.h"
 #include "shell/update_checker.h"
+#include "ui/notifications.h"
 
 #include <windows.h>
 #include <dbt.h>
@@ -113,8 +115,28 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     g_app.chrome = std::make_unique<SystemChrome>();
 
     CreateHostWindow(instance);
-    StartExplorerIfLeftOut(3000); // a run that ended with Explorer closed, its guard too
-    g_app.explorer = std::make_unique<ExplorerRest>(g_app.host, WM_EXPLORER_CLOSED);
+    StartExplorerIfLeftOut(); // a run that ended with Explorer closed, its guard too
+    g_app.explorer = std::make_unique<ExplorerRest>(g_app.host, WM_EXPLORER_NEWS);
+    g_app.explorer->onReturning = [] { ApplyTrayHostSetting(g_app.tray.get(), false); };
+    g_app.explorer->onWaiting = [](ExplorerWait why) {
+        if (!g_app.notes)
+            return;
+        Notice notice;
+        notice.source = L"explorer";
+        notice.app = L"WuYou";
+        notice.title = why == ExplorerWait::Settings ? Tr(L"Windows Explorer is back for Settings") : Tr(L"Windows Explorer stays open for now");
+        notice.body =
+            why == ExplorerWait::InUse    ? Tr(L"It closes once no folder and no app from the Store is open, minimized ones included.") :
+            why == ExplorerWait::Elevated ? Tr(L"WuYou runs as administrator. Start it without those rights to have Explorer closed.") :
+            why == ExplorerWait::Started  ? Tr(L"Windows or a program has started it again. WuYou leaves it alone until its next start.") :
+            why == ExplorerWait::Settings ? Tr(L"Windows' Settings do not open without it here. It closes again by itself once you have closed them.") :
+                                            Tr(L"WuYou's own desktop did not come up, so nothing was changed.");
+        g_app.notes->Post(std::move(notice));
+    };
+    g_app.explorer->onRefused = [] {
+        if (g_app.server)
+            g_app.server->Modify([](Settings& s) { s.explorerMode = L"light"; });
+    };
 
     Settings settings = LoadSettings();
     SetLanguage(settings.language);

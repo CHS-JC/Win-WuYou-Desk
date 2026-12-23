@@ -19,18 +19,9 @@ pub(super) fn set_wallpaper(h: HWND, p: &Path) {
     if !ok { warn(h, &std::io::Error::last_os_error().to_string()); }
 }
 
-/// Right click on empty space: the folder's own menu.
+/// The rows a folder's menu and the desktop's menu begin with: new, paste, terminals. `common_run` carries them out.
 #[allow(unsafe_op_in_unsafe_fn)]
-pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
-    if this_pc(&cur_dir()) {
-        let menu = CreatePopupMenu();
-        menu::item(menu, 1, "\u{E72C}", t!("Обновить", "Refresh", ja: "最新の情報に更新", pt: "Atualizar", zh: "刷新", es: "Actualizar", de: "Aktualisieren", fr: "Actualiser", tr: "Yenile", tw: "重新整理", uk: "Оновити"), false);
-        if menu::track(h, menu) == 1 { ui::nav_refresh(); reload(h); }
-        return;
-    }
-    let m = CreatePopupMenu();
-    // One row per family: two kinds of "new", five ways to open a terminal here, six switches of how the desktop looks.
-    // A column of nineteen equal rows is read from the top every time; each family is a submenu now.
+pub(super) unsafe fn common_rows(m: HMENU) -> newfile::Choices {
     let paste_lbl = t!("Вставить", "Paste", ja: "貼り付け", pt: "Colar", zh: "粘贴", es: "Pegar", de: "Einfügen", fr: "Coller", tr: "Yapıştır", tw: "貼上", uk: "Вставити");
     let new = CreatePopupMenu();
     let choices = newfile::populate(new);
@@ -47,6 +38,44 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         if code().is_some() { menu::item(term, 19, "\u{E943}", code_label(), false); }
         menu::submenu(m, "\u{E756}", t!("Терминал", "Terminal", ja: "ターミナル", pt: "Terminal", zh: "在终端中打开", es: "Terminal", de: "Terminal", fr: "Terminal", tr: "Terminal", tw: "在終端機中開啟", uk: "Термінал"), term);
     }
+    choices
+}
+
+/// A row of `common_rows` or "Properties" was picked in the menu of `dir`. False: the row is another one's.
+pub(super) fn common_run(h: HWND, id: i32, dir: &PathBuf) -> bool {
+    match id {
+        3 => paste(h, dir),
+        5 => properties(dir),
+        17 => open_cmd(dir),
+        18 => open_term(h, dir),
+        19 => open_code(h, std::slice::from_ref(dir)),
+        33 | 34 => { open_admin(h, dir, id == 34); return true; }
+        48 => {
+            let made = paste_shortcuts(h, dir);
+            reload(h);
+            if !desk() && !made.is_empty() { unsafe { select_paths(&made) }; }
+            return true;
+        }
+        _ => return false,
+    }
+    reload(h);
+    true
+}
+
+/// Right click on empty space: the folder's own menu.
+#[allow(unsafe_op_in_unsafe_fn)]
+pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
+    if desk() { return desktop::menu(h, at); }
+    if this_pc(&cur_dir()) {
+        let menu = CreatePopupMenu();
+        menu::item(menu, 1, "\u{E72C}", t!("Обновить", "Refresh", ja: "最新の情報に更新", pt: "Atualizar", zh: "刷新", es: "Actualizar", de: "Aktualisieren", fr: "Actualiser", tr: "Yenile", tw: "重新整理", uk: "Оновити"), false);
+        if menu::track(h, menu) == 1 { ui::nav_refresh(); reload(h); }
+        return;
+    }
+    let m = CreatePopupMenu();
+    // One row per family: two kinds of "new", five ways to open a terminal here, six switches of how the desktop looks.
+    // A column of nineteen equal rows is read from the top every time; each family is a submenu now.
+    let choices = common_rows(m);
     menu::sep(m);
     let sort = CreatePopupMenu();
     let (col, asc) = (SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed));
@@ -82,8 +111,8 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
     menu::item(m, 4, "\u{E72C}", t!("Обновить", "Refresh", ja: "最新の情報に更新", pt: "Atualizar", zh: "刷新", es: "Actualizar", de: "Aktualisieren", fr: "Actualiser", tr: "Yenile", tw: "重新整理", uk: "Оновити"), false);
     menu::item(m, 5, "\u{E946}", t!("Свойства", "Properties", ja: "プロパティ", pt: "Propriedades", zh: "属性", es: "Propiedades", de: "Eigenschaften", fr: "Propriétés", tr: "Özellikler", tw: "內容", uk: "Властивості"), false);
     let id = menu::track_at(h, m, at);
-    if choices.run(h, id) { return; }
     let dir = cur_dir();
+    if choices.run(h, id) || common_run(h, id, &dir) { return; }
     match id {
         46 => { calc_dir_folder_sizes(h, false, None); return; }
         47 => {
@@ -97,24 +126,12 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
         }
         50..=54 => return viewmode::pick(h, id as usize),
         16 => { SHOW_HIDDEN.fetch_xor(true, Relaxed); } // the reload below lists them
-        17 => open_cmd(&dir),
-        33 | 34 => return open_admin(h, &dir, id == 34),
         20..=23 => SORT_COL.store(id as usize - 20, Relaxed), // the reload below sorts again
         30 | 31 => SORT_ASC.store(id == 30, Relaxed),
         13 => set_group(&dir, !group_on(&dir)),
         14 => flip_marker(&mixed_marker()),
         15 => flip_marker(&preview::off_marker()),
-        18 => open_term(h, &dir),
-        19 => open_code(h, std::slice::from_ref(&dir)),
         32 => flip_marker(&single_marker()),
-        3 => paste(h, &dir),
-        48 => {
-            let made = paste_shortcuts(h, &dir);
-            reload(h);
-            if !made.is_empty() { select_paths(&made); }
-            return;
-        }
-        5 => properties(&dir),
         _ => {}
     }
     if id != 0 { reload(h); }

@@ -58,13 +58,15 @@ inline bool IsWindowsKey(DWORD vk) { return vk == VK_LWIN || vk == VK_RWIN; }
 constexpr WPARAM kWinTabParam = 11;
 // And for Win+E (filesExplorer): a window of the file manager in use.
 constexpr WPARAM kWinFilesParam = 12;
+// And for Win+Space, with Shift the other way round, while Explorer is closed (LayoutSwitch).
+constexpr WPARAM kWinLayoutParam = 13, kWinLayoutBackParam = 14;
 
 // Ignore the current key-up when checking for stale state: the low-level hook
 // runs before Windows applies that event to its asynchronous key state.
 inline bool LostWindowsKey(const WinKeyState& s, DWORD vk, bool down, bool winAsyncDown) { return s.key != 0 && (vk != s.key || down) && !winAsyncDown; }
 
 inline WinKeyAction StepWinKey(WinKeyState& s, DWORD vk, bool down, bool winAsyncDown, bool passThrough, bool modified, bool injected, bool alone, bool numbers,
-                               bool tab = false, bool files = false)
+                               bool tab = false, bool files = false, bool layouts = false, bool back = false)
 {
     const bool win = IsWindowsKey(vk);
     if (win && injected)
@@ -93,6 +95,12 @@ inline WinKeyAction StepWinKey(WinKeyState& s, DWORD vk, bool down, bool winAsyn
         if (!down)
             s.digit = 0;
         return {.swallow = true};
+    }
+    // Before the rest, for the Shift of Win+Shift+Space has made it an ordinary combination already.
+    if (layouts && vk == VK_SPACE && down && s.key && !modified && !injected) {
+        s.use = WinKeyUse::BarDigit;
+        s.digit = vk;
+        return {.swallow = true, .notify = true, .notifyParam = back ? kWinLayoutBackParam : kWinLayoutParam};
     }
     if (!down || !s.key || s.use == WinKeyUse::Forwarded)
         return {};
@@ -129,13 +137,15 @@ public:
     WinKey& operator=(const WinKey&) = delete;
     // While WuYou's Start menu is open, the Windows key toggles it even if an elevated window still holds focus.
     void SetStartMenuOpen(bool open);
+    // Win+Space is WuYou's (kWinLayoutParam): Explorer, whose it is, is closed.
+    void SetLayouts(bool own);
 
 private:
     static bool OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo);
     HWND notify_;
     UINT msg_;
     bool alone_, numbers_, tab_, files_;
-    std::atomic<bool> startMenuOpen_{false};
+    std::atomic<bool> startMenuOpen_{false}, layouts_{false};
     WinKeyState state_;
     int keyToken_ = 0; // the shared hook's registration
 };

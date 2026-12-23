@@ -84,6 +84,19 @@ pub fn register(hwnd: isize) {
     }
 }
 
+/// The always-running desktop process: stand-ins for `dirs`, so "Show in folder" there opens a window on the file.
+pub fn register_resident(dirs: &[PathBuf]) {
+    // the shell may bring this window to the front; a hidden one on its own keeps the desktop where it is
+    let h = unsafe { CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("STATIC"), w!(""), WS_POPUP, 0, 0, 0, 0, None, None, None, None) };
+    if let Ok(h) = h {
+        for dir in dirs {
+            for desktop_pidl in [false, true] {
+                let _ = add(h.0 as isize, dir, true, desktop_pidl);
+            }
+        }
+    }
+}
+
 /// The window now shows `dir`: the shell matches later requests against it.
 pub fn navigated(dir: &Path) {
     *DIR.lock().unwrap() = dir.to_string_lossy().into_owned();

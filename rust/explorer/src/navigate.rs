@@ -99,10 +99,12 @@ pub(super) fn general_icon(name: &str, dir: bool) -> i32 {
 /// Can take long on a slow disk: the file list asks through rowicons.rs.
 pub(super) fn icon_of(p: &PathBuf, dir: bool) -> i32 {
     if is_bin(p) {
-        use windows_sys::Win32::UI::Shell::{SHGSI_SYSICONINDEX, SHSTOCKICONINFO, SIID_RECYCLER, SHGetStockIconInfo};
+        use windows_sys::Win32::UI::Shell::{SHGSI_SYSICONINDEX, SHSTOCKICONINFO, SIID_RECYCLER, SIID_RECYCLERFULL, SHGetStockIconInfo};
         let mut si: SHSTOCKICONINFO = unsafe { std::mem::zeroed() };
         si.cbSize = size_of::<SHSTOCKICONINFO>() as u32;
-        unsafe { SHGetStockIconInfo(SIID_RECYCLER, SHGSI_SYSICONINDEX, &mut si) };
+        // the stock empty / full bin by what follow_bin last saw; not known yet: empty
+        let id = if BIN_FULL.load(Relaxed) == 2 { SIID_RECYCLERFULL } else { SIID_RECYCLER };
+        unsafe { SHGetStockIconInfo(id, SHGSI_SYSICONINDEX, &mut si) };
         return si.iSysImageIndex;
     }
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
@@ -134,6 +136,30 @@ pub(super) fn store_row_icon(dir: &std::path::Path, i: usize, name: &str, is_dir
     });
 }
 
+fn row_icon_with(cell: &RefCell<State>, i: usize, resolve: impl FnOnce(&PathBuf, bool) -> i32) -> i32 {
+    let snap = cell.try_borrow().ok().and_then(|st| {
+        let r = st.rows.get(i)?;
+        if r.hdr { return Some(Err(I_IMAGENONE)); }
+        if r.icon >= 0 { return Some(Err(r.icon)); }
+        Some(Ok((st.dir.clone(), r.name.clone(), r.dir)))
+    });
+    let (dir, name, is_dir) = match snap {
+        Some(Ok(v)) => v,
+        Some(Err(idx)) => return idx,
+        None => return -1,
+    };
+    let idx = resolve(&dir.join(&name), is_dir);
+    if let Ok(mut st) = cell.try_borrow_mut() {
+        apply_row_icon(&mut st, &dir, i, &name, is_dir, idx);
+    }
+    idx
+}
+
+/// Returns the cached system icon index for row `i`, resolving it outside `ST`'s borrow so Shell COM re-entrancy cannot panic (#722).
+pub(super) fn row_icon(i: usize) -> i32 {
+    ST.with(|c| row_icon_with(c, i, icon_of))
+}
+
 /// The tabs are painted by the chrome window from State.tabs: "setting a tab's text" is just a repaint.
 pub(super) fn tab_text(tab: HWND, _i: usize, _text: &str, _insert: bool) {
     if !tab.is_null() { unsafe { InvalidateRect(tab, ptr::null(), 0) }; }
@@ -146,14 +172,17 @@ fn strip_link_ext(name: &str) -> &str {
     if !stem.ends_with(['\\', '/']) && [".lnk", ".url", ".pif"].iter().any(|x| ext.eq_ignore_ascii_case(x)) { stem } else { name }
 }
 
-/// Display text of a row: shortcuts always hide their `.lnk` / `.url` / `.pif` extension (matching Explorer).
-pub(super) fn shown_name(name: &str) -> String {
-    display_label(name, ui::searching())
+/// Display text of a row: shortcuts always hide their `.lnk` / `.url` / `.pif` extension (matching Explorer),
+/// and desktop rows also reduce public-desktop paths to the file name and localize the Recycle Bin.
+pub(super) fn shown_name(name: &str, desktop: bool) -> String {
+    display_label(name, desktop, ui::searching())
 }
 
-/// The text of a row: the file name alone for search results (their rows carry whole paths), the row's own name otherwise.
-fn display_label(name: &str, search: bool) -> String {
-    let shown = if search {
+/// The text of a row: the file name alone on the desktop and for search results (their rows carry whole paths), the
+/// row's own name otherwise.
+fn display_label(name: &str, desktop: bool, search: bool) -> String {
+    if desktop && name == BIN { return t!("Корзина", "Recycle Bin", ja: "ごみ箱", pt: "Lixeira", zh: "回收站", es: "Papelera de reciclaje", de: "Papierkorb", fr: "Corbeille", tr: "Geri Dönüşüm Kutusu", tw: "資源回收筒", ko: "휴지통", uk: "Кошик").to_string(); }
+    let shown = if desktop || search {
         std::path::Path::new(name).file_name().map_or_else(|| name.to_string(), |n| n.to_string_lossy().into_owned())
     } else {
         name.to_string()
@@ -209,7 +238,7 @@ pub(super) fn col(list: HWND, i: i32, text: &str, width: i32) {
 }
 
 fn active_list() -> Option<HWND> {
-    if ui::searching() { return None; }
+    if desk() || ui::searching() { return None; }
     let list = ST.with_borrow(|st| st.list);
     (!list.is_null()).then_some(list)
 }
@@ -589,21 +618,26 @@ pub(super) fn wheel_steps(rest: i32, delta: i32) -> (i32, i32) {
     (sum / 120, sum % 120)
 }
 
-/// Ctrl+wheel over the icons, as in Explorer: away from you is bigger, from details to the small icons and then through the picture sizes, and back.
+/// Ctrl+wheel over the icons, as in Explorer: away from you is bigger. The desktop steps through its sizes; a folder goes
+/// from details to the small icons and then through the picture sizes, and back.
 pub(super) fn zoom(h: HWND, delta: i32) {
     static REST: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
     let (steps, rest) = wheel_steps(REST.load(Relaxed), delta);
     REST.store(rest, Relaxed);
     if steps == 0 { return; }
-    if this_pc(&cur_dir()) && !ui::searching() { return; } // This PC has no thumbnail view, as with Ctrl+M
-    let on = ST.with_borrow(|st| st.thumbs);
-    let last = THUMB_SIZES.len() as i32 - 1;
-    // -1 = details; otherwise the nearest size step to what is shown now
-    let level = if on { THUMB_SIZES.iter().position(|&s| ui::sc(s) >= thumb()).map_or(last, |i| i as i32) } else { -1 };
-    let next = (level + steps).clamp(-1, last);
-    if next == level { return; }
-    if next < 0 { return set_thumbs(h, false); }
-    set_thumb_size(h, THUMB_SIZES[next as usize]);
+    if !desk() {
+        if this_pc(&cur_dir()) && !ui::searching() { return; } // This PC has no thumbnail view, as with Ctrl+M
+        let on = ST.with_borrow(|st| st.thumbs);
+        let last = THUMB_SIZES.len() as i32 - 1;
+        // -1 = details; otherwise the nearest size step to what is shown now
+        let level = if on { THUMB_SIZES.iter().position(|&s| ui::sc(s) >= thumb()).map_or(last, |i| i as i32) } else { -1 };
+        let next = (level + steps).clamp(-1, last);
+        if next == level { return; }
+        if next < 0 { return set_thumbs(h, false); }
+        return set_thumb_size(h, THUMB_SIZES[next as usize]);
+    }
+    let size = (0..steps.unsigned_abs()).fold(desktop_scale(), |s, _| desktop_size_step(s, steps > 0));
+    if size != desktop_scale() { set_desktop_scale(size); reload(h); }
 }
 
 #[cfg(test)]
@@ -631,6 +665,43 @@ mod address_cmd_tests {
         assert_eq!(split_address_cmd("shell:ControlPanelFolder"), None);
         assert_eq!(split_address_cmd(r"C:\missing\folder"), None);
         assert_eq!(split_address_cmd(r"\\server\share"), None);
+    }
+}
+
+#[cfg(test)]
+mod icon_reentrancy_tests {
+    use super::*;
+
+    #[test]
+    fn row_icon_drops_borrow_before_resolving() {
+        let cell = sample_state(r"C:\Desktop", &["app.lnk"]);
+        let idx = row_icon_with(&cell, 0, |_, _| {
+            // Simulates a Shell COM message pump re-entering the window proc and borrowing ST mutably.
+            assert_eq!(cell.borrow_mut().rows.len(), 1);
+            42
+        });
+        assert_eq!(idx, 42);
+        assert_eq!(cell.borrow().rows[0].icon, 42);
+        // Subsequent lookup hits cache without invoking resolve again.
+        assert_eq!(row_icon_with(&cell, 0, |_, _| panic!("must use cached icon")), 42);
+    }
+
+    #[test]
+    fn row_icon_ignores_stale_write_after_reentrant_reload() {
+        let cell = sample_state(r"C:\Desktop", &["old.lnk"]);
+        let idx = row_icon_with(&cell, 0, |_, _| {
+            cell.borrow_mut().rows[0].name = "new.lnk".into();
+            7
+        });
+        assert_eq!(idx, 7);
+        assert_eq!(cell.borrow().rows[0].icon, -1, "renamed/replaced row must not get stale icon");
+
+        let moved = sample_state(r"C:\Desktop", &["app.lnk"]);
+        row_icon_with(&moved, 0, |_, _| {
+            moved.borrow_mut().dir = PathBuf::from(r"C:\Other");
+            9
+        });
+        assert_eq!(moved.borrow().rows[0].icon, -1, "different folder must not get stale icon");
     }
 }
 
@@ -668,9 +739,11 @@ mod name_tests {
     #[test]
     fn search_results_show_the_file_name_not_the_whole_path() {
         // search rows carry absolute paths (finding.rs): the column shows the last part
-        assert_eq!(display_label(r"C:\Users\me\Documents\report.txt", true), "report.txt");
-        assert_eq!(display_label(r"C:\Users\me\Downloads\tool.lnk", true), "tool");
+        assert_eq!(display_label(r"C:\Users\me\Documents\report.txt", false, true), "report.txt");
+        assert_eq!(display_label(r"C:\Users\me\Downloads\tool.lnk", false, true), "tool");
         // a folder listing keeps its own row names
-        assert_eq!(display_label("report.txt", false), "report.txt");
+        assert_eq!(display_label("report.txt", false, false), "report.txt");
+        // the desktop shortens too
+        assert_eq!(display_label("report.txt", true, false), "report.txt");
     }
 }

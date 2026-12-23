@@ -1,5 +1,7 @@
 #include "shell/process_integrity.h"
 
+#include "shell/shell_taskbar.h"
+
 #include <sddl.h>
 
 #include <mutex>
@@ -245,7 +247,7 @@ const ProcessSecurityContext& SelfSecurityContext()
 
 ShellProcessIdentity ResolveShellProcessIdentity()
 {
-    HWND shellWnd = GetShellWindow();
+    HWND shellWnd = ShellDesktop();
     if (!shellWnd)
         return {};
     DWORD pid = 0;

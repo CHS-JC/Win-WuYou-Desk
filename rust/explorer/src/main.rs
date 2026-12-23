@@ -25,8 +25,15 @@ mod pins;
 mod explorer_pins; // Windows Explorer's pinned Quick access folders, imported on first run (#1109)
 mod recycle; // rust-explorer --bin: the Recycle Bin window (restore, delete, empty) without Explorer
 mod desk_icons; // high-DPI shell icons (SHIL_EXTRALARGE / SHIL_JUMBO) and drag ghost bitmaps
+mod desk_alpha; // unified 32-bit ARGB dirty-rect desktop compositor (live wallpapers + static)
+mod desk_thumbs; // desktop file thumbnails loaded in the background (#1109)
+mod desk_metrics; // icon / cell / label numbers for the desktop size presets (pure, tested without Windows)
+mod pick; // --pick: this window as another program's open or save dialog
 mod places;
 mod folder_menu; // right click on empty space, and where the switches are kept
+mod desktop; // --desktop: the desktop's window, menu and end
+mod snip; // --snip: a picture of the screen, while Explorer and so Windows' own capture are away
+mod wallpaper; // the picture behind the icons, laid out like Windows does
 mod newfile; // "New" submenu: registry ShellNew file types with their icons, plus "New file type…"
 mod listing;
 mod actions;
@@ -46,9 +53,11 @@ mod share;
 mod thumbq; // which picture is made next: the rows on screen first
 mod viewmode;
 mod wm;
-use wm::{WM_DIRSIZE, WM_GO, WM_JOB, WM_LABEL_FULL, WM_LOOK, WM_NAV, WM_NET, WM_RENAMED, WM_RETRY, WM_SEARCH, WM_SELECT, WM_TAB, WM_TAB_DRAG, WM_TAB_DRAG_LEAVE, WM_TAB_MOVE, WM_THUMB};
+use wm::{WM_DESKCHANGED, WM_DESTHUMB, WM_DIRSIZE, WM_GO, WM_JOB, WM_LABEL_FULL, WM_LOOK, WM_NAV, WM_NET, WM_RENAMED, WM_RETRY, WM_SEARCH, WM_SELECT, WM_TAB, WM_TAB_DRAG, WM_TAB_DRAG_LEAVE, WM_TAB_MOVE, WM_THUMB};
 use places::*;
+use desktop::*;
 use folder_menu::*;
+use wallpaper::{follow_wallpaper, reload_wall};
 use listing::*;
 use actions::*;
 use undo::*;
@@ -58,6 +67,15 @@ pub(crate) use navigate::*;
 use rowicons::*;
 use finding::*;
 use edits::*;
+
+static DESKTOP: AtomicBool = AtomicBool::new(false);
+fn desk() -> bool { DESKTOP.load(Relaxed) }
+const CLR_NONE: isize = 0xFFFF_FFFF; // list background / text background: let the parent's wallpaper show through
+thread_local! { static WALL: std::cell::Cell<(isize, i32, i32)> = const { std::cell::Cell::new((0, 0, 0)) }; } // (HBITMAP, w, h)
+/// The virtual screen (every monitor): x, y, width, height. The desktop window covers it so each monitor gets its wallpaper.
+fn virt() -> (i32, i32, i32, i32) {
+    unsafe { (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN)) }
+}
 
 /// Thumbnail edge in physical pixels; Ctrl+wheel steps it through THUMB_SIZES.
 static THUMB_PX: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(96);
@@ -96,6 +114,9 @@ static LABEL_OLD: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsiz
 
 /// The Recycle Bin's shell address: the name of its row on the desktop.
 const BIN: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
+/// Whether the bin holds anything: 0 not known yet, 1 empty, 2 full. Asked off the UI thread (a big bin is slow to count).
+static BIN_FULL: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+thread_local! { static BIN_SHOWN: std::cell::Cell<u8> = const { std::cell::Cell::new(0) }; }
 const SIZE_UNKNOWN: u64 = u64::MAX; // a folder whose size the background walk has not found yet
 struct Row { name: String, dir: bool, size: u64, time: u64, icon: i32, thumb: i32, hdr: bool, grp: i8 } // size: SIZE_UNKNOWN = folder size not known yet; time: FILETIME ticks; thumb: -2 not asked, -1 asked, >=0 image-list index; grp: date group 0..7
 
@@ -142,7 +163,7 @@ const TAB_MOVE_MAGIC: usize = 0x5258_544D; // WM_COPYDATA's dwData for the folde
 
 fn row(name: String, m: Option<&fs::Metadata>) -> Row {
     let dir = m.is_some_and(|m| m.is_dir());
-    Row { name, dir, size: if dir { SIZE_UNKNOWN } else { m.map_or(0, |m| m.len()) }, time: m.map_or(0, |m| m.last_write_time()), icon: -1, thumb: -2, hdr: false, grp: -1 }
+    Row { name, dir, size: if dir && !desk() { SIZE_UNKNOWN } else { m.map_or(0, |m| m.len()) }, time: m.map_or(0, |m| m.last_write_time()), icon: -1, thumb: -2, hdr: false, grp: -1 }
 }
 
 // ---------- grouping by date ("Group by date" in the folder's menu): Today, Yesterday, Earlier this week, ... ----------
@@ -197,13 +218,26 @@ static RENAMING: AtomicBool = AtomicBool::new(false); // sh::rename pumps messag
 /// Shell integration through COM (windows crate): file operations, context menu, drag and drop.
 mod sh;
 
+/// The desktop's own logic: icons stay where the user puts them (positions saved per name), dropping one onto a folder
+/// icon moves it into the folder, and a host window for Wallpaper Engine (it draws behind the icons).
+mod desk;
+
 unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
-        if m != WM_NULL && m == pins::changed_msg() {
+        if desk() && m != WM_NULL && m == desktop::quit_msg() {
+            desktop::quit(h);
+            return 0;
+        }
+        if desk() && m == WM_SETTINGCHANGE && wp == SPI_SETICONTITLELOGFONT as usize {
+            desk_alpha::clear_label_cache(); // Windows' font for icon titles
+            desk_alpha::request_render(ST.with_borrow(|st| st.list));
+            return 0;
+        }
+        if !desk() && m != WM_NULL && m == pins::changed_msg() {
             if wp != h as usize { ui::nav_refresh_pins(); }
             return 0;
         }
-        if m == WM_ACTIVATE {
+        if !desk() && m == WM_ACTIVATE {
             if (wp & 0xffff) != WA_INACTIVE as usize { ui::nav_refresh_pins(); } else { ui::dismiss_tip(); }
         }
         // Windows switched between its light and its dark app theme, or its message font changed
@@ -218,20 +252,40 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 let old = ui::sc(96) as isize;
                 let dpi = (wp & 0xFFFF) as isize;
                 if dpi == 0 || dpi == old { return 0; }
+                let list = ST.with_borrow(|st| st.list);
                 ui::set_dpi(dpi as u32);
-                ui::restyle(h); // re-measures the columns at the new DPI
-                let r = &*(lp as *const RECT);
-                SetWindowPos(h, ptr::null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
-                let mut client = RECT::default();
-                GetClientRect(h, &mut client);
-                ui::layout_children(client.right, client.bottom);
+                if desk() {
+                    // The desktop spans the virtual screen, independently of the suggested window rectangle.
+                    apply_icon_size(list);
+                    place_desk_list(list);
+                    InvalidateRect(list, ptr::null(), 1);
+                } else {
+                    ui::restyle(h); // re-measures the columns at the new DPI
+                    let r = &*(lp as *const RECT);
+                    SetWindowPos(h, ptr::null_mut(), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+                    let mut client = RECT::default();
+                    GetClientRect(h, &mut client);
+                    ui::layout_children(client.right, client.bottom);
+                }
                 0
             }
             // the bar came, went or changed size (it sets the work area), or the screen changed: the icon list follows
+            WM_SETTINGCHANGE | WM_DISPLAYCHANGE if desk() => {
+                if m == WM_DISPLAYCHANGE {
+                    let (vx, vy, vw, vh) = virt();
+                    SetWindowPos(h, HWND_BOTTOM, vx, vy, vw, vh, SWP_NOACTIVATE); // WM_SIZE lays out
+                    wallpaper::show_again(h); // monitors came, went or changed resolution: each one gets its picture again
+                } else if wp == SPI_SETDESKWALLPAPER as usize {
+                    follow_wallpaper(h);
+                } else if wp == SPI_SETWORKAREA as usize {
+                    place_desk_list(ST.with_borrow(|st| st.list));
+                }
+                0
+            }
             // mouse buttons 4 / 5 (and keyboard media keys) arrive as APPCOMMAND_BROWSER_BACKWARD / _FORWARD
-            0x0319 if matches!((lp >> 16) & 0x7FF, 1 | 2) => { nav(h, (lp >> 16) & 0x7FF == 1); 1 }
+            0x0319 if !desk() && matches!((lp >> 16) & 0x7FF, 1 | 2) => { nav(h, (lp >> 16) & 0x7FF == 1); 1 }
             // the list reports its button downs here: middle click on a folder row opens it in a new tab
-            WM_PARENTNOTIFY if (wp & 0xFFFF) as u32 == WM_MBUTTONDOWN => {
+            WM_PARENTNOTIFY if !desk() && (wp & 0xFFFF) as u32 == WM_MBUTTONDOWN => {
                 let list = ST.with_borrow(|st| st.list);
                 let mut pt: POINT = std::mem::zeroed();
                 GetCursorPos(&mut pt);
@@ -246,7 +300,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 0
             }
             WM_SIZE => {
+                let list = ST.with_borrow(|st| st.list);
                 let (cw, ch) = ((lp & 0xFFFF) as i32, ((lp >> 16) & 0xFFFF) as i32);
+                if desk() {
+                    place_desk_list(list);
+                    desk::size_workerw(cw, ch);
+                    desk::check_live(h, list);
+                    return 0;
+                }
                 static WAS_MINIMIZED: AtomicBool = AtomicBool::new(false);
                 // Minimized: nothing to lay out or draw. The window goes down, and comes back, as it was.
                 if wp == SIZE_MINIMIZED as usize {
@@ -261,8 +322,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 }
                 0
             }
-            WM_PAINT => { ui::paint_status(h); 0 }
-            WM_COPYDATA => {
+            WM_CONTEXTMENU if desk() => {
+                desk::context_menu(h, ST.with_borrow(|st| st.list), lp);
+                0
+            }
+            WM_PAINT if !desk() => { ui::paint_status(h); 0 }
+            WM_COPYDATA if !desk() => {
                 let c = &*(lp as *const windows_sys::Win32::System::DataExchange::COPYDATASTRUCT);
                 if !matches!(c.dwData, TAB_MAGIC | TAB_MOVE_MAGIC | REUSE_MAGIC) || c.lpData.is_null() { return 0; }
                 let s: Vec<u16> = std::slice::from_raw_parts(c.lpData as *const u8, c.cbData as usize).as_chunks::<2>().0.iter().map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
@@ -284,11 +349,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 let _ = wm::TAB.post(h as isize, s);
                 1
             }
-            WM_TAB_DRAG => {
+            WM_TAB_DRAG if !desk() => {
                 let (sx, sy) = (wp as isize as i32, lp as i32);
                 ui::remote_tab_drag(h, sx, sy).map_or(0, |slot| slot as isize + 1)
             }
-            WM_TAB_DRAG_LEAVE => { ui::clear_remote_tab_drag(h); 0 }
+            WM_TAB_DRAG_LEAVE if !desk() => { ui::clear_remote_tab_drag(h); 0 }
             WM_TAB_MOVE => {
                 let (slot, dir) = *Box::from_raw(wp as *mut (usize, PathBuf));
                 ui::clear_remote_tab_drag(h);
@@ -310,7 +375,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             }
             wm::WM_UI => on_ui(h, wp, lp),
             // WM_DEVICECHANGE: a drive came or went (device tree changed, arrival, removal): debounce so bus resets don't stall (#186)
-            0x0219 if matches!(wp, 0x0007 | 0x8000 | 0x8004) => { SetTimer(h, 9, 400, None); 1 }
+            0x0219 if !desk() && matches!(wp, 0x0007 | 0x8000 | 0x8004) => { SetTimer(h, 9, 400, None); 1 }
+            WM_ERASEBKGND if desk() && desk::erase(wp as _, h) => 1,
+            WM_WINDOWPOSCHANGING if desk() => { // the desktop never rises above other windows
+                let wp = &mut *(lp as *mut WINDOWPOS);
+                wp.hwndInsertAfter = HWND_BOTTOM;
+                wp.flags |= SWP_NOACTIVATE;
+                0
+            }
             WM_DRAWITEM | WM_MEASUREITEM if menu::message(h, m, lp) => 1,
             WM_INITMENUPOPUP => {
                 let result = sh::menu_msg(m, wp, lp);
@@ -395,7 +467,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                     if let Some((path, time)) = known {
                         remember_size(&path, time, n); // the next listing shows it at once
                         if let Some(i) = row { put(list, LVM_REDRAWITEMS, i, i as isize); }
-                        if !ui::searching() {
+                        if !desk() && !ui::searching() {
                             ui::folder_size_fits(main, n);
                             // sorted by Size: sort again once the burst of sizes settles, with the same items selected
                             if SORT_COL.load(Relaxed) == 3 { SetTimer(h, 12, 120, None); }
@@ -433,6 +505,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 windows_sys::Win32::Graphics::Gdi::DeleteObject(bmp as _);
                 0
             }
+            WM_DESTHUMB => {
+                let res = wm::DESTHUMB.take(wp);
+                let list = ST.with_borrow(|st| st.list);
+                desk_thumbs::on_result(list, res);
+                0
+            }
             WM_GO => {
                 let (edit, list) = ST.with_borrow(|st| (st.edit, st.list));
                 if wp == 13 {
@@ -457,11 +535,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 SetFocus(list);
                 0
             }
-            wuyou_common::touch::WM_GESTURENOTIFY => {
+            wuyou_common::touch::WM_GESTURENOTIFY if !desk() => {
                 wuyou_common::touch::allow_vertical_pan(h);
                 DefWindowProcW(h, m, wp, lp)
             }
-            wuyou_common::touch::WM_GESTURE => {
+            wuyou_common::touch::WM_GESTURE if !desk() => {
                 if let Some(steps) = wuyou_common::touch::vertical_pan_steps(h, lp, 24) {
                     if steps != 0 {
                         let list = ST.with_borrow(|st| st.list);
@@ -476,36 +554,61 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 }
             }
             // a left press in the list margins starts the drag in the list, like a drag inside the list
-            WM_LBUTTONDOWN => {
+            WM_LBUTTONDOWN if !desk() => {
                 if ui::forward_margin_press(h, wp, lp) { 0 } else { DefWindowProcW(h, m, wp, lp) }
             }
             // the list margins belong to the window, not the list: right-clicking them opens the folder's own menu
-            WM_RBUTTONUP => {
+            WM_RBUTTONUP if !desk() => {
                 let mut at = POINT { x: lp as i16 as i32, y: ((lp >> 16) & 0xFFFF) as i16 as i32 };
                 ClientToScreen(h, &mut at);
                 bg_menu(h, Some(at));
                 0
             }
-            WM_TIMER if wp == 9 => {
+            WM_TIMER if !desk() && wp == 9 => {
                 KillTimer(h, 9);
                 jobs::clear_seek_cache();
                 ui::nav_refresh();
                 if showing_drives() { reload(h); }
                 0
             }
+            WM_DESKCHANGED => { SetTimer(h, 8, 300, None); 0 } // debounce
             WM_CLIPBOARDUPDATE => { PostMessageW(h, wm::WM_CLIPCUE, 0, 0); 0 }
             wm::WM_CLIPCUE => { clipcue::refresh(); 0 }
             WM_TIMER if wp == MOVE_TIMER => { finish_move(h); 0 }
             WM_TIMER if wp == TYPED_TIMER => { KillTimer(h, TYPED_TIMER); search_typed(h); 0 }
-            WM_TIMER if wp == 11 => { refresh_if_changed(h); 0 }
-            WM_TIMER if wp == 12 => {
+            WM_TIMER if !desk() && wp == 11 => { refresh_if_changed(h); 0 }
+            WM_TIMER if !desk() && wp == 12 => {
                 KillTimer(h, 12);
                 // a name box was open: try again shortly
                 if SORT_COL.load(Relaxed) == 3 && !resort_by_size(ST.with_borrow(|st| st.list)) { SetTimer(h, 12, 300, None); }
                 0
             }
+            // waits out a drag or an open name box
+            WM_TIMER if desk() && wp == 8 => {
+                if !desk::dragging() && put(ST.with_borrow(|st| st.list), LVM_GETEDITCONTROL, 0, 0) == 0 {
+                    KillTimer(h, 8);
+                    if listing::desk_rows_changed() { reload(h); }
+                }
+                0
+            }
+            desk::SPAWN_WORKERW if desk() => { desk::spawn_workerw(h); 0 }
+            WM_TIMER if desk() && wp == 9 => { KillTimer(h, 9); desk::check_live(h, ST.with_borrow(|st| st.list)); 0 }
+            WM_TIMER if desk() && wp == desktop::QUIT_TIMER => { desktop::quit_when_idle(h); 0 }
+            WM_TIMER if desk() && wp == 7 => {
+                follow_wallpaper(h);
+                let list = ST.with_borrow(|st| st.list);
+                if set_desktop_spacing(list) { reload(h); }
+                desk::check_live(h, list);
+                follow_bin(list);
+                0
+            }
+            // Alt+F4 on the desktop or its icon list (Windows passes it up to us) ends up here: the desktop stays (#189).
+            // WuYou takes it away with a message of its own (desktop::quit_msg)
+            WM_CLOSE if desk() => 0,
+            WM_SETTEXT if pick::on() => DefWindowProcW(h, m, wp, w(pick::title()).as_ptr() as isize), // not the folder's name
             WM_CLOSE if defer_move_close() => 0,
-            WM_DESTROY => { wm::LISTING.bump(); cancel_dir_sizes(); if GetWindowLongW(h, GWL_STYLE) as u32 & WS_OVERLAPPEDWINDOW != 0 { save_place(h); } windows_sys::Win32::System::DataExchange::RemoveClipboardFormatListener(h); shellwin::revoke(); PostQuitMessage(0); 0 }
+            WM_CLOSE if pick::on() => { pick::cancelled(h); DestroyWindow(h); 0 } // by WM_DESTROY the next window is in front already
+            WM_DESTROY => { wm::LISTING.bump(); cancel_dir_sizes(); if pick::on() { pick::cancelled(h); } else if !desk() && GetWindowLongW(h, GWL_STYLE) as u32 & WS_OVERLAPPEDWINDOW != 0 { save_place(h); } windows_sys::Win32::System::DataExchange::RemoveClipboardFormatListener(h); shellwin::revoke(); PostQuitMessage(0); 0 }
             _ => DefWindowProcW(h, m, wp, lp),
         }
     }
@@ -561,6 +664,12 @@ unsafe fn toggle_fullscreen(h: HWND) { unsafe {
 }}
 
 fn main() {
+    if let Some(what) = snip::wanted(env::args()) {
+        ui::gdiplus_start();
+        return unsafe { snip::run(what) };
+    }
+    let picking = env::args().nth(1).as_deref() == Some("--pick");
+    if picking && !pick::read() { std::process::exit(1); }
     let bin = bin_wanted();
     if let Some(t) = namespace_target().filter(|t| !bin && !is_this_pc_address(t)) {
         // control.exe opens its own window; explorer.exe given a namespace address opens it directly (no folder verb involved)
@@ -581,8 +690,10 @@ fn main() {
         }
         return;
     }
+    let desktop = env::args().nth(1).as_deref() == Some("--desktop");
+    if desktop && !desktop::claim() { return; }
     let new_window = env::args().skip(1).any(|arg| arg == "--new-window");
-    if !bin && !new_window && single_marker().exists() && give_to_open_window() { return; }
+    if !bin && !new_window && !desktop && !picking && single_marker().exists() && give_to_open_window() { return; }
     if !bin && env::args().any(|arg| arg == "--reuse") && show_open_window() { return; }
     sh::init();
     if !bin { pins::import_explorer_once(&pins::known_folders()); }
@@ -594,18 +705,35 @@ fn main() {
         InitCommonControlsEx(&INITCOMMONCONTROLSEX { dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32, dwICC: ICC_LISTVIEW_CLASSES });
         if bin { sh::init(); return recycle::run(); } // OLE: for dragging out
         let inst = GetModuleHandleW(ptr::null());
-        let cls = w("WuYouFiles");
-        let bg = windows_sys::Win32::Graphics::Gdi::CreateSolidBrush(ui::pal().bg);
+        let cls = w(if picking { "WuYouPicker" } else { "WuYouFiles" }); // no other folder is handed to a dialog
+        // the desktop without a picture: the user's colour, never black (#108, #111)
+        let bg = if desktop { windows_sys::Win32::Graphics::Gdi::GetSysColorBrush(windows_sys::Win32::Graphics::Gdi::COLOR_BACKGROUND) } else { windows_sys::Win32::Graphics::Gdi::CreateSolidBrush(ui::pal().bg) };
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(ui::proc), hInstance: inst, lpszClassName: w("RxChrome").as_ptr(), hCursor: LoadCursorW(0 as _, IDC_ARROW), ..std::mem::zeroed() });
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(ui::nav_proc), hInstance: inst, lpszClassName: w("RxNav").as_ptr(), hCursor: LoadCursorW(0 as _, IDC_ARROW), ..std::mem::zeroed() });
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(details::proc), hInstance: inst, lpszClassName: w("RxDetails").as_ptr(), hCursor: LoadCursorW(0 as _, IDC_ARROW), ..std::mem::zeroed() });
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: cls.as_ptr(), hCursor: LoadCursorW(0 as _, IDC_ARROW), hIcon: LoadIconW(inst, 1 as _), hbrBackground: bg, ..std::mem::zeroed() });
-        let browser = {
+        let browser = if desktop {
+            DESKTOP.store(true, Relaxed);
+            // the whole screen: it paints the wallpaper too; the icon list sits above the bar (desk_top / desk_bottom)
+            // class "Progman" like explorer's desktop, so Wallpaper Engine, WuYou's widgets & co. find it
+            let pm = w("Progman");
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: pm.as_ptr(), hCursor: LoadCursorW(0 as _, IDC_ARROW), hIcon: LoadIconW(inst, 1 as _), hbrBackground: bg, ..std::mem::zeroed() });
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(desk::workerw_proc), hInstance: inst, lpszClassName: w("WorkerW").as_ptr(), ..std::mem::zeroed() });
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(desk::defview_proc), hInstance: inst, lpszClassName: w("SHELLDLL_DefView").as_ptr(), ..std::mem::zeroed() });
+            let (vx, vy, vw, vh) = virt(); // every monitor: the wallpaper reaches the secondary ones too (#67)
+            let d = CreateWindowExW(WS_EX_TOOLWINDOW, pm.as_ptr(), w(desktop::TITLE).as_ptr(), WS_POPUP, vx, vy, vw, vh, 0 as _, 0 as _, inst, ptr::null());
+            SetWindowPos(d, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            if let Some(pid) = env::args().nth(2).and_then(|a| a.parse().ok()) { desktop::follow_owner(d, pid); }
+            ptr::null_mut()
+        } else {
             if let Some((c, a)) = fs::read_to_string(sort_file()).ok().as_deref().and_then(parse_sort) {
                 SORT_COL.store(c, Relaxed); // the order the last window had (#218)
                 SORT_ASC.store(a, Relaxed);
             }
             // where it was last closed, maximized again if it was (#71); a first start gets the default size
+            if picking {
+                pick::create(&cls, inst)
+            } else {
             let p = wuyou_common::place::centered(ui::sc(1000), ui::sc(660));
             let win = CreateWindowExW(0, cls.as_ptr(), ptr::null(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, p.x, p.y, p.w, p.h, 0 as _, 0 as _, inst, ptr::null());
             match saved_place() {
@@ -622,9 +750,12 @@ fn main() {
             // a folder opened from another app came up behind the window in front: Windows refused it the foreground (#272)
             if IsIconic(win) == 0 && GetForegroundWindow() != win { wuyou_common::fg::force(win); }
             win
+            }
         };
         let mut msg = std::mem::zeroed();
+        if picking && browser.is_null() { std::process::exit(1); }
         while GetMessageW(&mut msg, 0 as _, 0, 0) > 0 {
+            if picking && pick::key(&msg, browser) { continue; }
             let list = ST.with_borrow(|st| st.list);
             // Before translating or dispatching to the focused child: the list, address/search
             // edit and navigation all share the close-tab shortcut, but owned dialogs have their own root
@@ -660,7 +791,7 @@ fn main() {
                 let list = ST.with_borrow(|st| st.list);
                 let root = GetAncestor(list, GA_ROOT);
                 let dir = cur_dir();
-                if msg.hwnd == list && dir.is_absolute() && !this_pc(&dir) && !sh::is_portable(&dir) {
+                if (msg.hwnd == list || desk() && msg.hwnd == root) && dir.is_absolute() && !this_pc(&dir) && !sh::is_portable(&dir) {
                     if msg.lParam & (1 << 30) == 0 { open_term(root, &dir); } // once per press
                     continue;
                 }
@@ -679,7 +810,7 @@ fn main() {
                 let is_redo = wuyou_common::shortcuts::get(wuyou_common::shortcuts::Action::ExplorerRedo).matches(mods, msg.wParam as u32);
                 if is_undo || is_redo {
                     let root = GetAncestor(msg.hwnd, GA_ROOT);
-                    let target = if !browser.is_null() { browser } else { ptr::null_mut() };
+                    let target = if !browser.is_null() { browser } else if desk() { GetParent(ST.with_borrow(|st| st.list)) } else { ptr::null_mut() };
                     if !target.is_null() && root == target && IsWindowEnabled(target) != 0 && !focus_is_text_input(target) {
                         if msg.lParam & (1 << 30) == 0 {
                             if is_undo { undo_last(target); } else { redo_last(target); }
@@ -688,10 +819,10 @@ fn main() {
                     }
                 }
             }
-            
+            if desk() && desk::context_key(&msg) { continue; }
             // Shift+F10 arrives as WM_SYSKEYDOWN, which the list never reports as LVN_KEYDOWN: open the same menu as VK_APPS.
             // Only the list or the window itself: while an edit has focus its own menu must stay untouched (#670).
-            if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) && msg.wParam == 0x79 /* VK_F10 */
+            if !desk() && (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN) && msg.wParam == 0x79 /* VK_F10 */
                 && msg.lParam & (1 << 30) == 0
             {
                 let mods = wuyou_common::shortcuts::current_mods();
@@ -717,7 +848,7 @@ fn main() {
                         continue;
                     }
                 }
-            } else if msg.message == WM_SYSKEYDOWN {
+            } else if msg.message == WM_SYSKEYDOWN && !desk() {
                 // Alt+Left / Right / Up / Enter / D arrive as WM_SYSKEYDOWN at the list, which never reports them: handle them here
                 use wuyou_common::shortcuts::{ALL, current_mods, get, Action, MOD_ALT};
                 let (vk, mods) = (msg.wParam as u32, current_mods());
@@ -796,6 +927,24 @@ mod tests {
     }
 
     #[test]
+    fn desktop_grid_reaches_the_bottom_row() {
+        let cy = super::desktop_row_spacing(1038, 82);
+        assert_eq!(cy, 79);
+        assert_eq!(1038 / cy, 13);
+        assert_eq!(super::desktop_row_spacing(120, 96), 96); // do not squeeze short views excessively
+    }
+
+    #[test]
+    fn ctrl_wheel_steps_through_the_desktop_sizes() {
+        use super::desktop_size_step as step;
+        assert_eq!(step(100, true), 125);
+        assert_eq!(step(125, true), 125); // stays at the ends
+        assert_eq!(step(85, false), 75);
+        assert_eq!(step(75, false), 75);
+        assert_eq!(step(42, true), 125); // an unknown size counts as 100
+    }
+
+    #[test]
     fn a_wheel_step_needs_a_whole_notch() {
         use super::wheel_steps as steps;
         assert_eq!(steps(0, 120), (1, 0));
@@ -803,6 +952,26 @@ mod tests {
         assert_eq!(steps(0, 40), (0, 40)); // touchpad: a third of a notch
         assert_eq!(steps(80, 40), (1, 0));
         assert_eq!(steps(80, -40), (0, -40)); // the other way starts again
+    }
+
+    #[test]
+    fn desktop_icons_render_in_a_custom_size_list() {
+        unsafe {
+            let _ = super::InitCommonControlsEx(&super::INITCOMMONCONTROLSEX {
+                dwSize: std::mem::size_of::<super::INITCOMMONCONTROLSEX>() as u32,
+                dwICC: super::ICC_LISTVIEW_CLASSES,
+            });
+            let list = super::ImageList_Create(27, 27, super::ILC_COLOR32 | super::ILC_MASK, 1, 1);
+            assert_ne!(list, 0);
+            super::DESK_IL.set(list as isize);
+            let index = super::desktop_icon(0);
+            assert!(index >= 0);
+            let icon = super::ImageList_GetIcon(list, index, super::ILD_NORMAL);
+            assert!(!icon.is_null());
+            super::DestroyIcon(icon);
+            super::ImageList_Destroy(list);
+            super::DESK_IL.set(0);
+        }
     }
 
     #[test]
@@ -915,16 +1084,20 @@ mod tests {
     }
 
     #[test]
-    fn rows_hide_shortcut_extensions_everywhere() {
-        assert_eq!(shown_name("Steam.lnk"), "Steam");
-        assert_eq!(shown_name("Game.URL"), "Game");
-        assert_eq!(shown_name("Legacy.pif"), "Legacy");
-        assert_eq!(shown_name("Notes.txt"), "Notes.txt");
-        assert_eq!(shown_name(r"C:\x\Steam.lnk"), r"C:\x\Steam");
-        assert_eq!(shown_name(".lnk"), ".lnk");
-        assert_eq!(shown_name(r"C:\x\.lnk"), r"C:\x\.lnk");
-        assert_eq!(shown_name("日本語.lnk"), "日本語");
-        assert_eq!(shown_name("日本語"), "日本語");
+    fn rows_hide_shortcut_extensions_everywhere_and_desktop_trims_paths() {
+        assert_eq!(shown_name(r"C:\Users\Public\Desktop\Steam.lnk", true), "Steam");
+        assert_eq!(shown_name("Notes.txt", true), "Notes.txt");
+        assert_eq!(shown_name(super::BIN, true), "Корзина");
+        assert_eq!(shown_name(r"C:\x\Game.URL", true), "Game");
+        assert_eq!(shown_name("Steam.lnk", false), "Steam");
+        assert_eq!(shown_name("Game.URL", false), "Game");
+        assert_eq!(shown_name("Legacy.pif", false), "Legacy");
+        assert_eq!(shown_name("Notes.txt", false), "Notes.txt");
+        assert_eq!(shown_name(r"C:\x\Steam.lnk", false), r"C:\x\Steam");
+        assert_eq!(shown_name(".lnk", false), ".lnk");
+        assert_eq!(shown_name(r"C:\x\.lnk", false), r"C:\x\.lnk");
+        assert_eq!(shown_name("日本語.lnk", false), "日本語");
+        assert_eq!(shown_name("日本語", false), "日本語");
     }
 
     #[test]

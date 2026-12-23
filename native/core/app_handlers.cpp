@@ -35,6 +35,7 @@
 #include "ui/desktop_gestures.h"
 #include "ui/desktop_widgets.h"
 #include "ui/ime_bubble.h"
+#include "ui/layout_panel.h"
 #include "ui/menu_bar.h"
 #include "ui/notifications.h"
 #include "ui/stage_host.h"
@@ -87,12 +88,47 @@ void ShowImeBubble(HWND foreground, const ImeStatus& status, const std::optional
     Log(L"ime: %s (layout %08lX) as the bubble, %s", ImeGlyph(status).c_str(), status.layout, caret ? L"at the caret" : L"no caret: at the bottom");
 }
 
+bool ShowLayouts(HWND window, DWORD layout)
+{
+    if (g_app.layoutSwitch && g_app.layoutSwitch->Pending())
+        return true; // it is up already, with the one asked for
+    return g_app.layouts && !g_app.gamePause.paused && g_app.layouts->Show(layout, MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST));
+}
+
+// Win+Space while Explorer is closed.
+void SwitchLayout(bool back)
+{
+    if (!g_app.layoutSwitch)
+        return;
+    std::optional<KeyboardLayoutChoice> choice = g_app.layoutSwitch->Next(back);
+    if (!choice)
+        return;
+    SetTimer(g_app.host, kLayoutTimer, LayoutSwitch::kSettleMs, nullptr);
+    if (g_app.layouts && !g_app.gamePause.paused)
+        g_app.layouts->Show(std::move(*choice), MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST));
+}
+
+void SettleLayout()
+{
+    KillTimer(g_app.host, kLayoutTimer);
+    if (!g_app.layoutSwitch)
+        return;
+    const LayoutSwitch::Outcome outcome = g_app.layoutSwitch->Settle();
+    if (outcome == LayoutSwitch::Outcome::Again)
+        SetTimer(g_app.host, kLayoutTimer, LayoutSwitch::kSettleMs, nullptr);
+    if (const HWND front = GetForegroundWindow(); outcome == LayoutSwitch::Outcome::Kept && front)
+        ShowLayouts(front, QueryImeStatus(front, false).layout); // not the one asked for after all
+    if (outcome != LayoutSwitch::Outcome::Again && g_app.imeWatcher)
+        g_app.imeWatcher->Wake(); // the bar's entry
+}
+
 void OnImeSample(ImeWatcher::Sample& sample)
 {
     if (!g_app.imeOn || !g_app.imeWatcher)
         return;
     ImeStatus status = sample.status;
     status.caps = status.upper = g_app.imeWatcher->CapsLock();
+    const DWORD before = g_app.imeWatch.State().layout;
     const bool changed = g_app.imeWatch.Update(sample.foreground, status);
     const ImeStatus& shown = g_app.imeWatch.State();
     if (shown.Empty())
@@ -102,7 +138,10 @@ void OnImeSample(ImeWatcher::Sample& sample)
     ForMenuBars([&](MenuBar& bar) { bar.SetIme(glyph); });
     if (changed) {
         Log(L"ime: %s (layout %08lX)", glyph.c_str(), shown.layout);
-        ShowImeBubble(sample.foreground, shown, sample.caret);
+        // Windows' own list of the layouts is Explorer's
+        const bool listed = shown.layout != before && g_app.explorer && g_app.explorer->Out() && ShowLayouts(sample.foreground, shown.layout);
+        if (!listed)
+            ShowImeBubble(sample.foreground, shown, sample.caret);
     }
 }
 
@@ -184,6 +223,8 @@ void HandleWinKeyMessage(WPARAM w)
         g_app.overview->Toggle();
         return;
     }
+    if (w == kWinLayoutParam || w == kWinLayoutBackParam)
+        return SwitchLayout(w == kWinLayoutBackParam);
     if (w == kWinFilesParam) {
         const ForegroundAttach attach(GetForegroundWindow());
         if (!OpenInFilesProgram())
@@ -862,17 +903,29 @@ void HandleUsbMessage()
     g_app.notes->Post(std::move(notice));
 }
 
-// Explorer's memory, or its closing (explorerMode). It closes with its taskbar as Windows had it: what WuYou hid is
-// put back first, and hidden again should Explorer return.
+void WatchExplorer()
+{
+    if (g_app.winKey)
+        g_app.winKey->SetLayouts(g_app.explorer && g_app.explorer->Out());
+    if (g_app.explorer && g_app.explorer->Soon())
+        SetTimer(g_app.host, kExplorerTimer, kSoonMs, nullptr);
+    else
+        KillTimer(g_app.host, kExplorerTimer);
+}
+
+// Explorer's memory, or its closing (explorerMode).
 void UpdateExplorer(bool rested)
 {
-    if (!g_app.explorer || !g_app.shellReady || g_app.gamePause.paused)
+    // A game pauses WuYou, but not an Explorer on its way back.
+    if (!g_app.explorer || !g_app.shellReady || (g_app.gamePause.paused && !g_app.explorer->Returning())) {
+        KillTimer(g_app.host, kExplorerTimer);
         return;
-    g_app.explorer->Tick(rested);
-    if (!g_app.explorer->ShouldClose())
-        return;
-    Log(L"explorer: asked to close (explorerMode off)");
-    g_app.explorer->Close([] { ApplyShellSettings(g_app.displaySettings); });
+    }
+    if (g_app.explorer->Tick(rested, g_app.barOn.value_or(false)) && g_app.widgets)
+        g_app.widgets->OnShellRestart(); // on our own desktop now
+    if (g_app.explorer->ReadyToClose())
+        g_app.explorer->Close([] { ApplyShellSettings(g_app.displaySettings); });
+    WatchExplorer();
 }
 
 bool HandleHostTimer(HWND h, WPARAM w)
@@ -901,7 +954,7 @@ bool HandleHostTimer(HWND h, WPARAM w)
             Log(L"memory: input rested %us: working set %zu -> %zu MB", unsigned(kTrimIdleMs / 1000), size_t(before.WorkingSetSize >> 20),
                 size_t(after.WorkingSetSize >> 20));
         }
-        ApplyTrayHostSetting(g_app.tray.get(), g_app.displaySettings.trayHost && g_app.shellReady); // one that failed is tried again
+        ApplyTrayHostSetting(g_app.tray.get(), WantTrayHost(g_app.displaySettings)); // one that failed is tried again
         if (g_app.chrome)
             g_app.chrome->Enforce();
         static ULONGLONG lastPruneAt = 0;
@@ -912,6 +965,10 @@ bool HandleHostTimer(HWND h, WPARAM w)
         SyncGamePause(false, true);
         return true;
     }
+    if (w == kLayoutTimer)
+        return SettleLayout(), true;
+    if (w == kExplorerTimer)
+        return UpdateExplorer(false), true;
     if (w == kMessengerTimer) {
         KillTimer(h, kMessengerTimer);
         bool waiting = false;
@@ -1127,6 +1184,15 @@ void ShellIsReady(const wchar_t* why)
     ApplyShellSettings(g_app.displaySettings);
 }
 
+// Who keeps the strips of the screen (Explorer, or WuYou itself while it is closed) knows none of before.
+void KeepStripsAgain()
+{
+    ForBars([](Bar& bar) { bar.OnTaskbarCreated(); });
+    ForMenuBars([](MenuBar& bar) { bar.OnTaskbarCreated(); });
+    if (g_app.stage)
+        g_app.stage->OnTaskbarCreated();
+}
+
 void HandleTaskbarCreated()
 {
     ShellIsReady(L"its taskbar is up");
@@ -1136,18 +1202,13 @@ void HandleTaskbarCreated()
     AddTrayIcon();
     if (g_app.tray)
         g_app.tray->Refresh();
-    if (g_app.explorer && g_app.explorer->CameBack()) {
-        Log(L"explorer: it runs again");
-        ApplyShellSettings(g_app.displaySettings);
-    }
+    if (g_app.explorer)
+        g_app.explorer->OnTaskbarCreated();
     if (g_app.chrome)
         g_app.chrome->OnShellRestart();
     if (g_app.widgets)
         g_app.widgets->OnShellRestart();
-    ForBars([](Bar& bar) { bar.OnTaskbarCreated(); });
-    ForMenuBars([](MenuBar& bar) { bar.OnTaskbarCreated(); });
-    if (g_app.stage)
-        g_app.stage->OnTaskbarCreated();
+    KeepStripsAgain();
 }
 
 bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& result)
@@ -1199,10 +1260,22 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
         return true;
     case WM_TOUCHPAD: HandleTouchpadMessage(); return true;
     case WM_TASK_KEY: OpenTaskManager(); return true;
-    case WM_EXPLORER_CLOSED:
-        g_app.explorer->Closed(w != 0);
-        ApplyShellSettings(g_app.displaySettings);
+    case WM_EXPLORER_NEWS:
+        if (g_app.explorer && g_app.explorer->OnNews(ExplorerNews(w), l)) {
+            ApplyShellSettings(g_app.displaySettings);
+            if (g_app.chrome && !g_app.explorer->Out())
+                g_app.chrome->HideAgain();
+            KeepStripsAgain();
+        }
+        WatchExplorer();
         return true;
+    case WM_WINDOWS_SETTINGS: {
+        LaunchRequest request;
+        request.target = w == 1 ? L"ms-settings:display" : w == 2 ? L"ms-settings:personalization" : L"ms-settings:";
+        request.kind = LaunchTargetKind::Uri;
+        ShellLaunchAsync(std::move(request));
+        return true;
+    }
     case WM_JUMP_LIST_READY: HandleAppMenuJumpListReady(l); return true;
     default: return false;
     }

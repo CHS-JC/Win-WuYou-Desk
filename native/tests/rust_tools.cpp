@@ -37,16 +37,35 @@ TEST(ExplorerRestTest, AsksOnlyWhenChosenAndOnce)
     EXPECT_EQ(ExplorerModeOf(L"light"), ExplorerMode::Light);
     EXPECT_EQ(ExplorerModeOf(L"anything"), ExplorerMode::Light) << "never closed by a mistake in the file";
 
-    constexpr ULONGLONG kOld = kExplorerSettledMs;
-    EXPECT_TRUE(ShouldCloseExplorer(ExplorerMode::Off, ExplorerState::In, false, false, kOld));
-    EXPECT_FALSE(ShouldCloseExplorer(ExplorerMode::Off, ExplorerState::In, false, false, kOld - 1)) << "it still starts the startup apps";
-    EXPECT_FALSE(ShouldCloseExplorer(ExplorerMode::Off, ExplorerState::In, false, false, 0)) << "no shell yet";
-    EXPECT_FALSE(ShouldCloseExplorer(ExplorerMode::Off, ExplorerState::In, true, false, kOld)) << "one that came back stays";
-    EXPECT_FALSE(ShouldCloseExplorer(ExplorerMode::Off, ExplorerState::In, false, true, kOld)) << "an elevated WuYou starts apps through it";
-    EXPECT_FALSE(ShouldCloseExplorer(ExplorerMode::Off, ExplorerState::Closing, false, false, kOld));
-    EXPECT_FALSE(ShouldCloseExplorer(ExplorerMode::Off, ExplorerState::Out, false, false, kOld));
-    EXPECT_FALSE(ShouldCloseExplorer(ExplorerMode::Light, ExplorerState::In, false, false, kOld));
-    EXPECT_FALSE(ShouldCloseExplorer(ExplorerMode::Normal, ExplorerState::In, false, false, kOld));
+    const ExplorerNow good{kExplorerSettledMs, kExplorerQuietMs, false, true, false};
+    const auto may = [&](ExplorerNow now, bool tried = false) { return MayCloseExplorer(ExplorerMode::Off, ExplorerState::In, tried, now); };
+    const auto with = [&](auto change) {
+        ExplorerNow now = good;
+        change(now);
+        return now;
+    };
+    EXPECT_TRUE(may(good));
+    EXPECT_FALSE(may(good, true)) << "one that came back stays";
+    EXPECT_FALSE(may(with([](ExplorerNow& n) { n.shellAgeMs = 0; }))) << "no shell yet";
+    EXPECT_FALSE(may(with([](ExplorerNow& n) { --n.shellAgeMs; }))) << "too soon after the sign-in";
+    EXPECT_FALSE(may(with([](ExplorerNow& n) { --n.quietMs; }))) << "it still starts the apps of the sign-in";
+    EXPECT_FALSE(may(with([](ExplorerNow& n) { n.elevated = true; }))) << "an elevated WuYou starts apps through it";
+    EXPECT_FALSE(may(with([](ExplorerNow& n) { n.barUp = false; }))) << "there would be no bar at all";
+    EXPECT_FALSE(may(with([](ExplorerNow& n) { n.inUse = true; }))) << "a folder or a copy would close with it";
+    for (const ExplorerState state : {ExplorerState::Preparing, ExplorerState::Leaving, ExplorerState::Out, ExplorerState::Returning})
+        EXPECT_FALSE(MayCloseExplorer(ExplorerMode::Off, state, false, good));
+    EXPECT_EQ(WhyNotYet(good), ExplorerWait::Nothing);
+    EXPECT_EQ(WhyNotYet(with([](ExplorerNow& n) { n.inUse = true, n.quietMs = 0; })), ExplorerWait::InUse)
+        << "what the user can do something about comes first";
+    EXPECT_EQ(WhyNotYet(with([](ExplorerNow& n) { n.elevated = n.inUse = true; })), ExplorerWait::Elevated);
+    EXPECT_EQ(WhyNotYet(with([](ExplorerNow& n) { n.quietMs = 0; })), ExplorerWait::SignIn);
+    const auto lent = [&](auto change) { return with([&](ExplorerNow& n) { n.lent = true, n.shellAgeMs = kLentSettledMs, n.quietMs = 0, change(n); }); };
+    EXPECT_TRUE(may(lent([](ExplorerNow&) {}))) << "back for Settings only: it starts nothing, and goes with them";
+    EXPECT_FALSE(may(lent([](ExplorerNow& n) { --n.shellAgeMs; }))) << "not while it is still coming up";
+    EXPECT_FALSE(may(lent([](ExplorerNow& n) { n.inUse = true; }))) << "Settings are still open";
+    EXPECT_FALSE(may(lent([](ExplorerNow& n) { n.barUp = false; })));
+    EXPECT_FALSE(MayCloseExplorer(ExplorerMode::Light, ExplorerState::In, false, good));
+    EXPECT_FALSE(MayCloseExplorer(ExplorerMode::Normal, ExplorerState::In, false, good));
 }
 
 } // namespace

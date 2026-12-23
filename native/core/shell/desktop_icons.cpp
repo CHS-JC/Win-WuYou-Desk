@@ -2,17 +2,21 @@
 
 #include "log.h"
 #include "settings.h"
+#include "shell/shell_stand_in.h"
+#include "shell/shell_taskbar.h"
 
 #include <exdisp.h>
 #include <objbase.h>
 #include <servprov.h>
 #include <shlobj.h>
+#include <shlwapi.h>
 #include <shobjidl.h>
 #include <winrt/base.h>
 
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <format>
 
 namespace wuyou {
 
@@ -68,6 +72,8 @@ std::wstring ArrangingMark() { return DataDirectory() + L"\\desktop-icons-arrang
 winrt::com_ptr<IFolderView2> DesktopView(HWND& listView)
 {
     listView = nullptr;
+    if (!ShellDesktop() || OwnDesktop())
+        return nullptr; // Explorer is closed: our desktop places its icons itself
     winrt::com_ptr<IShellWindows> windows;
     if (FAILED(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(windows.put()))) || !windows)
         return nullptr;
@@ -154,6 +160,48 @@ bool InferIconGrid(const std::vector<POINT>& icons, SIZE spacing, const RECT& ar
     grid.area = area;
     grid.origin = {minX - FloorDiv(minX - area.left, spacing.cx) * spacing.cx, minY - FloorDiv(minY - area.top, spacing.cy) * spacing.cy};
     return true;
+}
+
+POINT IconCell(const IconGrid& grid, POINT place)
+{
+    return {FloorDiv(place.x - grid.origin.x + grid.spacing.cx / 2, grid.spacing.cx), FloorDiv(place.y - grid.origin.y + grid.spacing.cy / 2, grid.spacing.cy)};
+}
+
+bool NoteDesktopIcons(const std::wstring& path)
+{
+    HWND listView = nullptr;
+    const auto view = ShellResponsive(ShellDesktop()) ? DesktopView(listView) : nullptr;
+    winrt::com_ptr<IShellFolder> folder;
+    winrt::com_ptr<IEnumIDList> items;
+    POINT spacing{}, client{};
+    if (!view || FAILED(view->GetSpacing(&spacing)) || FAILED(view->GetFolder(IID_PPV_ARGS(folder.put()))) ||
+        FAILED(view->Items(SVGIO_ALLVIEW, IID_PPV_ARGS(items.put()))) || !items)
+        return false;
+    ClientToScreen(listView, &client);
+    std::vector<std::pair<std::wstring, POINT>> icons;
+    std::vector<POINT> places;
+    for (PITEMID_CHILD child = nullptr; items->Next(1, &child, nullptr) == S_OK; child = nullptr) {
+        const ScopedChildPidl owned(child);
+        POINT p{};
+        STRRET name{};
+        PWSTR text = nullptr;
+        if (FAILED(view->GetItemPosition(child, &p)) || FAILED(folder->GetDisplayNameOf(child, SHGDN_FORPARSING, &name)) ||
+            FAILED(StrRetToStrW(&name, child, &text)))
+            continue;
+        places.push_back({p.x + client.x, p.y + client.y});
+        icons.emplace_back(text, places.back());
+        CoTaskMemFree(text);
+    }
+    MONITORINFO mi{sizeof(mi)};
+    IconGrid grid;
+    if (!GetMonitorInfoW(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi) || !InferIconGrid(places, SIZE{spacing.x, spacing.y}, mi.rcWork, grid))
+        return false;
+    std::wstring lines;
+    for (const auto& [item, place] : icons) {
+        const POINT cell = IconCell(grid, place);
+        lines += std::format(L"{}\t{}\t{}\n", cell.x, cell.y, item);
+    }
+    return WriteTextFile(path, lines);
 }
 
 std::vector<std::pair<size_t, POINT>> AvoidingPlaces(const std::vector<POINT>& icons, const IconGrid& grid, const RECT& blocked)

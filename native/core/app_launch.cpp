@@ -71,6 +71,9 @@ bool SignalOtherOpenSettings(HWND other)
     return SendLifecycleCommand(L"open-settings", {}, &reply, {}, 2000, otherInfo.pid, sameOrUnknown ? selfExe : otherInfo.imagePath) && reply.ok;
 }
 
+// Longer than it takes to bring Windows Explorer back (shell/explorer_rest.cpp).
+constexpr DWORD kQuitMs = 30000;
+
 bool QuitOtherInstance(HWND other, DWORD timeoutMs, const std::wstring& expectedExePath = {})
 {
     const WuYouWindowInfo otherInfo = VerifiedWuYouWindowInfo(other);
@@ -192,7 +195,7 @@ std::optional<int> HandleLaunchCommand(const CoreLaunchOptions& launch, HINSTANC
     HWND other = FindWindowForExecutable(kHostClass, selfExe);
     if (!other)
         return 0;
-    return QuitOtherInstance(other, 10000, selfExe) ? 0 : 1;
+    return QuitOtherInstance(other, kQuitMs, selfExe) ? 0 : 1;
 }
 
 bool ReplaceOtherInstanceIfConfirmed(HWND other, bool same, const std::wstring& selfExe)
@@ -203,10 +206,10 @@ bool ReplaceOtherInstanceIfConfirmed(HWND other, bool same, const std::wstring& 
         return false;
     }
     if (same || !other)
-        return QuitOtherInstance(other, 15000, selfExe);
+        return QuitOtherInstance(other, kQuitMs, selfExe);
     const WuYouWindowInfo otherInfo = VerifiedWuYouWindowInfo(other);
     if (!otherInfo.imagePath.empty())
-        return QuitOtherInstance(other, 15000, otherInfo.imagePath);
+        return QuitOtherInstance(other, kQuitMs, otherInfo.imagePath);
     Log(L"core: refusing to replace other instance because its executable path could not be verified");
     return false;
 }
@@ -242,7 +245,7 @@ HANDLE AcquireInstanceMutex(int& exitCode, bool replace)
     }
     const bool replaced = (other || replace || err == ERROR_ACCESS_DENIED) && ReplaceOtherInstanceIfConfirmed(other, same, selfExe);
     if (!replaced && replace && mutex && err == ERROR_ALREADY_EXISTS) {
-        const DWORD wait = WaitForSingleObject(mutex, 15000);
+        const DWORD wait = WaitForSingleObject(mutex, kQuitMs);
         if (wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED) {
             WaitForGuard();
             if (!AdvanceGenerationOrRelease(mutex, exitCode, L"exiting takeover"))

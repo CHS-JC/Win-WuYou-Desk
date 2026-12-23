@@ -442,7 +442,7 @@ void FolderStackModel::Worker()
                 continue;
             // Explorer's windows are asked only while it answers: a hung shell never holds this thread
             // (nor WuYou's exit, which joins it).
-            const bool tryFocus = !openJob.forceNewWindow && !IsRemotePath(openJob.path) && ShellResponsive(GetShellWindow(), 300, false);
+            const bool tryFocus = !openJob.forceNewWindow && !IsRemotePath(openJob.path) && ShellResponsive(ShellDesktop(), 300, false);
             if (!tryFocus || !TryFocusOpenExplorer(openJob.path))
                 LaunchExplorer(openJob.path);
             continue;

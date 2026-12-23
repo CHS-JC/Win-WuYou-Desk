@@ -163,7 +163,8 @@ public:
 private:
     static void QueryShell(HWND& tray, DWORD& pid)
     {
-        tray = ShellTaskbar();
+        if (tray = g_appBarHost.load(std::memory_order_acquire); !tray)
+            tray = ShellTaskbar();
         pid = 0;
         if (tray)
             GetWindowThreadProcessId(tray, &pid);

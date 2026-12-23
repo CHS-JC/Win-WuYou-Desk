@@ -136,9 +136,9 @@ Windows Explorer runs even when no folder is open, because it draws the desktop 
 | --- | --- |
 | **As usual** | Explorer runs as always. |
 | **Saves memory** (chosen at first) | It keeps running but gives back the memory it does not need each time you pause. Everything works as before. |
-| **Closed** (experimental) | WuYou asks it to close, and all its memory is free. Until it is back there are no desktop icons, no Windows notifications and no Snap layouts, and some Store apps do not open. |
+| **Closed** (experimental) | WuYou ends it and does its work: the desktop with its icons and wallpaper, Store apps, screenshots and its shortcuts. Meanwhile there are no Windows notifications, no volume and network flyouts, no clipboard history (Win+V) and no Snap layouts. |
 
-It comes back as soon as you choose another option or quit WuYou, at the latest when you next sign in.
+With **Closed**, WuYou asks the first time and after each Windows update whether everything works. If you do not answer, Explorer is back after 30 seconds. It also comes back when you choose another option and when WuYou quits, crashes or hangs, at the latest when you next sign in.
 
 ### Taskbar and desktop
 
@@ -158,8 +158,8 @@ WuYou replaces no system files, does not reach into other programs and installs 
 | System banners for notifications are silenced | as soon as you quit WuYou |
 | Starts with Windows (can be turned off) | when turned off or uninstalled |
 | Entry in the Start menu and in the list of installed apps | when uninstalled |
-| Windows Explorer is closed (only if you choose **Closed**) | as soon as you change it back or quit WuYou |
 | Folders from other programs open in WuYou (only if you turn it on) | when turned off, on quitting or signing out |
+| Windows Explorer is closed (only if you choose **Closed**) | as soon as you change it back or quit WuYou |
 
 Settings and the file index are in `%LOCALAPPDATA%\WuYou`.
 

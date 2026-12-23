@@ -55,3 +55,29 @@ pub(super) fn saved_place() -> Option<(bool, RECT)> {
     let (max, r) = parse_place(&fs::read_to_string(place_file()).ok()?)?;
     (!unsafe { MonitorFromRect(&r, MONITOR_DEFAULTTONULL) }.is_null()).then_some((max, r))
 }
+
+/// The desktop's icon list covers every monitor (#125); the icons then keep to the monitors' areas (desk::Grid).
+pub(super) fn place_desk_list(list: HWND) {
+    let (.., vw, vh) = virt();
+    unsafe { MoveWindow(list, 0, 0, vw, vh, 1) };
+    desk::relayout(list); // the bar's strips or a monitor changed
+}
+
+/// What the bars leave free of the primary monitor, whose corner is (0, 0).
+fn work() -> RECT {
+    let mut r = RECT::default();
+    if unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut r as *mut _ as *mut _, 0) } == 0 {
+        r = unsafe { RECT { left: 0, top: 0, right: GetSystemMetrics(SM_CXSCREEN), bottom: GetSystemMetrics(SM_CYSCREEN) } };
+    }
+    r
+}
+
+/// Margins of the desktop's icons on the primary monitor.
+pub(super) fn desk_top() -> i32 { work().top.max(0) + ui::sc(8) }
+
+pub(super) fn desk_bottom() -> i32 { (unsafe { GetSystemMetrics(SM_CYSCREEN) } - work().bottom).max(0) + ui::sc(4) }
+
+pub(super) fn desk_sides() -> (i32, i32) {
+    let r = work();
+    (r.left.max(0), (unsafe { GetSystemMetrics(SM_CXSCREEN) } - r.right).max(0))
+}

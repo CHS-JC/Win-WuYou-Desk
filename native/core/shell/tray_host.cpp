@@ -117,7 +117,7 @@ bool ResolveFallbackArtwork(const std::wstring& exe, const std::wstring& package
 }
 
 // The shell's process: the desktop's (Explorer, or whatever shell Windows runs).
-DWORD ShellPid() { return PidOf(GetShellWindow()); }
+DWORD ShellPid() { return PidOf(ShellDesktop()); }
 
 bool HasStartAllBackModule(DWORD shellPid)
 {

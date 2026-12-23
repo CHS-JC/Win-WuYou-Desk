@@ -2,10 +2,12 @@
 
 #include "log.h"
 #include "shell/explorer_rest.h"
+#include "shell/file_dialogs.h"
 #include "shell/files_program.h"
 #include "memory_trim.h"
 #include "settings.h"
 #include "shell/process_integrity.h"
+#include "shell/shell_handover.h"
 #include "shell/shell_taskbar.h"
 #include "shell/system_chrome.h"
 
@@ -313,6 +315,10 @@ int RunGuard(DWORD pid, const wchar_t* hostClass, uint64_t generation)
             // that they reach Explorer; the host moves back once it runs again.
             CheckGuardTrayHost(pid, activeTrayOwnerPid, traySilent, trayBack);
             CheckGuardHostWindow(pid, hostClass, host, silent, shown);
+            if (silent >= 6 && ExplorerNotedOut()) {
+                Log(L"guard: WuYou (%lu) does not come round: Windows Explorer back", pid);
+                ReturnExplorer(process);
+            }
             if (RestedForTrim(trimmedInput))
                 TrimWorkingSet();
         }
@@ -332,7 +338,8 @@ int RunGuard(DWORD pid, const wchar_t* hostClass, uint64_t generation)
     }
     // A clean exit put everything back (system.json is gone); anything else is put back here.
     SetFolderVerb(false);
-    StartExplorerIfLeftOut(3000);
+    SetFileDialogs(false);
+    StartExplorerIfLeftOut();
     if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
         if (SystemChrome::UndoLeftover())
             Log(L"guard: WuYou (%lu) ended without putting Windows back (exit 0x%08lX): done here", pid, code);

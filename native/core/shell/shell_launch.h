@@ -27,6 +27,7 @@ struct LaunchRequest {
     bool noAsync = false;
     bool captureProcess = false;
     bool preferExplorerShell = false;
+    bool settingsHere = false; // not to be handed on (RouteWindowsSettings)
 };
 
 struct LaunchResult {
@@ -49,5 +50,9 @@ void StopShellLaunch();
 
 LaunchResult ShellLaunch(const LaunchRequest& request, DWORD timeoutMs = kDefaultShellLaunchTimeoutMs);
 void ShellLaunchAsync(LaunchRequest request);
+
+// While set, requests for Windows' Settings (AsWindowsSettings) are not started but posted to `to` as `msg` with
+// `wParam` and a LaunchRequest* of its own (TakePosted). Null: started like any other.
+void RouteWindowsSettings(HWND to, UINT msg = 0, WPARAM wParam = 0);
 
 } // namespace wuyou

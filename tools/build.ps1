@@ -7,6 +7,7 @@
   Layout:
     dist/WuYou/WuYou.exe
     dist/WuYou/WuYouFiles.exe, WuYouSearch.exe, WuYouTasks.exe (rust/)
+    dist/WuYou/WuYouDialogs.dll (native/dialogs)
     dist/WuYou/Settings/Fonts/ (MiSans, D40; the core reads it from there)
     dist/WuYou/Settings/WuYou.Settings.exe (+ runtime)
   -Zip also writes dist/WuYou-<version>-win-x64.zip; -Tests also builds the native tests (ctest).
@@ -104,7 +105,7 @@ try {
     if ($LASTEXITCODE) { throw "settings publish failed" }
 
     $exe = if ($Ninja) { Join-Path $buildDirectory 'WuYou.exe' } else { Join-Path "$buildDirectory/$Configuration" 'WuYou.exe' }
-    Copy-Item $exe $dist
+    Copy-Item $exe, (Join-Path (Split-Path $exe) 'WuYouDialogs.dll') $dist
     $rustTarget = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'rust/target' }
     foreach ($program in 'WuYouFiles.exe', 'WuYouSearch.exe', 'WuYouTasks.exe') { Copy-Item (Join-Path $rustTarget "release/$program") $dist }
     if ($Development) {

@@ -6,8 +6,12 @@
 
 What was changed in this copy:
 
-- Only the file explorer and the task manager were taken over. The parts of WinRust that replace the Windows shell (desktop, taskbar, settings
-  window, file dialogs, power menu, key remapping, scheduled task) are not in it.
+- Only the file explorer with its desktop and the task manager were taken over. The other parts of WinRust that replace the
+  Windows shell (taskbar, settings window, file dialogs, power menu, key remapping, scheduled task) are not in it.
+- The desktop is shown only while WuYou has Windows Explorer closed (`explorerMode` off), goes with the WuYou that started it
+  and takes over the arrangement of Explorer's icons. Its layout history, tray, clock and "This PC" are left out.
+- `explorer/src/snip.rs` takes screenshots meanwhile; it follows WinRust's `shot.rs` and `snip.rs`, without the editor, the upload and
+  the other formats.
 - It reads the registry (what Windows itself shows: file types, the "New" menu, light or dark) and never writes to it.
   Its own data lies in `%LOCALAPPDATA%\WuYou\files`.
 - The task manager keeps its data in `%LOCALAPPDATA%\WuYou\tasks`. It writes to the registry only where the user turns a

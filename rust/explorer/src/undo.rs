@@ -14,6 +14,7 @@ pub(super) enum UndoAction {
     Created { path: PathBuf, dir: bool }, // undo: remove; redo: create the same kind again
     Move(Vec<(PathBuf, PathBuf)>), // (original, now): undo moves back; redo moves forward
     Copy(Vec<(PathBuf, PathBuf)>), // (source, destination): undo deletes destinations; redo copies again
+    Layout { before: String, after: String }, // desktop icon positions: undo applies before; redo applies after
 }
 
 struct UndoStack<T> {
@@ -140,6 +141,12 @@ pub(super) fn record_created(path: &Path, dir: bool) {
     record(UndoAction::Created { path: path.to_path_buf(), dir });
 }
 
+pub(super) fn record_layout(before: String, after: String) {
+    if !before.is_empty() && !after.is_empty() && before != after {
+        record(UndoAction::Layout { before, after });
+    }
+}
+
 fn rename_action(from: &Path, new: &str) -> Option<UndoAction> {
     from.file_name().is_some_and(|n| n != std::ffi::OsStr::new(new)).then(|| UndoAction::Rename { from: from.to_path_buf(), to: from.with_file_name(new) })
 }
@@ -179,6 +186,11 @@ pub(super) fn shell_paste(h: HWND, cut: bool, paths: &[PathBuf], dir: &Path) -> 
         }
     }
     done
+}
+
+/// Moves items into a folder through the shell and records the undo (drag onto a folder icon, a tab, ...).
+pub(super) fn move_to(h: HWND, paths: &[PathBuf], dir: &Path) {
+    shell_paste(h, true, paths, dir);
 }
 
 /// Delete to the Recycle Bin through the shell. The progress sink reports the recycle-bin items created by this
@@ -475,6 +487,10 @@ fn perform_undo(h: HWND, action: &UndoAction) -> UndoOutcome {
                 error,
             }
         }
+        UndoAction::Layout { before, .. } => match desk::apply_snapshot(before) {
+            Ok(()) => done(action.clone()),
+            Err(e) => failed(action.clone(), e),
+        },
     }
 }
 
@@ -512,6 +528,10 @@ fn perform_redo(h: HWND, action: &UndoAction) -> UndoOutcome {
         },
         UndoAction::Move(pairs) => move_forward(h, pairs),
         UndoAction::Copy(pairs) => copy_forward(h, pairs),
+        UndoAction::Layout { after, .. } => match desk::apply_snapshot(after) {
+            Ok(()) => done(action.clone()),
+            Err(e) => failed(action.clone(), e),
+        },
     }
 }
 

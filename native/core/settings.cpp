@@ -263,6 +263,7 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"fastSearch", s.fastSearch);
     flag(L"filesExplorer", s.filesExplorer);
     flag(L"filesDefault", s.filesDefault);
+    flag(L"filesDialogs", s.filesDialogs);
     flag(L"taskManager", s.taskManager);
     flag(L"startOnLogin", s.startOnLogin);
     flag(L"autoUpdate", s.autoUpdate);
@@ -584,6 +585,7 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"fastSearch", s.fastSearch);
     flag(L"filesExplorer", s.filesExplorer);
     flag(L"filesDefault", s.filesDefault);
+    flag(L"filesDialogs", s.filesDialogs);
     flag(L"taskManager", s.taskManager);
     str(L"explorerMode", s.explorerMode);
     flag(L"startOnLogin", s.startOnLogin);

@@ -1,45 +1,33 @@
 #include "shell/explorer_rest.h"
 
 #include "log.h"
+#include "posted.h"
 #include "settings.h"
+#include "shell/desktop_icons.h"
 #include "shell/process_integrity.h"
+#include "shell/shell_handover.h"
 #include "shell/shell_taskbar.h"
-#include "win32_path.h"
+#include "shell/windows_settings.h"
 
 #include <psapi.h>
-#include <restartmanager.h>
-#include <userenv.h>
 #include <winrt/base.h>
+
+#include <utility>
 
 namespace wuyou {
 
 namespace {
 
-constexpr DWORD kCloseMs = 15000; // to be gone, once the Restart Manager has asked
-constexpr DWORD kNoSession = ~0u;
-constexpr DWORD kStayMs = 3000;   // and to stay away: Windows starts its shell again if that ends in an error
+constexpr DWORD kExitMs = 15000; // for Explorer to be back while WuYou quits; the guard sees to the rest
 
-DWORD ExplorerPid()
+// Where the icons are, for our desktop. On a thread of its own: Explorer is asked, and it may take its time.
+void NoteIcons()
 {
-    DWORD pid = 0;
-    if (HWND desktop = GetShellWindow())
-        GetWindowThreadProcessId(desktop, &pid);
-    return pid;
-}
-
-std::wstring ExplorerPath()
-{
-    wchar_t windows[MAX_PATH] = {};
-    return GetWindowsDirectoryW(windows, MAX_PATH) ? std::wstring(windows) + L"\\explorer.exe" : std::wstring{};
-}
-
-// The shell is Explorer: a replacement (another shell the user chose) is none of WuYou's business.
-bool ShellIsExplorer(DWORD pid) { return pid && _wcsicmp(ProcessImagePath(pid).c_str(), ExplorerPath().c_str()) == 0; }
-
-std::wstring MarkPath()
-{
-    const std::wstring dir = DataDirectory();
-    return dir.empty() ? std::wstring{} : dir + L"\\explorer.off";
+    const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    if (!NoteDesktopIcons(ExplorerIconsPath()))
+        Log(L"explorer: where its icons are could not be read; our desktop keeps what it knows");
+    if (SUCCEEDED(co))
+        CoUninitialize();
 }
 
 void SetMemoryPriority(HANDLE process, ULONG priority)
@@ -70,101 +58,89 @@ bool HasOpenWindows(DWORD pid)
     return search.found;
 }
 
-DWORD AskToClose(DWORD pid, HANDLE process, std::atomic<DWORD>& running)
-{
-    RM_UNIQUE_PROCESS shell{};
-    shell.dwProcessId = pid;
-    FILETIME exited{}, kernel{}, user{};
-    if (!GetProcessTimes(process, &shell.ProcessStartTime, &exited, &kernel, &user))
-        return GetLastError();
-    DWORD session = 0;
-    wchar_t key[CCH_RM_SESSION_KEY + 1] = {};
-    if (const DWORD error = RmStartSession(&session, 0, key))
-        return error;
-    DWORD error = RmRegisterResources(session, 0, nullptr, 1, &shell, 0, nullptr);
-    if (!error) {
-        running = session;
-        error = RmShutdown(session, 0, nullptr); // asked, never forced
-        running = kNoSession;
-    }
-    RmEndSession(session);
-    return error;
-}
+// The time since `at`, which must have been taken before: asked anew each time, for a moment taken at the start of a
+// function lies before one noted in the middle of it, and the difference of the two is no small negative number but a huge one.
+ULONGLONG Since(ULONGLONG at) { return GetTickCount64() - at; }
 
-bool CloseExplorer(HANDLE stop, std::atomic<DWORD>& running)
+// Waits for the thread, and answers other programs' messages meanwhile: an Explorer that starts asks every window.
+void WaitAnswering(HANDLE thread, DWORD ms)
 {
-    const DWORD pid = ExplorerPid();
-    if (!ShellIsExplorer(pid)) {
-        Log(L"explorer: the shell is not Explorer; left alone");
-        return false;
+    const ULONGLONG until = GetTickCount64() + ms;
+    for (ULONGLONG now = GetTickCount64(); now < until; now = GetTickCount64()) {
+        if (MsgWaitForMultipleObjects(1, &thread, FALSE, DWORD(until - now), QS_SENDMESSAGE) != WAIT_OBJECT_0 + 1)
+            return;
+        MSG m;
+        PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
     }
-    const winrt::handle process{OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)};
-    if (!process)
-        return false;
-    // Before asking: a crash from here on is put right by the guard.
-    if (const std::wstring mark = MarkPath(); mark.empty() || !WriteTextFile(mark, std::to_wstring(pid)))
-        return false;
-    const DWORD error = AskToClose(pid, process.get(), running);
-    const HANDLE ends[] = {process.get(), stop};
-    if (WaitForMultipleObjects(2, ends, FALSE, error ? 0 : kCloseMs) != WAIT_OBJECT_0) {
-        Log(L"explorer: it did not close when asked (%lu)", error);
-        return false; // the mark stays: it may have closed when WuYou looks again (StartExplorerIfLeftOut)
-    }
-    for (DWORD waited = 0; waited < kStayMs; waited += 250) {
-        if (GetShellWindow()) {
-            Log(L"explorer: Windows started it again at once");
-            return false;
-        }
-        if (WaitForSingleObject(stop, 250) == WAIT_OBJECT_0)
-            break;
-    }
-    return true;
 }
 
 } // namespace
 
-void StartExplorerIfLeftOut(DWORD patience)
+ExplorerRest::ExplorerRest(HWND notify, UINT msg)
+    : notify_(notify),
+      msg_(msg),
+      stop_(CreateEventW(nullptr, TRUE, FALSE, nullptr)),
+      settingsStop_(CreateEventW(nullptr, TRUE, FALSE, nullptr))
 {
-    const std::wstring mark = MarkPath();
-    if (mark.empty() || GetFileAttributesW(mark.c_str()) == INVALID_FILE_ATTRIBUTES)
-        return;
-    if (GetSystemMetrics(SM_SHUTTINGDOWN))
-        return; // the next sign-in starts it
-    // Asked a moment ago, it may be on its way out: the process the mark names is given time to be gone.
-    if (const DWORD pid = ExplorerPid()) {
-        const winrt::handle process{OpenProcess(SYNCHRONIZE, FALSE, pid)};
-        if (ReadTextFile(mark) != std::to_wstring(pid) || !process || WaitForSingleObject(process.get(), patience) != WAIT_OBJECT_0) {
-            DeleteFileW(mark.c_str());
-            return;
-        }
-    }
-    DeleteFileW(mark.c_str());
-    const std::wstring path = ExplorerPath();
-    // The user's own environment, not WuYou's: every app started from the desktop later inherits it.
-    winrt::handle token;
-    void* environment = nullptr;
-    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, token.put()))
-        CreateEnvironmentBlock(&environment, token.get(), FALSE);
-    STARTUPINFOW si{sizeof(si)};
-    PROCESS_INFORMATION pi{};
-    const BOOL started = CreateProcessW(path.c_str(), nullptr, nullptr, nullptr, FALSE, CREATE_UNICODE_ENVIRONMENT, environment, nullptr, &si, &pi);
-    const DWORD error = started ? 0 : GetLastError();
-    if (environment)
-        DestroyEnvironmentBlock(environment);
-    if (!started) {
-        Log(L"explorer: could not be started again (%lu)", error);
-        return;
-    }
-    CloseHandle(pi.hThread), CloseHandle(pi.hProcess);
-    Log(L"explorer: started again (%lu)", pi.dwProcessId);
 }
-
-ExplorerRest::ExplorerRest(HWND notify, UINT msg) : notify_(notify), msg_(msg), stop_(CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
 
 ExplorerRest::~ExplorerRest()
 {
     RestoreForExit();
     CloseHandle(stop_);
+    CloseHandle(settingsStop_);
+}
+
+void ExplorerRest::To(ExplorerState state)
+{
+    state_ = state;
+    // Elsewhere they are started as ever.
+    if (Out())
+        RouteWindowsSettings(notify_, msg_, WPARAM(ExplorerNews::SettingsWanted));
+    else
+        RouteWindowsSettings(nullptr);
+}
+
+void ExplorerRest::OpenSettings(const LaunchRequest& request)
+{
+    if (!Out())
+        return ShellLaunchAsync(request); // Explorer has come back meanwhile
+    if (settingsBusy_)
+        return; // asked for twice
+    settings_ = request;
+    if (state_ != ExplorerState::Out)
+        return; // with the next news
+    if (settingsNeedExplorer_)
+        return LendExplorer();
+    standIn_.NeedAppShell();
+    ShowOnWorker(request);
+}
+
+void ExplorerRest::ShowOnWorker(const LaunchRequest& request)
+{
+    if (settingsWorker_.joinable())
+        settingsWorker_.join(); // it has posted its news, or was told to stop
+    ResetEvent(settingsStop_);
+    settingsBusy_ = true;
+    settingsWorker_ = std::thread([notify = notify_, msg = msg_, stop = settingsStop_, request] {
+        PostMessageW(notify, msg, WPARAM(ShowWindowsSettings(request, stop) ? ExplorerNews::SettingsShown : ExplorerNews::SettingsNotShown), 0);
+    });
+}
+
+void ExplorerRest::LendExplorer()
+{
+    lent_ = true;
+    Return(L"Windows' Settings do not show without it");
+    Waiting(ExplorerWait::Settings);
+    told_ |= 1u << unsigned(ExplorerWait::InUse); // the user knows
+}
+
+void ExplorerRest::Run(std::function<ExplorerNews()> work)
+{
+    if (worker_.joinable())
+        worker_.join(); // it has posted its news, or has nothing more to do
+    busy_ = true;
+    worker_ = std::thread([this, work = std::move(work)] { PostMessageW(notify_, msg_, WPARAM(work()), 0); });
 }
 
 void ExplorerRest::SetMode(ExplorerMode mode)
@@ -172,11 +148,17 @@ void ExplorerRest::SetMode(ExplorerMode mode)
     if (mode == mode_)
         return;
     mode_ = mode;
-    tried_ = trimmed_ = false;
+    tried_ = trimmed_ = borrowed_ = false;
+    waiting_ = ExplorerWait::Nothing;
+    told_ = 0;
     if (mode == ExplorerMode::Off && IsElevatedProcess())
         Log(L"explorer: WuYou runs as administrator and starts apps without those rights through Explorer; it stays");
-    if (mode != ExplorerMode::Off && state_ == ExplorerState::Out)
-        StartExplorerIfLeftOut();
+    if (mode != ExplorerMode::Off) {
+        if (state_ == ExplorerState::Preparing)
+            GiveUp(L"the setting changed");
+        else if (state_ == ExplorerState::Out)
+            Return(L"the setting changed");
+    }
     if (mode == ExplorerMode::Normal && lowered_) {
         if (const winrt::handle process{OpenProcess(PROCESS_SET_INFORMATION, FALSE, lowered_)}; process && lowered_ == ExplorerPid())
             SetMemoryPriority(process.get(), MEMORY_PRIORITY_NORMAL);
@@ -184,17 +166,67 @@ void ExplorerRest::SetMode(ExplorerMode mode)
     }
 }
 
-void ExplorerRest::Tick(bool rested)
+bool ExplorerRest::Tick(bool rested, bool barUp)
 {
-    if (mode_ != ExplorerMode::Normal && state_ == ExplorerState::In && (rested || !trimmed_) && ShellTaskbarAgeMs() >= kExplorerSettledMs)
-        Trim();
+    const ULONGLONG age = state_ == ExplorerState::In && mode_ != ExplorerMode::Normal ? ShellTaskbarAgeMs() : 0;
+    if (age >= (borrowed_ ? kLentSettledMs : kExplorerSettledMs)) {
+        if (!borrowed_ && (rested || !trimmed_)) // one that goes again in a moment would only read it all back
+            Trim();
+        if (mode_ == ExplorerMode::Off && !tried_ && !settingsBusy_ && Since(lookedAt_) >= (borrowed_ ? 0 : kLookEveryMs - 500)) {
+            lookedAt_ = GetTickCount64();
+            const DWORD pid = ExplorerPid();
+            const ExplorerNow now{.shellAgeMs = age,
+                                  .quietMs = borrowed_ ? 0 : ExplorerQuietMs(pid),
+                                  .elevated = IsElevatedProcess(),
+                                  .barUp = barUp,
+                                  .inUse = HasOpenWindows(pid) || OpenStoreApp(),
+                                  .lent = borrowed_};
+            if (pid && MayCloseExplorer(mode_, state_, tried_, now))
+                Prepare();
+            else if (pid)
+                Waiting(WhyNotYet(now));
+        }
+    }
+    if (state_ == ExplorerState::Preparing) {
+        standIn_.Tick();
+        if (!barUp || !standIn_.DesktopUp())
+            steadySince_ = 0;
+        else if (!steadySince_)
+            steadySince_ = GetTickCount64();
+        if (standIn_.DesktopFailed() || (!steadySince_ && Since(preparedAt_) >= kDesktopPatienceMs)) {
+            GiveUp(L"our own desktop did not come up");
+            Waiting(ExplorerWait::NoDesktop);
+        }
+        return false;
+    }
+    if (state_ == ExplorerState::Returning) {
+        if (!busy_ && Since(returnedAt_) >= kReturnEveryMs)
+            Return(L"once more");
+        return false;
+    }
+    if (state_ != ExplorerState::Out)
+        return false;
+    if (Since(lookedAt_) >= kLookEveryMs - 500) { // the timer is no more exact
+        lookedAt_ = GetTickCount64();
+        if (ExplorerThere()) {
+            Return(L"somebody has started it");
+            Waiting(ExplorerWait::Started);
+            return false;
+        }
+    }
+    if (!barUp)
+        return Return(L"WuYou's bar is off"), false;
+    const bool came = standIn_.Tick();
+    if (standIn_.DesktopFailed())
+        return Return(L"our own desktop keeps ending"), false;
+    return came;
 }
 
 void ExplorerRest::Trim()
 {
     trimmed_ = true;
     const DWORD pid = ExplorerPid();
-    if (!ShellIsExplorer(pid))
+    if (!pid)
         return;
     const winrt::handle process{OpenProcess(PROCESS_SET_QUOTA | PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)};
     if (!process)
@@ -210,61 +242,169 @@ void ExplorerRest::Trim()
     Log(L"explorer: working set %zu -> %zu MB", size_t(before.WorkingSetSize >> 20), size_t(after.WorkingSetSize >> 20));
 }
 
-bool ExplorerRest::ShouldClose() const
+void ExplorerRest::Waiting(ExplorerWait why)
 {
-    return mode_ == ExplorerMode::Off && !tried_ && ShouldCloseExplorer(mode_, state_, tried_, IsElevatedProcess(), ShellTaskbarAgeMs()) &&
-           !HasOpenWindows(ExplorerPid());
+    if (why == waiting_)
+        return;
+    waiting_ = why;
+    constexpr const wchar_t* kWhy[] = {L"nothing",
+                                       L"the apps of the sign-in",
+                                       L"WuYou's bar, which is off",
+                                       L"a folder, a copy or a Store app to be closed",
+                                       L"a start without administrator rights",
+                                       L"the next start of WuYou, our own desktop did not come up",
+                                       L"the next start of WuYou, somebody has started Explorer",
+                                       L"Windows' Settings to be closed"};
+    Log(L"explorer: waiting for %s", kWhy[size_t(why)]);
+    const unsigned bit = 1u << unsigned(why);
+    if (why >= ExplorerWait::InUse && !(told_ & bit) && onWaiting)
+        onWaiting(why);
+    told_ |= bit;
+}
+
+void ExplorerRest::Prepare()
+{
+    tried_ = true;
+    To(ExplorerState::Preparing);
+    preparedAt_ = GetTickCount64();
+    steadySince_ = 0;
+    Log(L"explorer: to be closed; our own desktop first");
+    if (borrowed_) // our desktop knows where its icons are
+        return standIn_.ShowDesktop();
+    Run([] { return NoteIcons(), ExplorerNews::IconsNoted; });
+}
+
+void ExplorerRest::GiveUp(const wchar_t* why)
+{
+    Log(L"explorer: it stays, %s", why);
+    standIn_.Stop();
+    To(ExplorerState::In);
 }
 
 void ExplorerRest::Close(const std::function<void()>& before)
 {
-    tried_ = true;
-    state_ = ExplorerState::Closing;
-    if (worker_.joinable())
-        worker_.join();
-    before();
-    worker_ = std::thread([this] {
-        const bool ok = CloseExplorer(stop_, session_);
-        PostMessageW(notify_, msg_, ok, 0);
-    });
-}
-
-void ExplorerRest::Closed(bool ok)
-{
-    if (worker_.joinable())
-        worker_.join();
-    if (state_ != ExplorerState::Closing)
+    if (state_ != ExplorerState::Preparing)
         return;
-    state_ = ok ? ExplorerState::Out : ExplorerState::In;
-    if (!ok)
-        return StartExplorerIfLeftOut(); // only if it has closed after all
-    lowered_ = 0;
-    Log(L"explorer: closed; WuYou starts it again when it quits");
-    if (mode_ != ExplorerMode::Off)
-        StartExplorerIfLeftOut(); // the setting changed meanwhile
+    if (const DWORD pid = ExplorerPid(); !pid || HasOpenWindows(pid) || OpenStoreApp()) {
+        tried_ = false; // opened in the last moment: later
+        return GiveUp(L"it is in use");
+    }
+    To(ExplorerState::Leaving);
+    before();
+    Run([] { return EndExplorer() ? ExplorerNews::Ended : ExplorerNews::NotEnded; });
 }
 
-bool ExplorerRest::CameBack()
+void ExplorerRest::Return(const wchar_t* why)
 {
-    if (state_ != ExplorerState::Out || !ExplorerPid())
+    Log(L"explorer: to be brought back, %s", why);
+    question_.Close();
+    SetEvent(settingsStop_); // what is not on the screen yet is opened with Explorer
+    To(ExplorerState::Returning);
+    standIn_.Stop();
+    if (onReturning)
+        onReturning();
+    Run([stop = stop_] { return ReturnExplorer(stop) ? ExplorerNews::Back : ExplorerNews::NotBack; });
+}
+
+bool ExplorerRest::OnNews(ExplorerNews news, LPARAM l)
+{
+    if (news < ExplorerNews::Keep)
+        busy_ = false;
+    switch (news) {
+    case ExplorerNews::IconsNoted:
+        if (state_ == ExplorerState::Preparing)
+            standIn_.ShowDesktop();
         return false;
-    state_ = ExplorerState::In;
-    trimmed_ = false;
-    DeleteFileW(MarkPath().c_str());
-    return true;
+    case ExplorerNews::Ended:
+    case ExplorerNews::NotEnded:
+        if (state_ != ExplorerState::Leaving)
+            return false;
+        lowered_ = 0;
+        if (news == ExplorerNews::NotEnded || mode_ != ExplorerMode::Off) {
+            Return(news == ExplorerNews::NotEnded ? L"its process stays" : L"the setting changed");
+            return true;
+        }
+        To(ExplorerState::Out);
+        borrowed_ = false;
+        lookedAt_ = GetTickCount64();
+        standIn_.TakeOver(notify_);
+        Log(L"explorer: closed; WuYou brings it back when it quits");
+        if (!ExplorerQuestionAnswered())
+            question_.Ask(
+                [notify = notify_, msg = msg_](bool keep) { PostMessageW(notify, msg, WPARAM(keep ? ExplorerNews::Keep : ExplorerNews::BringBack), 0); });
+        if (const auto wanted = std::exchange(settings_, std::nullopt))
+            OpenSettings(*wanted);
+        return true;
+    case ExplorerNews::Back:
+        if (state_ != ExplorerState::Returning)
+            return false;
+        To(ExplorerState::In);
+        trimmed_ = false;
+        borrowed_ = std::exchange(lent_, false);
+        if (borrowed_)
+            tried_ = false;
+        if (const auto wanted = std::exchange(settings_, std::nullopt))
+            ShowOnWorker(*wanted);
+        return true;
+    case ExplorerNews::NotBack: returnedAt_ = GetTickCount64(); return false;
+    case ExplorerNews::BringBack:
+        if (state_ == ExplorerState::Out) {
+            Return(L"not everything works without it");
+            if (onRefused)
+                onRefused();
+        }
+        return false;
+    case ExplorerNews::Keep: return false;
+    case ExplorerNews::SettingsWanted:
+        if (const auto request = TakePosted<LaunchRequest>(l))
+            OpenSettings(*request);
+        return false;
+    case ExplorerNews::SettingsShown:
+        settingsBusy_ = false;
+        settings_.reset();
+        return false;
+    case ExplorerNews::SettingsNotShown:
+        settingsBusy_ = false;
+        if (state_ == ExplorerState::Out && settings_) {
+            settingsNeedExplorer_ = true;
+            LendExplorer();
+        }
+        return false;
+    }
+    return false;
+}
+
+void ExplorerRest::OnTaskbarCreated()
+{
+    if (state_ == ExplorerState::Out && ExplorerThere()) {
+        Return(L"its taskbar is there");
+        Waiting(ExplorerWait::Started);
+    }
 }
 
 void ExplorerRest::RestoreForExit()
 {
+    SetEvent(settingsStop_);
+    if (settingsWorker_.joinable()) {
+        WaitAnswering(settingsWorker_.native_handle(), kExitMs);
+        settingsWorker_.join();
+    }
+    question_.Close();
+    if (state_ == ExplorerState::Preparing)
+        GiveUp(L"WuYou quits");
+    if (state_ == ExplorerState::Leaving && worker_.joinable()) {
+        WaitAnswering(worker_.native_handle(), kExitMs);
+        worker_.join();
+        To(ExplorerState::Out);
+    }
+    if (state_ == ExplorerState::Out)
+        Return(L"WuYou quits");
     if (worker_.joinable()) {
+        WaitAnswering(worker_.native_handle(), kExitMs);
         SetEvent(stop_);
-        if (const DWORD session = session_; session != kNoSession)
-            RmCancelCurrentTask(session);
         worker_.join();
     }
-    if (state_ != ExplorerState::In)
-        StartExplorerIfLeftOut(kStayMs);
-    state_ = ExplorerState::In;
+    To(ExplorerState::In);
     SetMode(ExplorerMode::Normal);
 }
 

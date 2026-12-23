@@ -24,6 +24,18 @@ INPUT Key(DWORD vk, DWORD scan, bool extended)
     return i;
 }
 
+constexpr DWORD kMenuMaskKey = 0xE8; // no key at all: between the Windows key's press and release it keeps the Start menu away
+
+// Windows sees nothing of a key kept from it, so the Windows key looks pressed alone to it. Told at once: masking the
+// release only is too late when that one is missed (a layout switched meanwhile, a hook that was late).
+void MaskWindowsKey()
+{
+    INPUT keys[] = {Key(kMenuMaskKey, 0, false), Key(kMenuMaskKey, 0, false)};
+    keys[1].ki.dwFlags |= KEYEVENTF_KEYUP;
+    if (SendInput(2, keys, sizeof(INPUT)) != 2)
+        Log(L"winkey: the Windows key could not be masked (%lu)", GetLastError());
+}
+
 } // namespace
 
 bool IsSystemStartMenuWindow(HWND window)
@@ -85,6 +97,8 @@ WinKey::~WinKey() { KeyboardHook::Instance().Remove(keyToken_); }
 
 void WinKey::SetStartMenuOpen(bool open) { startMenuOpen_.store(open, std::memory_order_release); }
 
+void WinKey::SetLayouts(bool own) { layouts_.store(own, std::memory_order_release); }
+
 bool WinKey::OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down, bool injected, ULONG_PTR extraInfo)
 {
     auto* self = static_cast<WinKey*>(context);
@@ -96,19 +110,24 @@ bool WinKey::OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down
     const bool startOpen = self->startMenuOpen_.load(std::memory_order_acquire);
     const HWND fg = (freshWin && !startOpen) ? GetForegroundWindow() : nullptr;
     const bool passThrough = fg != nullptr && (WindowHasHigherIntegrity(fg) || IsSystemStartMenuWindow(fg));
-    const bool modified = (freshWin || (down && state.key && ((vk >= '0' && vk <= '9') || vk == VK_TAB || vk == 'E'))) &&
-                          ((GetAsyncKeyState(VK_SHIFT) | GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU)) & 0x8000) != 0;
-    const WinKeyAction action = StepWinKey(state, vk, down, winAsync, passThrough, modified, injected, self->alone_, self->numbers_, self->tab_, self->files_);
+    const bool layouts = vk == VK_SPACE && self->layouts_.load(std::memory_order_acquire);
+    const auto held = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
+    const bool back = layouts && down && state.key && held(VK_SHIFT); // Win+Shift+Space: to the one before
+    const bool modified = (freshWin || (down && state.key && ((vk >= '0' && vk <= '9') || vk == VK_TAB || vk == 'E' || layouts))) &&
+                          ((held(VK_SHIFT) && !back) || held(VK_CONTROL) || held(VK_MENU));
+    const WinKeyAction action =
+        StepWinKey(state, vk, down, winAsync, passThrough, modified, injected, self->alone_, self->numbers_, self->tab_, self->files_, layouts, back);
     if (action.maskRelease) {
         // Keep the placeholder and release in a single batch. If Windows blocks
         // SendInput (for example after a focus change), pass the physical release.
-        constexpr DWORD kMenuMaskKey = 0xE8;
         INPUT keys[] = {Key(kMenuMaskKey, 0, false), Key(kMenuMaskKey, 0, false), Key(vk, scan, extended)};
         keys[1].ki.dwFlags |= KEYEVENTF_KEYUP;
         keys[2].ki.dwFlags |= KEYEVENTF_KEYUP;
         if (SendInput(3, keys, sizeof(INPUT)) != 3)
             return false;
     }
+    if (action.swallow && action.notify)
+        MaskWindowsKey();
     if (action.notify)
         PostMessageW(self->notify_, self->msg_, action.notifyParam, 0);
     return action.swallow || action.maskRelease;

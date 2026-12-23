@@ -35,6 +35,7 @@
 #include "shell/touchpad_input.h"
 #include "shell/file_search.h"
 #include "shell/explorer_rest.h"
+#include "shell/file_dialogs.h"
 #include "shell/files_program.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
@@ -44,6 +45,7 @@
 #include "ui/glass_menu.h"
 #include "ui/menu_bar.h"
 #include "ui/ime_bubble.h"
+#include "ui/layout_panel.h"
 #include "ui/notifications.h"
 #include "ui/popup_theme.h"
 #include "ui/stage_host.h"
@@ -67,8 +69,9 @@ void ApplyImeSettings(const Settings& s)
 {
     const bool barIme = s.bar && s.imeStatus;
     const bool menuBarIme = MenuBarShowsIme(s.menuBar, s.menuBarItems);
-    g_app.imeOn = ShouldEnableImeWatcher(s.bar, s.imeStatus, s.menuBar, s.menuBarItems);
-    g_app.imeBubble = s.imeBubble;
+    const bool imeShown = ShouldEnableImeWatcher(s.bar, s.imeStatus, s.menuBar, s.menuBarItems);
+    g_app.imeOn = imeShown || (s.bar && ExplorerModeOf(s.explorerMode) == ExplorerMode::Off); // LayoutPanel
+    g_app.imeBubble = s.imeBubble && imeShown;
     if (!s.imeBubble && g_app.ime)
         g_app.ime->Cancel();
     if (g_app.imeOn && !g_app.imeWatcher) {
@@ -145,6 +148,8 @@ void ApplyDesktopIcons(const Settings& s, const std::vector<DisplayInfo>& displa
             blocked.push_back(BarFootprint(ParseBarEdge(s.barEdge), d.bounds, float(dpi) / 96.f, s.height, s.margin, s.autoWidth, s.width));
         }
     }
+    if (g_app.explorer)
+        g_app.explorer->KeepClear(blocked);
     if (blocked.empty() && !g_app.desktopIcons)
         return;
     if (!g_app.desktopIcons)
@@ -218,6 +223,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
 
     UseFilesProgram(s.filesExplorer);
     SetFolderVerb(s.filesDefault);
+    SetFileDialogs(s.filesDialogs);
     UseTasksProgram(s.taskManager);
     if (const bool key = !TasksProgram().empty() && !LowIntegrity(); key != bool(g_app.taskKey))
         g_app.taskKey = key ? std::make_unique<TaskKey>(g_app.host, WM_TASK_KEY) : nullptr;
@@ -229,17 +235,20 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
 
     const bool keyStart = s.bar && s.winKeyStart && !LowIntegrity(), keyNumbers = s.bar && s.winNumbers && !LowIntegrity();
     const bool keyTab = s.winTabOverview && !LowIntegrity(), keyFiles = !FilesProgram().empty() && !LowIntegrity();
+    const bool keyLayouts = ExplorerModeOf(s.explorerMode) == ExplorerMode::Off && !LowIntegrity(); // in effect once it is closed
     if (keyStart != g_app.winKeyStart || keyNumbers != g_app.winNumbers || keyTab != g_app.winTab || keyFiles != g_app.winFiles ||
-        bool(g_app.winKey) != (keyStart || keyNumbers || keyTab || keyFiles)) {
+        keyLayouts != g_app.winLayouts || bool(g_app.winKey) != (keyStart || keyNumbers || keyTab || keyFiles || keyLayouts)) {
         g_app.winKey.reset();
-        if (keyStart || keyNumbers || keyTab || keyFiles) {
+        if (keyStart || keyNumbers || keyTab || keyFiles || keyLayouts) {
             g_app.winKey = std::make_unique<WinKey>(g_app.host, WM_WIN_KEY, keyStart, keyNumbers, keyTab, keyFiles);
             if (g_app.start)
                 g_app.winKey->SetStartMenuOpen(g_app.start->Visible());
+            g_app.winKey->SetLayouts(g_app.explorer->Out());
         }
         g_app.winKeyStart = keyStart;
         g_app.winNumbers = keyNumbers;
         g_app.winFiles = keyFiles;
+        g_app.winLayouts = keyLayouts;
         if (!keyTab && g_app.overview)
             g_app.overview->Stop(); // Win+Tab is Windows' again: an open overview goes, nothing changed
         g_app.winTab = keyTab;
@@ -527,11 +536,19 @@ void SyncGamePause(bool manualResume, bool fromTimer, const std::vector<TaskItem
 
 void ResumeFromGamePause() { SyncGamePause(true); }
 
+// Without Explorer the tray icons have no other place; one that comes back is to find the place free.
+bool WantTrayHost(const Settings& s)
+{
+    const bool out = g_app.explorer && g_app.explorer->Out();
+    return g_app.shellReady && (out ? !g_app.explorer->Returning() : s.trayHost);
+}
+
 void ApplyShellSettings(const Settings& s)
 {
-    const bool wantTrayHost = s.trayHost && g_app.shellReady;
-    const bool explorerOut = g_app.explorer && g_app.explorer->Out(); // closing: Windows' taskbar as it had it before
-    const bool wantHideTaskbar = s.bar && s.hideTaskbar && g_app.shellReady && !explorerOut;
+    const bool wantTrayHost = WantTrayHost(s);
+    // Closing Explorer leaves its taskbar hidden: shown for that moment, every window would be laid out anew, twice.
+    const bool explorerOut = g_app.explorer && g_app.explorer->Out();
+    const bool wantHideTaskbar = s.bar && s.hideTaskbar && g_app.shellReady;
     const ShellTrayHostOrder trayOrder = PlanShellTrayHostOrder(wantTrayHost);
     // WuYou's own icon goes back to Explorer's tray once WuYou stops hosting it. A host that missed the
     // stop steps back by itself when Explorer's taskbar comes first; the status timer sends the stop again.
@@ -541,8 +558,8 @@ void ApplyShellSettings(const Settings& s)
     if (g_app.chrome) {
         g_app.chrome->SetTaskbarClear(s.hideTaskbarKeepWindow);
         g_app.chrome->SetTaskbarHidden(wantHideTaskbar);
-        const bool hideBanners =
-            s.bar && s.hideBanners && !explorerOut && (s.notifyListener || s.notifyQQ) && g_app.listener && g_app.listener->AccessAllowed();
+        const bool hideBanners = s.bar && s.hideBanners && !explorerOut && !(g_app.explorer && g_app.explorer->Borrowed()) &&
+                                 (s.notifyListener || s.notifyQQ) && g_app.listener && g_app.listener->AccessAllowed();
         g_app.chrome->SetBannersHidden(hideBanners);
         if ((s.bar && (s.hideTaskbar || hideBanners)) || s.trayHost || explorerOut)
             EnsureGuard(g_app.guard);

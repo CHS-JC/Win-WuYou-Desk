@@ -272,7 +272,6 @@ TEST(PersistenceRecoveryTest, SystemChromeTaskbar)
                 events.emplace_back(on ? "setAutoHide(true)" : "setAutoHide(false)");
                 return setAutoHideShouldSucceed;
             },
-        .hasShellTaskbar = [] { return true; },
         .hideTaskbars =
             [&] {
                 ++hideCount;
@@ -343,6 +342,40 @@ TEST(PersistenceRecoveryTest, SystemChromeTaskbar)
     EXPECT_TRUE(rollbackState.hidden) << "failed SetAutoHide rolls back autoHide claim in system.json";
     EXPECT_FALSE(rollbackState.autoHideOurs) << "failed SetAutoHide rolls back autoHide claim in system.json";
     EXPECT_FALSE(lastRecord.autoHide) << "failed SetAutoHide rolls back autoHide claim in system.json";
+}
+
+TEST(PersistenceRecoveryTest, AutoHideOfAClosedExplorer)
+{
+    using namespace wuyou;
+    std::vector<BYTE> stored(48, BYTE(0));
+    stored[0] = 48, stored[4] = 0xFE, stored[8] = 0x7B, stored[12] = 3;
+    std::vector<BYTE> wanted = stored;
+    wanted[8] = 0x7A;
+    EXPECT_TRUE(WithoutAutoHide(stored));
+    EXPECT_EQ(stored, wanted) << "nothing but the one bit";
+    EXPECT_TRUE(WithoutAutoHide(stored)) << "off already";
+    EXPECT_EQ(stored, wanted);
+    std::vector<BYTE> other(40, BYTE(0xFF));
+    const std::vector<BYTE> before = other;
+    EXPECT_FALSE(WithoutAutoHide(other)) << "a form of another Windows is left alone";
+    EXPECT_EQ(other, before);
+    EXPECT_FALSE(WithoutAutoHide({}));
+
+    // Explorer on its way: the taskbar does not answer, auto-hide stays WuYou's to put back.
+    TaskbarChromeState state{true, true};
+    ChromeRecord last;
+    const TaskbarChromeOps ops{.queryAutoHide = [] { return std::optional<bool>{}; },
+                               .setAutoHide = [](bool) { return false; },
+                               .hideTaskbars = [] {},
+                               .showTaskbars = [] {},
+                               .watch = [] {},
+                               .stopWatch = [] {},
+                               .scheduleRefit = [] {},
+                               .setHidden = [](bool) {},
+                               .saveRecord = [&](const ChromeRecord& r) { return last = r, true; }};
+    ApplyTaskbarHidden(false, state, {}, ops);
+    EXPECT_TRUE(state.autoHideOurs);
+    EXPECT_TRUE(last.autoHide);
 }
 
 TEST(PersistenceRecoveryTest, SystemChromeBanners)
@@ -604,7 +637,6 @@ TEST(PersistenceRecoveryTest, StartupHandoffFromLeftover)
     TaskbarChromeOps tbOps{
         .queryAutoHide = []() -> std::optional<bool> { return true; },
         .setAutoHide = [&](bool) { return ++setAutoHideCalls, autoHideSucceeds; },
-        .hasShellTaskbar = [] { return true; },
         .hideTaskbars = [] {},
         .showTaskbars = [] {},
         .watch = [] {},

@@ -36,6 +36,7 @@
 #include "shell/touchpad_input.h"
 #include "shell/file_search.h"
 #include "shell/explorer_rest.h"
+#include "shell/file_dialogs.h"
 #include "shell/files_program.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
@@ -45,6 +46,7 @@
 #include "ui/genie_minimize.h"
 #include "ui/glass_menu.h"
 #include "ui/ime_bubble.h"
+#include "ui/layout_panel.h"
 #include "ui/menu_bar.h"
 #include "ui/notifications.h"
 #include "shell/games.h"
@@ -766,6 +768,8 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.desktopSwipe = std::make_unique<DesktopGestures>(instance);
     g_app.desktopSwipe->underBars = UnderBars;
     g_app.ime = std::make_unique<ImeBubble>(instance);
+    g_app.layouts = std::make_unique<LayoutPanel>(instance);
+    g_app.layoutSwitch = std::make_unique<LayoutSwitch>();
     ConfigureBar(*g_app.bar);
     g_app.displaysReady = true;
     WaitForShell();
@@ -891,6 +895,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.winKey.reset(), g_app.switchKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
     g_app.touchpad.reset(); // Windows' own swipes as they were
     SetFolderVerb(false);
+    SetFileDialogs(false);
     g_app.taskKey.reset();
     if (g_app.explorer)
         g_app.explorer->RestoreForExit();
@@ -945,7 +950,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
         return;
     }
     g_app.genie.reset();
-    g_app.stage.reset(), g_app.ime.reset();
+    g_app.stage.reset(), g_app.ime.reset(), g_app.layouts.reset();
     Surface::SetGlassHost(nullptr);
     g_app.extras.reset(), g_app.catalog.reset();
     g_app.tasks.reset();

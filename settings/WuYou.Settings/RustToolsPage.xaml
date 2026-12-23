@@ -48,6 +48,23 @@
                                    Text="Off: they open File Explorer. So they do once WuYou quits or you sign out; nothing stays behind." />
                     </StackPanel>
                 </Border>
+                <Border x:Name="FilesDialogsTile" Style="{StaticResource TileStyle}">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnSpacing="12" MinHeight="32">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Open and save dialogs of other programs" Style="{StaticResource RowTitleStyle}" VerticalAlignment="Center" />
+                            <ToggleSwitch x:Name="FilesDialogsSwitch" Grid.Column="2" Style="{StaticResource SwitchStyle}" Toggled="OnFilesDialogsToggled"
+                                          AutomationProperties.Name="Open and save dialogs of other programs"
+                                          AutomationProperties.AutomationId="FilesDialogsSwitch" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="On: attaching a file or saving a download shows WuYou's file manager. 32-bit programs, programs run as administrator and dialogs with buttons of their own keep Windows' dialog." />
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="Off: they show Windows' dialog. So they do once WuYou quits or you sign out; nothing stays behind." />
+                    </StackPanel>
+                </Border>
                 <Border Style="{StaticResource TileStyle}">
                     <StackPanel Spacing="6">
                         <Grid ColumnSpacing="12" MinHeight="32">
@@ -114,12 +131,12 @@
                         <TextBlock Style="{StaticResource RowNoteStyle}"
                                    Text="Saves memory: Explorer keeps running, but gives back the memory it has not used lately each time you pause, and other apps come first. Everything keeps working." />
                         <TextBlock Style="{StaticResource RowNoteStyle}"
-                                   Text="Closed (experimental): Explorer is asked to close about a minute and a half after you sign in, once no folder window is open, and all its memory is free. Until it is back there are no desktop icons, no Windows notifications, no volume and network flyouts and no Snap layouts, and Settings and Store apps may not open." />
+                                   Text="Closed (experimental): about a minute and a half after you sign in, once no folder and no Store app is open, WuYou puts up its own desktop, ends Explorer and does its work: the desktop, Store apps, screenshots and Explorer's shortcuts. The first time it asks whether everything works; without an answer Explorer comes back after 30 seconds. While it is closed there are no Windows notifications, no volume and network flyouts, no clipboard history (Win+V) and no Snap layouts." />
                     </StackPanel>
                 </StackPanel>
             </Border>
             <TextBlock Style="{StaticResource FootnoteStyle}" Margin="16,8,16,0"
-                       Text="Explorer comes back when you choose another option, when WuYou quits and after a crash; signing out and in brings it back in any case. A program that needs it may start it sooner. While WuYou runs as administrator, it stays." />
+                       Text="Explorer comes back when you choose another option and when WuYou quits, hangs or crashes; signing out and in brings it back in any case. If you or a program start it sooner, it stays until WuYou starts again. While WuYou runs as administrator or its bar is off, Explorer is not closed." />
         </StackPanel>
     </StackPanel>
 </UserControl>

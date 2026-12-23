@@ -94,8 +94,9 @@ TrayAction GuardTrayTaskbar(HWND visual, HWND input, HWND tray, bool trayOver, b
         wchar_t fgCls[64] = {};
         GetClassNameW(fg, fgCls, 64);
         // The pointer counts on the system taskbar outside the bar: over the bar it is meant for the bar.
-        const bool usingTray = (PtInRect(&trayRect, cur) && !PtInRect(&ours, cur)) || fg == tray ||
-                               wcscmp(fgCls, L"TopLevelWindowForOverflowXamlIsland") == 0 || wcscmp(fgCls, L"Shell_TrayWnd") == 0;
+        const bool topmost = (GetWindowLongPtrW(tray, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; // placed below one that is not, the bar would be under every program
+        const bool usingTray = topmost && ((PtInRect(&trayRect, cur) && !PtInRect(&ours, cur)) || fg == tray ||
+                                           wcscmp(fgCls, L"TopLevelWindowForOverflowXamlIsland") == 0 || wcscmp(fgCls, L"Shell_TrayWnd") == 0);
         if (usingTray) {
             // The revealed taskbar stays in front; it slides away again by itself.
             if (!trayAbove) {
@@ -394,6 +395,8 @@ Bar::TopWindowScan Bar::ScanAboveVisual(const RECT& area, HWND tray, bool allowF
         if (IsClickThroughLayered(ex))
             continue;
         const bool overlapping = GetWindowRect(w, &r) && IntersectRect(&overlap, &r, &area);
+        if (overlapping && (ex & WS_EX_TOPMOST) && CoversMonitor(w, r) && IsIdleCover(w))
+            continue; // nothing to stay behind: the bar would never get back over the programs
         if (!(ex & WS_EX_TOPMOST)) {
             if (!IgnoredCover(w, allowFullscreenRaise)) {
                 if (!scan.cover)

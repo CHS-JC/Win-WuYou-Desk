@@ -135,5 +135,10 @@ public sealed partial class MainWindow
     }
 
     private void OnRefreshDisplays(object sender, RoutedEventArgs e) => RefreshDisplays();
-    private void OnSystemDisplays(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("ms-settings:display") { UseShellExecute = true });
+    private void OnSystemDisplays(object sender, RoutedEventArgs e)
+    {
+        // WuYou opens it: with Explorer closed Windows' Settings need its help.
+        if (!ReleaseInstaller.AskCore(0x8000 + 35, 1))
+            Process.Start(new ProcessStartInfo("ms-settings:display") { UseShellExecute = true });
+    }
 }

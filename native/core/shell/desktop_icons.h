@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -49,6 +50,13 @@ std::vector<std::pair<size_t, POINT>> AvoidingPlaces(const std::vector<POINT>& i
 // whose place changes; those beyond the last cell stay.
 std::vector<std::pair<size_t, POINT>> PackedPlaces(const std::vector<POINT>& icons, const std::vector<size_t>& order, const IconGrid& grid,
                                                    const RECT& blocked);
+
+// The cell of `grid` an icon at `place` is in, counted from its first column and row.
+POINT IconCell(const IconGrid& grid, POINT place);
+
+// Notes where Explorer's desktop has its icons: a line each, "column, row, item" with tabs between, counted on the main
+// display's grid; the item is a file's path or a place's id. On a thread of the caller's that may wait for Explorer.
+bool NoteDesktopIcons(const std::wstring& path);
 
 class DesktopIconAvoider {
 public:

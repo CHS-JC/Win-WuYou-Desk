@@ -202,6 +202,7 @@
 
 - `WuYouTasks.exe`：来自 WinRust 的任务管理器（`taskManager`）。
 - 设置里新增“Rust 工具”页：每个工具的开关、开与关的效果、当前占用的内存，以及 Windows 资源管理器的处理方式（`explorerMode`）。
+- 资源管理器“关闭”模式（`off`，实验性）：按 WinRust 的顺序重写。第一版在真机上请资源管理器退出，旧进程却没有结束，又启动了第二个，桌面和任务栏变黑；现在先显示自己的桌面，再结束进程，确认没有旧进程后才重新启动（`shell_handover.h`）。关闭期间由 WuYou 负责最小化的窗口、快捷键和媒体键（`shell_duties.h`），截图用 `WuYouFiles.exe --snip`，并在第一次询问是否一切正常。
 
 ---
 
