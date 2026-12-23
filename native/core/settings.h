@@ -48,7 +48,7 @@ inline constexpr const wchar_t* kMaterialKeys[kMaterialSurfaces] = {
 struct Settings {
     // 2: Windows notifications on by default; 3: notifications at the top right, the system's banners as
     // cards there (files before are migrated)
-    static constexpr int kVersion = 3;
+    static constexpr int kVersion = 4;
 
     // Material (presets change only these). Liquid follows macOS Liquid Glass:
     // nearly clear centre, strong lensing over a wide rim, visible dispersion.
@@ -234,7 +234,7 @@ struct Settings {
     bool remoteVisible = false;      // remote-control apps see WuYou; the glass shows the wallpaper
     bool pauseDuringGames = false;   // suspend WuYou while a game runs; resume when it exits
     bool startOnLogin = true;        // independent of starting/stopping the current session
-    std::wstring startupMode = L"run"; // run (HKCU Run entry) | task (Task Scheduler logon task)
+    std::wstring startupMode = L"task"; // task (Task Scheduler logon task) | run (HKCU Run entry, which Windows starts late)
     bool autoUpdate = true;          // check GitHub releases on startup and periodically
     // Pinned apps; nullopt = never saved yet (first run imports the Windows pins).
     std::optional<std::vector<PinnedApp>> pins;

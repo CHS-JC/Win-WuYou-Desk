@@ -96,7 +96,7 @@ While it is closed, `native/core/shell/shell_stand_in.h` stands in its place:
   Pictures\Screenshots and the picture into the clipboard: Win+Shift+S, PrtSc, Win+PrtSc, Alt+PrtSc and the control centre.
   PrtSc lets a region be chosen or takes the whole screen, as Windows' own setting for that key says.
 - **The keyboard layouts**: Win+Space and the list that Windows shows for it are Explorer's. `shell/keyboard_layouts.h` asks the window in front
-  to take the next layout or input method (Shift: the one before), and `ui/layout_panel.h` lists them in the middle of the display. A
+  to take the next layout or input method (Shift: the one before), and `ui/layout_panel.h` lists them at the bottom of the display. A
   window with administrator rights cannot be asked.
 - **Tray icons**: WuYou collects them, whatever `trayHost` says.
 

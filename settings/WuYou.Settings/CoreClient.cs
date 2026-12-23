@@ -705,7 +705,7 @@ internal sealed partial class CoreClient : IDisposable
             string command = $"\"{exe}\"";
             if (s.StartOnLogin)
             {
-                if (s.StartupMode == "task")
+                if (s.StartupMode != "run")
                 {
                     CreateLogonTask(exe);
                     run.DeleteValue("WuYou", throwOnMissingValue: false);

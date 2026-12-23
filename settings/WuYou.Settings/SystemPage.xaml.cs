@@ -75,8 +75,8 @@ public sealed partial class SystemPage : UserControl
 
     private void UpdateStartupMethodState(BarSettings s)
     {
-        string mode = s.StartupMode == "task" ? "task" : "run";
-        StartupMethodPicker.SelectedIndex = mode == "task" ? 1 : 0;
+        string mode = s.StartupMode == "run" ? "run" : "task";
+        StartupMethodPicker.SelectedIndex = mode == "task" ? 0 : 1;
         StartupMethodPicker.IsEnabled = !CoreClient.Development && s.StartOnLogin;
     }
 
@@ -115,7 +115,7 @@ public sealed partial class SystemPage : UserControl
     {
         if (_populating || _isLoading?.Invoke() != false || _settings == null) return;
         if (StartupMethodPicker.SelectedItem is not ComboBoxItem { Tag: string raw }) return;
-        string mode = raw == "task" ? "task" : "run";
+        string mode = raw == "run" ? "run" : "task";
         if (string.Equals(_settings().StartupMode, mode, StringComparison.Ordinal)) return;
         Apply(s => s.StartupMode = mode);
     }

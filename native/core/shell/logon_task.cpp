@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <sddl.h>
 #include <taskschd.h>
+#include <wtsapi32.h>
 
 #include <winrt/base.h>
 
@@ -142,7 +143,7 @@ bool RegisterLogonTask(const std::wstring& exe)
 
 } // namespace
 
-StartupMode ParseStartupMode(const std::wstring& mode) { return mode == L"task" ? StartupMode::Task : StartupMode::Run; }
+StartupMode ParseStartupMode(const std::wstring& mode) { return mode == L"run" ? StartupMode::Run : StartupMode::Task; }
 
 bool IsStartupApprovedDisabled(const uint8_t* data, size_t size)
 {
@@ -265,13 +266,17 @@ bool UpdateLogonTask(bool startOnLogin, StartupMode mode)
         .runReadOk = read == ERROR_SUCCESS || read == ERROR_FILE_NOT_FOUND || read == ERROR_PATH_NOT_FOUND,
         .taskReadOk = taskQuery.readOk,
     };
-    const StartupPlan plan = PlanStartupChange(state, startOnLogin, mode);
+    StartupPlan plan = PlanStartupChange(state, startOnLogin, mode);
     if (!plan.ok) {
         Log(L"startup: skipped logon update because existing startup entries belong to another install or could not be read");
         return false;
     }
-    if (plan.createTask && !RegisterLogonTask(state.exe))
-        return false;
+    if (plan.createTask && !RegisterLogonTask(state.exe)) {
+        if (state.hasRunValue)
+            return false; // what is there goes on starting it
+        Log(L"startup: a Run entry instead of the task");
+        plan.writeRun = true;
+    }
     if (plan.writeRun) {
         const std::wstring command = L"\"" + state.exe + L"\"";
         const LSTATUS result = RegSetKeyValueW(HKEY_CURRENT_USER, kRunKey, L"WuYou", REG_SZ, command.c_str(), DWORD((command.size() + 1) * sizeof(wchar_t)));
@@ -296,13 +301,27 @@ bool UpdateLogonTask(bool startOnLogin, const std::wstring& mode) { return Updat
 
 bool SetStartOnLogin(bool enabled, StartupMode mode) { return UpdateLogonTask(enabled, mode); }
 
-bool StartupTurnedOff()
+bool StartupTurnedOff(StartupMode mode)
 {
+    if (mode == StartupMode::Task && RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"WuYou", RRF_RT_REG_SZ, nullptr,
+                                                  nullptr, nullptr) != ERROR_SUCCESS)
+        return false;
     BYTE state[12]{};
     DWORD size = sizeof(state);
     return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run", L"WuYou", RRF_RT_REG_BINARY,
                         nullptr, state, &size) == ERROR_SUCCESS &&
            IsStartupApprovedDisabled(state, size);
+}
+
+std::optional<unsigned long long> SecondsSinceSignIn()
+{
+    WTSINFOW* info = nullptr;
+    DWORD size = 0;
+    if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSSessionInfo, reinterpret_cast<wchar_t**>(&info), &size) || !info)
+        return std::nullopt;
+    const LONGLONG since = size >= sizeof(*info) && info->LogonTime.QuadPart > 0 ? info->CurrentTime.QuadPart - info->LogonTime.QuadPart : -1;
+    WTSFreeMemory(info);
+    return since >= 0 ? std::optional(static_cast<unsigned long long>(since / 10'000'000)) : std::nullopt;
 }
 
 } // namespace wuyou

@@ -28,7 +28,7 @@ internal sealed record GlassMaterial(string Preset, double Transparency, double 
 // Mirrors native/core/settings.h (same keys, ranges and presets). Lengths in DIP.
 internal sealed partial class BarSettings
 {
-    public const int CurrentVersion = 3; // 3: notifications at the top right, the system's banners as cards there (as in the core)
+    public const int CurrentVersion = 4; // 3: notifications at the top right, the system's banners as cards there; 4: startupMode task (as in the core)
 
     // The surfaces' own materials in settings.json, by MaterialSurface (kMaterialKeys).
     public static readonly string?[] MaterialKeys = [null, "materialTaskbar", "materialStart", "materialLaunchpad", "materialSpotlight", "materialWidgets"];
@@ -204,7 +204,7 @@ internal sealed partial class BarSettings
     public bool TaskManager { get; set; } = true;      // WuYou opens WuYouTasks.exe instead of Windows' Task Manager
     public string ExplorerMode { get; set; } = "light"; // normal | light | off: Windows' own shell while WuYou runs
     public bool StartOnLogin { get; set; } = true;
-    public string StartupMode { get; set; } = "run";   // run | task
+    public string StartupMode { get; set; } = "task";  // task | run
     public bool AutoUpdate { get; set; } = true;
     // Null = the key was absent (never saved); the core then imports the Windows pins.
     public List<PinnedApp>? Pins { get; set; }

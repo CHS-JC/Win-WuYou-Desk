@@ -366,13 +366,16 @@ TEST(DisplaySettingsTest, SettingsNormalization)
     EXPECT_TRUE(Settings::FromJson(updateOff.ToJson(), Settings{}, parsed) && !parsed.autoUpdate) << "autoUpdate false persists across round trip";
     EXPECT_TRUE(Settings::FromJson(LR"({"autoUpdate":"bad"})", updateOff, parsed) && !parsed.autoUpdate) << "malformed autoUpdate retains current value";
 
-    Settings taskStartup;
-    taskStartup.startupMode = L"task";
-    EXPECT_TRUE(Settings{}.startupMode == L"run" && Settings::FromJson(LR"({})", Settings{}, parsed) && parsed.startupMode == L"run")
-        << "startupMode defaults to run";
-    EXPECT_TRUE(Settings::FromJson(taskStartup.ToJson(), Settings{}, parsed) && parsed.startupMode == L"task") << "startupMode task persists across round trip";
-    EXPECT_TRUE(Settings::FromJson(LR"({"startupMode":"bogus"})", taskStartup, parsed) && parsed.startupMode == L"run")
-        << "invalid startupMode normalizes to run";
+    Settings runStartup;
+    runStartup.startupMode = L"run";
+    EXPECT_TRUE(Settings{}.startupMode == L"task" && Settings::FromJson(LR"({})", Settings{}, parsed) && parsed.startupMode == L"task")
+        << "startupMode defaults to task";
+    EXPECT_TRUE(Settings::FromJson(runStartup.ToJson(), Settings{}, parsed) && parsed.startupMode == L"run") << "startupMode run persists across round trip";
+    EXPECT_TRUE(Settings::FromJson(LR"({"startupMode":"bogus"})", runStartup, parsed) && parsed.startupMode == L"task")
+        << "invalid startupMode normalizes to task";
+    EXPECT_TRUE(Settings::FromJson(LR"({"version":3,"startupMode":"run"})", Settings{}, parsed) && parsed.startupMode == L"task")
+        << "files before version 4 saved the old default";
+    EXPECT_TRUE(Settings::FromJson(LR"({"version":4,"startupMode":"run"})", Settings{}, parsed) && parsed.startupMode == L"run") << "chosen since";
 
     Settings spacing;
     EXPECT_TRUE(Settings::FromJson(LR"({"iconSpacing":1})", Settings{}, parsed) && parsed.iconSpacing == 2) << "iconSpacing clamps lower bound";

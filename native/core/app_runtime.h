@@ -261,6 +261,7 @@ void CloseBarPopups();
 void ConfigureBar(Bar& bar);
 const std::vector<DisplayInfo>& CachedDisplays(bool refresh = false);
 void InvalidateCachedDisplays();
+RECT OverviewArea(HMONITOR monitor); // its work area less the bars on it
 std::wstring_view StripTaskKeyPid(std::wstring_view key);
 DWORD ParseTaskKeyPid(std::wstring_view key);
 void ToggleIme();

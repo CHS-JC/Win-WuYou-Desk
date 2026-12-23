@@ -162,38 +162,6 @@ HWND UnderBars()
     return lowest;
 }
 
-// The part of a screen Win+Tab's overview spreads the windows in: its work area less the bars on it (the menu
-// bar, the Dock), which stay over the overview as they stay over the windows.
-RECT OverviewArea(HMONITOR monitor)
-{
-    MONITORINFO mi{sizeof(mi)};
-    if (!GetMonitorInfoW(monitor, &mi))
-        return RECT{};
-    RECT a = mi.rcWork;
-    auto cut = [&](RECT b) {
-        RECT on{};
-        if (IsRectEmpty(&b) || !IntersectRect(&on, &b, &mi.rcMonitor))
-            return;
-        if (on.right - on.left >= on.bottom - on.top) { // across the screen: at its top or its bottom
-            if (on.top + on.bottom < mi.rcMonitor.top + mi.rcMonitor.bottom)
-                a.top = std::max(a.top, on.bottom);
-            else
-                a.bottom = std::min(a.bottom, on.top);
-        } else if (on.left + on.right < mi.rcMonitor.left + mi.rcMonitor.right) {
-            a.left = std::max(a.left, on.right);
-        } else {
-            a.right = std::min(a.right, on.left);
-        }
-    };
-    ForBars([&](Bar& b) {
-        if (b.Monitor() == monitor)
-            cut(b.BarRect());
-    });
-    if (g_app.menuBar)
-        cut(g_app.menuBar->BarRect());
-    return a.right - a.left > 200 && a.bottom - a.top > 200 ? a : mi.rcWork;
-}
-
 // A window's picture as it last looked, kept by the genie or Stage Manager (Alt+Tab's cards, Win+Tab's overview,
 // when DWM gives no live one).
 std::shared_ptr<const WindowPicture> KeptPicture(HWND h)
@@ -406,6 +374,38 @@ void InitializeDesktopAgent()
 }
 
 } // namespace
+
+// The part of a screen Win+Tab's overview spreads the windows in: its work area less the bars on it (the menu
+// bar, the Dock), which stay over the overview as they stay over the windows. The list of the layouts stands in it, too.
+RECT OverviewArea(HMONITOR monitor)
+{
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(monitor, &mi))
+        return RECT{};
+    RECT a = mi.rcWork;
+    auto cut = [&](RECT b) {
+        RECT on{};
+        if (IsRectEmpty(&b) || !IntersectRect(&on, &b, &mi.rcMonitor))
+            return;
+        if (on.right - on.left >= on.bottom - on.top) { // across the screen: at its top or its bottom
+            if (on.top + on.bottom < mi.rcMonitor.top + mi.rcMonitor.bottom)
+                a.top = std::max(a.top, on.bottom);
+            else
+                a.bottom = std::min(a.bottom, on.top);
+        } else if (on.left + on.right < mi.rcMonitor.left + mi.rcMonitor.right) {
+            a.left = std::max(a.left, on.right);
+        } else {
+            a.right = std::min(a.right, on.left);
+        }
+    };
+    ForBars([&](Bar& b) {
+        if (b.Monitor() == monitor)
+            cut(b.BarRect());
+    });
+    if (g_app.menuBar)
+        cut(g_app.menuBar->BarRect());
+    return a.right - a.left > 200 && a.bottom - a.top > 200 ? a : mi.rcWork;
+}
 
 AppState g_app;
 

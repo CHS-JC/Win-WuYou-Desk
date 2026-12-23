@@ -379,7 +379,7 @@ internal sealed partial class BarSettings
         s.TaskManager = Flag("taskManager", f.TaskManager);
         s.ExplorerMode = Str("explorerMode", f.ExplorerMode) switch { "normal" => "normal", "off" => "off", _ => "light" };
         s.StartOnLogin = Flag("startOnLogin", f.StartOnLogin);
-        s.StartupMode = Str("startupMode", f.StartupMode) == "task" ? "task" : "run";
+        s.StartupMode = Str("startupMode", f.StartupMode) == "run" ? "run" : "task";
         s.AutoUpdate = Flag("autoUpdate", f.AutoUpdate);
         string mode = Str("dockDisplayMode", f.DockDisplayMode);
         s.DockDisplayMode = mode is "primary" or "fixed" or "all" ? mode : "follow";
@@ -403,6 +403,8 @@ internal sealed partial class BarSettings
             if (s.NotifyPlacement == "dock") s.NotifyPlacement = "topRight";
             s.HideBanners = true;
         }
+        // Version 4 (as in the core): started by a task; files before it saved the old default, the Run entry.
+        if (o?["version"] is JsonValue ver4 && ver4.TryGetValue(out double vn4) && vn4 < 4) s.StartupMode = "task";
         string textColor = Str("textColor", f.TextColor);
         s.TextColor = textColor is "light" or "dark" ? textColor : "auto";
         string autoHide = Str("autoHide", f.AutoHide);

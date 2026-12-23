@@ -699,8 +699,8 @@ void Settings::Clamp()
         stageDisplayMode = L"desktop";
     if (explorerMode != L"normal" && explorerMode != L"off")
         explorerMode = L"light";
-    if (startupMode != L"task")
-        startupMode = L"run";
+    if (startupMode != L"run")
+        startupMode = L"task";
     if (taskbarApps != L"primaryAndWindow" && taskbarApps != L"window")
         taskbarApps = L"all";
     if (notifyPlacement != L"topLeft" && notifyPlacement != L"topRight" && notifyPlacement != L"bottomLeft" && notifyPlacement != L"bottomRight")
@@ -825,6 +825,10 @@ bool Settings::FromJson(const std::wstring& text, const Settings& base, Settings
             s.notifyPlacement = L"topRight"; // the dock (or what Clamp would make the dock)
         s.hideBanners = true;
     }
+    // Version 4: started by a task as soon as the user signs in; files before it saved the old default, a Run
+    // entry, which Windows gets to only after the sign-in has settled.
+    if (o.HasKey(L"version") && o.GetNamedValue(L"version").ValueType() == json::JsonValueType::Number && o.GetNamedNumber(L"version") < 4)
+        s.startupMode = L"task";
     ReadPinsJson(o, s);
     s.Clamp();
     out = s;

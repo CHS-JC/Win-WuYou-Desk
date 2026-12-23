@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace wuyou {
@@ -26,6 +27,7 @@ struct StartupPlan {
     bool createTask = false;
 };
 
+// Task unless it says run.
 StartupMode ParseStartupMode(const std::wstring& mode);
 // The program the Task Scheduler task starts, empty when there is no task.
 std::wstring LogonTaskProgram();
@@ -37,8 +39,11 @@ bool UpdateLogonTask(bool startOnLogin, StartupMode mode);
 bool UpdateLogonTask(bool startOnLogin, const std::wstring& mode);
 // Compatibility wrapper (defaults to Run mode when mode is omitted).
 bool SetStartOnLogin(bool enabled, StartupMode mode = StartupMode::Run);
-// The Run entry turned off in Task Manager's startup apps.
-bool StartupTurnedOff();
+// The Run entry turned off in Task Manager's startup apps. In Task mode only while there still is one: the task that
+// would take its place is not wanted then either.
+bool StartupTurnedOff(StartupMode mode);
+// How long ago the user has signed in, s; none if Windows does not say.
+std::optional<unsigned long long> SecondsSinceSignIn();
 bool IsStartupApprovedDisabled(const uint8_t* data, size_t size);
 bool ShouldSyncStartupOnLaunch(bool development, bool registeredNow, bool startOnLogin, bool startupTurnedOff);
 StartupPlan PlanStartupChange(const StartupState& state, bool enabled, StartupMode mode = StartupMode::Run);
