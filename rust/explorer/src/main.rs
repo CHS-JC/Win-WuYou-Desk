@@ -28,6 +28,7 @@ mod desk_icons; // high-DPI shell icons (SHIL_EXTRALARGE / SHIL_JUMBO) and drag 
 mod desk_alpha; // unified 32-bit ARGB dirty-rect desktop compositor (live wallpapers + static)
 mod desk_thumbs; // desktop file thumbnails loaded in the background (#1109)
 mod desk_metrics; // icon / cell / label numbers for the desktop size presets (pure, tested without Windows)
+mod pick; // --pick: this window as another program's open or save dialog
 mod places;
 mod folder_menu; // right click on empty space, and where the switches are kept
 mod desktop; // --desktop: the desktop's window, menu and end
@@ -604,8 +605,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             // Alt+F4 on the desktop or its icon list (Windows passes it up to us) ends up here: the desktop stays (#189).
             // WuYou takes it away with a message of its own (desktop::quit_msg)
             WM_CLOSE if desk() => 0,
+            WM_SETTEXT if pick::on() => DefWindowProcW(h, m, wp, w(pick::title()).as_ptr() as isize), // not the folder's name
             WM_CLOSE if defer_move_close() => 0,
-            WM_DESTROY => { wm::LISTING.bump(); cancel_dir_sizes(); if !desk() && GetWindowLongW(h, GWL_STYLE) as u32 & WS_OVERLAPPEDWINDOW != 0 { save_place(h); } windows_sys::Win32::System::DataExchange::RemoveClipboardFormatListener(h); shellwin::revoke(); PostQuitMessage(0); 0 }
+            WM_DESTROY => { wm::LISTING.bump(); cancel_dir_sizes(); if pick::on() { pick::cancelled(h); } else if !desk() && GetWindowLongW(h, GWL_STYLE) as u32 & WS_OVERLAPPEDWINDOW != 0 { save_place(h); } windows_sys::Win32::System::DataExchange::RemoveClipboardFormatListener(h); shellwin::revoke(); PostQuitMessage(0); 0 }
             _ => DefWindowProcW(h, m, wp, lp),
         }
     }
@@ -665,6 +667,8 @@ fn main() {
         ui::gdiplus_start();
         return unsafe { snip::run(what) };
     }
+    let picking = env::args().nth(1).as_deref() == Some("--pick");
+    if picking && !pick::read() { std::process::exit(1); }
     let bin = bin_wanted();
     if let Some(t) = namespace_target().filter(|t| !bin && !is_this_pc_address(t)) {
         // control.exe opens its own window; explorer.exe given a namespace address opens it directly (no folder verb involved)
@@ -688,7 +692,7 @@ fn main() {
     let desktop = env::args().nth(1).as_deref() == Some("--desktop");
     if desktop && !desktop::claim() { return; }
     let new_window = env::args().skip(1).any(|arg| arg == "--new-window");
-    if !bin && !new_window && !desktop && single_marker().exists() && give_to_open_window() { return; }
+    if !bin && !new_window && !desktop && !picking && single_marker().exists() && give_to_open_window() { return; }
     if !bin && env::args().any(|arg| arg == "--reuse") && show_open_window() { return; }
     sh::init();
     if !bin { pins::import_explorer_once(&pins::known_folders()); }
@@ -700,7 +704,7 @@ fn main() {
         InitCommonControlsEx(&INITCOMMONCONTROLSEX { dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32, dwICC: ICC_LISTVIEW_CLASSES });
         if bin { sh::init(); return recycle::run(); } // OLE: for dragging out
         let inst = GetModuleHandleW(ptr::null());
-        let cls = w("WuYouFiles");
+        let cls = w(if picking { "WuYouPicker" } else { "WuYouFiles" }); // no other folder is handed to a dialog
         // the desktop without a picture: the user's colour, never black (#108, #111)
         let bg = if desktop { windows_sys::Win32::Graphics::Gdi::GetSysColorBrush(windows_sys::Win32::Graphics::Gdi::COLOR_BACKGROUND) } else { windows_sys::Win32::Graphics::Gdi::CreateSolidBrush(ui::pal().bg) };
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(ui::proc), hInstance: inst, lpszClassName: w("RxChrome").as_ptr(), hCursor: LoadCursorW(0 as _, IDC_ARROW), ..std::mem::zeroed() });
@@ -726,6 +730,9 @@ fn main() {
                 SORT_ASC.store(a, Relaxed);
             }
             // where it was last closed, maximized again if it was (#71); a first start gets the default size
+            if picking {
+                pick::create(&cls, inst)
+            } else {
             let p = wuyou_common::place::centered(ui::sc(1000), ui::sc(660));
             let win = CreateWindowExW(0, cls.as_ptr(), ptr::null(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, p.x, p.y, p.w, p.h, 0 as _, 0 as _, inst, ptr::null());
             match saved_place() {
@@ -742,9 +749,12 @@ fn main() {
             // a folder opened from another app came up behind the window in front: Windows refused it the foreground (#272)
             if IsIconic(win) == 0 && GetForegroundWindow() != win { wuyou_common::fg::force(win); }
             win
+            }
         };
         let mut msg = std::mem::zeroed();
+        if picking && browser.is_null() { std::process::exit(1); }
         while GetMessageW(&mut msg, 0 as _, 0, 0) > 0 {
+            if picking && pick::key(&msg, browser) { continue; }
             let list = ST.with_borrow(|st| st.list);
             // Before translating or dispatching to the focused child: the list, address/search
             // edit and navigation all share the close-tab shortcut, but owned dialogs have their own root

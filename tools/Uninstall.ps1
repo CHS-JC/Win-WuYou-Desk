@@ -291,9 +291,12 @@ try {
         }
     }
     # The search's index is only a copy of what is on the drives. Settings stay, as the question promised.
-    $ownData = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WuYou\search'
-    if (Test-Path -LiteralPath $ownData -PathType Container) {
-        try { Remove-Item -LiteralPath $ownData -Recurse -Force } catch { }
+    # The dialogs' library is a copy too; a program still open may hold it, unused.
+    foreach ($copy in 'WuYou\search', 'WuYou\dialogs') {
+        $ownData = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) $copy
+        if (Test-Path -LiteralPath $ownData -PathType Container) {
+            try { Remove-Item -LiteralPath $ownData -Recurse -Force } catch { }
+        }
     }
     $appKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WuYou'
     $registeredLocation = (Get-ItemProperty -LiteralPath $appKey -ErrorAction SilentlyContinue).InstallLocation

@@ -23,6 +23,13 @@ left out is in [rust/NOTICE.md](../rust/NOTICE.md). The search was written for W
   are deleted when the setting is turned off, when WuYou quits and, should it crash, by its guard process; Windows
   itself drops the keys at sign-out, and the name alone leads to File Explorer. An entry another file manager made is
   left as it is.
+- **Other programs' open and save dialogs**, setting `filesDialogs` (on, while `filesExplorer` is). `WuYouDialogs.dll`
+  (`native/dialogs`) stands in for the two classes `FileOpenDialog` and `FileSaveDialog`, for this user only. The keys below
+  `HKCU\Software\Classes\CLSID` are volatile, too, and go as those above do (`native/core/shell/file_dialogs.h`); another program's
+  entry is left as it is. The library wraps Windows' own dialog and asks `WuYouFiles.exe --pick` through two pipes. If anything
+  fails, Windows' dialog comes up instead. It does so at once for a program that adds buttons of its own to it, and always in
+  32-bit programs, those run as administrator and Store apps. The library stays loaded in the programs that used it,
+  so what is registered is a copy in `%LOCALAPPDATA%\WuYou\dialogs`, one for each version. The uninstaller deletes the folder.
 - **Files in the start menu and Spotlight**: below the apps, while typing. Atrium Desktop 3.3.0 brought a search service of its
   own for Spotlight, which runs as LocalSystem; here Spotlight asks `WuYouSearch.exe` instead, so nothing needs an administrator.
 - **Task manager**, setting `taskManager`: Ctrl+Shift+Esc (`shell/tasks_program.h`) and WuYou's menus. While a window that runs as
@@ -100,6 +107,7 @@ By hand: `WuYouFiles.exe --desktop` beside a running Explorer lies over its desk
   follows changes as Windows reports them. Network drives and removable drives are not read; there the file manager
   walks the folder.
 - What it knows is kept in `%LOCALAPPDATA%\WuYou\search`, so the next start is quick. The uninstaller deletes it.
+  It is written after the first full read, every four hours if something changed, and at the end; between, only memory changes.
 - Asked over the pipe `\\.\pipe\wuyou-search-<session>`, which only this user may open, and only from this PC. A request is
   the words, then optional lines `limit 50`, `in C:\folder`, `only files` or `only folders`. The answer has a line
   for each hit, `F` or `D` and the path, and ends with `# total names ready` (or `building`).

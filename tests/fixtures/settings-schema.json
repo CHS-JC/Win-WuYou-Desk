@@ -152,6 +152,7 @@
     "fastSearch": {"type": "bool", "default": true},
     "filesExplorer": {"type": "bool", "default": true},
     "filesDefault": {"type": "bool", "default": false},
+    "filesDialogs": {"type": "bool", "default": true},
     "taskManager": {"type": "bool", "default": true},
     "explorerMode": {"type": "enum", "default": "light", "values": ["normal", "light", "off"], "fallback": "light"},
     "startOnLogin": {"type": "bool", "default": true},

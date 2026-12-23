@@ -31,7 +31,8 @@ public sealed partial class RustToolsPage : UserControl
     {
         FilesExplorerSwitch.IsOn = s.FilesExplorer;
         FilesDefaultSwitch.IsOn = s.FilesDefault;
-        ShowFilesDefault();
+        FilesDialogsSwitch.IsOn = s.FilesDialogs;
+        ShowFilesTiles();
         FastSearchSwitch.IsOn = s.FastSearch;
         TaskManagerSwitch.IsOn = s.TaskManager;
         (s.ExplorerMode switch { "normal" => ExplorerNormal, "off" => ExplorerOff, _ => ExplorerLight }).IsChecked = true;
@@ -89,15 +90,16 @@ public sealed partial class RustToolsPage : UserControl
 
     private void OnFilesExplorerToggled(object sender, RoutedEventArgs e)
     {
-        ShowFilesDefault();
+        ShowFilesTiles();
         Apply(s => s.FilesExplorer = FilesExplorerSwitch.IsOn);
     }
 
-    // Other programs' folders can only go where WuYou's own do.
-    private void ShowFilesDefault() =>
-        FilesDefaultTile.Visibility = FilesExplorerSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
+    // Other programs' folders and dialogs can only go where WuYou's own folders do.
+    private void ShowFilesTiles() =>
+        FilesDefaultTile.Visibility = FilesDialogsTile.Visibility = FilesExplorerSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
     private void OnFilesDefaultToggled(object sender, RoutedEventArgs e) => Apply(s => s.FilesDefault = FilesDefaultSwitch.IsOn);
+    private void OnFilesDialogsToggled(object sender, RoutedEventArgs e) => Apply(s => s.FilesDialogs = FilesDialogsSwitch.IsOn);
     private void OnFastSearchToggled(object sender, RoutedEventArgs e) => Apply(s => s.FastSearch = FastSearchSwitch.IsOn);
     private void OnTaskManagerToggled(object sender, RoutedEventArgs e) => Apply(s => s.TaskManager = TaskManagerSwitch.IsOn);
 

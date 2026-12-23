@@ -21,6 +21,7 @@ else()
 endif()
 
 add_subdirectory(core)
+add_subdirectory(dialogs)
 
 option(WUYOU_BUILD_TESTS "Build native regression checks" OFF)
 if(WUYOU_BUILD_TESTS)

@@ -647,7 +647,9 @@ internal static class StubSettings
         "/out:$(Join-Path $stubSettingsDir 'WuYou.Settings.dll')" $stubDllCs 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Failed to compile StubDll: $($dllOut -join "`n")" }
 
-    foreach ($program in 'WuYouFiles.exe', 'WuYouSearch.exe', 'WuYouTasks.exe') { Copy-Item (Join-Path $stubDir 'WuYou.exe') (Join-Path $stubDir $program) }
+    foreach ($program in 'WuYouFiles.exe', 'WuYouSearch.exe', 'WuYouTasks.exe', 'WuYouDialogs.dll') {
+        Copy-Item (Join-Path $stubDir 'WuYou.exe') (Join-Path $stubDir $program)
+    }
     Write-Utf8File (Join-Path $stubSettingsDir 'Update.ps1') "# stub`r`n" $true
     Write-Utf8File (Join-Path $stubDir 'Uninstall.ps1') "# stub`r`n" $true
     Write-Utf8File (Join-Path $stubDir 'LICENSE') "MIT`n" $false

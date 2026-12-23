@@ -362,6 +362,7 @@ pub(super) fn rows_of(dir: &PathBuf) -> Option<Vec<Row>> {
             rows.push(row(name, m.as_ref()));
         }
     }
+    if pick::on() { rows.retain(|r| pick::shows(&r.name, r.dir)); }
     if !desk() { fill_known_sizes(dir, &mut rows); } // sizes found earlier this session: a tab opened again shows them at once
     sort_rows(&mut rows, SORT_COL.load(Relaxed), SORT_ASC.load(Relaxed), grouped);
     Some(rows)
@@ -571,6 +572,7 @@ pub(super) fn load(h: HWND, dir: PathBuf) {
         ui::place_edit(ST.with_borrow(|st| st.tab));
     }
     let Some(rows) = rows_of(&dir) else { return };
+    if dir != cur_dir() { unsafe { pick::moved() }; }
     load_rows(h, dir, seen, rows);
 }
 

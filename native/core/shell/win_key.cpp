@@ -24,6 +24,18 @@ INPUT Key(DWORD vk, DWORD scan, bool extended)
     return i;
 }
 
+constexpr DWORD kMenuMaskKey = 0xE8; // no key at all: between the Windows key's press and release it keeps the Start menu away
+
+// Windows sees nothing of a key kept from it, so the Windows key looks pressed alone to it. Told at once: masking the
+// release only is too late when that one is missed (a layout switched meanwhile, a hook that was late).
+void MaskWindowsKey()
+{
+    INPUT keys[] = {Key(kMenuMaskKey, 0, false), Key(kMenuMaskKey, 0, false)};
+    keys[1].ki.dwFlags |= KEYEVENTF_KEYUP;
+    if (SendInput(2, keys, sizeof(INPUT)) != 2)
+        Log(L"winkey: the Windows key could not be masked (%lu)", GetLastError());
+}
+
 } // namespace
 
 bool IsSystemStartMenuWindow(HWND window)
@@ -108,13 +120,14 @@ bool WinKey::OnKey(void* context, DWORD vk, DWORD scan, bool extended, bool down
     if (action.maskRelease) {
         // Keep the placeholder and release in a single batch. If Windows blocks
         // SendInput (for example after a focus change), pass the physical release.
-        constexpr DWORD kMenuMaskKey = 0xE8;
         INPUT keys[] = {Key(kMenuMaskKey, 0, false), Key(kMenuMaskKey, 0, false), Key(vk, scan, extended)};
         keys[1].ki.dwFlags |= KEYEVENTF_KEYUP;
         keys[2].ki.dwFlags |= KEYEVENTF_KEYUP;
         if (SendInput(3, keys, sizeof(INPUT)) != 3)
             return false;
     }
+    if (action.swallow && action.notify)
+        MaskWindowsKey();
     if (action.notify)
         PostMessageW(self->notify_, self->msg_, action.notifyParam, 0);
     return action.swallow || action.maskRelease;

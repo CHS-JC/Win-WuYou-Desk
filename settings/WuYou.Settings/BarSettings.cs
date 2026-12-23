@@ -200,6 +200,7 @@ internal sealed partial class BarSettings
     public bool FastSearch { get; set; } = true;       // the search service runs: the start menu and the file manager find files at once
     public bool FilesExplorer { get; set; } = true;    // WuYou opens folders (Win+E too) in its own file manager
     public bool FilesDefault { get; set; }             // other programs' folders and the desktop's as well
+    public bool FilesDialogs { get; set; } = true;     // other programs' open and save dialogs too
     public bool TaskManager { get; set; } = true;      // WuYou opens WuYouTasks.exe instead of Windows' Task Manager
     public string ExplorerMode { get; set; } = "light"; // normal | light | off: Windows' own shell while WuYou runs
     public bool StartOnLogin { get; set; } = true;
@@ -346,7 +347,7 @@ internal sealed partial class BarSettings
         RemoteVisible == o.RemoteVisible && PauseDuringGames == o.PauseDuringGames &&
         WinKeyStart == o.WinKeyStart && WinNumbers == o.WinNumbers &&
         FastSearch == o.FastSearch && FilesExplorer == o.FilesExplorer && FilesDefault == o.FilesDefault &&
-        TaskManager == o.TaskManager && ExplorerMode == o.ExplorerMode &&
+        FilesDialogs == o.FilesDialogs && TaskManager == o.TaskManager && ExplorerMode == o.ExplorerMode &&
         StartOnLogin == o.StartOnLogin && StartupMode == o.StartupMode && AutoUpdate == o.AutoUpdate &&
         DockDisplayMode == o.DockDisplayMode && DockDisplayDelay == o.DockDisplayDelay && DockDisplay == o.DockDisplay && DesktopDisplay == o.DesktopDisplay &&
         TaskbarApps == o.TaskbarApps && TaskbarRightPrimaryOnly == o.TaskbarRightPrimaryOnly &&

@@ -48,6 +48,23 @@
                                    Text="Off: they open File Explorer. So they do once WuYou quits or you sign out; nothing stays behind." />
                     </StackPanel>
                 </Border>
+                <Border x:Name="FilesDialogsTile" Style="{StaticResource TileStyle}">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnSpacing="12" MinHeight="32">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Open and save dialogs of other programs" Style="{StaticResource RowTitleStyle}" VerticalAlignment="Center" />
+                            <ToggleSwitch x:Name="FilesDialogsSwitch" Grid.Column="2" Style="{StaticResource SwitchStyle}" Toggled="OnFilesDialogsToggled"
+                                          AutomationProperties.Name="Open and save dialogs of other programs"
+                                          AutomationProperties.AutomationId="FilesDialogsSwitch" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="On: attaching a file or saving a download shows WuYou's file manager. 32-bit programs, programs run as administrator and dialogs with buttons of their own keep Windows' dialog." />
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="Off: they show Windows' dialog. So they do once WuYou quits or you sign out; nothing stays behind." />
+                    </StackPanel>
+                </Border>
                 <Border Style="{StaticResource TileStyle}">
                     <StackPanel Spacing="6">
                         <Grid ColumnSpacing="12" MinHeight="32">

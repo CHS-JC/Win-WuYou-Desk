@@ -15,6 +15,11 @@ use volume::Volume;
 
 pub type Drives = Arc<RwLock<Vec<Arc<Volume>>>>;
 
+/// The whole index is written each time (some ten MB for a million names), so rarely: it is kept in memory, written when
+/// WuYou ends, and compared with the drive at every start anyway.
+const SAVE_EVERY: Duration = Duration::from_secs(4 * 3600);
+const ASK_AGAIN: Duration = Duration::from_secs(600);
+
 fn data_dir() -> PathBuf { wuyou_common::wuyou_dir().join("search") }
 
 fn main() {
@@ -32,14 +37,19 @@ fn main() {
     }
     let mut saved: HashMap<char, u64> = HashMap::new();
     let mut last_save = Instant::now();
+    let mut asked = 0; // the drives looked at already: asking one that is not ours again and again would keep it awake
+    let mut last_ask = Instant::now();
     loop {
         let mask = unsafe { GetLogicalDrives() };
+        // a drive that went is asked again when it comes back; the rest now and then, for one may have been unlocked
+        asked = if last_ask.elapsed() > ASK_AGAIN { last_ask = Instant::now(); 0 } else { asked & mask };
         drives.write().unwrap().retain(|v| !v.gone.load(SeqCst) && mask & (1 << (v.letter as u8 - b'A')) != 0 || { v.gone.store(true, SeqCst); false });
         let known: Vec<char> = drives.read().unwrap().iter().map(|v| v.letter).collect();
-        for c in (0..26u8).filter(|i| mask & (1 << i) != 0).map(|i| (b'A' + i) as char).filter(|c| !known.contains(c)) {
+        for c in (0..26u8).filter(|i| mask & !asked & (1 << i) != 0).map(|i| (b'A' + i) as char).filter(|c| !known.contains(c)) {
             if let Some(serial) = volume::indexable(c) { start(&drives, c, serial, &dir); }
         }
-        if last_save.elapsed() > Duration::from_secs(600) {
+        asked = mask;
+        if last_save.elapsed() > SAVE_EVERY {
             last_save = Instant::now();
             save(&drives, &dir, &mut saved);
         }

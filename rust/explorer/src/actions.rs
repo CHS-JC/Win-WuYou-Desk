@@ -12,6 +12,7 @@ pub(super) fn tool(name: &str) -> Option<PathBuf> {
 /// Same list as photoview's EXTS.
 /// Windows' "single-click to open an item" folder option (#139): a click opens, a click on empty space goes up.
 pub(super) fn single_click() -> bool {
+    if pick::on() { return false; } // a click must not choose the file at once
     let mut f: SHELLFLAGSTATE = unsafe { std::mem::zeroed() };
     unsafe { SHGetSettings(&mut f, SSF_DOUBLECLICKINWEBVIEW) };
     f._bitfield & 0x20 == 0 // fDoubleClickInWebView, the 6th flag
@@ -377,6 +378,7 @@ pub(super) fn real_paths(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 
 /// Enter / double click on a row.
 pub(super) unsafe fn activate(h: HWND, p: PathBuf, is_dir: bool) {
+    if pick::on() { return unsafe { pick::activate(h, p, is_dir) }; }
     // a file inside a zip: a real copy in the temp folder first
     let p = match zip_names(std::slice::from_ref(&p)) {
         Some((arc, names)) if !is_dir => match materialize(&arc, &names) {

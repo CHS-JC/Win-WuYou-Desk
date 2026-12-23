@@ -2087,6 +2087,7 @@ pub unsafe fn paint_status(h: HWND) {
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(h, &mut cr);
     // The window paints the left margin. The list and its header paint the right one, before the scrollbar.
+    cr.bottom -= crate::pick::height();
     let (top, bottom) = (sc(CHROME_H), cr.bottom - sc(STATUS_H));
     let nav = NAVWND.get() as HWND;
     let mut nw = if cr.right > sc(760) { sc(clamp_nav_w(nav_w_vis().round() as i32, cr.right, SCALE.get())) } else { 0 };
@@ -2167,6 +2168,7 @@ pub unsafe fn paint_status(h: HWND) {
 pub unsafe fn status_dirty(h: HWND) {
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(h, &mut cr);
+    cr.bottom -= crate::pick::height();
     let strip = rc(0, cr.bottom - sc(STATUS_H), cr.right, cr.bottom);
     InvalidateRect(h, &strip, 0);
 }
@@ -2915,7 +2917,7 @@ pub fn nav_dirty() {
 unsafe fn layout_nav_and_list(cw: i32, ch: i32) {
     let (active_list, main_list, glist) = ST.with(|c| c.try_borrow().map_or((ptr::null_mut(), ptr::null_mut(), ptr::null_mut()), |s| (s.list, s.main_list, s.glist)));
     let nav = NAVWND.get() as HWND;
-    let (top, status) = (sc(CHROME_H), sc(STATUS_H));
+    let (top, status) = (sc(CHROME_H), sc(STATUS_H) + crate::pick::height());
     let (mut nc_w, mut rest, mut old_client_w) = (0, 0, 0);
     if !main_list.is_null() {
         let mut wr: RECT = std::mem::zeroed();
@@ -2996,6 +2998,7 @@ pub unsafe fn layout_children(cw: i32, ch: i32) {
     if cw <= 0 || ch <= 0 { return; } // minimized: squeezing everything to nothing showed for a moment as the window went down
     let chrome = ST.with(|c| c.try_borrow().map_or(ptr::null_mut(), |s| s.tab));
     MoveWindow(chrome, 0, 0, cw, sc(CHROME_H), 1);
+    crate::pick::place(cw, ch);
     layout_nav_and_list(cw, ch);
 }
 

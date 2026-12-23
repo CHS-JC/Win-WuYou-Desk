@@ -113,6 +113,7 @@ add_library(wuyou_core_lib STATIC
     shell/jump_list.cpp
     shell/folder_stacks.cpp
     shell/earlier_install.cpp
+    shell/file_dialogs.cpp
     shell/files_program.cpp
     shell/tasks_program.cpp
     shell/explorer_question.cpp

@@ -2,6 +2,7 @@
 
 #include "log.h"
 #include "shell/explorer_rest.h"
+#include "shell/file_dialogs.h"
 #include "shell/files_program.h"
 #include "memory_trim.h"
 #include "settings.h"
@@ -337,6 +338,7 @@ int RunGuard(DWORD pid, const wchar_t* hostClass, uint64_t generation)
     }
     // A clean exit put everything back (system.json is gone); anything else is put back here.
     SetFolderVerb(false);
+    SetFileDialogs(false);
     StartExplorerIfLeftOut();
     if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
         if (SystemChrome::UndoLeftover())
