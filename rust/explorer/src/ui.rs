@@ -193,6 +193,31 @@ pub fn font(px: i32, weight: i32, face: &str) -> isize {
 
 // ---------- window frame ----------
 
+/// Answers WM_PAINT of `h` with one finished picture. `draw` gets a memory DC in client coordinates and the client area.
+///
+/// Whatever is erased or drawn in steps on the window itself can be seen half done. That is no rare case: WuYou takes a
+/// picture of the window as its minimize button is pressed, and Windows has it erased and painted anew for that.
+pub unsafe fn paint_whole(h: HWND, draw: impl FnOnce(HDC, RECT)) {
+    let mut ps: PAINTSTRUCT = std::mem::zeroed();
+    let wdc = BeginPaint(h, &mut ps);
+    let mut cr: RECT = std::mem::zeroed();
+    GetClientRect(h, &mut cr);
+    let part = ps.rcPaint;
+    let (pw, ph) = (part.right - part.left, part.bottom - part.top);
+    if pw > 0 && ph > 0 {
+        let (dc, bmp) = (CreateCompatibleDC(wdc), CreateCompatibleBitmap(wdc, pw, ph));
+        let old = SelectObject(dc, bmp);
+        SetViewportOrgEx(dc, -part.left, -part.top, ptr::null_mut());
+        draw(dc, cr);
+        SetViewportOrgEx(dc, 0, 0, ptr::null_mut());
+        BitBlt(wdc, part.left, part.top, pw, ph, dc, 0, 0, SRCCOPY);
+        SelectObject(dc, old);
+        DeleteObject(bmp);
+        DeleteDC(dc);
+    }
+    EndPaint(h, &ps);
+}
+
 /// Dark title bar in the bar's colours, rounded corners.
 pub fn dark_title(h: HWND) {
     unsafe {
@@ -274,11 +299,14 @@ pub fn style_browser_list(list: HWND, edit: HWND) {
 /// the list.
 unsafe extern "system" fn hdr_sub(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
     match m {
-        WM_ERASEBKGND => { // the part right of the last column is nobody's to paint
-            let mut cr: RECT = std::mem::zeroed();
-            GetClientRect(h, &mut cr);
-            fill(wp as HDC, cr, listbg(), 0);
-            return 1;
+        WM_ERASEBKGND => return 1, // WM_PAINT covers it all
+        WM_PAINT if wp == 0 => {
+            // The header paints straight onto the screen: background first, titles after.
+            paint_whole(h, |dc, cr| {
+                fill(dc, cr, listbg(), 0); // the part right of the last column is nobody's to paint
+                DefSubclassProc(h, WM_PRINTCLIENT, dc as usize, PRF_CLIENT as isize);
+            });
+            return 0;
         }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
             let mut ht: HDHITTESTINFO = std::mem::zeroed();
@@ -1536,8 +1564,8 @@ unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id:
         }
         return 0;
     }
-    if m == WM_ERASEBKGND && NAV_DRAG.get().is_some() {
-        return 1; // LVS_EX_DOUBLEBUFFER paints the full background; skipping erase eliminates resize flicker
+    if m == WM_ERASEBKGND && !desk() && SendMessageW(h, LVM_GETEXTENDEDLISTVIEWSTYLE, 0, 0) as u32 & LVS_EX_DOUBLEBUFFER != 0 {
+        return 1; // it paints the full background itself; erased before, the list went blank for a moment (`paint_whole`)
     }
     if m == WM_STYLECHANGING && wp == GWL_STYLE as usize && NAV_DRAG.get().is_some() {
         (*(lp as *mut STYLESTRUCT)).styleNew &= !WS_HSCROLL;
@@ -2081,11 +2109,10 @@ unsafe fn paint_chrome(hwnd: HWND) {
 }
 
 /// Item / selection counts and the sort order, along the bottom edge.
-pub unsafe fn paint_status(h: HWND) {
-    let mut ps: PAINTSTRUCT = std::mem::zeroed();
-    let dc = BeginPaint(h, &mut ps);
-    let mut cr: RECT = std::mem::zeroed();
-    GetClientRect(h, &mut cr);
+pub unsafe fn paint_status(h: HWND) { paint_whole(h, |dc, cr| draw_status(h, dc, cr)) }
+
+unsafe fn draw_status(h: HWND, dc: HDC, mut cr: RECT) {
+    fill(dc, cr, pal().bg, 0);
     // The window paints the left margin. The list and its header paint the right one, before the scrollbar.
     cr.bottom -= crate::pick::height();
     let (top, bottom) = (sc(CHROME_H), cr.bottom - sc(STATUS_H));
@@ -2162,7 +2189,6 @@ pub unsafe fn paint_status(h: HWND) {
         SelectObject(dc, of);
         DeleteObject(f);
     }
-    EndPaint(h, &ps);
 }
 
 pub unsafe fn status_dirty(h: HWND) {
@@ -3471,6 +3497,41 @@ mod heading_tests {
             DestroyWindow(h);
             ImageList_Destroy(gl);
             ST.with_borrow_mut(|st| st.rows.clear());
+        }
+    }
+
+    /// Windows has the window erased and painted anew for each picture WuYou takes of it (a minimize): nothing of it may be
+    /// blank in between, and what the header paints covers it all.
+    #[test]
+    fn a_forced_repaint_shows_no_blank_list_or_header() {
+        const MARK: u32 = 0x00FF_00FF;
+        unsafe {
+            init_scale();
+            let inst = GetModuleHandleW(ptr::null());
+            let h = CreateWindowExW(0, w("STATIC").as_ptr(), ptr::null(), WS_POPUP | WS_VISIBLE, 0, 0, 640, 400, ptr::null_mut(), ptr::null_mut(), inst, ptr::null());
+            let list = CreateWindowExW(0, w("SysListView32").as_ptr(), ptr::null(), WS_CHILD | WS_VISIBLE | LVS_REPORT, 0, 0, 640, 400, h, ptr::null_mut(), inst, ptr::null());
+            SendMessageW(list, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_DOUBLEBUFFER as isize);
+            let mut name = w("Name");
+            let col = LVCOLUMNW { mask: LVCF_TEXT | LVCF_WIDTH, cx: 200, pszText: name.as_mut_ptr(), ..Default::default() };
+            SendMessageW(list, LVM_INSERTCOLUMNW, 0, &col as *const _ as isize);
+            style_browser_list(list, ptr::null_mut());
+            let hdr = SendMessageW(list, LVM_GETHEADER, 0, 0) as HWND;
+            for c in [list, hdr] {
+                let mut cr: RECT = std::mem::zeroed();
+                GetClientRect(c, &mut cr);
+                let dc = GetDC(c);
+                fill(dc, cr, MARK, 0);
+                assert_ne!(SendMessageW(c, WM_ERASEBKGND, dc as usize, 0), 0);
+                let points = || (2..cr.bottom - 1).step_by(5).flat_map(|y| (2..cr.right - 1).step_by(3).map(move |x| (x, y)));
+                assert!(points().all(|(x, y)| GetPixel(dc, x, y) == MARK), "erased on the screen");
+                if c == hdr { // the list's own buffer covers it on Windows; Wine leaves the background to the erasing
+                    RedrawWindow(c, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
+                    assert!(points().all(|(x, y)| GetPixel(dc, x, y) != MARK), "left unpainted");
+                    assert!((0..cr.bottom).any(|y| (0..80).any(|x| GetPixel(dc, x, y) != listbg())), "no title");
+                }
+                ReleaseDC(c, dc);
+            }
+            DestroyWindow(h);
         }
     }
 

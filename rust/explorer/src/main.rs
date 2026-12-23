@@ -328,6 +328,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 0
             }
             WM_PAINT if !desk() => { ui::paint_status(h); 0 }
+            WM_ERASEBKGND if !desk() => 1, // WM_PAINT covers what the children leave free
             WM_COPYDATA if !desk() => {
                 let c = &*(lp as *const windows_sys::Win32::System::DataExchange::COPYDATASTRUCT);
                 if !matches!(c.dwData, TAB_MAGIC | TAB_MOVE_MAGIC | REUSE_MAGIC) || c.lpData.is_null() { return 0; }
