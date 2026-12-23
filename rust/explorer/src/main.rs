@@ -34,6 +34,7 @@ mod folder_menu; // right click on empty space, and where the switches are kept
 mod desktop; // --desktop: the desktop's window, menu and end
 mod snip; // --snip: a picture of the screen, while Explorer and so Windows' own capture are away
 mod wallpaper; // the picture behind the icons, laid out like Windows does
+mod wallpaper_service; // that picture for Windows' Settings, which ask Explorer for it otherwise
 mod newfile; // "New" submenu: registry ShellNew file types with their icons, plus "New file type…"
 mod listing;
 mod actions;
@@ -724,6 +725,7 @@ fn main() {
             let d = CreateWindowExW(WS_EX_TOOLWINDOW, pm.as_ptr(), w(desktop::TITLE).as_ptr(), WS_POPUP, vx, vy, vw, vh, 0 as _, 0 as _, inst, ptr::null());
             SetWindowPos(d, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             if let Some(pid) = env::args().nth(2).and_then(|a| a.parse().ok()) { desktop::follow_owner(d, pid); }
+            wallpaper_service::start();
             ptr::null_mut()
         } else {
             if let Some((c, a)) = fs::read_to_string(sort_file()).ok().as_deref().and_then(parse_sort) {

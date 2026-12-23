@@ -331,6 +331,7 @@ pub(super) const QUIT_TIMER: usize = 15;
 pub(super) fn quit(h: HWND) {
     let mutex = OWNER.swap(0, Relaxed);
     if mutex == 0 { return; } // already going
+    wallpaper_service::stop();
     release(mutex);
     unsafe {
         ShowWindow(h, SW_HIDE);

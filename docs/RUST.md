@@ -77,6 +77,10 @@ While it is closed, `native/core/shell/shell_stand_in.h` stands in its place:
   `WuYou.Desktop.Quit`; a copy still running finishes without a window. WuYou starts it again if it ends by itself, four starts at most.
   In `%LOCALAPPDATA%\WuYou\files` lie `desktop-explorer.txt` (where Explorer had the icons, noted as it closes),
   `desktop-icons.txt` (where they are here) and `desktop-clear.txt` (where the bar comes up). Explorer's own arrangement is only read.
+- **The wallpaper for other programs** (`rust/explorer/src/wallpaper_service.rs`): Windows' class `DesktopWallpaper` is offered by Explorer
+  only while it runs. Without it (`0x80040154`), Windows' Settings show an empty frame beside the PC's name and cannot set a
+  picture. Our desktop announces the class to COM meanwhile, with nothing in the registry for it, and withdraws it as it goes.
+  A picture for one of several displays and slide shows stay Explorer's.
 - **Store apps**: Windows' `ShellAppRuntime.exe`, which offers them the services of a shell. It is in a job that ends with WuYou, for
   Explorer takes the desktop only where no other shell is. It may end by itself and is looked for every 30 seconds.
 - **Windows' Settings** (`native/core/shell/windows_settings.h`): a Store app that keeps a sleeping process, which under another shell
