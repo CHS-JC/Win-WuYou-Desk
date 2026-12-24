@@ -49,4 +49,13 @@ void RenewWorkAreas();
 // ABM_NEW, ABM_REMOVE, ABM_QUERYPOS and ABM_SETPOS while HoldAppBars is on. False: not one of these.
 bool AnswerAppBar(DWORD message, APPBARDATA& abd, UINT_PTR& out);
 
+// Several strips asked for at once: while one of these lives, the work areas wait, and follow in one step as the last goes.
+class AppBarsTogether {
+public:
+    AppBarsTogether();
+    ~AppBarsTogether();
+    AppBarsTogether(const AppBarsTogether&) = delete;
+    AppBarsTogether& operator=(const AppBarsTogether&) = delete;
+};
+
 } // namespace wuyou

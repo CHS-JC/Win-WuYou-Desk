@@ -62,6 +62,24 @@ pub(super) fn common_run(h: HWND, id: i32, dir: &PathBuf) -> bool {
     true
 }
 
+/// The toolbar's buttons a narrow window has no room for and the menu has no row for otherwise. False: there are none.
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn moved_rows(m: HMENU) -> bool {
+    let (side, fwd) = ui::moved_into_menu();
+    if fwd { menu::item(m, 61, "\u{E72A}", ui::fwd_label(), false); }
+    if side { menu::item(m, 60, "\u{E946}", ui::side_label(), details::enabled()); }
+    side || fwd
+}
+
+fn moved_run(h: HWND, id: i32) -> bool {
+    match id {
+        60 => unsafe { details::toggle(h) },
+        61 => nav(h, false),
+        _ => return false,
+    }
+    true
+}
+
 /// Right click on empty space: the folder's own menu.
 #[allow(unsafe_op_in_unsafe_fn)]
 pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
@@ -69,12 +87,17 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
     if this_pc(&cur_dir()) {
         let menu = CreatePopupMenu();
         menu::item(menu, 1, "\u{E72C}", t!("Обновить", "Refresh", ja: "最新の情報に更新", pt: "Atualizar", zh: "刷新", es: "Actualizar", de: "Aktualisieren", fr: "Actualiser", tr: "Yenile", tw: "重新整理", uk: "Оновити"), false);
-        if menu::track(h, menu) == 1 { ui::nav_refresh(); reload(h); }
+        if at.is_none() { moved_rows(menu); }
+        match menu::track(h, menu) {
+            1 => { ui::nav_refresh(); reload(h); }
+            id => { moved_run(h, id); }
+        }
         return;
     }
     let m = CreatePopupMenu();
     // One row per family: two kinds of "new", five ways to open a terminal here, six switches of how the desktop looks.
     // A column of nineteen equal rows is read from the top every time; each family is a submenu now.
+    if at.is_none() && moved_rows(m) { menu::sep(m); }
     let choices = common_rows(m);
     menu::sep(m);
     let sort = CreatePopupMenu();
@@ -112,7 +135,7 @@ pub(super) unsafe fn bg_menu(h: HWND, at: Option<POINT>) {
     menu::item(m, 5, "\u{E946}", t!("Свойства", "Properties", ja: "プロパティ", pt: "Propriedades", zh: "属性", es: "Propiedades", de: "Eigenschaften", fr: "Propriétés", tr: "Özellikler", tw: "內容", uk: "Властивості"), false);
     let id = menu::track_at(h, m, at);
     let dir = cur_dir();
-    if choices.run(h, id) || common_run(h, id, &dir) { return; }
+    if moved_run(h, id) || choices.run(h, id) || common_run(h, id, &dir) { return; }
     match id {
         46 => { calc_dir_folder_sizes(h, false, None); return; }
         47 => {

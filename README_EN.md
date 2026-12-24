@@ -119,12 +119,12 @@ The window you work with is in the middle. All others wait as small cards at the
 - **Switch:** click a card.
 - **Make a group:** drag a card to the middle, or a window onto a card. Shift-clicking a card works too. The windows line up side by side; they overlap only where there is no room for all. While you drag, the rest steps back: the place the window will get has a blue border, and an icon in each of the other places shows which app moves there. A card shows up to four of its windows; all of them come.
 - **Move one window:** under a card with several windows, each has its icon. Drag the icon onto another card, and the window belongs to that group; to the middle, and it joins the windows there; to a free spot beside the cards, and it gets a card of its own.
-- **Resize:** make one window of the group larger or smaller and the others adapt at once. Close one and the rest fill the space.
+- **Resize:** make one window of the group larger or smaller and the others adapt at once. If that leaves room beside a window, it grows into it by itself as you let go. Close one and the rest fill the space.
 - **Set the pace:** Settings › Stage Manager has one speed for windows coming in and one for windows going to the side.
 - **Break the group up for a moment:** **Ctrl+Alt+G**. Pressed again, it comes back.
 - **Close a card's windows:** point at the card and click the cross.
 
-The taskbar stays where it is, as on the Mac: maximized windows end before it. When you want the whole screen for one window, click the button with the two arrows at the right of the bar (or right-click the bar › **Hide the taskbar for a full-size window**). Point at the edge of the screen and the bar comes back; a second click on the button keeps it there. Videos and other full-screen apps (F11) get the screen without a click.
+The taskbar stays where it is, as on the Mac: maximized windows end before it and keep a little distance from the left, right and top edges, too, so that they seem to float. When you want the whole screen for one window, click the button with the two arrows at the right of the bar (or right-click the bar › **Hide the taskbar for a full-size window**). Everything then reaches to the edges, and the windows of a group grow along. Point at the edge of the screen and the bar comes back; a second click on the button keeps it there, and the windows make room for it again. Videos and other full-screen apps (F11) get the screen without a click.
 
 While Stage Manager is on, Windows does not split the screen itself: the bar at the top edge and snapping at the sides (with Win+arrow keys, too) are off, so that they do not get in your way while you drag. When you turn Stage Manager off or quit WuYou, whatever is set in Windows holds again. One exception: while a maximized window is in sight, Windows does react to Win+arrow keys, as you could not drag that window down by its title otherwise.
 

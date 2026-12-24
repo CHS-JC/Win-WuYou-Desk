@@ -1,6 +1,7 @@
 #include "ui/stage_glide.h"
 
 #include "clock.h"
+#include "frame_thread.h"
 #include "ui/stage_motion.h"
 #include "shell/stage_veil.h"
 
@@ -390,6 +391,7 @@ void StageGlide::LearnNow(std::unique_lock<std::mutex>& lock)
 
 void StageGlide::Run()
 {
+    FrameThread();
     static std::once_flag swept; // left unseen by a WuYou that ended just then
     std::call_once(swept, stage_veil::Sweep);
     std::unique_lock lock(lock_);

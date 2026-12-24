@@ -789,6 +789,7 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
         int i = shown_ ? EntryAt(pt) : -1;
         if (i != hover_) {
             hover_ = i;
+            Warm(i);
             surface_.Invalidate();
         }
         CloseInput(m, pt);

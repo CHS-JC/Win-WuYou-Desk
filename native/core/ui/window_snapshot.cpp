@@ -1,5 +1,8 @@
 #include "ui/window_snapshot.h"
 
+#include "frame_thread.h"
+#include "ui/picture_bare.h"
+
 #include "log.h"
 #include "shell/process_integrity.h"
 #include "render/window_capture.h"
@@ -244,11 +247,13 @@ WindowPicture TryPrintWindow(HWND window, const RECT& win, const RECT& frame, in
         RECT part{std::max(0L, frame.left - win.left), std::max(0L, frame.top - win.top), std::min<LONG>(ww, frame.right - win.left),
                   std::min<LONG>(wh, frame.bottom - win.top)};
         const int pw = part.right - part.left, ph = part.bottom - part.top;
-        const uint8_t* src = static_cast<const uint8_t*>(bits) + (size_t(part.top) * ww + part.left) * 4;
+        uint8_t* src = static_cast<uint8_t*>(bits) + (size_t(part.top) * ww + part.left) * 4;
         // Nothing came (some windows cannot be printed), or one plain colour (a window that has not
         // drawn itself yet): fall back to Windows.Graphics.Capture.
-        if (pw > 0 && ph > 0 && !Blank(src, pw, ph, ww * 4))
+        if (pw > 0 && ph > 0 && !Blank(src, pw, ph, ww * 4)) {
+            FillBareEdges(src, pw, ph, size_t(ww) * 4);
             result = BuildPictures(window, src, pw, ph, ww * 4, maxWidth, maxHeight, radius, largeMax, large);
+        }
     }
     SelectObject(dc, old);
     DeleteObject(dib);
@@ -416,45 +421,6 @@ WindowPicture Smaller(const WindowPicture& picture, int largeMax)
     return out;
 }
 
-WindowPicture DrawnOut(const WindowPicture& picture, int width, int height, float corner)
-{
-    const int rim = int(std::ceil(picture.corner)) + 1, pw = picture.width, ph = picture.height;
-    if (!picture.ok || width <= 0 || height <= 0 || pw <= 2 * rim || ph <= 2 * rim)
-        return picture;
-    const int from = picture.image.width, w = width + 2 * kPicturePad, h = height + 2 * kPicturePad;
-    const auto* src = reinterpret_cast<const uint32_t*>(picture.image.Data());
-    std::vector<uint8_t> px(size_t(w) * h * 4);
-    auto* out = reinterpret_cast<uint32_t*>(px.data());
-    for (int y = 0; y < height; ++y) {
-        const bool edge = y < rim || y >= ph - rim; // in line with its corners: their px are not whole
-        const uint32_t* row = src + size_t(kPicturePad + std::min(y, ph - 1)) * from + kPicturePad;
-        const uint32_t* inner = src + size_t(kPicturePad + std::clamp(y, rim, ph - 1 - rim)) * from + kPicturePad;
-        uint32_t* to = out + size_t(kPicturePad + y) * w + kPicturePad;
-        std::copy_n(row, std::min(width, pw), to);
-        if (edge) {
-            std::copy_n(inner, std::min(width, rim), to);
-            if (width > pw - rim)
-                std::copy_n(inner + pw - rim, std::min(width, pw) - (pw - rim), to + pw - rim);
-        }
-        if (width > pw)
-            std::fill_n(to + pw, width - pw, (edge ? inner : row)[pw - 1]);
-    }
-    const int cut = std::min({int(std::ceil(corner)), width, height});
-    for (int y = 0; y < cut; ++y)
-        for (int x = 0; x < cut; ++x) {
-            const float part = RoundedCoverage(x, y, width, height, corner);
-            for (const auto& [cx, cy] : {std::pair{x, y}, {width - 1 - x, y}, {x, height - 1 - y}, {width - 1 - x, height - 1 - y}}) {
-                uint8_t* p = px.data() + (size_t(kPicturePad + cy) * w + kPicturePad + cx) * 4;
-                for (int k = 0; k < 4; ++k)
-                    p[k] = uint8_t(std::lround(p[k] * part));
-            }
-        }
-    WindowPicture result;
-    result.image = IconImage(w, h, std::move(px));
-    result.width = width, result.height = height, result.corner = corner, result.ok = !result.image.Empty();
-    return result;
-}
-
 WindowPicture PlaceholderPicture(const IconImage& icon, int width, int height, bool dark)
 {
     std::vector<uint8_t> px(size_t(width) * height * 4);
@@ -579,6 +545,7 @@ void WindowSnapshots::Worker()
     } doneSignal(doneEvent_);
     // Physical px of every monitor, as the window's own picture is.
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    FastCores(GetCurrentThread()); // a flight may wait for the picture
     const HRESULT roHr = RoInitialize(RO_INIT_MULTITHREADED);
     std::unordered_set<HWND> loggedFailures;
     WindowFrameCapturer capturer;

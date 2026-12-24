@@ -442,8 +442,13 @@ void StageManager::SetLarge(Flight& f, const RECT& frame)
     const int w = int(std::lround(float(frame.right - frame.left) * scale)), h = int(std::lround(float(frame.bottom - frame.top) * scale));
     const RECT work = WorkArea();
     const bool fills = frame.left <= work.left && frame.top <= work.top && frame.right >= work.right && frame.bottom >= work.bottom;
-    f.large = std::make_shared<const WindowPicture>(DrawnOut(*p.large, w, h, fills ? 0.f : p.large->corner));
-    f.other = true;
+    if (w <= 0 || h <= 0)
+        return;
+    WindowPicture made; // its px are on the graphics card alone
+    made.image.width = w + 2 * kPicturePad, made.image.height = h + 2 * kPicturePad;
+    made.width = w, made.height = h, made.corner = fills ? 0.f : p.large->corner, made.ok = true;
+    f.other = p.large;
+    f.large = std::make_shared<const WindowPicture>(std::move(made));
     f.largeKey = f.key + L"|O" + std::to_wstring(w) + L"x" + std::to_wstring(h);
     Log(L"stage: %p pictured at %ldx%ld, its place is %dx%d", f.window, p.full.cx, p.full.cy, int(frame.right - frame.left), int(frame.bottom - frame.top));
 }

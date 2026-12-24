@@ -75,10 +75,12 @@ private:
     FramePump() = default;
     ~FramePump();
     void Run();
+    void Boost(bool on);
 
     std::mutex mutex_;
     std::condition_variable cv_;
     std::vector<HWND> wanting_;
+    DWORD painter_ = 0; // the thread the windows are drawn on: it goes first while they move
     bool stop_ = false, boosted_ = false;
     std::thread thread_;
 };

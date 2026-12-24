@@ -119,12 +119,12 @@ Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als k
 - **Wechseln:** Klick auf eine Karte.
 - **Gruppe bilden:** Ziehe eine Karte in die Mitte oder ein Fenster auf eine Karte. Umschalt+Klick auf eine Karte geht auch. Die Fenster ordnen sich nebeneinander an; übereinander liegen sie nur, wenn der Platz für alle nicht reicht. Beim Ziehen tritt der Rest in den Hintergrund: Blau umrandet ist der Platz, den das Fenster bekommt, und an den anderen Plätzen zeigt ein Symbol, welches Programm dorthin rückt. Eine Karte zeigt bis zu vier ihrer Fenster; geholt werden immer alle.
 - **Einzelnes Fenster umhängen:** Unter einer Karte mit mehreren Fenstern hat jedes sein Symbol. Zieh das Symbol auf eine andere Karte, und das Fenster gehört zu dieser Gruppe; in die Mitte, und es kommt zu den Fenstern dort; auf eine freie Stelle neben den Karten, und es bekommt eine eigene.
-- **Größe ändern:** Mach ein Fenster der Gruppe größer oder kleiner, die anderen passen sich sofort an. Schließt du eines, füllen die übrigen den Platz.
+- **Größe ändern:** Mach ein Fenster der Gruppe größer oder kleiner, die anderen passen sich sofort an. Wird dabei neben einem Fenster Platz frei, wächst es von selbst hinein, sobald du loslässt. Schließt du eines, füllen die übrigen den Platz.
 - **Tempo einstellen:** Unter Einstellungen › Stage Manager gibt es je ein Tempo für Fenster, die kommen, und für Fenster, die an den Rand gehen.
 - **Gruppe kurz auflösen:** **Strg+Alt+G**. Noch einmal gedrückt, kommt sie zurück.
 - **Fenster einer Karte schließen:** Zeige auf die Karte und klicke auf das Kreuz.
 
-Die Taskleiste bleibt dabei stehen, wie auf dem Mac: Maximierte Fenster enden davor. Brauchst du für ein Fenster den ganzen Bildschirm, klicke auf die Taste mit den zwei Pfeilen rechts in der Leiste (oder Rechtsklick auf die Leiste › **Taskleiste für ein großes Fenster ausblenden**). Zeigst du auf den Bildschirmrand, kommt die Leiste wieder; ein zweiter Klick auf die Taste lässt sie dort stehen. Videos und andere Programme im Vollbild (F11) bekommen den Bildschirm auch ohne Klick.
+Die Taskleiste bleibt dabei stehen, wie auf dem Mac: Maximierte Fenster enden davor und halten auch links, rechts und oben etwas Abstand zum Rand, sodass sie zu schweben scheinen. Brauchst du für ein Fenster den ganzen Bildschirm, klicke auf die Taste mit den zwei Pfeilen rechts in der Leiste (oder Rechtsklick auf die Leiste › **Taskleiste für ein großes Fenster ausblenden**). Dann reicht alles bis an den Rand, auch die Fenster einer Gruppe wachsen mit. Zeigst du auf den Bildschirmrand, kommt die Leiste wieder; ein zweiter Klick auf die Taste lässt sie dort stehen, und die Fenster machen ihr wieder Platz. Videos und andere Programme im Vollbild (F11) bekommen den Bildschirm auch ohne Klick.
 
 Solange der Stage Manager an ist, teilt Windows den Bildschirm nicht selbst auf: Die Leiste am oberen Rand und das Einrasten an den Seiten (auch mit Win+Pfeiltaste) sind aus, damit sie dir beim Ziehen nicht in die Quere kommen. Schaltest du den Stage Manager aus oder beendest WuYou, gilt wieder, was in Windows eingestellt ist. Ausnahme: Solange ein maximiertes Fenster zu sehen ist, reagiert Windows auf Win+Pfeiltaste, weil du das Fenster sonst nicht am Titel herunterziehen könntest.
 
@@ -150,7 +150,7 @@ Brauchst du das Launchpad nicht: Rechtsklick auf sein Symbol › **Launchpad aus
 ### Dateien finden und öffnen
 
 - **Suchen:** Drücke **Alt+Leertaste** für Spotlight oder öffne das Startmenü von WuYou und tippe einfach los. Unter den Programmen erscheinen passende Dateien von allen fest eingebauten Laufwerken. Nach dem ersten Start braucht WuYou etwas Zeit, bis es alle Dateinamen kennt.
-- **Dateimanager:** **Win+E** öffnet ihn. Er hat Tabs, sucht beim Tippen und öffnet ZIP und 7z.
+- **Dateimanager:** **Win+E** öffnet ihn. Er hat Tabs, sucht beim Tippen und öffnet ZIP und 7z. Wird das Fenster schmal, rücken selten gebrauchte Knöpfe ins Menü „…“.
 - **Zurück zum Explorer:** Der Windows-Explorer bleibt installiert und unverändert. Mit dem Schalter in der Tabelle oben öffnet Win+E wieder ihn.
 
 Gesucht wird nur auf deinem PC, die Dateinamen verlassen ihn nicht.

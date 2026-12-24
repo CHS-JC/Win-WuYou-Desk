@@ -2,6 +2,7 @@
 
 #include "bar_edge.h"
 #include "clock.h"
+#include "frame_thread.h"
 #include "log.h"
 #include "render/glass_panel.h"
 
@@ -176,6 +177,7 @@ void FramePump::Want(HWND h)
     std::lock_guard g(mutex_);
     if (std::ranges::find(wanting_, h) == wanting_.end())
         wanting_.push_back(h);
+    painter_ = GetCurrentThreadId();
     if (!thread_.joinable())
         thread_ = std::thread([this] { Run(); });
     cv_.notify_one();
@@ -195,8 +197,21 @@ void FramePump::Shutdown()
     stop_ = false;
 }
 
+void FramePump::Boost(bool on)
+{
+    boosted_ = on;
+    HoldCompositorBoost(on);
+    if (HANDLE painter = OpenThread(THREAD_SET_INFORMATION, FALSE, painter_)) {
+        SetThreadPriority(painter, on ? THREAD_PRIORITY_ABOVE_NORMAL : THREAD_PRIORITY_NORMAL);
+        if (on)
+            FastCores(painter);
+        CloseHandle(painter);
+    }
+}
+
 void FramePump::Run()
 {
+    FrameThread();
     std::vector<HWND> due;
     double periodAt = -kPeriodEveryMs;
     const WaitClockFn waitClock = WaitClock();
@@ -205,17 +220,13 @@ void FramePump::Run()
         {
             std::unique_lock g(mutex_);
             // No frame wanted: the boost goes a moment later, unless one is wanted again by then.
-            if (boosted_ && !cv_.wait_for(g, kBoostLingerMs, wanted)) {
-                boosted_ = false;
-                HoldCompositorBoost(false);
-            }
+            if (boosted_ && !cv_.wait_for(g, kBoostLingerMs, wanted))
+                Boost(false);
             cv_.wait(g, wanted);
             if (stop_)
                 break;
-            if (!boosted_) {
-                boosted_ = true;
-                HoldCompositorBoost(true);
-            }
+            if (!boosted_)
+                Boost(true);
         }
         // The next tick of the compositor's clock (WAIT_OBJECT_0: no handles given, the clock is the first); none
         // within 100 ms (nothing composed) is a frame all the same. With no clock (before Windows 11, or the display
@@ -245,8 +256,8 @@ void FramePump::Run()
             PostMessageW(h, WM_SURFACE_FRAME, 0, 0);
         due.clear();
     }
-    if (std::exchange(boosted_, false))
-        HoldCompositorBoost(false);
+    if (boosted_)
+        Boost(false);
 }
 
 void Theme::SetGlass(uint32_t tint, double transparency)

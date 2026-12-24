@@ -947,24 +947,10 @@ thread_local! {
     static COLDIM: Cell<Option<(usize, i32)>> = const { Cell::new(None) }; // divider drag: column and its left edge
 }
 
-/// Splits `total` px across three columns in proportion to `base`; the parts sum to `total` exactly.
-fn share(base: [i32; 3], total: i32) -> [i32; 3] {
-    let sum: i32 = base.iter().sum();
-    if sum <= 0 || total <= 0 { return [0; 3]; }
-    let mut out = base.map(|b| b * total / sum);
-    let mut left = total - out.iter().sum::<i32>();
-    for k in 0..3 {
-        if left <= 0 { break; }
-        out[k] += 1;
-        left -= 1;
-    }
-    out
-}
-
 /// Column widths for a list `avail` px wide (`want` is never below `min`): Name keeps at least `min_name` while the
 /// list has that much room and takes what the other three leave; the other three keep their current widths while
 /// there is room, else shrink together toward their minimums (the header and widest value they must show), and
-/// below that share what room is left. Rounding is settled so the four widths always sum to `avail`: the list
+/// below that Type goes first, then Size, then Date, each whole. Rounding is settled so the four widths always sum to `avail`: the list
 /// never gets a horizontal scrollbar.
 fn column_widths(avail: i32, want: [i32; 3], min: [i32; 3], min_name: i32) -> [i32; 4] {
     let avail = avail.max(0);
@@ -996,7 +982,14 @@ fn column_widths(avail: i32, want: [i32; 3], min: [i32; 3], min_name: i32) -> [i
         }
         r
     } else {
-        share(min, room)
+        // Too narrow for all three headers: the last ones go whole, Type first, then Size, instead of three cut to nothing.
+        let mut r = min;
+        for k in [1, 2, 0] {
+            if r.iter().sum::<i32>() <= room { break; }
+            r[k] = 0;
+        }
+        let left: i32 = room - r.iter().sum::<i32>();
+        return [name + left, r[0], r[1], r[2]];
     };
     [name, rest[0], rest[1], rest[2]]
 }
@@ -1713,31 +1706,82 @@ fn new_button_w() -> i32 {
     })
 }
 
+/// The narrowest a browser window gets, and a tab in it, in logical pixels.
+pub(crate) const WIN_MIN: (i32, i32) = (360, 260);
+const TAB_MIN_W: i32 = 48;
+/// The address pill keeps at least this much, in logical pixels, before a button gives way to it.
+const PILL_MIN_W: i32 = 150;
+
+/// Which toolbar buttons there is room for. The window gets narrower: the ones least missed go first, each into the folder
+/// menu ("..."), where it is a row then; none ever lies over another.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Shows { new: i32, reload: bool, side: bool, view: bool, fwd: bool }
+
+impl Shows {
+    /// `new_w`: the New button's width with its label, 0 where nothing can be created.
+    fn fit(cw: i32, new_w: i32) -> Shows {
+        let (one, gap) = (sc(34 + 4), sc(8));
+        let pill = |s: &Shows| {
+            let buttons = 4 + [s.reload, s.side, s.view, s.fwd].iter().filter(|b| **b).count() as i32;
+            cw - 2 * sc(12) - buttons * one + 2 * sc(4) - 2 * gap - if s.new > 0 { s.new + sc(6) } else { 0 }
+        };
+        let mut s = Shows { new: new_w, reload: true, side: true, view: true, fwd: true };
+        let steps: [fn(&mut Shows); 6] = [
+            |s| s.new = s.new.min(sc(34)), // the plus alone
+            |s| s.side = false,
+            |s| s.reload = false,
+            |s| s.view = false,
+            |s| s.new = 0,
+            |s| s.fwd = false,
+        ];
+        for step in steps {
+            if pill(&s) >= sc(PILL_MIN_W) { break; }
+            step(&mut s);
+        }
+        s
+    }
+}
+
+/// The details pane's button and Forward have no room in the toolbar right now: the folder menu has them.
+pub(crate) fn moved_into_menu() -> (bool, bool) {
+    let chrome = ST.with_borrow(|st| st.tab);
+    if chrome.is_null() { return (false, false); }
+    let mut r = RECT::default();
+    unsafe { GetClientRect(chrome, &mut r) };
+    let l = layout(r.right, 1);
+    (l.side.right == 0, l.fwd.right == 0)
+}
+
+pub(crate) fn side_label() -> &'static str { tip_text(SIDE) }
+pub(crate) fn fwd_label() -> &'static str { tip_text(FWD) }
+
 fn layout(cw: i32, n: usize) -> Layout {
     let (ty0, ty1) = (sc(8), sc(36));
-    let tw = ((cw - sc(12) * 2 - sc(36)) / n.max(1) as i32 - sc(4)).clamp(sc(90), sc(220));
+    let tw = ((cw - sc(12) * 2 - sc(36)) / n.max(1) as i32 - sc(4)).clamp(sc(TAB_MIN_W), sc(220));
     let tabs: Vec<RECT> = (0..n as i32).map(|i| { let l = sc(12) + i * (tw + sc(4)); rc(l, ty0, l + tw, ty1) }).collect();
     let close = tabs.iter().map(|t| rc(t.right - sc(26), (t.top + t.bottom) / 2 - sc(10), t.right - sc(6), (t.top + t.bottom) / 2 + sc(10))).collect();
     let px = tabs.last().map_or(sc(12), |t| t.right + sc(4));
     let plus = rc(px, ty0 + sc(2), px + sc(26), ty1 - sc(2));
     let (by0, by1, bs) = (sc(46), sc(78), sc(34));
-    let btn = |i: i32| rc(sc(12) + i * (bs + sc(4)), by0, sc(12) + i * (bs + sc(4)) + bs, by1);
-    // the right-hand buttons: the details pane toggle sits between View and the folder menu, so the address pill
-    // (which ends where Search begins) gets shorter by its width
-    let more = rc(cw - sc(12) - bs, by0, cw - sc(12), by1);
-    let side = rc(more.left - sc(4) - bs, by0, more.left - sc(4), by1);
-    let view = rc(side.left - sc(4) - bs, by0, side.left - sc(4), by1);
-    let search = rc(view.left - sc(4) - bs, by0, view.left - sc(4), by1);
-    let reload = btn(3);
+    let none = rc(0, 0, 0, 0);
     let (can_new, drives) = ST.with(|s| s.try_borrow().map_or((false, false), |s| (can_create(&s.dir), this_pc(&s.dir))));
-    let new = if can_new { let l = reload.right + sc(6); rc(l, by0, l + new_button_w(), by1) } else { rc(0, 0, 0, 0) };
-    let start = if can_new { new.right } else { reload.right } + sc(8);
+    let shows = Shows::fit(cw, if can_new { new_button_w() } else { 0 });
+    // from the left edge inwards, and from the right one; a button that is not shown takes no room
+    let mut left = sc(12);
+    let mut from_left = |on: bool| { if !on { return none; } let l = left; left += bs + sc(4); rc(l, by0, l + bs, by1) };
+    let (back, fwd, up, reload) = (from_left(true), from_left(shows.fwd), from_left(true), from_left(shows.reload));
+    let mut right = cw - sc(12);
+    let mut from_right = |on: bool| { if !on { return none; } let r = right; right -= bs + sc(4); rc(r - bs, by0, r, by1) };
+    let (more, side, view, search) = (from_right(true), from_right(shows.side), from_right(shows.view), from_right(true));
+    let left = left - sc(4);
+    let new = if shows.new > 0 { let l = left + sc(6); rc(l, by0, l + shows.new, by1) } else { none };
+    let start = if shows.new > 0 { new.right } else { left } + sc(8);
     // command buttons only while the address pill keeps a usable width
     let cmds: Vec<RECT> = if cw >= sc(900) && !drives {
         (0..5).map(|i| { let l = start + i * (bs + sc(4)); rc(l, by0, l + bs, by1) }).collect()
     } else { vec![] };
     let pill = rc(cmds.last().map_or(start, |r| r.right + sc(8)), by0, search.left - sc(8), by1);
-    Layout { tabs, close, plus, back: btn(0), fwd: btn(1), up: btn(2), reload, new, pill, search, view, side, more, cmds }
+    Layout { tabs, close, plus, back, fwd, up, reload, new, pill, search, view, side, more, cmds }
 }
 
 fn inside(r: &RECT, x: i32, y: i32) -> bool { x >= r.left && x < r.right && y >= r.top && y < r.bottom }
@@ -2009,26 +2053,34 @@ unsafe fn paint_chrome(hwnd: HWND) {
     // toolbar buttons
     SelectObject(dc, f_glyph);
     for (k, r, g, enabled) in [(BACK, l.back, "\u{E72B}", can_back), (FWD, l.fwd, "\u{E72A}", can_fwd), (UP, l.up, "\u{E74A}", true), (RELOAD, l.reload, "\u{E72C}", true), (SEARCH, l.search, "\u{E721}", true), (VIEW, l.view, if thumbs { "\u{E80A}" } else { "\u{E8FD}" }, true), (MORE, l.more, "\u{E712}", true)] {
+        if r.right <= r.left { continue; } // no room for it
         if enabled { glow(dc, k, r, pal().bg, pal().hover, sc(8), hot == k); }
         text(dc, g, r, if enabled { pal().text } else { off() }, DT_CENTER);
     }
     // the details pane toggle: lit while the pane is shown
     let side_on = crate::details::enabled();
+    let side_room = l.side.right > l.side.left;
     let side_base = if side_on { mix(pal().bg, pal().accent, 0.16) } else { pal().bg };
     if side_on { fill(dc, l.side, side_base, sc(8)); }
-    glow(dc, SIDE, l.side, side_base, pal().hover, sc(8), hot == SIDE);
-    text(dc, "\u{E946}", l.side, if side_on { pal().accent } else { pal().text }, DT_CENTER);
+    if side_room {
+        glow(dc, SIDE, l.side, side_base, pal().hover, sc(8), hot == SIDE);
+        text(dc, "\u{E946}", l.side, if side_on { pal().accent } else { pal().text }, DT_CENTER);
+    }
 
     // New button with its drop-down chevron
     if l.new.right > l.new.left {
         glow(dc, NEW, l.new, pal().bg, pal().hover, sc(8), hot == NEW);
         SelectObject(dc, f_glyph);
-        text(dc, "\u{E710}", rc(l.new.left + sc(10), l.new.top, l.new.left + sc(26), l.new.bottom), pal().text, DT_CENTER);
-        SelectObject(dc, f_txt);
-        text(dc, new_label(), rc(l.new.left + sc(30), l.new.top, l.new.right - sc(20), l.new.bottom), pal().text, DT_LEFT);
-        SelectObject(dc, f_small);
-        text(dc, "\u{E70D}", rc(l.new.right - sc(20), l.new.top, l.new.right - sc(6), l.new.bottom), pal().dim, DT_CENTER);
-        SelectObject(dc, f_glyph);
+        if l.new.right - l.new.left <= sc(34) {
+            text(dc, "\u{E710}", l.new, pal().text, DT_CENTER);
+        } else {
+            text(dc, "\u{E710}", rc(l.new.left + sc(10), l.new.top, l.new.left + sc(26), l.new.bottom), pal().text, DT_CENTER);
+            SelectObject(dc, f_txt);
+            text(dc, new_label(), rc(l.new.left + sc(30), l.new.top, l.new.right - sc(20), l.new.bottom), pal().text, DT_LEFT);
+            SelectObject(dc, f_small);
+            text(dc, "\u{E70D}", rc(l.new.right - sc(20), l.new.top, l.new.right - sc(6), l.new.bottom), pal().dim, DT_CENTER);
+            SelectObject(dc, f_glyph);
+        }
     }
 
     for (i, r) in l.cmds.iter().enumerate() {
@@ -2232,13 +2284,14 @@ fn tip_text(k: i32) -> &'static str {
 
 /// The box of toolbar element `k` in the chrome's client coordinates.
 fn key_rect(l: &Layout, k: i32) -> Option<RECT> {
-    match k {
+    let r = match k {
         BACK => Some(l.back), FWD => Some(l.fwd), UP => Some(l.up), RELOAD => Some(l.reload), NEW => Some(l.new),
         SEARCH => Some(l.search), VIEW => Some(l.view), SIDE => Some(l.side), MORE => Some(l.more), PLUS => Some(l.plus),
         SCOPE => { let r = SCOPE_RECT.get(); (r.right > r.left).then_some(r) }
         k if (CMD..CMD + 5).contains(&k) => l.cmds.get((k - CMD) as usize).copied(),
         _ => None,
-    }
+    };
+    r.filter(|r| r.right > r.left) // no room for it: it is not there
 }
 
 /// Top-left of a `w` x `h` tooltip centered under the screen rect `anchor`, inside `area` (the monitor's work area).
@@ -3373,16 +3426,18 @@ mod column_tests {
         let w = column_widths(411, [101, 61, 50], [100, 60, 50], 200);
         assert_eq!(w, [200, 100, 61, 50]);
         assert_eq!(w.iter().sum::<i32>(), 411, "rounding never makes the columns wider than the list");
-        // narrower than Name plus the headers: Name keeps its minimum, the headers share the room left
-        let w = column_widths(300, [120, 80, 60], [100, 60, 50], 200);
-        assert_eq!(w, [200, 48, 29, 23]);
-        assert_eq!(w.iter().sum::<i32>(), 300);
+        // narrower than Name plus the headers: the headers go whole
+        let w = column_widths(290, [120, 80, 60], [100, 60, 50], 200);
+        assert_eq!(w, [290, 0, 0, 0], "no header is cut to a stump");
+        assert_eq!(w.iter().sum::<i32>(), 290);
+        // room for the date alone, and for the date and the size
+        assert_eq!(column_widths(310, [120, 80, 60], [100, 60, 50], 200), [210, 100, 0, 0]);
+        assert_eq!(column_widths(380, [120, 80, 60], [100, 60, 50], 200), [230, 100, 0, 50]);
         // narrower than Name itself: Name takes the whole list
         let w = column_widths(150, [120, 80, 60], [100, 60, 50], 200);
         assert_eq!(w, [150, 0, 0, 0]);
-        // room left for Name below its minimum: Name keeps that room, the headers share the rest
         let w = column_widths(150, [120, 80, 60], [100, 60, 50], 100);
-        assert_eq!(w, [100, 24, 15, 11]);
+        assert_eq!(w, [150, 0, 0, 0]);
         assert_eq!(w.iter().sum::<i32>(), 150);
     }
 
@@ -3681,6 +3736,24 @@ mod new_button_tests {
         let narrow = layout(sc(700), 1);
         assert!(narrow.cmds.is_empty() && narrow.new.right > narrow.new.left);
         assert!(narrow.pill.left >= narrow.new.right);
+        // at every width and scale the buttons stand beside each other, in order, inside the window
+        for dpi in [96, 144, 216] {
+            set_dpi(dpi);
+            for cw in sc(WIN_MIN.0)..sc(1300) {
+                let l = layout(cw, 1);
+                let mut row = vec![l.back, l.fwd, l.up, l.reload, l.new];
+                row.extend(l.cmds.iter().copied());
+                row.extend([l.pill, l.search, l.view, l.side, l.more]);
+                row.retain(|r| r.right > r.left);
+                assert!(row.windows(2).all(|p| p[0].right <= p[1].left), "{cw} at {dpi}");
+                assert!(row.last().unwrap().right <= cw && l.pill.right - l.pill.left >= sc(PILL_MIN_W) - 4, "{cw} at {dpi}");
+                assert!(l.more.right > 0 && l.search.right > 0 && l.back.right > 0 && l.up.right > 0, "these always");
+            }
+        }
+        set_dpi(96);
+        let slim = Shows::fit(sc(WIN_MIN.0), sc(90));
+        assert_eq!((slim.side, slim.reload, slim.view), (false, false, false));
+        assert_eq!(Shows::fit(sc(700), sc(90)), Shows { new: sc(90), reload: true, side: true, view: true, fwd: true });
         ST.with_borrow_mut(|st| st.dir = PathBuf::from(THIS_PC));
         let pc = layout(sc(1000), 1);
         assert_eq!((pc.new.left, pc.new.right), (0, 0), "no New button in This PC");

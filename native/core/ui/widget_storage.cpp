@@ -5,6 +5,7 @@
 #include "log.h"
 #include "settings.h"
 #include "shell/displays.h"
+#include "shell/screen_air.h"
 #include "../posted.h"
 
 #include <shlobj.h>
@@ -343,6 +344,7 @@ RECT WidgetDisplayWorkArea(const WidgetDisplay& display)
         if (GetMonitorInfoW(display.monitor, &mi))
             wa = mi.rcWork;
     }
+    wa = screen_air::Without(display.monitor, wa, display.bounds); // they stay where they are as the taskbar comes and goes
     const float s = display.scale > 0.f ? display.scale : PopupScale(wa);
     if (display.barEdge) {
         const LONG room = LONG(std::lround(90 * s));

@@ -1,6 +1,7 @@
 #include "bar.h"
 #include "bar_edge.h"
 #include "bar_stacking.h"
+#include "shell/screen_air.h"
 #include "shell/displays.h"
 #include "ui/menu_bar.h"
 
@@ -49,6 +50,24 @@ TEST(BarEdgeTest, Placement)
     EXPECT_TRUE(Same(Strip({BarEdge::Top, kScreen}), {-1160, 0, -760, 64})) << "top: the strip sits on the top edge";
     EXPECT_TRUE(Same(Strip({BarEdge::Left, kScreen}), {-1920, 340, -1856, 740})) << "left: the strip runs down the left edge";
     EXPECT_TRUE(Same(Strip({BarEdge::Right, kScreen}), {-64, 340, 0, 740})) << "right: the strip runs down the right edge";
+}
+
+TEST(BarAirTest, TheSameRoomOnEverySide)
+{
+    BarAirWant want{HMONITOR(1), kScreen, BarEdge::Bottom, 100, 12};
+    const auto at = [&](BarEdge side) { return BarAirBounds(want, side); };
+    const RECT none = at(BarEdge::Bottom);
+    EXPECT_TRUE(IsRectEmpty(&none)) << "the bar's own strip holds it there";
+    EXPECT_TRUE(Same(at(BarEdge::Top), {-1920, 0, 0, 12}));
+    EXPECT_TRUE(Same(at(BarEdge::Left), {-1920, 12, -1908, 980})) << "between those above and below";
+    EXPECT_TRUE(Same(at(BarEdge::Right), {-12, 12, 0, 980}));
+    const RECT insets = BarAirInsets(want), work{-1908, 12, -12, 980};
+    EXPECT_TRUE(Same(screen_air::Outer(work, insets, kScreen), {-1920, 0, 0, 992})) << "the bar's strip alone";
+    want.left = false; // Stage Manager's strip stands there
+    EXPECT_TRUE(Same(at(BarEdge::Left), {}));
+    EXPECT_EQ(BarAirInsets(want).left, 0);
+    want.air = 0;
+    EXPECT_TRUE(Same(at(BarEdge::Top), {}));
 }
 
 TEST(BarEdgeTest, RoundTrip)

@@ -4,7 +4,9 @@
 
 #include "clock.h"
 #include "render/ui_font.h"
+#include "shell/screen_air.h"
 #include "shell/shell_taskbar.h"
+#include "ui/popup_theme.h"
 
 #include <shellscalingapi.h>
 
@@ -124,6 +126,7 @@ struct Bar::LayoutMetrics {
     int winW = 0;
     int winH = 0;
     int reserve = 0;
+    int air = 0; // of that, the room between the bar and the windows; as much on the other sides (bar_air.h)
     RECT win{};
 };
 
@@ -320,6 +323,9 @@ Bar::LayoutMetrics Bar::ComputeLayoutMetrics(const RelayoutTarget& target)
     m.winH = BarWindowHeight(m.barH, m.insetTop, m.inset, margin);
     // "Always shown": the bar keeps its strip of the screen as an app bar.
     m.reserve = visible_ && st.bar && st.autoHide == L"never" && st.barReserve ? BarReservePx(m.barH, margin) : 0;
+    // In view for good, it lets the windows float: the same room free on every side of them.
+    m.air = m.reserve > 0 && st.stageBar == StageBar::Stays ? int(std::lround(kScreenAir * PopupScale(target.mi.rcMonitor))) : 0;
+    m.reserve += m.air;
     const int ownReserve = appBar_.ReservedOn(target.mon, target.edge);
     m.win = PlaceBarWindow({target.edge, target.mi.rcMonitor, target.mi.rcWork, m.winW, m.winH, m.barH, margin, m.insetTop, st.hideTaskbar, ownReserve});
     return m;
@@ -557,7 +563,7 @@ void Bar::ApplyLayout(const RelayoutTarget& target, const LayoutMetrics& m)
     const bool shown = visible_ && !slidOut_;
     if ((shown || appliedVisible_) && (!dragging_ || !EqualRect(&m.win, &applied_) || shown != appliedVisible_))
         PlaceWindows(m.win, shown);
-    UpdateAppBar(target.mon, target.mi.rcMonitor, m.reserve);
+    UpdateAppBar(target.mon, target.mi.rcMonitor, m.reserve, m.air);
     if (shown && !belowTray_ && (GetWindowLongPtrW(visual_, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0) {
         const bool allowFs = revealed_ || (settings_.autoHide == L"never" && !settings_.barFullscreenHide);
         if (!ScanAboveVisual(m.win, ShellTaskbar(), allowFs).ignoredCover)

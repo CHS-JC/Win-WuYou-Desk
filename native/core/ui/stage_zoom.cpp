@@ -54,6 +54,89 @@ bool StageManager::CoverRefit(std::function<void()> release)
     return front && IsZoomed(front) && SeenFrame(front, is) && SlideOver(front, is, true, release);
 }
 
+void StageManager::Refit(bool now)
+{
+    const MONITORINFO mi = MonitorInfo();
+    const RECT area = ArrangeArea();
+    const POINT work{mi.rcWork.left, mi.rcWork.top};
+    if (!Active() || IsRectEmpty(&laidArea_) || !EqualRect(&laidScreen_, &mi.rcMonitor)) {
+        laidArea_ = nextArea_ = area;
+        laidScreen_ = mi.rcMonitor;
+        laidWork_ = work;
+        return;
+    }
+    const bool stood = EqualRect(&area, &nextArea_) != FALSE;
+    nextArea_ = area;
+    if (EqualRect(&area, &laidArea_)) {
+        laidWork_ = work;
+        return;
+    }
+    if ((!stood && !now) || carrying_ || dragWindow_ || linked_ || Settling() ||
+        ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000 && !now))
+        return; // looked at again
+    const RECT was = std::exchange(laidArea_, area);
+    const POINT corner = std::exchange(laidWork_, work);
+    const LONG gap = Gap(), reach = gap + 6;
+    const auto alone = [&](HWND h, const RECT& r) { return StageFrameIn(r, was, area, reach, !Sizable(h)); };
+    const auto tile = [&](Tile& t) {
+        t.slot = StageSlotIn(t.slot, was, area, gap);
+        t.rect = StageSlotIn(t.rect, was, area, gap);
+        t.settled = false;
+        t.tries = 0;
+    };
+    Log(L"stage: the bar leaves another area, the windows go along (%ld,%ld,%ld,%ld)", area.left, area.top, area.right, area.bottom);
+    for (auto& [h, own] : own_) { // where they go back to once alone, too
+        own.frame = alone(h, own.frame);
+        OffsetRect(&own.normal, corner.x - work.x, corner.y - work.y);
+    }
+    if (alone_.tile)
+        tile(*alone_.tile);
+    if (alone_.own) {
+        alone_.own->frame = alone(alone_.window, alone_.own->frame);
+        OffsetRect(&alone_.own->normal, corner.x - work.x, corner.y - work.y);
+    }
+    std::vector<HWND> up;
+    for (HWND h : WindowsOf(stage_))
+        if (TileUp(h) && !IsZoomed(h))
+            up.push_back(h);
+    std::vector<std::pair<HWND, RECT>> goals;
+    for (HWND h : up) {
+        const auto t = tiles_.find(h);
+        if (t == tiles_.end() || t->second.free) {
+            goals.emplace_back(h, alone(h, PlaceOf(h)));
+            continue;
+        }
+        tile(t->second);
+        t->second.rect = StageFit(TileOf(h), t->second.slot, area);
+        goals.emplace_back(h, t->second.rect);
+    }
+    for (const auto& [h, to] : goals)
+        MoveTo(h, to);
+    for (auto& [h, p] : parked_) {
+        WINDOWPLACEMENT wp{sizeof(wp)};
+        if (!IsWindow(h) || !GetWindowPlacement(h, &wp))
+            continue;
+        if (IsZoomed(h) || (wp.flags & WPF_RESTORETOMAXIMIZED)) {
+            p.frame = WorkArea();
+            continue;
+        }
+        const RECT is = PlaceOf(h);
+        const auto t = tiles_.find(h);
+        const bool laid = t != tiles_.end() && !t->second.free;
+        if (laid) {
+            tile(t->second);
+            t->second.rect = StageFit(TileOf(h), t->second.slot, area);
+        }
+        const RECT to = laid ? t->second.rect : alone(h, is);
+        if (IsRectEmpty(&is) || EqualRect(&is, &to))
+            continue;
+        if (IsIconic(h))
+            PlaceParked(h, to, nullptr);
+        else
+            p.frame = to;
+    }
+}
+
 bool StageManager::Grow(HWND window, const RECT& to)
 {
     if (!Active() || carrying_ || !InStage(window) || !TileUp(window) || Flying(window))

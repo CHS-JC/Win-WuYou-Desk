@@ -34,6 +34,7 @@ add_custom_target(wuyou_shaders DEPENDS ${shader_headers})
 add_library(wuyou_core_lib STATIC
     app_menus.cpp
     bar.cpp
+    bar_air.cpp
     bar_audio.cpp
     bar_input.cpp
     bar_touch.cpp

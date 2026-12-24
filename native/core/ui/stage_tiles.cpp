@@ -9,6 +9,7 @@
 #include "clock.h"
 #include "log.h"
 #include "shell/displays.h"
+#include "shell/screen_air.h"
 
 #include <dwmapi.h>
 
@@ -20,7 +21,7 @@ namespace wuyou {
 
 namespace {
 
-constexpr float kTileGap = 12;               // DIP between windows laid out, and to the screen's edges
+constexpr float kTileGap = kScreenAir;       // DIP between windows laid out, as to the screen's edges
 constexpr LONG kLaidPx = 6;                  // a window this near its place is where it was laid
 constexpr ULONGLONG kOverMs = 350;           // lying over each other so long: they are parted
 constexpr ULONGLONG kPartedMs = 10000;       // apart so long: that counts as settled
@@ -59,10 +60,10 @@ bool StageManager::Sizable(HWND h) { return (GetWindowLongPtrW(h, GWL_STYLE) & W
 RECT StageManager::ArrangeArea() const
 {
     RECT area = freeArea && monitor_ ? freeArea(monitor_) : WorkArea();
-    if (IsRectEmpty(&area))
+    if (IsRectEmpty(&area)) {
         area = WorkArea();
-    const LONG gap = Gap();
-    InflateRect(&area, -gap, -gap);
+        InflateRect(&area, -Gap(), -Gap());
+    }
     if (!autoHide_ && !IsRectEmpty(&rect_)) {
         const RECT band = Band(); // with room of its own to the cards
         if (onRight_)
@@ -589,7 +590,10 @@ void StageManager::EndLink(bool keep)
         for (const auto& [h, t] : tiles_)
             if (h != window && !t.free && TileUp(h) && !IsZoomed(h))
                 windows.push_back(h), slots.push_back(t.slot), least.push_back(LeastOf(h));
-        slots = StageResize(slots, 0, linkFrame_, is, least, Gap());
+        std::vector<char> fixed;
+        for (HWND h : windows)
+            fixed.push_back(!Sizable(h));
+        slots = StageFill(StageResize(slots, 0, linkFrame_, is, least, Gap()), 0, area, fixed, Gap());
         for (size_t i = 0; i < windows.size(); ++i) {
             Tile& t = tiles_[windows[i]];
             if (EqualRect(&t.slot, &slots[i]))

@@ -7,6 +7,9 @@
 
 #include <algorithm>
 #include <mutex>
+#include <span>
+#include <utility>
+#include <vector>
 
 namespace wuyou {
 
@@ -14,6 +17,8 @@ namespace {
 
 std::mutex g_mutex;
 AppBarTable g_table;
+int g_together = 0;             // AppBarsTogether
+std::vector<HWND> g_late;       // whose strips changed meanwhile
 
 bool Meets(const RECT& a, const RECT& b)
 {
@@ -58,7 +63,31 @@ bool ApplyWorkAreas(const AppBarTable& table, bool tell)
     return pass.changed;
 }
 
+// The others may have to move, as Explorer tells them.
+void TellOthers(std::span<const HWND> changed)
+{
+    for (const AppBarTable::Entry& e : g_table.Entries())
+        if (e.notice && std::ranges::find(changed, e.window) == changed.end())
+            PostMessageW(e.window, e.notice, ABN_POSCHANGED, 0);
+}
+
 } // namespace
+
+AppBarsTogether::AppBarsTogether()
+{
+    std::lock_guard lock(g_mutex);
+    ++g_together;
+}
+
+AppBarsTogether::~AppBarsTogether()
+{
+    std::lock_guard lock(g_mutex);
+    if (--g_together > 0 || g_late.empty())
+        return;
+    const std::vector<HWND> changed = std::exchange(g_late, {});
+    if (g_appBarHost.load() && ApplyWorkAreas(g_table, true))
+        TellOthers(changed);
+}
 
 bool AppBarTable::Add(HWND window, UINT notice)
 {
@@ -197,10 +226,10 @@ bool AnswerAppBar(DWORD message, APPBARDATA& abd, UINT_PTR& out)
         break;
     default: return false;
     }
-    if (changed && ApplyWorkAreas(g_table, true)) // the others may have to move, as Explorer tells them
-        for (const AppBarTable::Entry& e : g_table.Entries())
-            if (e.window != abd.hWnd && e.notice)
-                PostMessageW(e.window, e.notice, ABN_POSCHANGED, 0);
+    if (changed && g_together > 0)
+        g_late.push_back(abd.hWnd);
+    else if (changed && ApplyWorkAreas(g_table, true))
+        TellOthers(std::span<const HWND>(&abd.hWnd, 1));
     return true;
 }
 

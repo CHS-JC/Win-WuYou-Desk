@@ -20,6 +20,7 @@ namespace {
 constexpr wchar_t kClass[] = L"WuYouSurface";
 constexpr UINT_PTR kHideTimer = 0x5A01, kGlassWaitTimer = 0x5A03, kPresentFallbackTimer = 0x5A04;
 constexpr UINT kHideMs = 140;            // the closing pop (PopVisual) lasts 130 ms
+constexpr double kQuickPaintMs = 2;       // a frame that takes no longer does not keep input waiting
 constexpr UINT kPresentFallbackMs = 150; // force Present() if glass presentation does not arrive
 constexpr double kGlassWaitMs = 300;     // then a plain panel stands in for missing glass
 
@@ -422,7 +423,9 @@ bool Surface::HandleFrameMessage(UINT m, WPARAM w)
         return false;
     case WM_SURFACE_FRAME:
         if (visible_) {
-            if (HasPendingUserInput())
+            // Input first where a frame takes long; a quick one is drawn in its turn: behind the messages of a mouse that
+            // sends a thousand a second, WM_PAINT came late or not at all, and the animation with it.
+            if (paintMs_ > kQuickPaintMs && HasPendingUserInput())
                 InvalidateRect(hwnd_, nullptr, FALSE);
             else
                 Paint();

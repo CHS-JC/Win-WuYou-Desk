@@ -132,6 +132,12 @@ public:
     // is seen over that.
     void ImageDrawnOut(const std::wstring& key, const IconImage& image, const D2D1_RECT_U& inner, D2D1_POINT_2F origin, D2D1_RECT_F r, float corner,
                        float opacity, float whole);
+    // The same made once, `size` px large with `inner.left`'s margin around it kept `pad` px clear, as the image `made`
+    // (drawn by its key from then on): on the graphics card, where doing it px by px here held up the frame. Not inside
+    // a layer.
+    void MakeDrawnOut(const std::wstring& made, const std::wstring& key, const IconImage& image, const D2D1_RECT_U& inner, D2D1_SIZE_U size, float pad,
+                      float corner);
+    void Ready(const std::wstring& key, const IconImage& image) { Bitmap(key, image); } // on the graphics card before it is needed
     void ImagePerspective(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, const D2D1_MATRIX_4X4_F& perspective, float opacity = 1);
     bool Cached(const std::wstring& key) const;
     // A press ripple: a soft disc growing from (x, y) inside the rounded
@@ -153,6 +159,8 @@ public:
 
 private:
     ID2D1Bitmap* Bitmap(const std::wstring& key, const IconImage& image); // cached under key
+    ID2D1Bitmap* Inner(const std::wstring& key, ID2D1Bitmap* whole, const D2D1_RECT_U& inner); // that part of it as a bitmap of its own
+    winrt::com_ptr<ID2D1BitmapBrush> DrawnOutBrush(ID2D1Bitmap* inner, float x, float y, float opacity);
     IDWriteTextFormat* Format(float px, DWRITE_FONT_WEIGHT w, bool glyph, int align, bool wrap);
     IDWriteTextLayout* Layout(const std::wstring& s, IDWriteTextFormat* f, float width, float height); // px, kept
     D2D1_COLOR_F InkAt(D2D1_RECT_F r, D2D1_COLOR_F c, D2D1_COLOR_F& haloInk) const; // c, and its halo, for what is under r

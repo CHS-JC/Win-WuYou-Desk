@@ -1,6 +1,7 @@
 #include "ui/dock_slide.h"
 
 #include "clock.h"
+#include "frame_thread.h"
 #include "log.h"
 #include "ui/stage_arrange.h"
 #include "ui/stage_motion.h"
@@ -176,7 +177,7 @@ void DockSlide::Run()
     wc.lpszClassName = kClass;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     RegisterClassExW(&wc);
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+    FrameThread();
     for (;;) {
         if (jobs_.empty())
             MsgWaitForMultipleObjects(1, &wake_, FALSE, kIdleMs, QS_ALLINPUT);

@@ -26,6 +26,7 @@ namespace {
 constexpr double kSlideMs = 400;             // at normal speed (stageInSpeed)
 constexpr LONG kSlidePx = 24;                // a smaller change of size is made by the window itself
 constexpr ULONGLONG kPictureWaitMs = 200;    // for the pictures of all that go together
+constexpr ULONGLONG kPictureSoonMs = 60;     // after that an earlier one does, about its size: standing still is seen, that is not
 constexpr double kVeilWaitMs = 120;          // the picture stands still over its window until that is unseen
 constexpr double kDrawnMs = 110;             // a window in its new size this long has drawn itself
 constexpr double kLateMs = 500;              // after landing: seen, drawn or not
@@ -35,9 +36,10 @@ constexpr double kNewWayPart = 0.45;         // of the time, at least, for the w
 
 LONG At(LONG a, LONG b, float t) { return a + LONG(std::lround(float(b - a) * t)); }
 
-bool Fits(const WindowPicture& p, const RECT& frame)
+bool Fits(const WindowPicture& p, const RECT& frame, bool about)
 {
-    return p.ok && std::abs(p.width - (frame.right - frame.left)) <= 2 && std::abs(p.height - (frame.bottom - frame.top)) <= 2;
+    const LONG w = frame.right - frame.left, h = frame.bottom - frame.top;
+    return p.ok && std::abs(p.width - w) <= (about ? w / 3 : 2) && std::abs(p.height - h) <= (about ? h / 3 : 2);
 }
 
 } // namespace
@@ -147,13 +149,14 @@ void StageManager::LetChange(Slide& s)
         RunReleases();
 }
 
-// Its picture as it is now, at its own size.
-bool StageManager::SlidePicture(Slide& s)
+// Its picture as it is now, at its own size (`about`: or one a little larger or smaller, cut or drawn out).
+bool StageManager::SlidePicture(Slide& s, bool about)
 {
     if (s.large)
         return true;
     const auto p = pictures_.find(s.window);
-    if (p == pictures_.end() || !p->second.gen || !p->second.picture || !p->second.large || !Fits(*p->second.large, s.from) ||
+    if (p == pictures_.end() || !p->second.gen || !p->second.picture || !p->second.large || !Fits(*p->second.large, s.from, about) ||
+        (about && std::abs(p->second.full.cx - p->second.large->width) > 2) || // (kept smaller: it is not in the screen's px)
         (!s.asked && GetTickCount64() - p->second.taken > kFreshMs))
         return false;
     s.picture = p->second.picture;
@@ -170,7 +173,7 @@ void StageManager::StartSlides()
     bool late = false, waits = false;
     for (Slide& s : slides_)
         if (!s.going)
-            late |= now - s.since >= kPictureWaitMs, waits |= !SlidePicture(s);
+            late |= now - s.since >= kPictureWaitMs, waits |= !SlidePicture(s, now - s.since >= kPictureSoonMs);
     if (waits && !late)
         return; // the timer comes again
     KillTimer(surface_.Hwnd(), kSlideTimer);

@@ -16,6 +16,7 @@
 // The render thread also draws the glass layer of WuYou's popups.
 #pragma once
 
+#include "bar_air.h"
 #include "near_hover.h"
 #include "render/bar_painter.h"
 #include "render/capture_policy.h"
@@ -122,6 +123,8 @@ void RefreshCaptureExclusion();
 
 class Bar : public GlassHost, public GenieHost {
 public:
+    // It keeps its strip of the screen, or gives way: hidden until the pointer calls it, it takes no room.
+    bool Stays() const { return visible_ && settings_.bar && settings_.autoHide != L"always"; }
     // debugCapturable: development only. Leaves the bar visible to screen capture
     // and freezes the backdrop after the first frame so the glass never samples
     // itself; used to take screenshots of the real surface.
@@ -424,8 +427,9 @@ private:
     bool OwnWindowsVisibleInCapture() const { return captureVisible_.load(std::memory_order_acquire) && !captureDesynced_; }
     HWND visual_ = nullptr;
     HWND input_ = nullptr;
-    void UpdateAppBar(HMONITOR monitor, RECT bounds, int reserve, bool reRegister = false);
+    void UpdateAppBar(HMONITOR monitor, RECT bounds, int reserve, int air = 0, bool reRegister = false);
     AppBarStrip appBar_;
+    BarAir air_; // the room it keeps free round the windows on the other sides
     BarEdge edge_ = BarEdge::Bottom;
     std::unique_ptr<Surface> tooltip_;
     std::wstring tooltipText_;

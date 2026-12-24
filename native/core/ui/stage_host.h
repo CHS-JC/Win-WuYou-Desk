@@ -44,6 +44,7 @@ public:
     bool CoverZoom(HWND window, std::function<void()> release);
     // The bars are about to leave another work area (StageManager::CoverRefit), on every screen: `release` runs once.
     bool CoverRefit(const std::function<void()>& release);
+    void Refit(); // they left it: the windows of the stages go along (StageManager::Refit)
     // A window of a stage, just undocked, gets as large as that under its picture (StageManager::Grow). False: not one.
     bool Grow(HWND window, const RECT& to);
     // The bar's click on a window waiting in a strip: its set comes back, flying out of its card. False: not one.

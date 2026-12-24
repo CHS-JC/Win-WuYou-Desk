@@ -555,10 +555,12 @@ void ToggleBarAside()
         CloseBarPopups();
         ForBars([](Bar& bar) { bar.PutAside(); });
     }
-    // The maximized window goes along with the bar, not after it in one jump.
+    // The windows go along with the bar, not after it in one jump: a maximized one under its picture.
     const auto sync = [] {
         g_app.displaySettings = RuntimeSettings();
         SyncDisplayBars(g_app.displaySettings, false);
+        if (g_app.stage)
+            g_app.stage->Refit();
     };
     if (!g_app.stage || !g_app.stage->CoverRefit(sync))
         sync();

@@ -397,7 +397,8 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
     const Pose p = Flown(a, b, step);
     f.at = p;
     const float toPlace = f.toStrip ? 1 - step.size : step.size;
-    const float large = f.large ? (f.other ? SmoothStep(0.f, 0.3f, toPlace) : SmoothStep(0.15f, 0.8f, toPlace)) : 0.f;
+    const bool there = f.large && (!f.other || c.Cached(f.largeKey));
+    const float large = there ? (f.other ? SmoothStep(0.f, 0.3f, toPlace) : SmoothStep(0.15f, 0.8f, toPlace)) : 0.f;
     // Once the window is up under it (kRestoreAt), the picture's shadow fades as the window's own
     // takes over, gone by the landing: cut at once it was a shadow that vanished; kept while the
     // picture fades it would darken the window under it for a moment.
@@ -496,6 +497,33 @@ void StageManager::PaintCarry(Canvas& c)
     PaintPlucked(c);
 }
 
+// One a frame, on the layer while it is there and nothing on it shows.
+void StageManager::PaintWarm(Canvas& c)
+{
+    if (warm_.empty() || !flightUnseen_ || !flights_.empty() || !slides_.empty() || carrying_) {
+        warm_.clear();
+        return;
+    }
+    const HWND h = warm_.back();
+    warm_.pop_back();
+    const auto parked = parked_.find(h);
+    if (!warm_.empty())
+        c.Continue();
+    if (parked == parked_.end())
+        return;
+    Flight f;
+    f.window = h;
+    f.picture = PictureOf(h, parked->second.key, f.key);
+    if (!f.picture || !f.picture->ok || !f.key.starts_with(L"stage|w|"))
+        return;
+    SetLarge(f, parked->second.frame);
+    c.Ready(f.key, f.picture->image);
+    c.Ready(f.key + L"|s", f.picture->shadow);
+    if (f.large && !f.other)
+        c.Ready(f.largeKey, f.large->image);
+    MakeLarge(c, f);
+}
+
 // The pictures in flight, over everything: into the strip (the card shows them once they land) or
 // back to their windows' places (the windows come up under them, then they fade); and a card carried.
 void StageManager::PaintFlights(Canvas& c)
@@ -503,6 +531,8 @@ void StageManager::PaintFlights(Canvas& c)
     const bool drew = !flights_.empty() || !slides_.empty(), unseen = flightUnseen_;
     bool ended = false;
     flightsPainted_ = drew || carrying_; // FlightShown: a frame of the layer's own to show
+    for (const Flight& f : flights_)
+        MakeLarge(c, f);
     PaintPreview(c);
     PaintSlides(c);
     // The windows of one pick come up together, and their pictures fade as one, once the last is up: in one
@@ -583,10 +613,12 @@ void StageManager::PaintFlights(Canvas& c)
         f.place = PlacePose(primedFrame_);
         f.toStrip = true;
         SetLarge(f, primedFrame_);
+        MakeLarge(c, f);
         DrawFlight(c, f, 0, false);
         primedShown_ = primed_;
     }
     PaintCarry(c);
+    PaintWarm(c);
     if (!flights_.empty() || !slides_.empty() || drew) {
         c.Continue();
     } else if (!carrying_ && preview_.empty()) {

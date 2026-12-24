@@ -135,7 +135,7 @@ bool Bar::HandleInputTimer(HWND h, WPARAM w)
     case kGuardTimer: {
         const bool wantReserve = visible_ && settings_.bar && settings_.autoHide == L"never" && settings_.barReserve;
         if (wantReserve) {
-            if (appBar_.NeedsRefresh())
+            if (appBar_.NeedsRefresh() || air_.NeedsRefresh())
                 Relayout();
         } else if (appBar_.Active()) {
             UpdateAppBar(nullptr, RECT{}, 0);

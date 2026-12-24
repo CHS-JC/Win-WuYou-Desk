@@ -5,6 +5,7 @@
 #include "shell/displays.h"
 #include "shell/games.h"
 #include "shell/process_integrity.h"
+#include "shell/screen_air.h"
 #include "shell/task_model.h"
 #include "stage_excluded.h"
 #include "ui/popup_theme.h"
@@ -262,7 +263,10 @@ HMONITOR EdgeDock::Monitor(const Docked& d) const { return MonitorFromPoint(d.at
 RECT EdgeDock::Free(HMONITOR monitor) const
 {
     const RECT free = freeArea ? freeArea(monitor) : RECT{};
-    return IsRectEmpty(&free) ? Info(monitor).rcWork : free;
+    if (!IsRectEmpty(&free))
+        return free;
+    const MONITORINFO mi = Info(monitor);
+    return screen_air::Without(monitor, mi.rcWork, mi.rcMonitor);
 }
 
 RECT EdgeDock::Out(const Docked& d) const
@@ -810,7 +814,8 @@ int EdgeDock::Called(HMONITOR monitor, POINT p, std::vector<Docked*>& there, ULO
         const float scale = PopupScale(mi.rcWork);
         const int rests = there.empty() ? -1 : EdgeDockRests(p.x, mi.rcMonitor, right, beside, scale);
         dwell = beside ? kSeamMs : rests > 0 ? kBesideMs : kEdgeMs;
-        if (rests >= 0 && EdgeDockCalls(p.y, mi.rcWork, scale, p.y >= mi.rcWork.bottom && OwnWindowAt(p))) {
+        const RECT work = screen_air::Without(monitor, mi.rcWork, mi.rcMonitor);
+        if (rests >= 0 && EdgeDockCalls(p.y, work, scale, p.y >= work.bottom && OwnWindowAt(p))) {
             std::vector<EdgeDockTurn> turns;
             for (const Docked* d : there)
                 turns.push_back({d->out, d->usedAt});

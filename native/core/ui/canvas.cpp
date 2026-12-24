@@ -471,35 +471,79 @@ void Canvas::ImagePerspective(const std::wstring& key, const IconImage& image, D
     }
 }
 
+// Its inner part is a bitmap of its own (copied on the GPU): a brush repeats the edges of a bitmap, and the picture's own
+// are transparent.
+ID2D1Bitmap* Canvas::Inner(const std::wstring& key, ID2D1Bitmap* whole, const D2D1_RECT_U& inner)
+{
+    const D2D1_SIZE_U is = whole->GetPixelSize();
+    if (inner.right <= inner.left || inner.bottom <= inner.top || inner.right > is.width || inner.bottom > is.height)
+        return nullptr;
+    const std::wstring part = key + L"|in";
+    if (const auto it = s_.bitmaps_.find(part); it != s_.bitmaps_.end()) {
+        it->second.lastUsed = ++s_.bitmapUseSeq_;
+        return it->second.bitmap.get();
+    }
+    winrt::com_ptr<ID2D1Bitmap> made;
+    const D2D1_SIZE_U size{inner.right - inner.left, inner.bottom - inner.top};
+    if (FAILED(d2d_->CreateBitmap(size, D2D1::BitmapProperties(whole->GetPixelFormat()), made.put())) || FAILED(made->CopyFromBitmap(nullptr, whole, &inner)))
+        return nullptr;
+    ID2D1Bitmap* in = made.get();
+    const size_t bytes = size_t(size.width) * size.height * 4;
+    s_.bitmapBytes_ += bytes;
+    s_.bitmaps_.emplace(part, Surface::CachedBitmap{std::move(made), bytes, ++s_.bitmapUseSeq_});
+    return in;
+}
+
+// `inner` with its corner at (x, y) px, its edges repeated beyond.
+winrt::com_ptr<ID2D1BitmapBrush> Canvas::DrawnOutBrush(ID2D1Bitmap* inner, float x, float y, float opacity)
+{
+    winrt::com_ptr<ID2D1BitmapBrush> brush;
+    d2d_->CreateBitmapBrush(inner, D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR),
+                            D2D1::BrushProperties(opacity, D2D1::Matrix3x2F::Translation(x, y)), brush.put());
+    return brush;
+}
+
+void Canvas::MakeDrawnOut(const std::wstring& made, const std::wstring& key, const IconImage& image, const D2D1_RECT_U& inner, D2D1_SIZE_U size, float pad,
+                          float corner)
+{
+    if (const auto it = s_.bitmaps_.find(made); it != s_.bitmaps_.end()) {
+        it->second.lastUsed = ++s_.bitmapUseSeq_;
+        return;
+    }
+    ID2D1Bitmap* b = Bitmap(key, image);
+    ID2D1Bitmap* in = b ? Inner(key, b, inner) : nullptr;
+    if (!in || float(size.width) <= 2 * pad || float(size.height) <= 2 * pad)
+        return;
+    winrt::com_ptr<ID2D1Bitmap1> out;
+    const auto brush = DrawnOutBrush(in, float(inner.left), float(inner.top), 1.f);
+    if (!brush || FAILED(d2d_->CreateBitmap(size, nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, b->GetPixelFormat()), out.put())))
+        return;
+    winrt::com_ptr<ID2D1Image> target;
+    d2d_->GetTarget(target.put());
+    D2D1_MATRIX_3X2_F was{};
+    d2d_->GetTransform(&was);
+    d2d_->SetTarget(out.get());
+    d2d_->SetTransform(D2D1::Matrix3x2F::Identity());
+    d2d_->Clear(D2D1::ColorF(0, 0, 0, 0));
+    d2d_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pad, pad, float(size.width) - pad, float(size.height) - pad), corner, corner), brush.get());
+    d2d_->SetTarget(target.get());
+    d2d_->SetTransform(was);
+    const size_t bytes = size_t(size.width) * size.height * 4;
+    s_.bitmapBytes_ += bytes;
+    s_.bitmaps_.emplace(made, Surface::CachedBitmap{out.as<ID2D1Bitmap>(), bytes, ++s_.bitmapUseSeq_});
+}
+
 void Canvas::ImageDrawnOut(const std::wstring& key, const IconImage& image, const D2D1_RECT_U& inner, D2D1_POINT_2F origin, D2D1_RECT_F r, float corner,
                            float opacity, float whole)
 {
     ID2D1Bitmap* b = Bitmap(key, image);
-    if (!b || inner.right <= inner.left || inner.bottom <= inner.top)
+    ID2D1Bitmap* in = b ? Inner(key, b, inner) : nullptr;
+    if (!in)
         return;
-    // Its inner part is a bitmap of its own (copied on the GPU): a brush repeats the edges of a bitmap, and the picture's
-    // own are transparent.
-    const std::wstring part = key + L"|in";
-    ID2D1Bitmap* in = nullptr;
-    if (const auto it = s_.bitmaps_.find(part); it != s_.bitmaps_.end()) {
-        it->second.lastUsed = ++s_.bitmapUseSeq_;
-        in = it->second.bitmap.get();
-    } else {
-        winrt::com_ptr<ID2D1Bitmap> made;
-        const D2D1_SIZE_U size{inner.right - inner.left, inner.bottom - inner.top};
-        if (FAILED(d2d_->CreateBitmap(size, D2D1::BitmapProperties(b->GetPixelFormat()), made.put())) || FAILED(made->CopyFromBitmap(nullptr, b, &inner)))
-            return;
-        in = made.get();
-        const size_t bytes = size_t(size.width) * size.height * 4;
-        s_.bitmapBytes_ += bytes;
-        s_.bitmaps_.emplace(part, Surface::CachedBitmap{std::move(made), bytes, ++s_.bitmapUseSeq_});
-    }
     const D2D1_RECT_F px = Px(r);
     const float x = std::round(px.left) - origin.x, y = std::round(px.top) - origin.y; // the image's own corner
-    winrt::com_ptr<ID2D1BitmapBrush> brush;
-    if (FAILED(d2d_->CreateBitmapBrush(in, D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR),
-                                       D2D1::BrushProperties(opacity * alpha_, D2D1::Matrix3x2F::Translation(x + float(inner.left), y + float(inner.top))),
-                                       brush.put())))
+    const auto brush = DrawnOutBrush(in, x + float(inner.left), y + float(inner.top), opacity * alpha_);
+    if (!brush)
         return;
     d2d_->FillRoundedRectangle(D2D1::RoundedRect(px, corner, corner), brush.get());
     if (whole <= 0)

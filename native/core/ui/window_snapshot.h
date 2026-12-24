@@ -40,10 +40,6 @@ WindowPicture PlaceholderPicture(const IconImage& icon, int width, int height, b
 // `picture` (a large one, no shadow) at most `largeMax` px either way.
 WindowPicture Smaller(const WindowPicture& picture, int largeMax);
 
-// `picture` (no shadow) as of a window `width` x `height` px large: at its own size from the top left corner, cut or its
-// edges drawn out, never stretched.
-WindowPicture DrawnOut(const WindowPicture& picture, int width, int height, float corner);
-
 // Builds a premultiplied rounded snapshot from BGRA pixels (`sw` x `sh`, byte `stride`)
 // at size `tw` x `th`, preserving legacy area-average math without full-image temp buffers.
 WindowPicture BuildWindowPictureFromBgra(const uint8_t* src, int sw, int sh, int stride, int tw, int th, float radius, bool shadow = true);

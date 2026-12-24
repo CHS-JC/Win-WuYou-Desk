@@ -391,6 +391,12 @@ bool StageHost::CoverRefit(const std::function<void()>& release)
     return *waiting > 0;
 }
 
+void StageHost::Refit()
+{
+    for (const auto& stage : stages_)
+        stage->Refit(true);
+}
+
 void StageHost::PrimeCover(HWND window)
 {
     if (!Active())

@@ -7,6 +7,7 @@
 #include "crash_dump.h"
 #include "log.h"
 #include "settings.h"
+#include "shell/own_app_bars.h"
 #include "shell/shell_taskbar.h"
 #include "render/capture.h"
 #include "render/glass_renderer.h"
@@ -295,6 +296,7 @@ void Bar::OnTaskbarCreated()
     if (inputDetached_)
         return;
     appBar_.MarkNeedsReRegister();
+    air_.Renew();
     Relayout();
 }
 
@@ -359,9 +361,11 @@ LRESULT CALLBACK Bar::VisualProc(HWND h, UINT m, WPARAM w, LPARAM l)
 
 // The bar's strip of the screen while it is always shown (`reserve` px on `edge_` of
 // `monitor`); 0 gives it back. Windows keeps the work area: maximized windows end before the bar.
-void Bar::UpdateAppBar(HMONITOR monitor, RECT bounds, int reserve, bool reRegister)
+void Bar::UpdateAppBar(HMONITOR monitor, RECT bounds, int reserve, int air, bool reRegister)
 {
+    const AppBarsTogether together; // one change of the work area, not one for each side
     if (reserve <= 0 || !monitor) {
+        air_.Drop();
         if (appBar_.Release(input_, inputDetached_ ? 0 : kAppBarRemoveTimer, kGuardMs, inputDetached_))
             Log(L"bar: screen strip given back");
         return;
@@ -378,6 +382,10 @@ void Bar::UpdateAppBar(HMONITOR monitor, RECT bounds, int reserve, bool reRegist
         }
         Log(L"bar: keeps %d px of the screen's %s edge (always shown)", appBar_.Reserved(), settings_.barEdge.c_str());
     }
+    BarAirWant want{monitor, bounds, edge_, reserve, air};
+    if (settings_.stageManager && !settings_.stageAutoHide && settings_.stageReserve) // the strip has that side, with room of its own
+        (settings_.stageOnRight ? want.right : want.left) = false;
+    air_.Keep(want);
 }
 
 void Bar::ReadDisplays()
