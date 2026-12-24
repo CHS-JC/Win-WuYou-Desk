@@ -15,7 +15,8 @@ struct StageEdgeResult {
 };
 
 inline StageEdgeResult EvaluateStageEdge(RECT monitorRect, RECT workRect, POINT cursor, bool onRight, bool adjacentAtPointerY, float scale, bool dragging,
-                                         bool hasDragWindow, ULONGLONG outerDwellMs = 40, ULONGLONG seamDwellMs = 100, float seamDip = 14.0f)
+                                         bool hasDragWindow, ULONGLONG outerDwellMs = 40, ULONGLONG seamDwellMs = 100, float seamDip = 14.0f, float nearDip = 0,
+                                         ULONGLONG nearDwellMs = 220)
 {
     if ((dragging && !hasDragWindow) || !PtInRect(&monitorRect, cursor) || cursor.y >= workRect.bottom)
         return {false, outerDwellMs};
@@ -25,7 +26,12 @@ inline StageEdgeResult EvaluateStageEdge(RECT monitorRect, RECT workRect, POINT 
         return {hit, seamDwellMs};
     }
     const bool hit = onRight ? (cursor.x >= monitorRect.right - 2) : (cursor.x <= monitorRect.left + 1);
-    return {hit, outerDwellMs};
+    if (hit || nearDip <= 0)
+        return {hit, outerDwellMs};
+    // Resting close to the edge counts too; a window dragged there is on its way to the strip.
+    const int nearPx = int(std::lround((hasDragWindow ? 4 * nearDip : nearDip) * scale));
+    const bool close = onRight ? cursor.x >= monitorRect.right - nearPx : cursor.x < monitorRect.left + nearPx;
+    return {close, hasDragWindow ? outerDwellMs : nearDwellMs};
 }
 
 struct StageDesktopStowState {
@@ -34,11 +40,24 @@ struct StageDesktopStowState {
     bool buttonDown = false;
     bool dragMoved = false;
     bool suppressUntilNewClick = false;
+    bool clicked = false; // a click on the desktop since it came in front
     POINT pressPos{};
 };
 
+// A set was picked: the press that did it is none on the desktop, though the desktop is still in front, and the
+// desktop in front until the set has come (Windows puts it there as the last window goes down) was not asked for.
+inline void HoldStageDesktopStow(StageDesktopStowState& state)
+{
+    state.desktopSince = 0;
+    state.onDesktop = state.clicked = false;
+    state.suppressUntilNewClick = true;
+}
+
+// buttonDownNow: a button held that was pressed on the desktop. settling: windows are on their way onto the stage; only
+// a click on the desktop itself counts then (without this, a set brought back lost all but its front window: the
+// desktop, in front for a moment, cleared the stage before they had landed).
 inline bool StepStageDesktopStow(StageDesktopStowState& state, bool atDesktop, bool buttonDownNow, POINT cursorPos, int dragThresholdX, int dragThresholdY,
-                                 ULONGLONG now, ULONGLONG desktopMs)
+                                 ULONGLONG now, ULONGLONG desktopMs, bool settling = false)
 {
     if (buttonDownNow && !state.buttonDown) {
         state.pressPos = cursorPos;
@@ -52,8 +71,9 @@ inline bool StepStageDesktopStow(StageDesktopStowState& state, bool atDesktop, b
 
     if (!atDesktop) {
         state.desktopSince = 0;
-        state.onDesktop = false;
-        state.suppressUntilNewClick = false;
+        state.onDesktop = state.clicked = false;
+        if (!settling)
+            state.suppressUntilNewClick = false;
         return false;
     }
     if (buttonDownNow) {
@@ -69,9 +89,12 @@ inline bool StepStageDesktopStow(StageDesktopStowState& state, bool atDesktop, b
             return false;
         }
         state.suppressUntilNewClick = false;
+        state.clicked = true;
         state.onDesktop = false;
         state.desktopSince = now;
     }
+    if (settling && !state.clicked)
+        state.suppressUntilNewClick = true;
     if (state.suppressUntilNewClick) {
         state.desktopSince = 0;
         return false;

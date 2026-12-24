@@ -180,6 +180,9 @@ public:
         handOff_ = std::move(handOff);
         handPrime_ = std::move(prime);
     }
+    // Its maximize button's release, and the second click of a double click on its title bar, wait likewise until `zoom` has
+    // that window covered (false: they go at once).
+    void SetZoom(std::function<bool(HWND, std::function<void()>)> zoom) { zoom_ = std::move(zoom); }
     bool Restore(HWND window, std::function<void()> restore);
     // The bar's click on an app whose window is open behind others: a fresh picture of it pours out of the
     // icon to where the window is, and `raise` brings it to the front as it lands (as a restore does), so it
@@ -223,6 +226,9 @@ private:
         std::mutex lock;
         HWND notify = nullptr; // surface_: WM_GENIE_PRESS, WM_GENIE_RELEASE
         RECT zone{};           // the window's caption buttons, screen px
+        RECT title{};          // its title bar beside them: a second click there is held as well (empty: none)
+        POINT titleAt{};       // hook thread: the last press there, and when
+        ULONGLONG titleMs = 0;
         bool pressedIn = false; // hook thread: the last press was in the zone
         uint32_t seq = 0;      // the release waiting (OpenGate)
         uint32_t zoneGen = 0;  // bumped as the zone moves to another window
@@ -335,6 +341,7 @@ private:
     void RunPendingOne();
     void Rise(HWND window) const; // its bar up for the flight (rise_)
     void SetGate(HWND window, const RECT& zone); // the left-button gate on `window`'s caption buttons; nullptr: none
+    void OnTitleClick(uint32_t seq, POINT pt);   // WM_GENIE_TITLE: the second click on the title bar
     void OnPress(POINT pt);                      // WM_GENIE_PRESS
     void OnRelease(uint32_t seq, POINT pt, bool late = false); // WM_GENIE_RELEASE: cover the window, then let the release go
     bool CoverForRelease(HWND window, uint32_t seq); // its picture over it, the release let go once it shows
@@ -363,7 +370,7 @@ private:
     WindowSnapshots snapshots_;
     std::function<std::optional<RECT>(HWND)> target_;
     std::function<bool(HWND)> skip_;
-    std::function<bool(HWND, std::function<void()>)> handOff_;
+    std::function<bool(HWND, std::function<void()>)> handOff_, zoom_;
     std::function<void(HWND)> handPrime_;
     HWND handPrimed_ = nullptr; // the window handPrime_ was last told of
     bool HandedOff(HWND window) const { return window && handOff_ && skip_ && skip_(window); }

@@ -60,7 +60,7 @@ fn from_registry() -> (Option<PathBuf>, Fit) {
 }
 
 /// Explorer's own decoded copy: the picture of a slide show, of Spotlight, and of formats GDI+ does not read.
-fn transcoded() -> Option<PathBuf> {
+pub(super) fn transcoded() -> Option<PathBuf> {
     let dir = PathBuf::from(env::var_os("APPDATA")?).join(r"Microsoft\Windows\Themes");
     Some(dir.join("TranscodedWallpaper")).filter(|p| p.is_file())
 }
@@ -95,12 +95,15 @@ fn per_monitor(areas: &[RECT]) -> Option<(Vec<Option<PathBuf>>, Fit)> {
             _ => Fit::Fill,
         };
         let mut files = vec![None; areas.len()];
+        let mut said = vec![]; // for Settings, once Explorer cannot be asked any more
         for i in 0..desk.GetMonitorDevicePathCount().ok()? {
             let Some(id) = desk.GetMonitorDevicePathAt(i).ok().and_then(take).map(HSTRING::from) else { continue };
             let Some(r) = desk.GetMonitorRECT(PCWSTR(id.as_ptr())).ok() else { continue }; // a monitor that is not connected now
             let Some(k) = areas.iter().position(|a| (a.left, a.top) == (r.left, r.top)) else { continue };
             files[k] = desk.GetWallpaper(PCWSTR(id.as_ptr())).ok().and_then(take).map(PathBuf::from).filter(|p| p.is_file());
+            if let Some(p) = &files[k] { said.push((id.to_string(), p.clone())); }
         }
+        wallpaper_service::remember(said);
         files.iter().any(|f| f.is_some()).then_some((files, fit))
     }
 }

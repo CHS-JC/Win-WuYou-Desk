@@ -1,5 +1,6 @@
 // Ctrl+Shift+Esc for WuYou's task manager, and what WuYou does about Explorer.
 #include "shell/explorer_rest.h"
+#include "shell/folder_takeover.h"
 #include "shell/tasks_program.h"
 
 #include <gtest/gtest.h>
@@ -66,6 +67,26 @@ TEST(ExplorerRestTest, AsksOnlyWhenChosenAndOnce)
     EXPECT_FALSE(may(lent([](ExplorerNow& n) { n.barUp = false; })));
     EXPECT_FALSE(MayCloseExplorer(ExplorerMode::Light, ExplorerState::In, false, good));
     EXPECT_FALSE(MayCloseExplorer(ExplorerMode::Normal, ExplorerState::In, false, good));
+}
+
+TEST(ExplorerRestTest, ComesBackForAGame)
+{
+    EXPECT_EQ(ExplorerForGame(ExplorerState::Out), GameStep::BringBack);
+    EXPECT_EQ(ExplorerForGame(ExplorerState::Preparing), GameStep::StayIn) << "not closed any more";
+    EXPECT_EQ(ExplorerForGame(ExplorerState::Leaving), GameStep::Nothing) << "it cannot be stopped; back once it is gone";
+    EXPECT_EQ(ExplorerForGame(ExplorerState::Returning), GameStep::Nothing);
+    EXPECT_EQ(ExplorerForGame(ExplorerState::In), GameStep::Nothing);
+}
+
+TEST(FolderTakeover, WaitsForExplorerThenForAMark)
+{
+    using enum FolderVerdict;
+    EXPECT_EQ(JudgeFolderWindow({.ageMs = 100}), Wait);
+    EXPECT_EQ(JudgeFolderWindow({.ageMs = kFolderPatienceMs}), Leave) << "Explorer never said where it is";
+    EXPECT_EQ(JudgeFolderWindow({.known = true, .ageMs = 100}), Leave) << "This PC, a phone, a ZIP file";
+    EXPECT_EQ(JudgeFolderWindow({.known = true, .folder = true, .ageMs = 300, .knownMs = 60}), Wait) << "the mark comes after the folder";
+    EXPECT_EQ(JudgeFolderWindow({.known = true, .folder = true, .selected = true, .ageMs = 300, .knownMs = 60}), Take);
+    EXPECT_EQ(JudgeFolderWindow({.known = true, .folder = true, .ageMs = 900, .knownMs = kFolderMarkMs}), Take) << "the folder alone";
 }
 
 } // namespace

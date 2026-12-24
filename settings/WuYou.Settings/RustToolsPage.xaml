@@ -43,7 +43,7 @@
                                           AutomationProperties.AutomationId="FilesDefaultSwitch" />
                         </Grid>
                         <TextBlock Style="{StaticResource RowNoteStyle}"
-                                   Text="On: folders and drives on the desktop and in other programs open there as well." />
+                                   Text="On: folders and drives on the desktop and in other programs open there as well, also a browser's “Show in folder”." />
                         <TextBlock Style="{StaticResource RowNoteStyle}"
                                    Text="Off: they open File Explorer. So they do once WuYou quits or you sign out; nothing stays behind." />
                     </StackPanel>

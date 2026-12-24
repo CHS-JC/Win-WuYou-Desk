@@ -26,14 +26,20 @@ internal static class Loc
     // the fallback for a language whose dates are not translated yet.
     public static bool English => !Chinese;
     public static bool Chinese => Tag.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-    public static CultureInfo DateCulture => CultureInfo.GetCultureInfo(Chinese ? "zh-CN" : "en-US");
+    public static CultureInfo DateCulture => CultureInfo.GetCultureInfo(Chinese ? "zh-CN" : Tag == "en" ? "en-US" : Tag);
+    // "December 23", "23. Dezember": day and month in the language's order.
+    public static string MonthDay(DateTime day, bool brief = false)
+    {
+        string order = DateCulture.DateTimeFormat.MonthDayPattern;
+        return day.ToString(brief ? order.Replace("MMMM", "MMM") : order, DateCulture);
+    }
 
     // The picker: manifest order, with the source language first.
     public static List<(string Tag, string Name)> Languages =>
         field ??= LoadManifest();
 
-    // "auto" follows Windows' UI language (Chinese -> zh-Hans, anything else ->
-    // en); any other value names a locale file. Unknown values fall back to en.
+    // "auto" follows Windows' UI language; any other value names a locale file.
+    // One that is not there falls back to en.
     public static void Apply(string? setting)
     {
         lock (Sync)
@@ -128,10 +134,24 @@ internal static class Loc
         return Plurals.TryGetValue(key, out var plain) ? plain : null;
     }
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern ushort GetUserDefaultUILanguage();
+
+    // Windows' display language, as the locale files are named (the same as the core's).
+    private static string SystemTag()
+    {
+        try
+        {
+            string tag = CultureInfo.GetCultureInfo(GetUserDefaultUILanguage()).TwoLetterISOLanguageName;
+            return tag == "zh" ? "zh-Hans" : tag;
+        }
+        catch (CultureNotFoundException) { return "en"; }
+    }
+
     private static string NormalizeTag(string? setting)
     {
         if (string.IsNullOrWhiteSpace(setting) || setting.Equals("auto", StringComparison.OrdinalIgnoreCase))
-            return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh" ? "zh-Hans" : "en";
+            return SystemTag();
         if (!LocalizationValidation.ValidTag(setting)) return "en";
         string tag = setting.ToLowerInvariant();
         return tag is "zh" or "zh-hans" ? "zh-Hans" : tag;

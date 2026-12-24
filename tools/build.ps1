@@ -65,7 +65,7 @@ try {
         cmake --preset win-x64-ninja -S native -B $buildDirectory "-DCMAKE_BUILD_TYPE=$Configuration" `
             "-DWUYOU_DEVELOPMENT=$developmentFlag" "-DWUYOU_BUILD_TESTS=$testsFlag"
         if ($LASTEXITCODE) { throw "cmake configure failed" }
-        cmake --build $buildDirectory
+        cmake --build $buildDirectory '--' '-k' '0' # past an error, so that one run shows them all
         if ($LASTEXITCODE) { throw "native build failed" }
     } else {
         cmake --preset win-x64 -S native -B $buildDirectory `

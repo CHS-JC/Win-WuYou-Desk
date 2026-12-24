@@ -8,7 +8,7 @@
 
 | 键 | 类型 | 范围 | 默认（液态，参照 macOS Liquid Glass） | 说明 |
 | --- | --- | --- | --- | --- |
-| `version` | number | 1–3 | 3 | 架构版本。2（v0.6）：读取版本 1 的文件时忽略其中的 `notifyListener`（版本 1 保存的是旧默认值“关”），即迁移为开启。3：读取更早的文件时 `notifyPlacement` 的 `dock` 改为 `topRight`、`hideBanners` 改为开启（这些文件保存的是旧默认值）；没有 `version` 的输入（管道的部分更新）不迁移 |
+| `version` | number | 1–4 | 4 | 架构版本。2（v0.6）：读取版本 1 的文件时忽略其中的 `notifyListener`（版本 1 保存的是旧默认值“关”），即迁移为开启。3：读取更早的文件时 `notifyPlacement` 的 `dock` 改为 `topRight`、`hideBanners` 改为开启（这些文件保存的是旧默认值）。4：读取更早的文件时 `startupMode` 改为 `task`（同样是旧默认值）；没有 `version` 的输入（管道的部分更新）不迁移 |
 | `preset` | string | `liquid` / `frosted` / `custom` | `liquid` | 仅用于界面显示 |
 | `transparency` | number | 0–1 | 0.95 | 1 = 完全不染色；着色混合 = 1 − transparency |
 | `blur` | number | 0–1 | 0.50 | 模糊强度：主要决定 mip 级别（1 + 4.5 × blur），低值时与清晰采样混合 |
@@ -43,12 +43,12 @@
 | `showNotifications` | bool | | true | 通知入口；关闭入口不关闭通知来源 |
 | `showDesktop` | bool | | false | 任务栏最右端的“显示桌面”：一条与分隔线同样的细线，点击等同 Win+D（再点一次恢复窗口） |
 | `textColor` | string | `auto` / `light` / `dark` | `auto` | 文字颜色；`auto` 按玻璃下方的实际亮度选择 |
-| `language` | string | `auto` / `zh-Hans` / `en` / locale tag | `auto` | 界面语言：`auto` 跟随 Windows 的显示语言（中文 → 简体中文，其余 → English）；`zh-Hans` 简体中文；`en` English；其他值对应 `locales/<tag>.json`。旧配置的 `zh` 视为 `zh-Hans`。任务栏、开始菜单、控制中心、通知、桌面小组件与设置中心一起切换，保存后立即生效 |
+| `language` | string | `auto` / `zh-Hans` / `en` / locale tag | `auto` | 设置中心窗口的语言：`auto` 跟随 Windows 的显示语言（中文 → 简体中文，没有翻译的 → English）；`zh-Hans` 简体中文；`en` English；其他值对应 `locales/<tag>.json`。旧配置的 `zh` 视为 `zh-Hans`。只影响设置中心；任务栏、菜单、通知、小组件、文件管理器和任务管理器始终使用 Windows 的显示语言 |
 | `barDodge` | bool | | false | 常驻（`never`）或全屏时隐藏（`fullscreen`）下开启：有普通窗口与任务栏区域重叠时自动滑出让开，指针移到屏幕边缘即可唤出；旧配置里的 `"autoHide": "dodge"` 会按此项迁移 |
 | `barReserve` | bool | | true | 仅常驻（`autoHide` 为 `never`）时：为窗口留出位置，栏占住屏幕边缘的一条（应用栏），最大化的窗口停在它前面；关闭时最大化窗口铺满全屏，栏浮在窗口上方 |
 | `barFullscreenHide` | bool | | true | 仅常驻时：全屏应用（全屏视频、F11）在前时栏让开，退出全屏后回来；最大化的窗口不算全屏。全屏游戏无论如何都会让开 |
 | `desktopIconsAvoid` | bool | | false | 桌面图标避让任务栏：位于任务栏可能占到的范围（离屏幕边缘 `margin` + `height` + `margin`；`autoWidth` 开着时为整条边，关着时为居中的固定宽度）里的桌面图标，连同桌面顺序（逐列、从上到下）在它之后的图标，依次移到之后最近的空格子，仍对齐桌面网格；之前的图标和后面不受影响的图标不动。没有图标在这个范围里就什么也不做。桌面新增文件时和每隔几秒检查一次；栏所在的显示器按 `dockDisplayMode` 定（`all` 与 `follow` 为全部显示器）。桌面开着“自动排列图标”时，WuYou 关掉桌面的自动排列、代为排列：按桌面的排序逐列紧排，跳过这个范围（桌面新增或删除文件、设置变化时先让桌面排序一次再排）；关闭此项或 WuYou 退出时把自动排列还给桌面（数据目录里的 `desktop-icons-arranging` 标记保证异常退出后下次启动也会还回）。没开自动排列时关闭此项后图标留在原处 |
-| `autoHide` | string | `never` / `fullscreen` / `always` | `fullscreen` | 栏的显示方式：常驻、全屏时隐藏（有最大化、全屏或分屏铺满屏幕的窗口时滑出屏幕，前面再开小窗口也不出来）、一直隐藏。隐藏时，指针移到栏下方的屏幕底边栏就出现，离开后收回 |
+| `autoHide` | string | `never` / `fullscreen` / `always` | `fullscreen` | 栏的显示方式：常驻、全屏时隐藏（有最大化、全屏或分屏铺满屏幕的窗口时滑出屏幕，前面再开小窗口也不出来）、一直隐藏。隐藏时，指针移到栏下方的屏幕底边栏就出现，离开后收回。`stageManager` 打开时（`always` 除外），运行时按 `never` 加 `barReserve`、不让开窗口处理，文件里的值不变；用户可以用栏右端的按钮或右键菜单临时收起，收起期间按 `always` 处理（`shell/stage_bar.h`），重启或关闭台前调度后恢复 |
 | `barEdge` | string | `bottom` / `top` / `left` / `right` | `bottom` | 栏停靠的屏幕边缘：底部、顶部、左侧或右侧；其他值视为 `bottom` |
 | `statusStyle` | string | `ring` / `icons` | `ring` | 状态栏的样子：Wi-Fi 外面一圈电量或音量的圆环；或者像 Windows 任务栏那样并排的网络、音量、电池三个图标（自绘，跟随字色）。点按都打开控制中心 |
 | `menuBar` | bool | | false | 主显示器顶部的菜单栏（仿 macOS）：左侧是 WuYou，点击打开设置中心（对应 macOS 的苹果菜单位置）；右侧是 `menuBarItems` 选中的项目，图标统一用菜单栏的单色。占住屏幕顶部一条，最大化的窗口停在它下面；全屏应用在前时让开 |
@@ -67,7 +67,7 @@
 | `nearLeave` | number | 2–200 | 48 | 触发区：已响应后指针退到多远（DIP）才收回；与 `nearEnter` 各自独立，可以小于它 |
 | `autoWidth` | bool | | true | 宽度随内容伸缩，最大不超过所在屏幕的工作区宽度；关闭时固定为 `width` |
 | `showRunning` | bool | | true | 显示未固定但正在运行的应用 |
-| `showLaunchpad` | bool | | true | 开始徽标旁的启动台入口 |
+| `showLaunchpad` | bool | | true | 开始徽标旁的启动台入口；关闭后快捷键也停用（设置的任务栏页、启动台页，或右键点图标） |
 | `launchpadMaterial` | string | `bar` / `tint` | `bar` | 启动台的样子：玻璃（`materialLaunchpad`，没有时为全局材质），或同一块玻璃上加一层黑色蒙版（原色） |
 | `launchpadLayout` | string | `window` / `fullscreen` | `window` | 启动台的样子：屏幕中间的一个窗口；或像 macOS 那样铺满整个屏幕（跟随任务栏时是一层模糊桌面的玻璃，原色时再加黑色蒙版），图标更大 |
 | `launchpadShortcut` | string | `alt+backquote`（Alt+`，Esc 下面那个键）/ `alt+l` / `off` | `alt+backquote` | 打开（再按一次关闭）启动台的快捷键，在指针所在的显示器上打开；两个都是两键组合，不和 Windows、中文输入法和聚焦搜索（Alt+Space / Ctrl+Space）的快捷键重叠（日文输入法在美式键盘上用 Alt+` 切换全半角，这时可改用 Alt+L）；`off` 时只能从任务栏的启动台图标打开 |
@@ -132,6 +132,10 @@
 | `stageMinimize` | bool | | false | 窗口最小化到台前调度：前面的窗口最小化后，它的画面直接飞进一侧的卡片（不播放系统的最小化动画），点卡片换回前面；默认关闭（最小化的窗口不进台前调度） |
 | `stageDragMerge` | bool | | true | 拖动窗口到侧边：按住标题栏拖动窗口并在侧边卡片上松开时，它加入那张卡片的一组，画面飞进卡片，前台的其他窗口不动；它是前台唯一的窗口时，卡片上的窗口和它一起放到前台；拖过分组时略微放大并显示强调色圆环。在侧边卡片旁边的空处松开时（整列卡片亮起强调色边框），它离开前台的这一组，单独成为一张卡片（`stageOneAtATime` 时叠到自己应用的卡片上），其余窗口留在前台；以后点它的卡片，它回到拖动前的位置。`stageExcluded` 中的窗口不参与；默认开启 |
 | `stageOneAtATime` | bool | | false | 同一应用的窗口一次一个（macOS 的“一次一个”）：前台每个应用只显示一个窗口，其余窗口叠在这个应用的卡片上；再次点按这张卡片，依次换成它的下一个窗口，前台的其他应用不动。默认关闭（macOS 默认的“一次全部”）：组由用户自由组成（Shift + 点按、把窗口拖到卡片上、把卡片拖到另一张卡片或前台），同一应用的窗口可以分在不同的组；前台某个应用的新窗口加入前台这一组 |
+| `stageArrange` | bool | | true | 自动排列组合的窗口：用户把窗口放到一起（Shift + 点按、把卡片拖到台上、把窗口拖到卡片上、Ctrl+Alt+G）时，台上的窗口并排放置，互不遮挡：按窗口的形状、大小、所需的最小尺寸和原来的位置选出分栏或分行；拖动卡片时用明暗显示每个窗口将放到哪里。其中一个离开后，其余的重新排满；只剩一个时恢复它原来的位置和大小（包括最大化）。应用自己打开的新窗口也留在它打开的位置。关闭后窗口都留在原处 |
+| `stageAdjust` | bool | | true | 组合的窗口共用边界（需要 `stageArrange`）：用户放大或缩小其中一个时，挨着这条边界的窗口实时跟着调整，直到各自的最小尺寸；拖到另一个窗口的位置上停留片刻，两者交换位置，松开后回到自己的位置。关闭后用户移动或改过大小的窗口留在原处，可以重叠 |
+| `stageInSpeed` | string | `fastest` / `fast` / `normal` / `slow` | `normal` | 窗口从侧边来到台上（以及在台上换位置）的速度：正常 480 ms 的 0.5 / 0.72 / 1 / 1.4 倍 |
+| `stageOutSpeed` | string | `fastest` / `fast` / `normal` / `slow` | `normal` | 窗口收到侧边的速度：正常 440 ms 的 0.5 / 0.72 / 1 / 1.4 倍 |
 | `stageAvoid` | bool | | true | 窗口避开台前调度：常驻显示时，到前面的窗口若挡住侧边卡片的位置，就水平移到卡片旁边（最大化的窗口不动）；关闭后窗口位置不变，卡片在被挡住时自动收起，指针移到屏幕边缘再滑出 |
 | `stageReserve` | bool | | true | 卡片保留屏幕边缘：常驻显示时，侧边卡片像任务栏一样占用自己那一侧的工作区，最大化的窗口停在卡片旁边，卡片始终可见；悬停弹出、关闭台前调度或退出时归还；关闭后最大化的窗口盖住卡片 |
 | `stageShortcut` | bool | | true | Ctrl+Alt+G：前台窗口独自留在台前，其余的收到一张卡片；只有它一个时，把最近收起的那一组带回它旁边。仅台前调度打开时注册，已被别的程序占用时不生效 |
@@ -139,6 +143,7 @@
 | `stageScrollWrap` | bool | | true | 台前调度卡片循环滚动：滚动侧边卡片列表到最后一张时，继续回到第一张（向上滚动到第一张之前时回到最后一张）；关闭后在列表两端停住；默认开启 |
 | `stageNotFullscreen` | bool | | true | 台前调度动画层不被当成全屏程序：切换窗口组时的动画层（一个透明、置顶、穿透点击的窗口，动画结束后还会保留约一分钟）比屏幕底边短 1 像素，Windows 与其他应用就不会把它当成全屏程序（否则这段时间里 `SHQueryUserNotificationState` 报告忙碌，通知横幅被压住，Pulse 的 Ctrl+Ctrl 这类全屏时保持安静的快捷键不响应）；关闭后动画层铺满整个屏幕；默认开启 |
 | `stageExcluded` | string[] | | Windows 截图工具 | 不参与台前调度的应用名单：这些应用的窗口永远不会被台前调度收起，任务栏菜单也不提供“添加到当前组”；每项可以是可执行文件名（如 `wechat.exe`，匹配任意安装路径）、完整应用键，或包名前缀（如 `microsoft.screensketch_`，按 AUMID 前缀匹配），以反斜杠结尾的文件夹路径匹配其中所有程序（设置中心“查找游戏”加入的 Steam、Epic 游戏即按安装文件夹；Xbox Game Bar 识别过的游戏按程序完整路径），不区分大小写。核心发现正在运行的游戏（游戏商店库目录里的程序、Game Bar 识别过的游戏；Wallpaper Engine 不算游戏）不在名单里时，会按同样的格式自动加入并保存；用户删掉的条目在该游戏下次运行时会再加回来。另外，占满整个屏幕的窗口（全屏游戏、全屏视频）无论是否在名单里都不会被收起。默认只包含 Windows 截图工具（SnippingTool / ScreenClippingHost / ScreenSketch 包），其他截图工具可在设置中心自行添加；清空名单即全部参与台前调度 |
+| `edgeDockApps` | string[] | 最多 16 项 | 空 | 停靠在屏幕边缘的应用（写法同 `stageExcluded`）：每个应用有一个窗口停在屏幕之外、台前调度侧边的对侧，不占桌面空间，也不参与台前调度；指针停在那一侧边缘时滑入，使用期间保持显示，之后滑出。多个应用轮流使用整条边：唤出最近用过的一个，旁边的图标或滚轮换成另一个。设置中心没有这一项：台前调度开着时把窗口拖到那条边缘松开即停靠，任务栏图标的菜单也可以停靠和取消，把窗口从边缘拖开也会取消。窗口大小记在数据目录的 `edge-dock.txt`。以管理员身份运行的窗口不能停靠；全屏应用在前时指针不会唤出 |
 | `imeBubble` | bool | | true | 输入法泡泡：`imeStatus` 开启时，任务栏收起期间切换输入语言，新状态显示在文字光标下方的一个小玻璃圆泡里：它从光标处弹出（与弹出面板同一条 kPop），再次切换只在原处交叉淡变字形，最后一次切换 1 秒后收回光标；读不到系统光标的应用改为显示在屏幕底部居中、从屏幕底边弹出。全屏窗口在前时不弹；关闭时已在屏幕上的泡泡立即收起 |
 | `imeStatus` | bool | | true | 任务栏在托盘与状态之间显示前台窗口的输入：中/あ/가（拉丁输入为 a/A，A 表示 CapsLock）。点击时，开着的输入法在中文和英文之间切换，否则切到下一种输入语言。探测由事件驱动（前台切换、输入法窗口的显示/隐藏、Shift/CapsLock/Win+Space/Ctrl+Space 按键），只在事件后读取一次，不轮询 |
 | `hideTaskbar` | bool | | true | WuYou 运行时隐藏系统任务栏（并设为自动隐藏）；新安装默认开启，没有这一项的旧设置文件按关闭读取，关闭或退出时恢复（D37）。隐藏期间另有一个看护进程（`WuYou.exe --guard <pid>`）：WuYou 无论怎样结束（崩溃、被结束进程），它都立刻还原任务栏、自动隐藏设置和请勿打扰；WuYou 约 15 秒无响应时先显示任务栏 |
@@ -155,16 +160,16 @@
 | `hideBanners` | bool | | true | 默认打开（版本 3 起，之前的文件迁移一次为打开），所有通知都只在 `notifyPlacement` 的位置以卡片出现；只在 WuYou 读得到 Windows 通知（`notifyListener` 且已授权）时生效，读不到时系统横幅照常出现。打开“请勿打扰”（仅闹钟）去掉系统横幅，通知仍显示为 WuYou 卡片；Windows 已是“仅优先”等更宽松的勿扰模式时也改为“仅闹钟”；自动播放（AutoPlay）的 U 盘通知能穿透勿扰，另关掉它自己的横幅开关（通知仍在通知中心并成为 WuYou 卡片）；而“弹出成功”（可安全移除硬件）的系统提示在勿扰下被整体拦截（连通知中心都不进），WuYou 监听卷设备事件自己弹出拔出卡片（能确认弹出时与直接拔出的文案不同，不受本设置影响，`bar` 开着就有）。设备扫描与卷标读取在后台进行，也识别报告为固定介质的 USB 移动硬盘；失败的扫描不视作所有设备已拔出。关闭或退出时恢复原来的模式和开关（D37） |
 | `winKeyStart` | bool | | false | 单独按下 Win 键时打开 WuYou 的开始菜单，Windows 的开始菜单不出现。低级键盘钩子在单独的线程上先扣下 Win 键：后面跟了别的键（Win + E 等）就把两个键一起交给 Windows，单独松开则 Windows 始终没有收到它。前台是管理员权限的窗口时（补发的按键送不进去）不拦截。Win + L 由系统在钩子之前处理，不受影响。需要打开 `bar` |
 | `remoteVisible` | bool | | false | “远程控制兼容”：WuYou 的窗口不再从屏幕采集（含 DXGI 桌面复制）中排除，UU 远程、ToDesk、向日葵等远控和录屏软件能看到任务栏、开始菜单和小组件；此时玻璃映出桌面壁纸，而不是实时的屏幕内容。切换后立即生效 |
-| `pauseDuringGames` | bool | | false | “游戏期间暂停 WuYou”：检测到正在运行的已识别游戏（全屏 Direct3D 或已识别的游戏窗口）时自动挂起 WuYou 的任务栏、顶部菜单栏、Stage、小组件、正在播放监听、系统托盘接管（`trayHost`）、Windows 键接管与通知拦截并恢复 Windows 原生任务栏与横幅；在游戏进程退出（或从托盘菜单手动恢复）后自动重新启用 |
+| `pauseDuringGames` | bool | | false | “游戏期间暂停 WuYou”：检测到正在运行的已识别游戏（全屏 Direct3D 或已识别的游戏窗口）时自动挂起 WuYou 的任务栏、顶部菜单栏、Stage、小组件、正在播放监听、系统托盘接管（`trayHost`）、Windows 键接管与通知拦截并恢复 Windows 原生任务栏与横幅；在游戏进程退出（或从托盘菜单手动恢复）后自动重新启用。`explorerMode` 为 `off` 时，游戏期间资源管理器及其任务栏也会回来，游戏结束后再次关闭 |
 | `winNumbers` | bool | | false | Win + 1…9、0 打开栏上第 1…10 个应用，和点按它一样（没开就启动，开着就切换过去）。与 `winKeyStart` 共用同一个键盘钩子；只开这一项时，单独按 Win 仍交给 Windows。带 Shift、Ctrl、Alt 的组合照常交给 Windows。需要打开 `bar` |
 | `fastSearch` | bool | | true | 即时查找文件：`WuYouSearch.exe`（`rust/search`）随 WuYou 运行，开始菜单的搜索和文件管理器边输入边列出本机磁盘上的文件；不装服务、不要管理员权限，随 WuYou 退出 |
 | `filesExplorer` | bool | | true | WuYou 自己打开文件夹时（Win+E、栏上的文件资源管理器、文件夹堆叠、菜单栏、开始菜单）用 `WuYouFiles.exe`（`rust/explorer`）；关闭或文件不存在时用 Windows 的文件资源管理器 |
-| `filesDefault` | bool | | false | 桌面和其他程序打开的文件夹、磁盘也用它。只写当前用户的 `HKCU\Software\Classes\{Directory,Drive}\shell\open`，且为易失性键：关闭此项、退出 WuYou 时删除，注销后 Windows 自动忘记；已有其他文件管理器的设置时不动。需要打开 `filesExplorer` |
+| `filesDefault` | bool | | false | 桌面和其他程序打开的文件夹、磁盘也用它。只写当前用户的 `HKCU\Software\Classes\{Directory,Drive}\shell\open`，且为易失性键：关闭此项、退出 WuYou 时删除，注销后 Windows 自动忘记；已有其他文件管理器的设置时不动。其他程序直接让 Windows 资源管理器打开的窗口（如 Chrome 的“在文件夹中显示”）也由它接手：新窗口先不显示，读出文件夹和选中的文件，在 `WuYouFiles.exe` 里打开后关闭；“此电脑”、ZIP、手机等不是文件夹的位置和已经开着的窗口不动。需要打开 `filesExplorer` |
 | `filesDialogs` | bool | | true | 其他程序的打开和保存对话框由 `WuYouFiles.exe` 显示：`WuYouDialogs.dll`（`native/dialogs`）只为当前用户代替系统的 `FileOpenDialog` 和 `FileSaveDialog`。写入 `HKCU\Software\Classes\CLSID` 的易失性键，关闭此项或退出 WuYou 时删除；已有其他程序的设置时不动。32 位程序、以管理员身份运行的程序和带有自定义按钮的对话框仍用 Windows 的。需要打开 `filesExplorer` |
 | `taskManager` | bool | | true | Ctrl+Shift+Esc 和 WuYou 的菜单打开 `WuYouTasks.exe`（`rust/taskmanager`）；关闭或文件不存在时打开 Windows 的任务管理器 |
 | `explorerMode` | enum | `normal` / `light` / `off` | light | WuYou 运行期间如何处理 Windows 资源管理器：`normal` 不处理；`light` 在输入停下时让它交还近期未用的内存。`off`（实验性）先显示自己的桌面，再结束资源管理器并接手它的工作（见 RUST.md）；改回、退出 WuYou、崩溃或无响应后恢复。第一次会询问，30 秒内没有回答就恢复，并把此项改为 `light`。未知值按 light 处理 |
 | `startOnLogin` | bool | | true | 当前用户开机自启。正式安装每次启动时，若此值为开且未在任务管理器“启动应用”里被关闭，会按 `startupMode` 同步开机项并移除本安装的另一种模式旧项；关闭此项或卸载时同时移除本安装的登录任务与 Run 项，不触碰其他安装位置的开机项；开发构建不修改开机项 |
-| `startupMode` | string | `run` / `task` | `run` | 开机自启方式：`run` 写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 `WuYou` 项（默认，并检查 `StartupApproved\Run\WuYou`）；`task` 创建当前用户的标准权限计划任务 `WuYou Startup-<SID>`（同样不触发 UAC 弹窗） |
+| `startupMode` | string | `task` / `run` | `task` | 开机自启方式：`run` 写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 下的 `WuYou` 项（Windows 要等登录稳定后才启动，可能晚几分钟；并检查 `StartupApproved\Run\WuYou`）；`task` 创建当前用户的标准权限计划任务 `WuYou Startup-<SID>`（默认，登录后立即启动，同样不触发 UAC 弹窗；无法创建时改用 `run` 的方式） |
 | `autoUpdate` | bool | | true | 启动或运行时自动检查新版本并准备更新 |
 | `pins` | array | | 见下 | 固定的应用，按顺序显示 |
 
@@ -193,7 +198,7 @@
 | `{"op":"commit","instanceId":"…","expectedRevision":1,"settings":{…}}` | `{"op":"ok","instanceId":"…","revision":2,"warning":…}`（`warning` 可省）、`{"op":"conflict","instanceId":"…","revision":2,"saved":{…},"current":{…},"message":"settings changed since last read"}` 或 `{"op":"error","message":…}` | 仅当请求中的 `instanceId` 与 `expectedRevision`（若有）均与当前服务端一致时才写盘并递增 `revision`；否则拒绝覆盖并返回 `conflict` 与最新快照（旧客户端不带这两个字段时保持兼容）。文件已保存但自启修改失败时仍返回 `ok` 与 `warning`，界面接受保存快照并显示警告 |
 | `{"op":"cancel"}` | `{"op":"ok"}` | 恢复到已保存值 |
 | `{"op":"add-widget","kind":"clock","size":"small"}` | `{"op":"ok"}` 或 `{"op":"error","message":…}` | 添加小组件并保存布局；不改变设置预览租约 |
-| `{"op":"pick-apps","for":"menubar"}` | `{"op":"ok","id":1}` 或 `{"op":"error","message":…}` | 在启动台里挑选应用（`for`：`menubar` 菜单栏上的应用，`stage` 台前调度不管理的应用），复用给分区添加应用的选择界面；立即返回挑选的 `id`，结果用 `pick-result` 取 |
+| `{"op":"pick-apps","for":"menubar"}` | `{"op":"ok","id":1}` 或 `{"op":"error","message":…}` | 在启动台里挑选应用（`for`：`menubar` 菜单栏上的应用，`stage` 台前调度不管理的应用，`dock` 任务栏上的应用），复用给分区添加应用的选择界面；立即返回挑选的 `id`，结果用 `pick-result` 取 |
 | `{"op":"pick-result","id":1}` | `{"op":"pending"}`、`{"op":"ok","apps":[{"name","path","args","aumid","exe","stageEntry"}…]}`、`{"op":"cancelled","apps":[]}` 或 `{"op":"error","message":"unknown pick"}` | 挑选的结果：还在挑选时为 `pending`；点“完成”后返回所选应用（原本已选的在前，其余按勾选顺序），每项含固定用的字段、程序路径 `exe`，以及台前调度排除列表使用的 `stageEntry`（程序文件名，打包应用为包名前缀）；取消、按 Esc 或关闭启动台为 `cancelled`。结果只能取一次 |
 
 客户端断开时若当前值与已保存值不同，Core 自动撤销预览（预览租约）。Settings 端拖动滑块时同一时间只有一个预览请求在途，返回后再发送最新状态，不积压。

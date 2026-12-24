@@ -183,7 +183,7 @@ internal static partial class WidgetFaces
                     double timeW = leftW - 1;
                     Text(c, now.ToString("H:mm"), Pad, Pad + 22, Pad + leftW, Pad + 84, fit > timeW ? 50 * timeW / fit : 50, p.Text, 2, 1, p);
                     Text(c, Loc.T(WeekLong[Weekday(now)]), Pad + 2, h - Pad - 40, Pad + leftW, h - Pad - 20, 13, p.Blue, 2, 0, p);
-                    string dateText = Loc.English ? $"{Loc.T(Months[now.Month - 1])} {now.Day}" : $"{now.Month}月{now.Day}日";
+                    string dateText = Loc.English ? Loc.MonthDay(now) : $"{now.Month}月{now.Day}日";
                     Text(c, dateText, Pad + 2, h - Pad - 20, Pad + leftW, h - Pad, 13, p.Text, 0, 0, p);
                     if (size == "small") break;
                     double x0 = Pad + leftW + 8, rowH = (h - 2 * Pad) / 3;
@@ -594,7 +594,7 @@ internal static partial class WidgetFaces
     internal static string LunarMonthDay(DateTime t)
     {
         var (m, d, leap) = ToLunar(t);
-        if (Loc.English) return $"Lunar {m}/{d}";
+        if (Loc.English) return Loc.F("Lunar {0}", $"{m}/{d}");
         return (leap ? "闰" : "") + LunarMonths[Math.Clamp(m, 1, 12) - 1] + "月" + LunarDay(d);
     }
 

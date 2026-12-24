@@ -19,6 +19,7 @@
 #include "shell/earlier_install.h"
 #include "shell/explorer_rest.h"
 #include "shell/keyboard_hook.h"
+#include "shell/logon_task.h"
 #include "shell/shell_handover.h"
 #include "shell/system_chrome.h"
 #include "shell/task_model.h"
@@ -106,7 +107,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     }
     SetCurrentProcessExplicitAppUserModelID(kAppId);
     g_app.instance = instance;
-    Log(L"core: starting");
+    if (const auto since = SecondsSinceSignIn())
+        Log(L"core: starting, %llu s after the sign-in", *since);
+    else
+        Log(L"core: starting");
     LowerMemoryPriority();
     if (LowIntegrity())
         Log(L"core: running at low integrity (WuYou.exe has a Low label?): settings cannot be saved, the Windows key is left alone");
@@ -139,7 +143,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     };
 
     Settings settings = LoadSettings();
-    SetLanguage(settings.language);
     std::thread startupThread = StartLogonUpdate(settings);
     if (!settings.pins) {
         settings.pins = TaskModel::ImportWindowsPins();

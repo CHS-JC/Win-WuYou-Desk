@@ -37,12 +37,14 @@
 #include "shell/file_search.h"
 #include "shell/explorer_rest.h"
 #include "shell/file_dialogs.h"
+#include "shell/folder_takeover.h"
 #include "shell/files_program.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
 #include "ui/control_center.h"
 #include "ui/desktop_gestures.h"
 #include "ui/desktop_widgets.h"
+#include "ui/edge_dock.h"
 #include "ui/genie_minimize.h"
 #include "ui/glass_menu.h"
 #include "ui/ime_bubble.h"
@@ -162,38 +164,6 @@ HWND UnderBars()
     return lowest;
 }
 
-// The part of a screen Win+Tab's overview spreads the windows in: its work area less the bars on it (the menu
-// bar, the Dock), which stay over the overview as they stay over the windows.
-RECT OverviewArea(HMONITOR monitor)
-{
-    MONITORINFO mi{sizeof(mi)};
-    if (!GetMonitorInfoW(monitor, &mi))
-        return RECT{};
-    RECT a = mi.rcWork;
-    auto cut = [&](RECT b) {
-        RECT on{};
-        if (IsRectEmpty(&b) || !IntersectRect(&on, &b, &mi.rcMonitor))
-            return;
-        if (on.right - on.left >= on.bottom - on.top) { // across the screen: at its top or its bottom
-            if (on.top + on.bottom < mi.rcMonitor.top + mi.rcMonitor.bottom)
-                a.top = std::max(a.top, on.bottom);
-            else
-                a.bottom = std::min(a.bottom, on.top);
-        } else if (on.left + on.right < mi.rcMonitor.left + mi.rcMonitor.right) {
-            a.left = std::max(a.left, on.right);
-        } else {
-            a.right = std::min(a.right, on.left);
-        }
-    };
-    ForBars([&](Bar& b) {
-        if (b.Monitor() == monitor)
-            cut(b.BarRect());
-    });
-    if (g_app.menuBar)
-        cut(g_app.menuBar->BarRect());
-    return a.right - a.left > 200 && a.bottom - a.top > 200 ? a : mi.rcWork;
-}
-
 // A window's picture as it last looked, kept by the genie or Stage Manager (Alt+Tab's cards, Win+Tab's overview,
 // when DWM gives no live one).
 std::shared_ptr<const WindowPicture> KeptPicture(HWND h)
@@ -242,6 +212,8 @@ void OnTasksChanged()
     WithdrawForegroundMessenger(g_app.alerts, g_app.notes.get(), &g_app.messengerBadges, g_app.wechat.get(), g_app.tray.get(), g_app.tasks.get());
     WithdrawForegroundBadgeApp();
     const std::vector<TaskItem> all = g_app.tasks->Snapshot(true);
+    if (g_app.edgeDock)
+        g_app.edgeDock->Update(all); // before the stage: it leaves these out
     RecordGames(all);
     SyncGamePause(false, false, &all);
     if (g_app.gamePause.paused)
@@ -407,6 +379,38 @@ void InitializeDesktopAgent()
 
 } // namespace
 
+// The part of a screen Win+Tab's overview spreads the windows in: its work area less the bars on it (the menu
+// bar, the Dock), which stay over the overview as they stay over the windows. The list of the layouts stands in it, too.
+RECT OverviewArea(HMONITOR monitor)
+{
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfoW(monitor, &mi))
+        return RECT{};
+    RECT a = mi.rcWork;
+    auto cut = [&](RECT b) {
+        RECT on{};
+        if (IsRectEmpty(&b) || !IntersectRect(&on, &b, &mi.rcMonitor))
+            return;
+        if (on.right - on.left >= on.bottom - on.top) { // across the screen: at its top or its bottom
+            if (on.top + on.bottom < mi.rcMonitor.top + mi.rcMonitor.bottom)
+                a.top = std::max(a.top, on.bottom);
+            else
+                a.bottom = std::min(a.bottom, on.top);
+        } else if (on.left + on.right < mi.rcMonitor.left + mi.rcMonitor.right) {
+            a.left = std::max(a.left, on.right);
+        } else {
+            a.right = std::min(a.right, on.left);
+        }
+    };
+    ForBars([&](Bar& b) {
+        if (b.Monitor() == monitor)
+            cut(b.BarRect());
+    });
+    if (g_app.menuBar)
+        cut(g_app.menuBar->BarRect());
+    return a.right - a.left > 200 && a.bottom - a.top > 200 ? a : mi.rcWork;
+}
+
 AppState g_app;
 
 AppState::AppState() = default;
@@ -565,6 +569,16 @@ void SetStageManager(bool on)
     g_app.server->Modify([on](Settings& s) { s.stageManager = on; });
 }
 
+// An app's window docked at the screen's edge, or an ordinary one again.
+void DockAtEdge(const std::wstring& key, bool on)
+{
+    g_app.server->Modify([&](Settings& s) {
+        std::erase_if(s.edgeDockApps, [&](const std::wstring& entry) { return StageAppExcluded({entry}, key); });
+        if (on)
+            s.edgeDockApps.push_back(EdgeDockEntry(key));
+    });
+}
+
 AppMenuEnv MenuEnv()
 {
     return {
@@ -587,6 +601,10 @@ AppMenuEnv MenuEnv()
         SetStageManager,
         [] { return g_app.gamePause.paused; },
         ResumeFromGamePause,
+        [](const std::wstring& key) { return StageAppExcluded(g_app.userSettings.edgeDockApps, key); },
+        DockAtEdge,
+        [] { return g_app.displaySettings.stageBar; },
+        ToggleBarAside,
     };
 }
 
@@ -605,6 +623,8 @@ NoticeActionEnv NoticeEnv()
 }
 
 void ShowMenu(POINT pt) { ShowBarContextMenu(MenuEnv(), pt); }
+
+void ShowLaunchpadMenu(POINT pt) { ShowLaunchpadContextMenu(MenuEnv(), pt); }
 
 void ShowStartMenu(POINT pt) { ShowStartContextMenu(MenuEnv(), pt); }
 
@@ -688,12 +708,35 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
         });
     };
     g_app.stage->underBars = UnderBars;
-    g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget, [](HWND window) { return g_app.stage && g_app.stage->OwnsMinimize(window); });
+    g_app.stage->freeArea = OverviewArea;
+    g_app.edgeDock = std::make_unique<EdgeDock>(instance);
+    g_app.edgeDock->freeArea = OverviewArea;
+    g_app.edgeDock->onRight = [](HMONITOR monitor) { return !g_app.stage->StripOnRight(monitor); };
+    g_app.edgeDock->taken = [](HWND window) { g_app.stage->Release(window); };
+    g_app.edgeDock->staged = [] { return g_app.stage->Enabled(); };
+    g_app.edgeDock->icon = [](const std::wstring& key, int px) { return g_app.tasks ? g_app.tasks->Icon(key, px) : IconImage{}; };
+    g_app.edgeDock->focus = [](HWND window) { SetForegroundWindow(window); };
+    g_app.edgeDock->grow = [](HWND window, const RECT& to) { return g_app.stage->Grow(window, to); };
+    g_app.edgeDock->undocked = [](const std::wstring& key) { DockAtEdge(key, false); };
+    g_app.edgeDock->dock = [](const std::wstring& key) {
+        if (!StageAppExcluded(g_app.userSettings.edgeDockApps, key)) {
+            DockAtEdge(key, true);
+            return;
+        }
+        const std::vector<TaskItem> all = g_app.tasks->Snapshot(true); // its app has one docked, or had: this one now
+        g_app.edgeDock->Update(all);
+        g_app.stage->Update(all);
+    };
+    g_app.stage->dragged = [](HWND window, bool start) { return g_app.edgeDock && g_app.edgeDock->Drag(window, start); };
+    g_app.stage->docking = [](HWND window) { return g_app.edgeDock && g_app.edgeDock->Taking(window); };
+    g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget,
+                                                  [](HWND window) { return EdgeDocked(window) || (g_app.stage && g_app.stage->OwnsMinimize(window)); });
     g_app.genie->SetHandOff([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverMinimize(window, std::move(release)); },
                             [](HWND window) {
                                 if (g_app.stage)
                                     g_app.stage->PrimeCover(window);
                             });
+    g_app.genie->SetZoom([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverZoom(window, std::move(release)); });
     g_app.genie->SetRise(RiseForGenie);
     g_app.genie->SetHardwareHost(g_app.bar.get());
     g_app.genie->SetLand([](HWND window) {
@@ -725,16 +768,22 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     // before it goes, the bar's click on one waiting brings its set back.
     TaskModel::SetWindowSteps(
         [](HWND w, std::function<void()> step) {
+            if (g_app.edgeDock && g_app.edgeDock->Minimize(w, step))
+                return true;
             if (g_app.stage && g_app.stage->CoverMinimize(w, step))
                 return true;
             return g_app.genie && g_app.genie->Minimize(w, std::move(step));
         },
         [](HWND w, std::function<void()> step) {
+            if (g_app.edgeDock && g_app.edgeDock->Call(w, step))
+                return true;
             if (g_app.stage && g_app.stage->BringBack(w))
                 return true;
             return g_app.genie && g_app.genie->Restore(w, std::move(step));
         },
-        [](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Forward(w, std::move(step)); });
+        [](HWND w, std::function<void()> step) {
+            return (g_app.edgeDock && g_app.edgeDock->Call(w, step)) || (g_app.genie && g_app.genie->Forward(w, std::move(step)));
+        });
     g_app.status = std::make_unique<SystemStatusReader>(g_app.host, WM_STATUS, WM_VOLUME);
     g_app.usb = std::make_unique<UsbVolumeMonitor>([host = g_app.host] { PostMessageW(host, WM_USB, 0, 0); });
     BindNoteAndWidgetCallbacks();
@@ -886,6 +935,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     ClearAgentPid();
     if (g_app.chrome)
         g_app.chrome->RestoreForExit();
+    g_app.edgeDock.reset(); // its windows on the screen again
     g_app.stage->RestoreAll();
     g_app.stage->SignalSnapshotStop();
     if (g_app.genie) {
@@ -894,6 +944,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     }
     g_app.winKey.reset(), g_app.switchKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
     g_app.touchpad.reset(); // Windows' own swipes as they were
+    SetFolderTakeover(false);
     SetFolderVerb(false);
     SetFileDialogs(false);
     g_app.taskKey.reset();

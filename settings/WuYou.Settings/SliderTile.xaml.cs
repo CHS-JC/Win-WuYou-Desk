@@ -22,6 +22,8 @@ public sealed partial class SliderTile : UserControl
         LostFocus += (_, _) => SetEngaged(false);
     }
 
+    public string Title => TitleText.Text;
+
     public void Configure(string title, double min, double max, double step, string unit, string? maxLabel = null)
     {
         _unit = unit; _maxLabel = maxLabel; _min = min; _max = max;

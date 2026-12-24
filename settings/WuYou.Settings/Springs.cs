@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 
 namespace WuYou.Settings;
 
@@ -124,7 +125,8 @@ public sealed partial class KnobFace : Grid
 }
 
 // A segmented control: the chosen segment's outline glides to the one picked (no check mark).
-// Holds RadioButtons in SegmentStyle as its XAML children.
+// Holds RadioButtons in SegmentStyle as its XAML children. Where they do not fit beside each other (a narrow window,
+// a language of long words) they stand in rows of equal cells.
 public sealed partial class SegmentTrack : Grid
 {
     private readonly Border _pill = new()
@@ -168,31 +170,28 @@ public sealed partial class SegmentTrack : Grid
         if (!_ready || _ticking) return;
         var on = Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true);
         if (on == null || on.ActualWidth <= 0) return;
-        double x = on.TransformToVisual(this).TransformPoint(default).X - Padding.Left;
-        if (on != _at || Math.Abs(x - _x) > 0.5 || Math.Abs(on.ActualWidth - _w) > 0.5 || _pill.Opacity < 0.5) MoveTo(on, false);
+        var at = on.TransformToVisual(this).TransformPoint(default);
+        double x = at.X - Padding.Left, y = at.Y - Padding.Top;
+        if (on != _at || Math.Abs(x - _x) > 0.5 || Math.Abs(y - _y) > 0.5 || Math.Abs(on.ActualWidth - _w) > 0.5 || _pill.Opacity < 0.5) MoveTo(on, false);
     }
 
     private void Setup()
     {
         if (_ready) return;
         _ready = true;
-        int col = 0;
         foreach (var child in Children)
         {
             if (child is not RadioButton rb) continue;
-            ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            SetColumn(rb, col++);
             rb.Checked += (_, _) => MoveTo(rb, true);
             rb.SizeChanged += (_, _) => { if (rb == _at && !_ticking) MoveTo(rb, false); };
         }
-        SetColumnSpan(_pill, Math.Max(1, col));
         var on = Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true);
         if (on != null) MoveTo(on, false);
     }
 
     // Where the outline is going; it follows on the frame clock (an interruptible, frame-rate
     // independent approach, as the bar's hover plates), so a second pick mid-way just turns it.
-    private double _x, _w, _toX, _toW;
+    private double _x, _y, _w, _toX, _toY, _toW;
     private long _last;
     private bool _ticking;
 
@@ -200,11 +199,13 @@ public sealed partial class SegmentTrack : Grid
     {
         _at = rb;
         if (!_ready || rb.ActualWidth <= 0) return;
-        _toX = rb.TransformToVisual(this).TransformPoint(default).X - Padding.Left;
+        var at = rb.TransformToVisual(this).TransformPoint(default);
+        _toX = at.X - Padding.Left;
+        _toY = at.Y - Padding.Top;
         _toW = rb.ActualWidth;
         if (!animate || _pill.Opacity < 0.5)
         {
-            _x = _toX; _w = _toW;
+            _x = _toX; _y = _toY; _w = _toW;
             Apply();
             _pill.Opacity = 1;
             return;
@@ -221,10 +222,11 @@ public sealed partial class SegmentTrack : Grid
         double dt = Math.Clamp((now - _last) / 1000.0, 0, 0.05), k = 1 - Math.Exp(-dt * 16);
         _last = now;
         _x += (_toX - _x) * k;
+        _y += (_toY - _y) * k;
         _w += (_toW - _w) * k;
-        if (Math.Abs(_toX - _x) < 0.2 && Math.Abs(_toW - _w) < 0.2)
+        if (Math.Abs(_toX - _x) < 0.2 && Math.Abs(_toY - _y) < 0.2 && Math.Abs(_toW - _w) < 0.2)
         {
-            _x = _toX; _w = _toW;
+            _x = _toX; _y = _toY; _w = _toW;
             CompositionTarget.Rendering -= Tick;
             _ticking = false;
         }
@@ -235,5 +237,59 @@ public sealed partial class SegmentTrack : Grid
     {
         _pill.Width = Math.Max(0, _w);
         _move.X = _x;
+        _move.Y = _y;
+    }
+
+    // ---- Layout ----
+
+    private int _columns; // 0: one row, each as wide as it is
+    private double _cell, _row;
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        double sum = 0, widest = 0;
+        int count = 0;
+        _row = 0;
+        foreach (var child in Children)
+        {
+            if (child is not RadioButton { Visibility: Visibility.Visible }) continue;
+            child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            sum += child.DesiredSize.Width;
+            widest = Math.Max(widest, child.DesiredSize.Width);
+            _row = Math.Max(_row, child.DesiredSize.Height);
+            count++;
+        }
+        _pill.Measure(new Size(double.PositiveInfinity, _row));
+        double sides = Padding.Left + Padding.Right, room = availableSize.Width - sides;
+        if (count == 0) return new Size(sides, Padding.Top + Padding.Bottom);
+        if (sum <= room + 0.5)
+        {
+            _columns = 0;
+        }
+        else
+        {
+            _columns = Math.Clamp((int)(room / Math.Max(1, widest)), 1, count);
+            if (count == 4 && _columns == 3) _columns = 2;
+            _cell = Math.Min(widest, room / _columns);
+        }
+        int rows = _columns == 0 ? 1 : (count + _columns - 1) / _columns;
+        return new Size((_columns == 0 ? sum : _cell * _columns) + sides, _row * rows + Padding.Top + Padding.Bottom);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        double x = 0;
+        int at = 0;
+        foreach (var child in Children)
+        {
+            if (child is not RadioButton { Visibility: Visibility.Visible }) continue;
+            double w = _columns == 0 ? child.DesiredSize.Width : _cell;
+            double left = _columns == 0 ? x : _cell * (at % _columns), top = _columns == 0 ? 0 : _row * (at / _columns);
+            child.Arrange(new Rect(Padding.Left + left, Padding.Top + top, w, _row));
+            x += w;
+            at++;
+        }
+        _pill.Arrange(new Rect(Padding.Left, Padding.Top, Math.Max(0, finalSize.Width - Padding.Left), _row));
+        return finalSize;
     }
 }

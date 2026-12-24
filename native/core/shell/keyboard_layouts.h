@@ -4,6 +4,7 @@
 
 #include <windows.h>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -29,6 +30,7 @@ size_t NextKeyboardLayout(size_t current, size_t count, bool back);
 struct KeyboardLayoutChoice {
     std::vector<KeyboardLayoutName> all;
     size_t current = 0;
+    size_t before = SIZE_MAX; // the one it comes from; SIZE_MAX: not known
 };
 
 // Win+Space: the window in front is asked to take the next layout, once more if it did not.

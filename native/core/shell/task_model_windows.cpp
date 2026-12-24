@@ -2,6 +2,7 @@
 
 #include "shell/task_model.h"
 #include "shell/files_program.h"
+#include "shell/folder_takeover.h"
 #include "shell/shell_icon.h"
 #include "shell/task_rules.h"
 
@@ -243,6 +244,8 @@ bool IsTaskAppWindow(HWND h, DWORD previousPid, IVirtualDesktopManager* desktops
     for (const wchar_t* shell : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd", L"Progman", L"WorkerW", L"Windows.UI.Core.CoreWindow"})
         if (wcscmp(cls, shell) == 0)
             return false;
+    if (FolderWindowTaken(h, cls))
+        return false;
     // InternalGetWindowText never sends WM_GETTEXT, so a hung window cannot block us.
     wchar_t text[512] = {};
     if (InternalGetWindowText(h, text, ARRAYSIZE(text)) <= 0)

@@ -4,6 +4,7 @@
 #include "bar_edge.h"
 #include "log.h"
 #include "shell/shell_handover.h"
+#include "shell/own_app_bars.h"
 #include "shell/shell_taskbar.h"
 #include "settings.h"
 
@@ -98,30 +99,6 @@ bool ClearStoredAutoHide()
     }
     Log(L"chrome: auto-hide put back for the closed Explorer's next start");
     return true;
-}
-
-// Windows maximized while the taskbar still held its strip of the work area keep that gap when the
-// area grows: not every app lays itself out again. Each one is stretched to its work area, its
-// invisible borders outside it as Windows places a maximized window. A moment later: the shell
-// moves the work area after the call returns.
-void RefitMaximized()
-{
-    EnumWindows(
-        [](HWND w, LPARAM) -> BOOL {
-            MONITORINFO mi{sizeof(mi)};
-            RECT r{}, f{};
-            if (!IsWindowVisible(w) || !IsZoomed(w) || !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi) || !GetWindowRect(w, &r) ||
-                FAILED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &f, sizeof(f))))
-                return TRUE;
-            const RECT& a = mi.rcWork;
-            if (f.left <= a.left + 1 && f.top <= a.top + 1 && f.right >= a.right - 1 && f.bottom >= a.bottom - 1)
-                return TRUE;
-            Log(L"chrome: a maximized window stopped short of the work area (%ld,%ld,%ld,%ld); fitted", f.left, f.top, f.right, f.bottom);
-            SetWindowPos(w, nullptr, r.left + a.left - f.left, r.top + a.top - f.top, (r.right + a.right - f.right) - (r.left + a.left - f.left),
-                         (r.bottom + a.bottom - f.bottom) - (r.top + a.top - f.top), SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-            return TRUE;
-        },
-        0);
 }
 
 bool TaskbarHoldsExactWorkEdge(HWND w, RECT* workOut = nullptr)
@@ -862,7 +839,7 @@ void SystemChrome::RefitWorker()
         refitPending_ = false;
         lock.unlock();
         if (g_taskbarVisibility.hidden && !g_taskbarVisibility.stopping)
-            RefitMaximized();
+            RefitMaximized(false);
     }
 }
 

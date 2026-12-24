@@ -324,6 +324,25 @@ pub(super) fn follow_owner(h: HWND, pid: u32) {
     });
 }
 
+/// Windows keeps the shell's desktop under every window; ours is an ordinary one at the bottom. A window that is minimized
+/// goes under it, and one brought back without being activated stays there, up but behind the wallpaper.
+pub(super) fn sink(h: HWND) {
+    unsafe { SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) };
+}
+
+static SUNK: AtomicIsize = AtomicIsize::new(0); // the desktop's window, for the hook
+
+pub(super) fn stay_below(h: HWND) {
+    use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
+    unsafe extern "system" fn moved(_: HWINEVENTHOOK, _: u32, _: HWND, object: i32, _: i32, _: u32, _: u32) {
+        let h = SUNK.load(Relaxed);
+        if object == OBJID_WINDOW && h != 0 { sink(h as HWND); }
+    }
+    SUNK.store(h as isize, Relaxed);
+    let flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+    unsafe { SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, ptr::null_mut(), Some(moved), 0, 0, flags) };
+}
+
 pub(super) const QUIT_TIMER: usize = 15;
 
 /// Takes the desktop off the screen at once. Explorer only becomes the shell again when no "Progman" is there, and a
@@ -331,6 +350,7 @@ pub(super) const QUIT_TIMER: usize = 15;
 pub(super) fn quit(h: HWND) {
     let mutex = OWNER.swap(0, Relaxed);
     if mutex == 0 { return; } // already going
+    wallpaper_service::stop();
     release(mutex);
     unsafe {
         ShowWindow(h, SW_HIDE);

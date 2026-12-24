@@ -329,18 +329,6 @@ void MenuBar::SetWeatherLocation(const WeatherLocationOverride& location)
     }
 }
 
-void MenuBar::ReloadLanguage()
-{
-    if (weatherSource_)
-        weatherSource_->Refresh();
-    if (!on_)
-        return;
-    clock_ = Clock();
-    ScheduleClockTimer();
-    Layout();
-    surface_.Invalidate();
-}
-
 void CALLBACK MenuBar::ForegroundEvent(HWINEVENTHOOK, DWORD, HWND, LONG idObject, LONG, DWORD, DWORD)
 {
     if (idObject != OBJID_WINDOW)

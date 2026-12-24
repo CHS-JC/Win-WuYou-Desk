@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <utility>
 
 namespace wuyou {
@@ -226,7 +227,7 @@ void Bar::ClickEntry(const std::wstring& key)
     for (auto [k, f] : {std::pair{kStartKey, &onStartClick}, {kNotifyKey, &onNotifyClick}, {kTrayKey, &onTrayClick}, {kStatusKey, &onStatusClick}})
         if (key == k && *f)
             (*f)(anchor);
-    for (auto [k, f] : {std::pair{kClockKey, &onClockClick}, {kDesktopKey, &onDesktopClick}, {kImeKey, &onImeClick}})
+    for (auto [k, f] : {std::pair{kClockKey, &onClockClick}, {kDesktopKey, &onDesktopClick}, {kAsideKey, &onAsideClick}, {kImeKey, &onImeClick}})
         if (key == k && *f)
             (*f)();
     if ((key == kLaunchpadKey || key == kSpotlightKey || key == kMusicKey || key == kStacksKey) && onExtraClick)
@@ -282,6 +283,8 @@ void Bar::HandleRightButtonUp(HWND h, POINT pt)
     const POINT screen = EdgeFrame{edge_, window_}.ToArea(POINT{pt.x, 0});
     if (!key.empty() && !IsEntry(key) && onItemMenu)
         onItemMenu(key, screen);
+    else if (key == kLaunchpadKey && onLaunchpadMenu)
+        onLaunchpadMenu(screen);
     else if (key == kStartKey && onStartMenu) // the logo: Windows' Start button menu (Win+X)
         onStartMenu(screen);
     else if (onContextMenu)
@@ -424,9 +427,6 @@ void Bar::UpdateDrag(POINT pt)
         Relayout();
         return;
     }
-    int pinnedShown = 0;
-    while (pinnedShown <= limit && items_[size_t(pinnedShown)].pinned)
-        ++pinnedShown;
     int from = -1;
     for (int i = 0; i <= limit; ++i)
         if (items_[size_t(i)].key == dragKey_) {
@@ -435,14 +435,10 @@ void Bar::UpdateDrag(POINT pt)
         }
     int minSlot = 0;
     int maxSlot = limit;
-    if (from >= 0) {
-        if (items_[size_t(from)].pinned)
-            maxSlot = std::max(pinnedShown - 1, 0);
-        else
-            minSlot = std::min(pinnedShown, limit);
-    }
+    if (from >= 0)
+        std::tie(minSlot, maxSlot) = TaskDragSlots(items_, from, limit + 1);
     // Insertion point: the slot whose centre is nearest to the dragged plate's.
-    const float centre = float(pt.x - grabDx_);
+    const float centre = float(pt.x - grabDx_) - float(split_ > 0 && from >= split_ ? splitGap_ : 0);
     const int slot = int(std::lround((centre - float(appsLeft_) - float(plate_) / 2) / float(pitch_)));
     dragInsert_ = std::clamp(slot, minSlot, maxSlot);
     Relayout();
@@ -462,11 +458,7 @@ void Bar::EndDrag(bool commit)
             from = i;
     int insertAt = -1;
     if (from >= 0 && visibleCount > 0) {
-        int pinnedShown = 0;
-        while (pinnedShown < visibleCount && items_[size_t(pinnedShown)].pinned)
-            ++pinnedShown;
-        const int minSlot = items_[size_t(from)].pinned ? 0 : std::min(pinnedShown, visibleCount - 1);
-        const int maxSlot = items_[size_t(from)].pinned ? std::max(pinnedShown - 1, 0) : (visibleCount - 1);
+        const auto [minSlot, maxSlot] = TaskDragSlots(items_, from, visibleCount);
         insertAt = std::clamp(dragInsert_, minSlot, maxSlot);
     }
     const bool moved = commit && from >= 0 && insertAt >= 0 && insertAt != from && insertAt < int(items_.size());
@@ -480,8 +472,16 @@ void Bar::EndDrag(bool commit)
         if (shared != allItems_.end()) {
             TaskItem movedItem = std::move(*shared);
             allItems_.erase(shared);
-            const std::wstring before = insertAt + 1 < int(items_.size()) ? items_[size_t(insertAt) + 1].key : L"";
-            auto insertion = std::ranges::find_if(allItems_, [&](const TaskItem& item) { return item.key == before; });
+            // Beside its neighbour of the same kind (it has one, or it would not have moved).
+            const TaskItem& self = items_[size_t(insertAt)];
+            const auto alike = [&](int i) {
+                return i >= 0 && i < int(items_.size()) && items_[size_t(i)].pinned == self.pinned && items_[size_t(i)].docked == self.docked;
+            };
+            const int beside = alike(insertAt + 1) ? insertAt + 1 : insertAt - 1;
+            const std::wstring neighbour = beside >= 0 ? items_[size_t(beside)].key : L"";
+            auto insertion = std::ranges::find_if(allItems_, [&](const TaskItem& item) { return item.key == neighbour; });
+            if (beside < insertAt && insertion != allItems_.end())
+                ++insertion;
             allItems_.insert(insertion, std::move(movedItem));
         }
     }
@@ -737,6 +737,8 @@ std::wstring Bar::TooltipText(const std::wstring& key) const
         return Tr(L"Input method");
     if (key == kDesktopKey)
         return Tr(L"Show Desktop");
+    if (key == kAsideKey)
+        return settings_.stageBar == StageBar::Aside ? Tr(L"Keep the taskbar in view") : Tr(L"Hide the taskbar for a full-size window");
     if (key == kStatusKey) {
         const SystemStatus& st = status_;
         std::wstring net = FormatNetworkTooltip(st);

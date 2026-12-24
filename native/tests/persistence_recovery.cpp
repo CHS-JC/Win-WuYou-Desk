@@ -725,9 +725,9 @@ TEST(PersistenceRecoveryTest, LogonTaskDecisions)
     const std::wstring cmdAltCase = L"\"" + exeAltCase + L"\"";
     const std::wstring otherCmd = L"\"" + otherExe + L"\"";
 
-    EXPECT_EQ(ParseStartupMode(L"task"), StartupMode::Task) << "ParseStartupMode maps task and falls back to Run";
-    EXPECT_EQ(ParseStartupMode(L"run"), StartupMode::Run) << "ParseStartupMode maps task and falls back to Run";
-    EXPECT_EQ(ParseStartupMode(L"other"), StartupMode::Run) << "ParseStartupMode maps task and falls back to Run";
+    EXPECT_EQ(ParseStartupMode(L"task"), StartupMode::Task) << "ParseStartupMode maps run and falls back to Task";
+    EXPECT_EQ(ParseStartupMode(L"run"), StartupMode::Run) << "ParseStartupMode maps run and falls back to Task";
+    EXPECT_EQ(ParseStartupMode(L"other"), StartupMode::Task) << "ParseStartupMode maps run and falls back to Task";
 
     EXPECT_TRUE(SamePlan(PlanStartupChange({exe, exeAltCase, {}, false, true}, true), {true, true, true, false, false}))
         << "enable migrates own legacy task and writes Run";

@@ -1,5 +1,6 @@
 #include "ui/menu_bar.h"
 
+#include "ui/local_dates.h"
 #include "localization.h"
 #include "log.h"
 #include "render/ui_font.h"
@@ -106,8 +107,8 @@ std::wstring MenuBar::Clock() const
     GetLocalTime(&st);
     wchar_t date[64]{}, time[32]{};
     if (LanguageIsEnglish()) {
-        GetDateFormatEx(L"en-US", 0, &st, L"ddd MMM d", date, int(std::size(date)), nullptr);
-        // English words, but the user's own clock: 24-hour when their short time format is.
+        wcsncpy_s(date, MonthDayText(st.wYear, st.wMonth, st.wDay, L"ddd ", true).c_str(), _TRUNCATE);
+        // The interface's words, but the user's own clock: 24-hour when their short time format is.
         wchar_t pattern[80]{};
         const bool hours24 =
             GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, LOCALE_SSHORTTIME, pattern, int(std::size(pattern))) > 0 && wcschr(pattern, L'H') != nullptr;

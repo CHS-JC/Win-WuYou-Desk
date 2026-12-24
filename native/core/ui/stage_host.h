@@ -40,14 +40,22 @@ public:
     bool CoverMinimize(HWND window, std::function<void()> release);
     // The pointer near `window`'s minimize button (null: near none): its cover drawn ahead (PrimeCover).
     void PrimeCover(HWND window);
+    // The user maximizes a window of a stage or restores it (StageManager::CoverZoom). False: it does so at once.
+    bool CoverZoom(HWND window, std::function<void()> release);
+    // The bars are about to leave another work area (StageManager::CoverRefit), on every screen: `release` runs once.
+    bool CoverRefit(const std::function<void()>& release);
+    // A window of a stage, just undocked, gets as large as that under its picture (StageManager::Grow). False: not one.
+    bool Grow(HWND window, const RECT& to);
     // The bar's click on a window waiting in a strip: its set comes back, flying out of its card. False: not one.
     bool BringBack(HWND window);
     // The picture a stage keeps of `window`, if any (StageManager::KeptPicture).
     std::shared_ptr<const WindowPicture> KeptPicture(HWND window) const;
     void Update(const std::vector<TaskItem>& items);
+    void Release(HWND window); // it is docked at the screen's edge now (ui/edge_dock.h)
     void OpenInCurrentGroup(const std::wstring& app, const std::function<void()>& launch = nullptr, HMONITOR targetMonitor = nullptr);
     void ToggleGroup(); // the shortcut: the window in front alone on its stage, or grouped again (StageManager::ToggleGroup)
     int StageSideOnMonitor(HMONITOR monitor) const;
+    bool StripOnRight(HMONITOR monitor) const; // or would be there, were it on
     void RestoreAll();
     void SignalSnapshotStop();
     bool WaitSnapshotStop(DWORD timeoutMs) const;
@@ -59,6 +67,10 @@ public:
     std::function<void(HMONITOR)> onCoverSoon;
     // The window Stage Manager's flight layer goes right under (the lowest bar): see StageManager::underBars.
     std::function<HWND()> underBars;
+    std::function<RECT(HMONITOR)> freeArea; // what the bars leave of a screen (StageManager::freeArea)
+    // The user takes hold of a window, or lets go of it. True: it was let go at the edge it is docked at.
+    std::function<bool(HWND window, bool start)> dragged;
+    std::function<bool(HWND)> docking; // let go now, it would be docked: StageManager::docking
 
 private:
     bool Active() const { return enabled_ && !suspended_; }
@@ -85,6 +97,8 @@ private:
     bool dragMerge_ = true;
     bool oneAtATime_ = false;
     bool avoid_ = true;
+    bool arrange_ = true, adjust_ = true;
+    float inPace_ = 1, outPace_ = 1;
     bool reserve_ = true;
     bool closeButton_ = true;
     bool scrollWrap_ = true;

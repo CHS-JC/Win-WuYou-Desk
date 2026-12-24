@@ -98,10 +98,13 @@ Open the settings with a **double-click on WuYou's icon** in the notification ar
 | **File search** in the Start menu and Spotlight | Settings › Rust tools › Find files at once | on |
 | **WuYou's file manager** on Win+E | Settings › Rust tools › Open folders in WuYou's file manager | on |
 | **WuYou's task manager** on Ctrl+Shift+Esc | Settings › Rust tools › Use WuYou's task manager | on |
+| **“Show in folder”** and folders from other programs in WuYou's file manager | Settings › Rust tools › Folders from other programs too | off |
+
+Not sure where something is? Type it into **Search settings** (**Ctrl+F**), such as “startup” or “design style”.
 
 The page **Rust tools** says what each of these tools does and how much memory it takes right now. It is also where you choose what becomes of Windows Explorer, see [Less memory for Explorer](#less-memory-for-explorer).
 
-The interface comes in English, Chinese, Russian and Turkish (Settings › System › Language).
+WuYou speaks English, German, Chinese, Russian and Turkish. The taskbar, the menus, the file manager and the task manager follow the language of Windows. The settings window may have another one: Settings › System › Interface language.
 
 ## How to use it
 
@@ -114,11 +117,35 @@ The interface comes in English, Chinese, Russian and Turkish (Settings › Syste
 The window you work with is in the middle. All others wait as small cards at the edge.
 
 - **Switch:** click a card.
-- **Make a group:** drag a card to the middle, or a window onto a card. Shift-clicking a card works too.
+- **Make a group:** drag a card to the middle, or a window onto a card. Shift-clicking a card works too. The windows line up side by side; they overlap only where there is no room for all. While you drag, the rest steps back: the place the window will get has a blue border, and an icon in each of the other places shows which app moves there. A card shows up to four of its windows; all of them come.
+- **Move one window:** under a card with several windows, each has its icon. Drag the icon onto another card, and the window belongs to that group; to the middle, and it joins the windows there; to a free spot beside the cards, and it gets a card of its own.
+- **Resize:** make one window of the group larger or smaller and the others adapt at once. Close one and the rest fill the space.
+- **Set the pace:** Settings › Stage Manager has one speed for windows coming in and one for windows going to the side.
 - **Break the group up for a moment:** **Ctrl+Alt+G**. Pressed again, it comes back.
 - **Close a card's windows:** point at the card and click the cross.
 
+The taskbar stays where it is, as on the Mac: maximized windows end before it. When you want the whole screen for one window, click the button with the two arrows at the right of the bar (or right-click the bar › **Hide the taskbar for a full-size window**). Point at the edge of the screen and the bar comes back; a second click on the button keeps it there. Videos and other full-screen apps (F11) get the screen without a click.
+
+While Stage Manager is on, Windows does not split the screen itself: the bar at the top edge and snapping at the sides (with Win+arrow keys, too) are off, so that they do not get in your way while you drag. When you turn Stage Manager off or quit WuYou, whatever is set in Windows holds again. One exception: while a maximized window is in sight, Windows does react to Win+arrow keys, as you could not drag that window down by its title otherwise.
+
 When you turn Stage Manager off or quit WuYou, all windows are back where they were.
+
+### Chats at the screen's edge
+
+For narrow windows such as WeChat or WhatsApp: drag the window with the mouse to the edge across from Stage Manager's cards. As you come near, WuYou shows you the place; let go, and the window is docked. It then waits outside the screen and takes no room.
+
+- **Bring it in:** let the pointer rest on that edge for a moment, or click the app on the bar. You can also drag a file to the edge and drop it on the chat.
+- **Away:** it stays while you use it and goes when you work elsewhere.
+- **Resize:** drag its frame; WuYou remembers the size.
+- **Undock:** drag the window away from the edge by its title bar. Point at the title bar and a note beside it says so; while you drag, it shows from where on letting go is enough. The window then grows to its old size.
+- **Switch between several:** beside the window are the icons of all docked apps. Click one, or turn the wheel over them.
+- **Without dragging:** right-click the app on the bar › **Dock at the Screen's Edge**. Click it again to undock.
+
+With several docked apps, the one used last comes at the edge. WuYou remembers docked apps: started anew, an app is docked again. There is nothing to set up.
+
+On the taskbar, docked apps have a place of their own: Start and Launchpad, then Stage Manager's apps, then the docked ones, then the rest, with a soft line between them. When Stage Manager changes sides, the two groups swap places.
+
+If you do not need Launchpad: right-click its icon › **Hide Launchpad**. Settings › Taskbar brings it back.
 
 ### Find and open files
 
@@ -138,7 +165,7 @@ Windows Explorer runs even when no folder is open, because it draws the desktop 
 | **Saves memory** (chosen at first) | It keeps running but gives back the memory it does not need each time you pause. Everything works as before. |
 | **Closed** (experimental) | WuYou ends it and does its work: the desktop with its icons and wallpaper, Store apps, screenshots and its shortcuts. Meanwhile there are no Windows notifications, no volume and network flyouts, no clipboard history (Win+V) and no Snap layouts. |
 
-With **Closed**, WuYou asks the first time and after each Windows update whether everything works. If you do not answer, Explorer is back after 30 seconds. It also comes back when you choose another option and when WuYou quits, crashes or hangs, at the latest when you next sign in.
+With **Closed**, WuYou asks the first time and after each Windows update whether everything works. If you do not answer, Explorer is back after 30 seconds. It also comes back when you choose another option and when WuYou quits, crashes or hangs, at the latest when you next sign in. With "Pause WuYou during games" on (Settings › System) it is also back for as long as a game runs, with Windows' own taskbar.
 
 ### Taskbar and desktop
 

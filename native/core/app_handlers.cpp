@@ -92,7 +92,10 @@ bool ShowLayouts(HWND window, DWORD layout)
 {
     if (g_app.layoutSwitch && g_app.layoutSwitch->Pending())
         return true; // it is up already, with the one asked for
-    return g_app.layouts && !g_app.gamePause.paused && g_app.layouts->Show(layout, MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST));
+    if (!g_app.layouts || g_app.gamePause.paused)
+        return false;
+    const HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+    return g_app.layouts->Show(layout, monitor, OverviewArea(monitor));
 }
 
 // Win+Space while Explorer is closed.
@@ -104,8 +107,10 @@ void SwitchLayout(bool back)
     if (!choice)
         return;
     SetTimer(g_app.host, kLayoutTimer, LayoutSwitch::kSettleMs, nullptr);
-    if (g_app.layouts && !g_app.gamePause.paused)
-        g_app.layouts->Show(std::move(*choice), MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST));
+    if (!g_app.layouts || g_app.gamePause.paused)
+        return;
+    const HMONITOR monitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST);
+    g_app.layouts->Show(std::move(*choice), monitor, OverviewArea(monitor));
 }
 
 void SettleLayout()
@@ -1260,6 +1265,12 @@ bool HandleUiAndStatusMessage(HWND h, UINT m, WPARAM w, LPARAM l, LRESULT& resul
         return true;
     case WM_TOUCHPAD: HandleTouchpadMessage(); return true;
     case WM_TASK_KEY: OpenTaskManager(); return true;
+    case WM_FOLDER_TAKEN:
+        if (w && g_app.explorer)
+            g_app.explorer->FolderTaken();
+        if (!w && g_app.tasks)
+            g_app.tasks->LookAgain(); // a window of Explorer's after all
+        return true;
     case WM_EXPLORER_NEWS:
         if (g_app.explorer && g_app.explorer->OnNews(ExplorerNews(w), l)) {
             ApplyShellSettings(g_app.displaySettings);

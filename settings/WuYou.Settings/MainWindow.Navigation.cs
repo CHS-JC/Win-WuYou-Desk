@@ -27,12 +27,16 @@ public sealed partial class MainWindow
     [DllImport("comctl32.dll")] private static extern IntPtr DefSubclassProc(IntPtr hwnd, uint message, UIntPtr wparam, IntPtr lparam);
     private readonly SubclassProc? _updateMessage;
 
+    // Half a screen, or a third of a large one (Stage Manager lays windows beside each other): the close button is
+    // always in reach.
+    private const double MinWidthDip = 520, MinHeightDip = 440;
+
     private void UpdateWindowMinimumSize(uint dpi = 0, IntPtr suggestedRect = 0)
     {
         if (AppWindow.Presenter is not OverlappedPresenter presenter) return;
         if (dpi == 0) dpi = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
         double scale = (dpi > 0 ? dpi : 96) / 96.0;
-        int minWidth = (int)(980 * scale), minHeight = (int)(680 * scale);
+        int minWidth = (int)(MinWidthDip * scale), minHeight = (int)(MinHeightDip * scale);
         int workW = 0, workH = 0;
         if (suggestedRect != IntPtr.Zero)
         {
@@ -139,7 +143,7 @@ public sealed partial class MainWindow
         if (_mains[index] == MainSystem) EnsureAdminCard();
         if (_mains[index] == MainTools) MainTools.Shown();
         if (_mains[index] == MainMenuBar) RefreshMenuBarPreview();
-        if (index >= 10) EnterModulePage(index);
+        if (index is >= 10 and not OverviewPage) EnterModulePage(index);
         else LeaveModulePages();
         if (index == MaterialPage) ShowMaterialPreview();
         ContinuousCorners.Install(_mains[index]);
@@ -188,9 +192,46 @@ public sealed partial class MainWindow
         FoldedInspector.Visibility = has && _folded ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    // The sidebar: names and icons, or in a narrow window only the icons, their names on hover.
+    private const double RailBelow = 860, SidebarWidth = 256, RailWidth = 68;
+    private bool? _rail;
+
+    private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool rail = e.NewSize.Width < RailBelow;
+        if (rail == _rail) return;
+        _rail = rail;
+        SidebarColumn.Width = new GridLength(rail ? RailWidth : SidebarWidth);
+        Sidebar.Padding = rail ? new Thickness(8, 12, 0, 0) : new Thickness(12, 16, 12, 0);
+        TitleRow.Margin = new Thickness(rail ? 20 : 22, 0, 0, 0);
+        var names = rail ? Visibility.Collapsed : Visibility.Visible;
+        TitleName.Visibility = StatusTitle.Visibility = StatusMessage.Visibility = StatusDot.Visibility = DirtyText.Visibility = names;
+        SearchLabel.Compact = rail;
+        SearchButton.Padding = rail ? new Thickness(14, 6, 0, 7) : new Thickness(12, 6, 12, 7);
+        ToolTipService.SetToolTip(SearchButton, rail ? SearchLabel.Text : null);
+        foreach (var item in Nav.Items.OfType<ListViewItem>())
+        {
+            if (item.Content is not NavLabel label) { item.Visibility = names; continue; } // a section's title
+            label.Compact = rail;
+            ToolTipService.SetToolTip(item, rail ? label.Text : null);
+        }
+        SidebarFooter.Margin = rail ? new Thickness(0, 0, 12, 18) : new Thickness(10, 0, 18, 18);
+        StatusRow.ColumnSpacing = rail ? 0 : 8; // the switch alone: beside empty columns the rail would cut it off
+        CoreSwitch.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+        UpdateAvailableButton.Padding = rail ? new Thickness(0, 6, 0, 7) : new Thickness(16, 6, 16, 7);
+        UpdateAvailableButton.Content = rail ? new FontIcon { Glyph = "\uE896", FontSize = 14 } : Loc.T("Update available");
+        RevertButton.Content = rail ? new FontIcon { Glyph = "\uE7A7", FontSize = 14 } : Loc.T("Revert");
+        ToolTipService.SetToolTip(RevertButton, rail ? Loc.T("Revert") : null);
+        UpdateSidebarFade(false);
+    }
+
     // Every page uses the viewport width, including pages with small intrinsic content.
-    private void OnWorkspaceSizeChanged(object sender, SizeChangedEventArgs e) =>
+    private void OnWorkspaceSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double side = e.NewSize.Width < 620 ? 18 : 32;
+        if (CenterStack.Margin.Left != side) CenterStack.Margin = new Thickness(side, 24, side, CenterStack.Margin.Bottom);
         CenterStack.Width = Math.Max(0, e.NewSize.Width - CenterStack.Margin.Left - CenterStack.Margin.Right);
+    }
 
     // The previews keep a natural proportion as the workspace widens.
     private void OnCenterSizeChanged(object sender, SizeChangedEventArgs e)

@@ -151,3 +151,30 @@ TEST(StageDropRect, MaximizedComesBackSmaller)
     EXPECT_EQ(normal.right - normal.left, 900);
     EXPECT_EQ(normal.bottom - normal.top, 700);
 }
+
+TEST(StageSets, AWindowTakenOutByItsIconGoesWhereItIsLetGo)
+{
+    std::vector<StageKeys> cards{{L"a|1", L"b|2", L"c|3"}, {L"d|4"}, {L"e|5", L"f|6"}};
+    EXPECT_TRUE(StageMoveKeys(cards, {L"b|2"}, {L"d|4"}));
+    EXPECT_EQ(cards, (std::vector<StageKeys>{{L"a|1", L"c|3"}, {L"d|4", L"b|2"}, {L"e|5", L"f|6"}}));
+    EXPECT_TRUE(StageMoveKeys(cards, {L"c|3"}, {})) << "onto the strip: a card of its own, beside the one it was on";
+    EXPECT_EQ(cards, (std::vector<StageKeys>{{L"a|1"}, {L"c|3"}, {L"d|4", L"b|2"}, {L"e|5", L"f|6"}}));
+    EXPECT_TRUE(StageMoveKeys(cards, {L"a|1"}, {L"f|6"})) << "the last one: its card goes with it";
+    EXPECT_EQ(cards, (std::vector<StageKeys>{{L"c|3"}, {L"d|4", L"b|2"}, {L"e|5", L"f|6", L"a|1"}}));
+    const std::vector<StageKeys> before = cards;
+    EXPECT_FALSE(StageMoveKeys(cards, {L"b|2"}, {L"d|4"})) << "back onto its own card";
+    EXPECT_FALSE(StageMoveKeys(cards, {L"c|3"}, {})) << "alone already";
+    EXPECT_FALSE(StageMoveKeys(cards, {L"b|2"}, {L"gone|9"}));
+    EXPECT_FALSE(StageMoveKeys(cards, {L"gone|9"}, {L"d|4"}));
+    EXPECT_EQ(cards, before);
+}
+
+TEST(StageSets, ACardStaysItselfAsAWindowMovesOver)
+{
+    const std::vector<StageKeys> old{{L"a|1", L"x|9"}, {L"b|2"}, {L"c|3", L"d|4"}};
+    EXPECT_EQ(StageSameCard(old, {L"b|2", L"x|9"}), 1) << "not the card x came from";
+    EXPECT_EQ(StageSameCard(old, {L"c|3", L"d|4", L"x|9"}), 2);
+    EXPECT_EQ(StageSameCard(old, {L"a|1"}), 0);
+    EXPECT_EQ(StageSameCard(old, {L"n|7"}), -1);
+    EXPECT_EQ(StageSameCard({{}, {L"b|2"}}, {L"a|1"}), -1) << "taken";
+}

@@ -48,6 +48,17 @@ TEST(AppBarTableTest, KeepsEachBarsStripOfItsOwnDisplay)
     EXPECT_TRUE(Is(t.Free(kMain), 200, 30, 1920, 1080));
 }
 
+TEST(AppBarTableTest, MaximizedWindowsFollowTheWorkArea)
+{
+    const RECT screen{0, 0, 1000, 800}, work{0, 0, 1000, 720};
+    EXPECT_FALSE(MisfitsWorkArea(work, work, screen, true));
+    EXPECT_FALSE(MisfitsWorkArea({-1, 0, 1001, 721}, work, screen, true)) << "a pixel is rounding";
+    EXPECT_TRUE(MisfitsWorkArea(screen, work, screen, true)) << "the taskbar came back over it";
+    EXPECT_FALSE(MisfitsWorkArea(screen, work, screen, false));
+    EXPECT_TRUE(MisfitsWorkArea(work, screen, screen, false)) << "the taskbar went, a gap is left";
+    EXPECT_FALSE(MisfitsWorkArea({1000, 0, 2000, 800}, work, screen, true)) << "on another display";
+}
+
 TEST(AppBarTableTest, PutsALaterBarInsideAnEarlierOne)
 {
     AppBarTable t;

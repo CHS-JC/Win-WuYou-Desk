@@ -1,6 +1,9 @@
 #include "shell/own_app_bars.h"
 
+#include "log.h"
 #include "shell/shell_taskbar.h"
+
+#include <dwmapi.h>
 
 #include <algorithm>
 #include <mutex>
@@ -48,8 +51,10 @@ bool ApplyWorkAreas(const AppBarTable& table, bool tell)
             return TRUE;
         },
         reinterpret_cast<LPARAM>(&pass));
-    if (pass.changed && tell)
+    if (pass.changed && tell) {
         PostMessageW(HWND_BROADCAST, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
+        RefitMaximized(true); // Explorer sees to it otherwise
+    }
     return pass.changed;
 }
 
@@ -117,6 +122,39 @@ RECT AppBarTable::Free(const RECT& bounds) const
         }
     }
     return free.left < free.right && free.top < free.bottom ? free : bounds;
+}
+
+bool MisfitsWorkArea(const RECT& frame, const RECT& work, const RECT& bounds, bool shrink)
+{
+    const POINT middle{(frame.left + frame.right) / 2, (frame.top + frame.bottom) / 2};
+    if (!PtInRect(&bounds, middle))
+        return false;
+    const bool isShort = frame.left > work.left + 1 || frame.top > work.top + 1 || frame.right < work.right - 1 || frame.bottom < work.bottom - 1;
+    const bool past = frame.left < work.left - 1 || frame.top < work.top - 1 || frame.right > work.right + 1 || frame.bottom > work.bottom + 1;
+    return isShort || (shrink && past);
+}
+
+void RefitMaximized(bool shrink)
+{
+    EnumWindows(
+        [](HWND w, LPARAM l) -> BOOL {
+            const bool shrinkToo = l != 0;
+            MONITORINFO mi{sizeof(mi)};
+            RECT r{}, f{};
+            // Without a caption it is a full-screen window that was maximized before (F11).
+            if (!IsWindowVisible(w) || !IsZoomed(w) || IsIconic(w) || (shrinkToo && (GetWindowLongPtrW(w, GWL_STYLE) & WS_CAPTION) != WS_CAPTION) ||
+                !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi) || !GetWindowRect(w, &r) ||
+                FAILED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &f, sizeof(f))))
+                return TRUE;
+            const RECT& a = mi.rcWork;
+            if (!MisfitsWorkArea(f, a, mi.rcMonitor, shrinkToo))
+                return TRUE;
+            Log(L"chrome: a maximized window did not fit the work area (%ld,%ld,%ld,%ld); fitted", f.left, f.top, f.right, f.bottom);
+            SetWindowPos(w, nullptr, r.left + a.left - f.left, r.top + a.top - f.top, (r.right + a.right - f.right) - (r.left + a.left - f.left),
+                         (r.bottom + a.bottom - f.bottom) - (r.top + a.top - f.top), SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+            return TRUE;
+        },
+        LPARAM(shrink));
 }
 
 void HoldAppBars(HWND host)

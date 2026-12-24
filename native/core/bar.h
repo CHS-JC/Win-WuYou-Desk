@@ -44,6 +44,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace wuyou {
@@ -70,17 +71,44 @@ inline TaskReorderPlan PlanTaskbarReorder(bool wasPinned, int pinnedLeft, int to
     return {true, std::clamp(to, 0, std::max(0, pinnedLeft))};
 }
 
+// Stage Manager's apps and the docked ones side by side, each as they were in order, on the side their windows are on.
+inline void GroupTaskItems(std::vector<TaskItem>& items, bool dockedFirst)
+{
+    std::ranges::stable_partition(items, [dockedFirst](const TaskItem& t) { return t.docked == dockedFirst; });
+}
+
+// Where the second group begins; 0: there is but one.
+inline int TaskItemsSplit(const std::vector<TaskItem>& items)
+{
+    const auto at = std::ranges::find_if(items, [&](const TaskItem& t) { return t.docked != items.front().docked; });
+    return at == items.end() ? 0 : int(at - items.begin());
+}
+
+// The slots an app can be dragged to: among its like, pinned or not and docked or not.
+inline std::pair<int, int> TaskDragSlots(const std::vector<TaskItem>& items, int from, int count)
+{
+    const auto alike = [&](int i) {
+        return i >= 0 && i < count && items[size_t(i)].pinned == items[size_t(from)].pinned && items[size_t(i)].docked == items[size_t(from)].docked;
+    };
+    int first = from, last = from;
+    while (alike(first - 1))
+        --first;
+    while (alike(last + 1))
+        ++last;
+    return {first, last};
+}
+
 inline bool AreBarItemListsVisuallyEqual(const std::vector<TaskItem>& a, const std::vector<TaskItem>& b)
 {
     return std::ranges::equal(a, b, [](const TaskItem& lhs, const TaskItem& rhs) {
         return lhs.key == rhs.key && lhs.windows.empty() == rhs.windows.empty() && lhs.active == rhs.active && lhs.attention == rhs.attention &&
-               lhs.badge == rhs.badge && lhs.iconVersion == rhs.iconVersion;
+               lhs.badge == rhs.badge && lhs.iconVersion == rhs.iconVersion && lhs.docked == rhs.docked;
     });
 }
 
 inline constexpr wchar_t kClockKey[] = L"#clock", kStartKey[] = L"#start", kNotifyKey[] = L"#notify", kTrayKey[] = L"#tray", kImeKey[] = L"#ime",
                          kStatusKey[] = L"#status", kMoreKey[] = L"#more", kDesktopKey[] = L"#desktop", kLaunchpadKey[] = L"#launchpad",
-                         kSpotlightKey[] = L"#spotlight", kMusicKey[] = L"#music", kStacksKey[] = L"#stacks";
+                         kSpotlightKey[] = L"#spotlight", kMusicKey[] = L"#music", kStacksKey[] = L"#stacks", kAsideKey[] = L"#aside";
 
 // Bar entries and the clock start with '#'; app keys are AUMIDs or paths.
 inline bool IsEntry(const std::wstring& key) { return !key.empty() && key[0] == L'#'; }
@@ -140,6 +168,8 @@ public:
     // An auto-hidden bar comes up (the Windows key's start menu, startWithBar); it goes again as
     // when the pointer brought it, once nothing keeps it shown.
     void Reveal();
+    // About to wait at the edge (StageBar::Aside): it goes at once, the pointer still on it from the click.
+    void PutAside();
     // A window pours into its icon or out of it (the genie): an auto-hidden bar comes up for it and stays
     // until it has landed, as macOS's Dock rises for a minimize. For `ms` (again: longer), then as usual.
     void HoldUp(UINT ms);
@@ -195,9 +225,12 @@ public:
     std::function<void()> onClockClick;
     // Bar entries; `anchor` is the entry's rectangle on screen (popups open above it).
     std::function<void(RECT anchor)> onStartClick;  // the WuYou logo
+    std::function<bool(HMONITOR)> dockedFirst;      // the docked apps' windows are on that screen's left
+    std::function<void(POINT)> onLaunchpadMenu;     // right click on Launchpad's entry
     std::function<void(POINT)> onStartMenu;         // right click on the WuYou logo
     std::function<void(RECT anchor)> onNotifyClick; // the notification bell
     std::function<void(RECT anchor)> onTrayClick;   // the tray entry (WuYou's tray panel)
+    std::function<void()> onAsideClick;             // with Stage Manager: the bar put aside for one window, or back to stay
     std::function<void()> onDesktopClick;           // the Show Desktop slot at the bar's right end
     std::function<void(RECT anchor)> onStatusClick; // the status icon (Wi-Fi, battery: the control centre)
     std::function<void()> onImeClick;               // the input method entry: Chinese/English, or the next language
@@ -346,7 +379,7 @@ private:
         int plate, gap, icon, hitTop, hitBottom, barEnd;
         float plateTop, iconTop;
     };
-    void PlaceRight(BarScene& scene, const std::array<RightEntry, 8>& right, const EntryMetrics& m, float timePx, float datePx);
+    void PlaceRight(BarScene& scene, const std::array<RightEntry, 9>& right, const EntryMetrics& m, float timePx, float datePx);
     void BeginDrag(POINT pt);
     void UpdateDrag(POINT pt);
     void EndDrag(bool commit);
@@ -434,6 +467,7 @@ private:
     int dragX_ = 0, grabDx_ = 0;
     // App strip metrics of the last layout (client px).
     int appsLeft_ = 0, pitch_ = 1, plate_ = 0, shown_ = 0;
+    int split_ = 0, splitGap_ = 0; // the first app of the second group (0: one group), and how much further on it is
     int roomW_ = 0;
     bool lastAutoWidth_ = true;
     std::vector<std::wstring> hidden_; // apps behind the overflow entry

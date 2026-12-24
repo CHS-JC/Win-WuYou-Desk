@@ -23,6 +23,10 @@ left out is in [rust/NOTICE.md](../rust/NOTICE.md). The search was written for W
   are deleted when the setting is turned off, when WuYou quits and, should it crash, by its guard process; Windows
   itself drops the keys at sign-out, and the name alone leads to File Explorer. An entry another file manager made is
   left as it is.
+  Some programs ask Explorer itself to show a file in its folder (Chrome's "Show in folder"); no key is asked then. With
+  the same setting on, a new Explorer window is kept unseen for a moment, its folder and the marked file are read, shown in
+  the file manager, and the window is closed (`native/core/shell/folder_takeover.h`). Places that are no folders (This PC, a
+  ZIP, a phone) and windows that were open before stay Explorer's.
 - **Other programs' open and save dialogs**, setting `filesDialogs` (on, while `filesExplorer` is). `WuYouDialogs.dll`
   (`native/dialogs`) stands in for the two classes `FileOpenDialog` and `FileSaveDialog`, for this user only. The keys below
   `HKCU\Software\Classes\CLSID` are volatile, too, and go as those above do (`native/core/shell/file_dialogs.h`); another program's
@@ -77,6 +81,10 @@ While it is closed, `native/core/shell/shell_stand_in.h` stands in its place:
   `WuYou.Desktop.Quit`; a copy still running finishes without a window. WuYou starts it again if it ends by itself, four starts at most.
   In `%LOCALAPPDATA%\WuYou\files` lie `desktop-explorer.txt` (where Explorer had the icons, noted as it closes),
   `desktop-icons.txt` (where they are here) and `desktop-clear.txt` (where the bar comes up). Explorer's own arrangement is only read.
+- **The wallpaper for other programs** (`rust/explorer/src/wallpaper_service.rs`): Windows' class `DesktopWallpaper` is offered by Explorer
+  only while it runs. Without it (`0x80040154`), Windows' Settings show an empty frame beside the PC's name and cannot set a
+  picture. Our desktop announces the class to COM meanwhile, with nothing in the registry for it, and withdraws it as it goes.
+  A picture for one of several displays and slide shows stay Explorer's.
 - **Store apps**: Windows' `ShellAppRuntime.exe`, which offers them the services of a shell. It is in a job that ends with WuYou, for
   Explorer takes the desktop only where no other shell is. It may end by itself and is looked for every 30 seconds.
 - **Windows' Settings** (`native/core/shell/windows_settings.h`): a Store app that keeps a sleeping process, which under another shell
@@ -84,15 +92,19 @@ While it is closed, `native/core/shell/shell_stand_in.h` stands in its place:
   no Store app is open. Whatever WuYou starts of Settings is then looked for on the screen. If it does not come up within some seconds,
   Explorer is brought back for it, with a card that says so, and closes again by itself, within some two seconds of
   Settings being closed. For the rest of WuYou's run it comes back at once for them then. `core.log` has a line `settings:` for each time.
+- **Games**: WuYou pausing for one (`pauseDuringGames`) brings Explorer back, for otherwise there would be no taskbar at all. A
+  taskbar that comes up while the game already fills the screen is told so (`ITaskbarList2`), else it would lie over the game. After
+  the game it goes again as after Settings.
 - **The edges of the screen**: Explorer keeps them free for bars otherwise. `native/core/shell/own_app_bars.h` answers WuYou's own
   bars and sets the work area, which Windows does not keep beyond the session. Bars of other programs get no place meanwhile.
+  Maximized windows are laid over the new work area, as Explorer does it.
 - **Windows, shortcuts and media keys** (`native/core/shell/shell_duties.h`): minimized windows go out of sight, dialogs come up on
   the screen, and Win+D, M, R, I, P, E, Win+arrows and the media keys work. A shortcut that another program has stays its own.
 - **Screenshots**: Windows' own capture does not come up without Explorer. `WuYouFiles.exe --snip region|screen|window` puts a PNG into
   Pictures\Screenshots and the picture into the clipboard: Win+Shift+S, PrtSc, Win+PrtSc, Alt+PrtSc and the control centre.
   PrtSc lets a region be chosen or takes the whole screen, as Windows' own setting for that key says.
 - **The keyboard layouts**: Win+Space and the list that Windows shows for it are Explorer's. `shell/keyboard_layouts.h` asks the window in front
-  to take the next layout or input method (Shift: the one before), and `ui/layout_panel.h` lists them in the middle of the display. A
+  to take the next layout or input method (Shift: the one before), and `ui/layout_panel.h` lists them at the bottom of the display. A
   window with administrator rights cannot be asked.
 - **Tray icons**: WuYou collects them, whatever `trayHost` says.
 

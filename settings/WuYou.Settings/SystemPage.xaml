@@ -17,6 +17,8 @@
                         <ComboBoxItem Content="Chinese (Simplified)" Tag="zh-Hans" />
                         <ComboBoxItem Content="English" Tag="en" />
                     </ComboBox>
+                    <TextBlock Text="Only this window's language. The taskbar, its menus, the file manager and the task manager speak the language of Windows."
+                               Style="{StaticResource RowNoteStyle}" />
                 </StackPanel>
             </Border>
         </StackPanel>
@@ -31,14 +33,14 @@
                             <TextBlock Text="Startup method" Style="{StaticResource RowTitleStyle}" />
                             <ComboBox x:Name="StartupMethodPicker" HorizontalAlignment="Stretch"
                                       SelectionChanged="OnStartupMethodChanged" AutomationProperties.Name="Startup method">
-                                <ComboBoxItem Content="Registry Run" Tag="run" />
                                 <ComboBoxItem Content="Windows Scheduled Task" Tag="task" />
+                                <ComboBoxItem Content="Registry Run" Tag="run" />
                             </ComboBox>
                         </StackPanel>
                     </Border>
                 </StackPanel>
                 <TextBlock x:Name="StartupNote" Style="{StaticResource FootnoteStyle}" Margin="16,8,16,0"
-                           Text="Start WuYou when you sign in to Windows. Registry Run is the default; Windows Scheduled Task creates a standard-user logon task without UAC prompts, though some security tools may prompt when creating it." />
+                           Text="Start WuYou when you sign in to Windows. The scheduled task starts it right away, without administrator rights; some security tools may ask when it is created. Windows gets to programs of Registry Run only later, once signing in has settled." />
                 <local:ResponsiveGrid Margin="0,12,0,0" MinCellWidth="280" Gap="12" StretchLastRow="True">
                     <local:ToggleTile x:Name="HideTaskbarSwitch" Title="Hide the system taskbar" SwitchName="Hide the system taskbar"
                                       Toggled="OnHideTaskbarToggled"

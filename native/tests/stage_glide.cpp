@@ -1,0 +1,363 @@
+#include "clock.h"
+#include "ui/stage_empty.h"
+#include "ui/stage_glide.h"
+#include "shell/stage_veil.h"
+
+#include <dwmapi.h>
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+#include <cstdint>
+
+using namespace wuyou;
+
+namespace {
+
+void Pause(DWORD ms) { WaitForSingleObject(GetCurrentProcess(), ms); }
+
+bool Until(const std::function<bool()>& done, DWORD ms)
+{
+    const ULONGLONG end = GetTickCount64() + ms;
+    while (!done())
+        if (GetTickCount64() > end)
+            return false;
+        else
+            Pause(5);
+    return true;
+}
+
+// Windows of another app: on a thread of their own that takes `slowMs` for each new size.
+struct Apps {
+    struct Seen {
+        std::atomic<int> sizes = 0, shrunk = 0;
+        LONG last = 0;
+        DWORD slowMs = 0;
+        POINT least{};
+    };
+    std::vector<HWND> windows;
+    std::vector<std::unique_ptr<Seen>> seen;
+
+    static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l)
+    {
+        auto* s = reinterpret_cast<Seen*>(GetWindowLongPtrW(h, GWLP_USERDATA));
+        if (s && m == WM_SIZE) {
+            ++s->sizes;
+            if (LONG(LOWORD(l)) < s->last)
+                ++s->shrunk;
+            s->last = LOWORD(l);
+            if (s->slowMs)
+                Pause(s->slowMs);
+        }
+        if (s && m == WM_GETMINMAXINFO && s->least.x) {
+            reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = s->least;
+            return 0;
+        }
+        return DefWindowProcW(h, m, w, l);
+    }
+
+    explicit Apps(const std::vector<RECT>& at, DWORD slowMs = 0, POINT least = {})
+    {
+        std::atomic<bool> up = false;
+        thread_ = std::thread([&, slowMs, least] {
+            WNDCLASSW wc{};
+            wc.lpfnWndProc = Proc;
+            wc.hInstance = GetModuleHandleW(nullptr);
+            wc.lpszClassName = L"StageGlideTest";
+            RegisterClassW(&wc);
+            for (const RECT& r : at) {
+                HWND h = CreateWindowExW(0, wc.lpszClassName, L"app", WS_OVERLAPPEDWINDOW, r.left, r.top, r.right - r.left, r.bottom - r.top, nullptr, nullptr,
+                                         wc.hInstance, nullptr);
+                ShowWindow(h, SW_SHOWNOACTIVATE);
+                seen.push_back(std::make_unique<Seen>());
+                seen.back()->last = r.right - r.left;
+                seen.back()->slowMs = slowMs;
+                seen.back()->least = least;
+                SetWindowLongPtrW(h, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(seen.back().get()));
+                windows.push_back(h);
+            }
+            id_ = GetCurrentThreadId();
+            up = true;
+            MSG msg;
+            while (GetMessageW(&msg, nullptr, 0, 0) > 0)
+                DispatchMessageW(&msg);
+            for (HWND h : windows)
+                DestroyWindow(h);
+        });
+        while (!up)
+            Pause(5);
+        Pause(150); // shown, its first messages over
+    }
+    ~Apps()
+    {
+        PostThreadMessageW(id_, WM_QUIT, 0, 0);
+        thread_.join();
+    }
+    RECT Frame(size_t i) const
+    {
+        RECT r{};
+        if (FAILED(DwmGetWindowAttribute(windows[i], DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))))
+            GetWindowRect(windows[i], &r);
+        return r;
+    }
+
+private:
+    std::thread thread_;
+    DWORD id_ = 0;
+};
+
+TEST(StageGlideTest, PaceWaitsForTheWindow)
+{
+    StagePace pace;
+    const RECT a{0, 0, 100, 100}, b{0, 0, 110, 100}, c{0, 0, 105, 100};
+    EXPECT_TRUE(pace.Ready(a, 1000));
+    pace.Sent(a, b, 1000);
+    EXPECT_FALSE(pace.Ready(a, 1020)) << "not taken yet: no second step behind it";
+    EXPECT_TRUE(pace.Ready(b, 1024));
+    pace.Sent(b, a, 1024);
+    EXPECT_FALSE(pace.Ready(a, 1026)) << "an app has time to draw";
+    pace.Sent(b, a, 1100);
+    EXPECT_TRUE(pace.Ready(c, 1130)) << "it took a part of it: that is an answer";
+    pace = {};
+    pace.Sent(a, b, 1000);
+    EXPECT_TRUE(pace.Ready(a, 1061)) << "none for long: asked again";
+    pace.Sent(a, b, 1061);
+    EXPECT_FALSE(pace.Ready(a, 1122)) << "but less often";
+}
+
+TEST(StageGlideTest, GrowsStepByStepToItsPlace)
+{
+    Apps apps({{100, 100, 500, 400}});
+    StageGlide glide(nullptr, 0);
+    const RECT to{200, 80, 1000, 700};
+    glide.To(apps.windows[0], to, 300, {});
+    EXPECT_TRUE(glide.Moving(apps.windows[0]));
+    ASSERT_TRUE(Until([&] { return !glide.Any(); }, 3000));
+    const RECT is = apps.Frame(0);
+    EXPECT_TRUE(StageNearRect(is, to, 1)) << is.left << "," << is.top << " " << is.right << "," << is.bottom;
+    EXPECT_GE(apps.seen[0]->sizes, 6) << "sized on its way, not only at its end";
+    EXPECT_EQ(apps.seen[0]->shrunk, 0) << "never back";
+}
+
+TEST(StageGlideTest, ASlowAppIsNotBuriedInSteps)
+{
+    Apps apps({{100, 100, 500, 400}}, 40);
+    StageGlide glide(nullptr, 0);
+    const RECT to{100, 100, 1000, 700};
+    const double start = ClockMs();
+    glide.To(apps.windows[0], to, 300, {});
+    ASSERT_TRUE(Until([&] { return !glide.Any(); }, 3000));
+    EXPECT_LT(ClockMs() - start, 800) << "there soon after the time it was given";
+    EXPECT_TRUE(StageNearRect(apps.Frame(0), to, 1));
+    EXPECT_LE(apps.seen[0]->sizes, 14);
+}
+
+TEST(StageGlideTest, TurnsOnItsWayAndStops)
+{
+    Apps apps({{100, 100, 500, 400}});
+    StageGlide glide(nullptr, 0);
+    glide.To(apps.windows[0], {100, 100, 1200, 800}, 400, {});
+    Pause(80);
+    const RECT back{60, 60, 460, 360};
+    glide.To(apps.windows[0], back, 200, {});
+    ASSERT_TRUE(Until([&] { return !glide.Any(); }, 3000));
+    EXPECT_TRUE(StageNearRect(apps.Frame(0), back, 1));
+}
+
+TEST(StageGlideTest, NeighboursFollowTheOneBeingSized)
+{
+    const std::vector<RECT> at{{0, 0, 500, 600}, {512, 0, 1000, 294}, {512, 306, 1000, 600}};
+    Apps apps(at);
+    StageGlide glide(nullptr, 0);
+    std::vector<StageGlide::Linked> links;
+    std::vector<RECT> frames;
+    for (size_t i = 0; i < 3; ++i) {
+        frames.push_back(apps.Frame(i));
+        StageTile tile;
+        tile.own = SIZE{frames[i].right - frames[i].left, frames[i].bottom - frames[i].top};
+        links.push_back({apps.windows[i], tile, at[i]});
+    }
+    glide.Link(links, 0, at[0], {0, 0, 1000, 600}, 12);
+    for (int w = 500; w <= 700; w += 10) { // the user's hand
+        SetWindowPos(apps.windows[0], nullptr, 0, 0, w, 600, SWP_NOZORDER | SWP_NOACTIVATE);
+        Pause(10);
+    }
+    EXPECT_TRUE(Until([&] { return std::abs(apps.Frame(1).left - 712) <= 1 && std::abs(apps.Frame(2).left - 712) <= 1; }, 250)) << "while it is held";
+    EXPECT_GE(apps.seen[1]->sizes, 8) << "step by step with it";
+    EXPECT_TRUE(glide.Unlink());
+    EXPECT_NEAR(apps.Frame(1).right, 1000, 1);
+    EXPECT_TRUE(Until([&] { return !glide.Any(); }, 1000));
+}
+
+TEST(StageGlideTest, LearnsTheLeastSize)
+{
+    Apps apps({{100, 100, 900, 700}}, 0, {640, 480});
+    StageGlide glide(nullptr, 0);
+    glide.Learn(apps.windows[0]);
+    EXPECT_TRUE(Until([&] { return glide.Least(apps.windows[0]).cx > 0; }, 1000));
+    EXPECT_NEAR(glide.Least(apps.windows[0]).cx, 640, 20);
+}
+
+TEST(StageGlideTest, NudgedAWindowKeepsItsSize)
+{
+    for (const DWORD slowMs : {0, 200}) {
+        Apps apps({{100, 100, 900, 700}}, slowMs);
+        StageGlide glide(nullptr, 0);
+        const RECT before = apps.Frame(0);
+        const int sizes = apps.seen[0]->sizes;
+        glide.Nudge(apps.windows[0]);
+        glide.Nudge(apps.windows[0]);
+        EXPECT_TRUE(Until([&] { return apps.Frame(0).bottom == before.bottom - 1; }, 500));
+        EXPECT_TRUE(Until([&] { return apps.seen[0]->sizes == sizes + 2; }, 1500)) << "a pixel less, and back";
+        const RECT after = apps.Frame(0);
+        EXPECT_TRUE(EqualRect(&before, &after));
+    }
+}
+
+TEST(StageGlideTest, NudgedAsTheUserSizesIt)
+{
+    Apps apps({{100, 100, 900, 700}});
+    StageGlide glide(nullptr, 0);
+    glide.Nudge(apps.windows[0]);
+    ASSERT_TRUE(Until([&] { return apps.seen[0]->sizes > 1; }, 500));
+    SetWindowPos(apps.windows[0], nullptr, 0, 0, 400, 300, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    Pause(300);
+    const RECT is = apps.Frame(0);
+    EXPECT_LT(is.right - is.left, 420) << "the user's size stays";
+}
+
+TEST(StageEmptyTest, APictureWithNothingInItIsTold)
+{
+    constexpr int kW = 1200, kH = 800;
+    std::vector<uint8_t> px(size_t(kW) * kH * 4, 0x26);
+    const auto fill = [&](int left, int top, int right, int bottom, uint8_t v) {
+        for (int y = top; y < bottom; ++y)
+            std::fill_n(px.begin() + (ptrdiff_t(y) * kW + left) * 4, ptrdiff_t(right - left) * 4, v);
+    };
+    fill(1060, 12, 1180, 28, 0x90); // caption buttons
+    EXPECT_TRUE(StageEmptyPicture(px.data(), kW, kH, kW * 4));
+    fill(100, 300, 700, 320, 0xE0); // a line of text
+    EXPECT_FALSE(StageEmptyPicture(px.data(), kW, kH, kW * 4));
+    EXPECT_FALSE(StageEmptyPicture(nullptr, kW, kH, kW * 4));
+}
+
+// A window of another process: this program again, with this test only.
+TEST(StageVeilTest, DISABLED_App)
+{
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
+        if (m == WM_DESTROY)
+            PostQuitMessage(0);
+        return DefWindowProcW(h, m, w, l);
+    };
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"StageVeilApp";
+    RegisterClassW(&wc);
+    HWND h = CreateWindowExW(0, wc.lpszClassName, L"app", WS_OVERLAPPEDWINDOW, 100, 100, 400, 300, nullptr, nullptr, wc.hInstance, nullptr);
+    ShowWindow(h, SW_SHOWNOACTIVATE);
+    SetTimer(h, 1, 20000, [](HWND w, UINT, UINT_PTR, DWORD) { DestroyWindow(w); });
+    MSG msg;
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0)
+        DispatchMessageW(&msg);
+}
+
+struct OtherApp {
+    PROCESS_INFORMATION info{};
+    HWND window = nullptr;
+    OtherApp()
+    {
+        wchar_t self[MAX_PATH] = {};
+        GetModuleFileNameW(nullptr, self, MAX_PATH);
+        std::wstring line = L"\"" + std::wstring(self) + L"\" --gtest_also_run_disabled_tests --gtest_filter=StageVeilTest.DISABLED_App";
+        STARTUPINFOW si{sizeof(si)};
+        CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &info);
+        Until([&] { return (window = FindWindowW(L"StageVeilApp", nullptr)) != nullptr && IsWindowVisible(window); }, 10000);
+        Pause(200);
+    }
+    ~OtherApp()
+    {
+        PostMessageW(window, WM_CLOSE, 0, 0);
+        WaitForSingleObject(info.hProcess, 3000);
+        CloseHandle(info.hThread);
+        CloseHandle(info.hProcess);
+    }
+    bool Layered() const { return (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_LAYERED) != 0; }
+    int Alpha() const
+    {
+        BYTE alpha = 255;
+        DWORD flags = 0;
+        return GetLayeredWindowAttributes(window, nullptr, &alpha, &flags) && (flags & LWA_ALPHA) ? alpha : 255;
+    }
+};
+
+TEST(StageVeilTest, SizedUnseenAndGivenBack)
+{
+    OtherApp app;
+    ASSERT_TRUE(app.window);
+    const RECT to{300, 50, 1000, 700};
+    {
+        StageGlide glide(nullptr, 0);
+        glide.Under(app.window, to, {});
+        ASSERT_TRUE(Until([&] { return glide.Veiled(app.window) && glide.SizedFor(app.window) > 0; }, 2000));
+        EXPECT_TRUE(app.Layered());
+        EXPECT_EQ(app.Alpha(), 0);
+        RECT is{};
+        if (FAILED(DwmGetWindowAttribute(app.window, DWMWA_EXTENDED_FRAME_BOUNDS, &is, sizeof(is))))
+            GetWindowRect(app.window, &is);
+        EXPECT_TRUE(StageNearRect(is, to, 2));
+        glide.Reveal(app.window);
+        EXPECT_TRUE(Until([&] { return !stage_veil::Is(app.window); }, 1000));
+        EXPECT_FALSE(app.Layered()) << "as it was";
+        // Never told to show it again: after a while it is, all the same.
+        glide.Under(app.window, {100, 100, 700, 500}, {});
+        ASSERT_TRUE(Until([&] { return app.Alpha() == 0; }, 1000));
+        EXPECT_TRUE(Until([&] { return !app.Layered(); }, 3500));
+        glide.Under(app.window, to, {});
+        ASSERT_TRUE(Until([&] { return app.Alpha() == 0; }, 1000));
+    }
+    EXPECT_FALSE(app.Layered()) << "WuYou ends: given back at once";
+}
+
+TEST(StageVeilTest, HiddenItChangesItsSizeItself)
+{
+    OtherApp app;
+    ASSERT_TRUE(app.window);
+    StageGlide glide(nullptr, 0);
+    glide.Hide(app.window);
+    ASSERT_TRUE(Until([&] { return glide.Veiled(app.window); }, 1000));
+    EXPECT_EQ(app.Alpha(), 0);
+    EXPECT_LT(glide.SizedFor(app.window), 0) << "it has not yet";
+    ShowWindowAsync(app.window, SW_SHOWMAXIMIZED);
+    EXPECT_TRUE(Until([&] { return glide.SizedFor(app.window) >= 0; }, 300));
+    EXPECT_TRUE(IsZoomed(app.window));
+    glide.Reveal(app.window);
+    EXPECT_TRUE(Until([&] { return !app.Layered(); }, 1000));
+    // One that stays as it is does not keep anyone waiting.
+    glide.Hide(app.window);
+    EXPECT_TRUE(Until([&] { return glide.SizedFor(app.window) >= 0; }, 1500));
+    glide.Reveal(app.window, true);
+    EXPECT_TRUE(Until([&] { return !app.Layered(); }, 1000));
+}
+
+TEST(StageVeilTest, LeftUnseenIsFoundAgain)
+{
+    OtherApp app;
+    ASSERT_TRUE(app.window);
+    ASSERT_TRUE(stage_veil::On(app.window));
+    EXPECT_EQ(app.Alpha(), 0);
+    stage_veil::Sweep();
+    EXPECT_FALSE(app.Layered());
+    EXPECT_FALSE(stage_veil::Is(app.window));
+    // One with an opacity of its own is left alone.
+    SetWindowLongPtrW(app.window, GWL_EXSTYLE, GetWindowLongPtrW(app.window, GWL_EXSTYLE) | WS_EX_LAYERED);
+    SetLayeredWindowAttributes(app.window, 0, 200, LWA_ALPHA);
+    EXPECT_FALSE(stage_veil::On(app.window));
+    EXPECT_EQ(app.Alpha(), 200);
+}
+
+} // namespace

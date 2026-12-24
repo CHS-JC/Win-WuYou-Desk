@@ -45,10 +45,13 @@ inline constexpr size_t kMaterialSurfaces = 6;
 inline constexpr const wchar_t* kMaterialKeys[kMaterialSurfaces] = {
     nullptr, L"materialTaskbar", L"materialStart", L"materialLaunchpad", L"materialSpotlight", L"materialWidgets"};
 
+// What Stage Manager makes of the taskbar (shell/stage_bar.h).
+enum class StageBar : uint8_t { Free, Stays, Aside };
+
 struct Settings {
     // 2: Windows notifications on by default; 3: notifications at the top right, the system's banners as
     // cards there (files before are migrated)
-    static constexpr int kVersion = 3;
+    static constexpr int kVersion = 4;
 
     // Material (presets change only these). Liquid follows macOS Liquid Glass:
     // nearly clear centre, strong lensing over a wide rim, visible dispersion.
@@ -116,15 +119,15 @@ struct Settings {
     int folderStackMax = 8;          // 4..24
     std::vector<std::wstring> folderStacks;    // folder paths (max 32)
     std::vector<std::wstring> folderStackFiles; // file paths (max 32)
-    // The interface language of the bar, its popups, the widgets and the settings app.
-    // auto follows Windows' UI language (Chinese -> zh, anything else -> en).
-    std::wstring language = L"auto"; // auto | zh | en
+    // The language of the settings window alone: the bar, its popups and the tools speak Windows' display language.
+    std::wstring language = L"auto"; // auto | a locale file's tag
     std::wstring textColor = L"auto"; // auto | light | dark
     // When the bar steps out of the way: never | fullscreen (a maximized or full-screen app is in front) | always (waits at the screen edge).
     // The pointer at the edge brings it up. With barDodge (not in always), any overlapping non-transient window also hides it.
     std::wstring autoHide = L"fullscreen";
     bool barDodge = false;           // always or fullscreen: also hide whenever any window overlaps the bar
     bool barReserve = true;          // always shown: the bar keeps its strip of the screen, maximized windows end before it (#40, #129)
+    StageBar stageBar = StageBar::Free; // at run time only, never in the file: with Stage Manager the bar stays, or is put aside
     bool barFullscreenHide = true;   // always shown: a full-screen app in front (a video, F11) has the screen, the bar goes (#134)
     bool desktopIconsAvoid = false;  // desktop icons where the bar may be move to the next free places (shell/desktop_icons.h)
     std::wstring barEdge = L"bottom"; // bottom | top | left | right
@@ -189,6 +192,10 @@ struct Settings {
     bool stageOneAtATime = false;    // one window of each app on the stage, its others on its card (macOS's One at a Time)
     bool stageReserve = true;        // always shown, the strip keeps its edge of the screen: maximized windows end beside it
     bool stageShortcut = true;       // Ctrl+Alt+G: the window in front alone on the stage, or grouped again
+    bool stageArrange = true;        // windows brought together on the stage are laid out beside each other
+    bool stageAdjust = true;         // laid out, they keep the borders between them: one sized, the others follow
+    std::wstring stageInSpeed = L"normal";  // windows coming onto the stage: fastest | fast | normal | slow (motion::SpeedPace)
+    std::wstring stageOutSpeed = L"normal"; // windows going into the strip: the same
     bool stageAvoid = true;          // always shown, a window taking the stage over the strip moves beside it
     bool stageCloseButton = true;    // a card in the strip shows a close button (its top right) under the pointer
     bool stageScrollWrap = true;     // scrolling the strip wraps past the last card back to the first
@@ -196,6 +203,7 @@ struct Settings {
     // Apps Stage Manager leaves alone: their windows are never put away. Defaults cover the
     // screenshot tools whose own overlay/control bar must stay on screen while recording.
     std::vector<std::wstring> stageExcluded = DefaultStageExcluded();
+    std::vector<std::wstring> edgeDockApps; // docked at the screen's edge (ui/edge_dock.h); entries as in stageExcluded
     // The widgets' material: glass (the bar's, its ink adapting) | dusk (the glass dimmed, white ink;
     // macOS's dimmed desktop widgets) | color (their own opaque faces, as macOS's full-colour widgets).
     std::wstring widgetMaterial = L"glass";
@@ -234,7 +242,7 @@ struct Settings {
     bool remoteVisible = false;      // remote-control apps see WuYou; the glass shows the wallpaper
     bool pauseDuringGames = false;   // suspend WuYou while a game runs; resume when it exits
     bool startOnLogin = true;        // independent of starting/stopping the current session
-    std::wstring startupMode = L"run"; // run (HKCU Run entry) | task (Task Scheduler logon task)
+    std::wstring startupMode = L"task"; // task (Task Scheduler logon task) | run (HKCU Run entry, which Windows starts late)
     bool autoUpdate = true;          // check GitHub releases on startup and periodically
     // Pinned apps; nullopt = never saved yet (first run imports the Windows pins).
     std::optional<std::vector<PinnedApp>> pins;

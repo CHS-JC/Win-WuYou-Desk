@@ -70,7 +70,7 @@ public sealed partial class MainWindow : Window, IDisposable
         Loc.T("Material"), Loc.T("Shape"), Loc.T("Taskbar"), Loc.T("Notifications"), Loc.T("Widgets"),
         Loc.T("Stage Manager"), Loc.T("Displays"), Loc.T("System"), Loc.T("Design language"), Loc.T("About"),
         Loc.T("Start menu"), Loc.T("Tray"), Loc.T("Status bar"), Loc.T("Time"), Loc.T("Input method"), Loc.T("Now Playing"), Loc.T("File Stacks"),
-        Loc.T("Launchpad"), Loc.T("Menu bar"), Loc.T("Spotlight"), Loc.T("Rust tools"),
+        Loc.T("Launchpad"), Loc.T("Menu bar"), Loc.T("Spotlight"), Loc.T("Rust tools"), Loc.T("Overview"),
     ];
 
     private readonly CoreClient _client = new();
@@ -194,13 +194,13 @@ public sealed partial class MainWindow : Window, IDisposable
         [
             MainMaterial, MainShape, MainDock, MainNotify, MainWidgets, MainStage, MainDisplays, MainSystem, DesignStack, MainAbout,
             MainStart, MainTray, MainStatus, MainClock, MainIme, ExtrasPage(NowPlayingPage), ExtrasPage(StacksPage), ExtrasPage(LaunchpadPage), MainMenuBar,
-            ExtrasPage(SpotlightPage), MainTools,
+            ExtrasPage(SpotlightPage), MainTools, BuildOverview(),
         ];
         _sides =
         [
             SideMaterial, SideShape, SideDock, SideNotify, SideWidgets, SideStage, null, null, null, null,
             SideStart, SideTray, SideStatus, SideClock, SideIme, ExtrasSide(NowPlayingPage), ExtrasSide(StacksPage), ExtrasSide(LaunchpadPage), SideMenuBar,
-            ExtrasSide(SpotlightPage), null,
+            ExtrasSide(SpotlightPage), null, null,
         ];
         InitDisplays();
         InitUpdates();
@@ -225,7 +225,7 @@ public sealed partial class MainWindow : Window, IDisposable
         MainAbout.VersionLabel.Text = Loc.F("Version {0}", v?.ToString(3) ?? "1.0.0");
         ShowStatus(false);
         // `--page widgets` (the widgets' menu): open on that page.
-        int page = startPage >= 0 ? startPage : App.PageFromArgs(Environment.GetCommandLineArgs()) ?? 0;
+        int page = startPage >= 0 ? startPage : App.PageFromArgs(Environment.GetCommandLineArgs()) ?? OverviewPage;
         SelectPage(page);
         _ = ConnectAndLoadAsync();
     }
@@ -239,6 +239,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             Changed();
             if (refreshPreview && _page == 5) ShowStagePreview(true);
+            UpdateStageBarNote();
         });
         SideWidgets.Bind(
             () => CurrentSettings,
@@ -410,6 +411,7 @@ public sealed partial class MainWindow : Window, IDisposable
         RiseNearSwitch.IsOn = CurrentSettings.RiseNear;
         MagnifyNearSwitch.IsOn = CurrentSettings.MagnifyNear;
         UpdateRiseNearDependent();
+        BarLaunchpadSwitch.IsOn = CurrentSettings.ShowLaunchpad;
         RunningSwitch.IsOn = CurrentSettings.ShowRunning;
         ClickWindowPickerSwitch.IsOn = CurrentSettings.ClickWindowPicker;
         TouchGesturesSwitch.IsOn = CurrentSettings.TouchGestures;
@@ -441,6 +443,7 @@ public sealed partial class MainWindow : Window, IDisposable
         UpdateBarModule();
         SideWidgets.Load(CurrentSettings);
         SideStage.Load(CurrentSettings);
+        UpdateStageBarNote();
         RebuildExcluded();
         MainSystem.Load(CurrentSettings);
         MainTools.Load(CurrentSettings);
@@ -590,6 +593,10 @@ public sealed partial class MainWindow : Window, IDisposable
         }
     }
 
+    // Stage Manager's own way with the taskbar (native/core/shell/stage_bar.h): said where the taskbar's is chosen.
+    private void UpdateStageBarNote() =>
+        StageBarNote.Visibility = CurrentSettings.StageManager ? Visibility.Visible : Visibility.Collapsed;
+
     private void OnAutoHideChecked(object sender, RoutedEventArgs e)
     {
         if (_loading || sender is not RadioButton { Tag: string tag }) return;
@@ -615,6 +622,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnAutoWidthToggled(object s, RoutedEventArgs e) => Set(x => x.AutoWidth = AutoWidthSwitch.IsOn);
     private void OnRiseNearToggled(object s, RoutedEventArgs e) => Set(x => x.RiseNear = RiseNearSwitch.IsOn);
     private void OnMagnifyNearToggled(object s, RoutedEventArgs e) => Set(x => x.MagnifyNear = MagnifyNearSwitch.IsOn);
+    private void OnBarLaunchpadToggled(object s, RoutedEventArgs e) => Set(x => x.ShowLaunchpad = BarLaunchpadSwitch.IsOn);
     private void OnRunningToggled(object s, RoutedEventArgs e) => Set(x => x.ShowRunning = RunningSwitch.IsOn);
     private void OnTaskbarAppVolumeToggled(object s, RoutedEventArgs e) => Set(x =>
     {

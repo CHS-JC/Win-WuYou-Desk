@@ -56,41 +56,11 @@ pub enum Lang {
     Uk,
 }
 
-impl Lang {
-    /// The language of a code or a lang.txt line (`en`, `ru`, `ja`, `pt`, `zh`, `uk`; `zh-CN` and `zh_CN` work too).
-    pub fn parse(s: &str) -> Lang {
-        let s = s.strip_prefix('\u{feff}').unwrap_or(s).trim().to_ascii_lowercase().replace('_', "-");
-        if ["zh-tw", "zh-hk", "zh-mo", "zh-hant"].iter().any(|p| s.starts_with(p)) {
-            return Lang::ZhTw;
-        }
-        match s.get(..2) {
-            Some("ru") => Lang::Ru,
-            Some("ja") => Lang::Ja,
-            Some("pt") => Lang::Pt,
-            Some("zh") => Lang::Zh,
-            Some("cs") => Lang::Cs,
-            Some("tr") => Lang::Tr,
-            Some("fr") => Lang::Fr,
-            Some("de") => Lang::De,
-            Some("es") => Lang::Es,
-            Some("ko") => Lang::Ko,
-            Some("uk") => Lang::Uk,
-            _ => Lang::En,
-        }
-    }
-}
-
-/// The interface language: WuYou's `language` setting, else Windows' display language. Read once, at the first text.
+/// The interface language: Windows' display language, like the bar (the `language` setting is the settings window's alone).
 /// In code that has unit tests use `lang!()` instead: it is always Russian under `cargo test`.
 pub fn lang() -> Lang {
     static LANG: OnceLock<Lang> = OnceLock::new();
-    *LANG.get_or_init(|| {
-        let set = std::fs::read_to_string(wuyou_dir().join("settings.json")).ok().and_then(|s| json::text(&s, "language"));
-        match set.as_deref() {
-            None | Some("" | "auto") => lang_of_langid(unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() }),
-            Some(code) => Lang::parse(code),
-        }
-    })
+    *LANG.get_or_init(|| lang_of_langid(unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() }))
 }
 
 /// The language of a Windows LANGID, by its primary language (the low 10 bits).
@@ -110,14 +80,6 @@ fn lang_of_langid(id: u16) -> Lang {
         0x22 => Lang::Uk,
         _ => Lang::En,
     }
-}
-
-#[test]
-fn language_file_accepts_utf8_bom_without_losing_chinese() {
-    assert_eq!(Lang::parse(std::str::from_utf8(b"\xef\xbb\xbfzh").unwrap()), Lang::Zh);
-    assert_eq!(Lang::parse(std::str::from_utf8(b"\xef\xbb\xbfzh-TW\r\n").unwrap()), Lang::ZhTw);
-    assert_eq!(Lang::parse(" zh_CN\r\n"), Lang::Zh);
-    assert_eq!(Lang::parse("zh-Hant"), Lang::ZhTw);
 }
 
 #[test]

@@ -41,6 +41,38 @@
                                  Style="{StaticResource SegmentStyle}" Checked="OnStageAppWindowsChecked" />
                 </local:SegmentTrack>
             </StackPanel>
+            <local:ToggleTile x:Name="StageArrangeSwitch" Title="Arrange grouped windows" SwitchName="Arrange grouped windows"
+                              Note="Windows brought together stand beside each other instead of on top of each other. Alone again, a window goes back to the size it had. Off, every window stays where it is."
+                              Toggled="OnStageArrangeToggled" Flat="True" />
+            <local:ToggleTile x:Name="StageAdjustSwitch" Title="Grouped windows share their borders" SwitchName="Grouped windows share their borders"
+                              Note="Make one window larger or smaller and the others follow at once. Dragged over another, the two change places. Off, windows can be moved freely and overlap."
+                              Toggled="OnStageAdjustToggled" Flat="True" />
+            <StackPanel Style="{StaticResource FlatRowStyle}">
+                <TextBlock Text="Speed of windows coming in" Style="{StaticResource RowTitleStyle}" />
+                <local:SegmentTrack>
+                    <RadioButton x:Name="StageInSpeedFastest" GroupName="stageinspeed" Content="Fastest" Tag="fastest"
+                                 Style="{StaticResource SegmentStyle}" Checked="OnStageInSpeedChecked" />
+                    <RadioButton x:Name="StageInSpeedFast" GroupName="stageinspeed" Content="Fast" Tag="fast"
+                                 Style="{StaticResource SegmentStyle}" Checked="OnStageInSpeedChecked" />
+                    <RadioButton x:Name="StageInSpeedNormal" GroupName="stageinspeed" Content="Normal" Tag="normal"
+                                 Style="{StaticResource SegmentStyle}" Checked="OnStageInSpeedChecked" />
+                    <RadioButton x:Name="StageInSpeedSlow" GroupName="stageinspeed" Content="Slow" Tag="slow"
+                                 Style="{StaticResource SegmentStyle}" Checked="OnStageInSpeedChecked" />
+                </local:SegmentTrack>
+            </StackPanel>
+            <StackPanel Style="{StaticResource FlatRowStyle}">
+                <TextBlock Text="Speed of windows going to the side" Style="{StaticResource RowTitleStyle}" />
+                <local:SegmentTrack>
+                    <RadioButton x:Name="StageOutSpeedFastest" GroupName="stageoutspeed" Content="Fastest" Tag="fastest"
+                                 Style="{StaticResource SegmentStyle}" Checked="OnStageOutSpeedChecked" />
+                    <RadioButton x:Name="StageOutSpeedFast" GroupName="stageoutspeed" Content="Fast" Tag="fast"
+                                 Style="{StaticResource SegmentStyle}" Checked="OnStageOutSpeedChecked" />
+                    <RadioButton x:Name="StageOutSpeedNormal" GroupName="stageoutspeed" Content="Normal" Tag="normal"
+                                 Style="{StaticResource SegmentStyle}" Checked="OnStageOutSpeedChecked" />
+                    <RadioButton x:Name="StageOutSpeedSlow" GroupName="stageoutspeed" Content="Slow" Tag="slow"
+                                 Style="{StaticResource SegmentStyle}" Checked="OnStageOutSpeedChecked" />
+                </local:SegmentTrack>
+            </StackPanel>
             <local:ToggleTile x:Name="StageMinimizeSwitch" Title="Minimize to Stage Manager" SwitchName="Minimize to Stage Manager"
                               Toggled="OnStageMinimizeToggled" Flat="True" />
             <local:ToggleTile x:Name="StageDragMergeSwitch" Title="Drag a window onto a card" SwitchName="Drag a window onto a card"
@@ -87,7 +119,7 @@
             </StackPanel>
             <StackPanel Style="{StaticResource FlatRowStyle}" Spacing="2">
                 <TextBlock Text="Drag a card onto the stage" Style="{StaticResource RowTitleStyle}" />
-                <TextBlock Text="Its windows join the window in front, as with Shift + click."
+                <TextBlock Text="Its windows join those on the stage, on the side you let go; an outline shows where each will go."
                            Style="{StaticResource RowNoteStyle}" TextWrapping="Wrap" />
             </StackPanel>
             <StackPanel Style="{StaticResource FlatRowStyle}" Spacing="2">

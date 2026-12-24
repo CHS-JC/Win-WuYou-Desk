@@ -6,6 +6,7 @@ maps those keys to another language. An untranslated key falls back to English.
 ```text
 locales/
   manifest.json     language picker entries
+  de.json …         one file for each language
   zh-Hans.json      Simplified Chinese
   legacy.json       old Chinese OS/data names -> English (compatibility only)
 ```
@@ -19,6 +20,9 @@ locales/
 
 No C++ or C# change is needed: the native core loads `<exe>/locales/<tag>.json`
 and the settings app reads the same directory.
+
+The core and the Rust programs always speak the display language of Windows; the setting `language`
+is for the settings window alone.
 
 Restart WuYou after editing resources. The core keeps one immutable snapshot
 per loaded language so text remains valid while settings change or workers use it.

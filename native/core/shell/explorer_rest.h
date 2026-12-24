@@ -41,7 +41,8 @@ inline ExplorerMode ExplorerModeOf(std::wstring_view name)
 // once it has been there this long and has started nothing for a while (WinRust's times).
 inline constexpr ULONGLONG kExplorerSettledMs = 90000, kExplorerQuietMs = 35000;
 inline constexpr ULONGLONG kDesktopSteadyMs = 4000;    // our desktop and the bar, before Explorer goes
-// One that WuYou brought back for Windows' Settings starts no apps, and it all stood without it before: no long waits.
+// One that WuYou brought back for Windows' Settings or a game starts no apps, and it all stood without it before: no
+// long waits.
 inline constexpr ULONGLONG kLentSettledMs = 1500, kLentSteadyMs = 800;
 inline constexpr UINT kSoonMs = 400; // between two looks while something is about to happen
 inline constexpr ULONGLONG kDesktopPatienceMs = 30000; // and no longer than this for them to come
@@ -55,7 +56,7 @@ struct ExplorerNow {
     bool elevated = false;                 // an elevated WuYou starts apps through Explorer
     bool barUp = false;                    // without WuYou's bar there would be none
     bool inUse = false;                    // a folder, a copy or a Store app: they would close with it
-    bool lent = false;                     // here for Windows' Settings only
+    bool lent = false;                     // here for Windows' Settings or a game only
 };
 
 // What it waits for before it closes Explorer, or why it does not at all. The user is told from InUse on.
@@ -79,6 +80,18 @@ inline bool MayCloseExplorer(ExplorerMode mode, ExplorerState state, bool tried,
     return mode == ExplorerMode::Off && state == ExplorerState::In && !tried && WhyNotYet(now) == ExplorerWait::Nothing;
 }
 
+// A game has the screen and WuYou steps aside (pauseDuringGames): Windows' own taskbar and desktop are to be there.
+enum class GameStep { Nothing, StayIn, BringBack };
+
+inline GameStep ExplorerForGame(ExplorerState state)
+{
+    switch (state) {
+    case ExplorerState::Preparing: return GameStep::StayIn;
+    case ExplorerState::Out: return GameStep::BringBack;
+    default: return GameStep::Nothing; // there, on its way back, or still going: then once it is gone
+    }
+}
+
 // What has come from the background, the message's wParam. With SettingsWanted its lParam is a LaunchRequest*.
 enum class ExplorerNews { IconsNoted, Ended, NotEnded, Back, NotBack, Keep, BringBack, SettingsWanted, SettingsShown, SettingsNotShown };
 
@@ -91,6 +104,8 @@ public:
     ExplorerRest& operator=(const ExplorerRest&) = delete;
 
     void SetMode(ExplorerMode mode);
+    // WuYou is paused for a game: an Explorer that is out comes back for as long, and goes again soon after.
+    void SetGame(bool on);
     // On the status timer, and every kSoonMs while Soon(). `rested`: input has rested for a while (RestedForTrim). True once a desktop of our own has
     // come: windows that lie on the desktop take their places again.
     bool Tick(bool rested, bool barUp);
@@ -100,13 +115,16 @@ public:
     }
     // Something is about to happen that the status timer would see late: our desktop coming up, Settings being closed.
     bool Soon() const { return state_ == ExplorerState::Preparing || (state_ == ExplorerState::In && borrowed_ && !tried_ && mode_ == ExplorerMode::Off); }
-    // Explorer is there for Windows' Settings and goes again with them: what would only be changed back meanwhile stays.
+    // Explorer is there for Windows' Settings or a game and goes again after them: what would only be changed back meanwhile stays.
     bool Borrowed() const { return borrowed_ && mode_ == ExplorerMode::Off; }
     // `before` runs once Out() holds: it puts the taskbar back as Windows had it.
     void Close(const std::function<void()>& before);
     // The message has come. True: who keeps the strips of the screen has changed, the shell's settings apply anew.
     bool OnNews(ExplorerNews news, LPARAM l = 0);
     void OnTaskbarCreated(); // perhaps Explorer's
+    // Another program had Windows open a folder, and the file manager shows it now (shell/folder_takeover.h). Explorer
+    // was started for no more than that: it goes again, as after Windows' Settings.
+    void FolderTaken();
     // Ended by WuYou or about to be: nothing of Windows' taskbar is to be hidden meanwhile.
     bool Out() const { return state_ != ExplorerState::In && state_ != ExplorerState::Preparing; }
     // It is on its way: our taskbar stand-in has to be out of its way, too.
@@ -125,6 +143,7 @@ private:
     void OpenSettings(const LaunchRequest& request);
     void ShowOnWorker(const LaunchRequest& request);
     void LendExplorer();
+    void LendToGame();
     void Trim();
     void Waiting(ExplorerWait why);
     void Prepare();
@@ -139,14 +158,15 @@ private:
     ExplorerWait waiting_ = ExplorerWait::Nothing;
     unsigned told_ = 0; // a bit for each ExplorerWait
     DWORD lowered_ = 0; // the process whose memory priority was lowered
-    ULONGLONG preparedAt_ = 0, steadySince_ = 0, lookedAt_ = 0, returnedAt_ = 0;
+    ULONGLONG preparedAt_ = 0, steadySince_ = 0, lookedAt_ = 0, returnedAt_ = 0, startedAt_ = 0, folderAt_ = 0; // startedAt_: by somebody else
     HANDLE stop_ = nullptr; // WuYou quits
     std::thread worker_;
     std::thread settingsWorker_;
     HANDLE settingsStop_ = nullptr;
     std::optional<LaunchRequest> settings_; // wanted, and not on the screen yet
     bool settingsBusy_ = false, settingsNeedExplorer_ = false;
-    bool lent_ = false, borrowed_ = false; // it comes back for Settings; it is there for them
+    bool lent_ = false, borrowed_ = false; // it comes back for Settings or a game; it is there for them
+    bool game_ = false;                    // WuYou is paused for one
     ShellStandIn standIn_;
     ExplorerQuestion question_;
 };

@@ -1,6 +1,7 @@
 #include "ui/widget_faces.h"
 #include "ui/widget_faces_internal.h"
 
+#include "ui/local_dates.h"
 #include "localization.h"
 
 #include <algorithm>
@@ -73,12 +74,11 @@ Pal PaperPal()
 const wchar_t* const kWeekLong[] = {L"星期一", L"星期二", L"星期三", L"星期四", L"星期五", L"星期六", L"星期日"};
 const wchar_t* const kWeekLongEn[] = {L"Monday", L"Tuesday", L"Wednesday", L"Thursday", L"Friday", L"Saturday", L"Sunday"};
 const wchar_t* const kWeekShort[] = {L"一", L"二", L"三", L"四", L"五", L"六", L"日"};
-const wchar_t* const kWeekShortEn[] = {L"M", L"T", L"W", L"T", L"F", L"S", L"S"};
 const wchar_t* const kMonths[] = {L"一月", L"二月", L"三月", L"四月", L"五月", L"六月", L"七月", L"八月", L"九月", L"十月", L"十一月", L"十二月"};
 const wchar_t* const kMonthsEn[] = {L"January", L"February", L"March",     L"April",   L"May",      L"June",
                                     L"July",    L"August",   L"September", L"October", L"November", L"December"};
 const wchar_t* WeekLong(int wd) { return LanguageIsEnglish() ? Tr(kWeekLongEn[wd]) : kWeekLong[wd]; }
-const wchar_t* WeekShort(int wd) { return LanguageIsEnglish() ? kWeekShortEn[wd] : kWeekShort[wd]; }
+std::wstring WeekShort(int wd) { return LanguageIsEnglish() ? WeekdayInitial(wd) : kWeekShort[wd]; }
 const wchar_t* MonthName(int m) { return LanguageIsEnglish() ? Tr(kMonthsEn[std::clamp(m, 1, 12) - 1]) : kMonths[std::clamp(m, 1, 12) - 1]; }
 
 bool ZoneInfo(const wchar_t* key, DYNAMIC_TIME_ZONE_INFORMATION& out)
@@ -281,8 +281,8 @@ void PaintDigital(Canvas& c, WidgetSize size, const WidgetContent& content, cons
     const float timeSize = fit > timeW ? 50 * timeW / fit : 50.f;
     c.Text(HourMinute(w.now), D2D1::RectF(kPad, kPad + 22, kPad + leftW, kPad + 84), timeSize, p.text, DWRITE_FONT_WEIGHT_SEMI_BOLD, 1);
     c.Text(WeekLong(wd), D2D1::RectF(kPad + 2, fh - kPad - 40, kPad + leftW, fh - kPad - 20), 13, p.blue, DWRITE_FONT_WEIGHT_SEMI_BOLD);
-    const std::wstring dateText = LanguageIsEnglish() ? std::wstring(kMonthsEn[std::clamp(int(w.now.wMonth), 1, 12) - 1]) + L" " + std::to_wstring(w.now.wDay) :
-                                                        std::to_wstring(w.now.wMonth) + L"月" + std::to_wstring(w.now.wDay) + L"日";
+    const std::wstring dateText =
+        LanguageIsEnglish() ? MonthDayText(w.now.wYear, w.now.wMonth, w.now.wDay) : std::to_wstring(w.now.wMonth) + L"月" + std::to_wstring(w.now.wDay) + L"日";
     c.Text(dateText, D2D1::RectF(kPad + 2, fh - kPad - 20, kPad + leftW, fh - kPad), 13, p.text, DWRITE_FONT_WEIGHT_NORMAL);
     if (size == WidgetSize::Small)
         return;

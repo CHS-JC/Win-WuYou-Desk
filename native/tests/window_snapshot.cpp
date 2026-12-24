@@ -372,4 +372,34 @@ TEST(WindowSnapshotTest, RequestIdPropagationAndUrgentFollowUp)
     EXPECT_TRUE(saw202) << "urgent follow-up requestId 202 was never delivered";
 }
 
+// A picture of a window laid out small, for its place at another size: nothing of it is stretched.
+TEST(WindowSnapshotTest, DrawnOutKeepsItsPixels)
+{
+    constexpr int w = 40, h = 30;
+    std::vector<uint8_t> px(size_t(w) * h * 4, 255);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+            px[(size_t(y) * w + x) * 4] = uint8_t(x * 5), px[(size_t(y) * w + x) * 4 + 1] = uint8_t(y * 7);
+    WindowPicture small = BuildWindowPictureFromBgra(px.data(), w, h, w * 4, w, h, 4.f, false);
+    small.corner = 4.f;
+    ASSERT_TRUE(small.ok);
+    const auto at = [](const WindowPicture& p, int x, int y) { return p.image.Data() + (size_t(kPicturePad + y) * p.image.width + kPicturePad + x) * 4; };
+    const WindowPicture large = DrawnOut(small, 100, 80, 0.f);
+    ASSERT_TRUE(large.ok);
+    EXPECT_EQ(large.width, 100);
+    EXPECT_EQ(large.height, 80);
+    EXPECT_EQ(large.image.width, 100 + 2 * kPicturePad);
+    EXPECT_NEAR(at(large, 20, 15)[0], 100, 1); // where it was
+    EXPECT_NEAR(at(large, 20, 15)[1], 105, 1);
+    EXPECT_NEAR(at(large, 90, 15)[0], 195, 1); // beyond: its edge
+    EXPECT_NEAR(at(large, 20, 70)[1], 203, 1);
+    for (const auto& [x, y] : {std::pair{0, 0}, {39, 0}, {99, 0}, {0, 79}, {99, 79}, {39, 29}})
+        EXPECT_EQ(at(large, x, y)[3], 255) << x << "," << y; // no trace of the small one's round corners
+    const WindowPicture cut = DrawnOut(small, 20, 16, 4.f);
+    EXPECT_EQ(cut.width, 20);
+    EXPECT_NEAR(at(cut, 10, 8)[0], 50, 1);
+    EXPECT_LT(at(cut, 0, 0)[3], 60);
+    EXPECT_LT(at(cut, 19, 15)[3], 60);
+}
+
 } // namespace

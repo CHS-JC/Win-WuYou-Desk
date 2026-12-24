@@ -169,7 +169,15 @@ const std::wstring* Find(const Locale& locale, const wchar_t* key, const wchar_t
     return nullptr;
 }
 
-bool SystemPrefersChinese() { return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE; }
+// Windows' display language, as the locale files are named: "de" of de-AT; the one Chinese file for all of Chinese.
+std::wstring SystemTag()
+{
+    wchar_t name[LOCALE_NAME_MAX_LENGTH]{};
+    if (LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), name, LOCALE_NAME_MAX_LENGTH, 0) <= 0)
+        return L"en";
+    const std::wstring tag(name, wcscspn(name, L"-"));
+    return tag == L"zh" ? L"zh-Hans" : tag;
+}
 
 std::wstring NormalizeTag(std::wstring tag)
 {
@@ -177,7 +185,7 @@ std::wstring NormalizeTag(std::wstring tag)
         if (ch >= L'A' && ch <= L'Z')
             ch += L'a' - L'A';
     if (tag.empty() || tag == L"auto")
-        return SystemPrefersChinese() ? L"zh-Hans" : L"en";
+        return SystemTag();
     if (!localization::ValidTag(tag))
         return L"en";
     if (tag == L"zh" || tag == L"zh-hans")

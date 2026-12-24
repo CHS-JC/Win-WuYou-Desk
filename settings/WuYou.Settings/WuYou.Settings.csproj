@@ -29,7 +29,7 @@
     <AssemblyTitle>WuYou Settings</AssemblyTitle>
     <Company>WuYou contributors</Company>
     <Copyright>MIT License</Copyright>
-    <SatelliteResourceLanguages>zh-Hans;en;ru;tr</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>zh-Hans;en;de;ru;tr</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>

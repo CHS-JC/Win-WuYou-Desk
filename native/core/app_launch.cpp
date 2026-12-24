@@ -163,7 +163,7 @@ void OpenSettingsQuiet(const wchar_t* page) { OpenSettingsImpl(page, false); }
 std::thread StartLogonUpdate(const Settings& settings)
 {
     if (!ShouldSyncStartupOnLaunch(IsDevelopmentBuild(), IsRegisteredApplication(ExeDir()), settings.startOnLogin,
-                                   ParseStartupMode(settings.startupMode) == StartupMode::Run && StartupTurnedOff()))
+                                   StartupTurnedOff(ParseStartupMode(settings.startupMode))))
         return {};
     return std::thread([mode = settings.startupMode] {
         if (!UpdateLogonTask(true, mode))

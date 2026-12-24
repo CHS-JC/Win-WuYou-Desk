@@ -108,9 +108,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn no_two_actions_share_a_key() {
+    fn no_two_actions_of_a_program_share_a_key() {
+        let of_tasks = |i: usize| format!("{:?}", ALL[i]).starts_with("Taskmgr");
         for (i, a) in KEYS.iter().enumerate() {
-            assert!(KEYS[i + 1..].iter().all(|b| a.is_none() || a != b), "{:?}", ALL[i]);
+            let clash = (i + 1..KEYS.len()).any(|j| of_tasks(i) == of_tasks(j) && !a.is_none() && *a == KEYS[j]);
+            assert!(!clash, "{:?}", ALL[i]);
         }
     }
 }

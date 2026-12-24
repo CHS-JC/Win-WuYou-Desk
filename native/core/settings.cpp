@@ -228,6 +228,8 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"stageMinimize", s.stageMinimize);
     flag(L"stageDragMerge", s.stageDragMerge);
     flag(L"stageOneAtATime", s.stageOneAtATime);
+    flag(L"stageArrange", s.stageArrange);
+    flag(L"stageAdjust", s.stageAdjust);
     flag(L"stageAvoid", s.stageAvoid);
     flag(L"stageReserve", s.stageReserve);
     flag(L"stageShortcut", s.stageShortcut);
@@ -241,6 +243,10 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
         s.genieSpeed = std::wstring(o.GetNamedString(L"genieSpeed"));
     if (o.HasKey(L"genieQuality") && o.GetNamedValue(L"genieQuality").ValueType() == json::JsonValueType::String)
         s.genieQuality = std::wstring(o.GetNamedString(L"genieQuality"));
+    if (o.HasKey(L"stageInSpeed") && o.GetNamedValue(L"stageInSpeed").ValueType() == json::JsonValueType::String)
+        s.stageInSpeed = std::wstring(o.GetNamedString(L"stageInSpeed"));
+    if (o.HasKey(L"stageOutSpeed") && o.GetNamedValue(L"stageOutSpeed").ValueType() == json::JsonValueType::String)
+        s.stageOutSpeed = std::wstring(o.GetNamedString(L"stageOutSpeed"));
     flag(L"windowPeek", s.windowPeek);
     flag(L"altTabSwitcher", s.altTabSwitcher);
     flag(L"winTabOverview", s.winTabOverview);
@@ -256,6 +262,7 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"hideBanners", s.hideBanners);
     flag(L"trayHost", s.trayHost);
     ReadStringArrayJson(o, L"stageExcluded", s.stageExcluded);
+    ReadStringArrayJson(o, L"edgeDockApps", s.edgeDockApps);
     flag(L"remoteVisible", s.remoteVisible);
     flag(L"pauseDuringGames", s.pauseDuringGames);
     flag(L"winKeyStart", s.winKeyStart);
@@ -554,6 +561,10 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"stageMinimize", s.stageMinimize);
     flag(L"stageDragMerge", s.stageDragMerge);
     flag(L"stageOneAtATime", s.stageOneAtATime);
+    flag(L"stageArrange", s.stageArrange);
+    flag(L"stageAdjust", s.stageAdjust);
+    str(L"stageInSpeed", s.stageInSpeed);
+    str(L"stageOutSpeed", s.stageOutSpeed);
     flag(L"stageAvoid", s.stageAvoid);
     flag(L"stageReserve", s.stageReserve);
     flag(L"stageShortcut", s.stageShortcut);
@@ -561,6 +572,7 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"stageScrollWrap", s.stageScrollWrap);
     flag(L"stageNotFullscreen", s.stageNotFullscreen);
     WriteStringArrayJson(o, L"stageExcluded", s.stageExcluded);
+    WriteStringArrayJson(o, L"edgeDockApps", s.edgeDockApps);
     flag(L"hideTaskbar", s.hideTaskbar);
     flag(L"hideTaskbarKeepWindow", s.hideTaskbarKeepWindow);
     flag(L"genieMinimize", s.genieMinimize);
@@ -699,8 +711,8 @@ void Settings::Clamp()
         stageDisplayMode = L"desktop";
     if (explorerMode != L"normal" && explorerMode != L"off")
         explorerMode = L"light";
-    if (startupMode != L"task")
-        startupMode = L"run";
+    if (startupMode != L"run")
+        startupMode = L"task";
     if (taskbarApps != L"primaryAndWindow" && taskbarApps != L"window")
         taskbarApps = L"all";
     if (notifyPlacement != L"topLeft" && notifyPlacement != L"topRight" && notifyPlacement != L"bottomLeft" && notifyPlacement != L"bottomRight")
@@ -708,7 +720,7 @@ void Settings::Clamp()
     NormalizeWidgetSettings(*this);
     if (genieSpeed != L"fastest" && genieSpeed != L"fast" && genieSpeed != L"slow")
         genieSpeed = L"normal";
-    for (std::wstring* speed : {&switcherSpeed, &overviewSpeed})
+    for (std::wstring* speed : {&switcherSpeed, &overviewSpeed, &stageInSpeed, &stageOutSpeed})
         if (*speed != L"fastest" && *speed != L"fast" && *speed != L"slow")
             *speed = L"normal";
     if (genieQuality != L"efficient" && genieQuality != L"sharp")
@@ -724,6 +736,7 @@ void Settings::Clamp()
         folderStackLayout = L"fan";
     folderStackMax = std::clamp(folderStackMax, 4, 24);
     NormalizeStringList(stageExcluded);
+    NormalizeStringList(edgeDockApps, 16);
     NormalizeStringList(nowPlayingApps, 64);
     NormalizeFolderStacks(folderStacks, 32, true);
     NormalizeFolderStacks(folderStackFiles, 32, false);
@@ -825,6 +838,10 @@ bool Settings::FromJson(const std::wstring& text, const Settings& base, Settings
             s.notifyPlacement = L"topRight"; // the dock (or what Clamp would make the dock)
         s.hideBanners = true;
     }
+    // Version 4: started by a task as soon as the user signs in; files before it saved the old default, a Run
+    // entry, which Windows gets to only after the sign-in has settled.
+    if (o.HasKey(L"version") && o.GetNamedValue(L"version").ValueType() == json::JsonValueType::Number && o.GetNamedNumber(L"version") < 4)
+        s.startupMode = L"task";
     ReadPinsJson(o, s);
     s.Clamp();
     out = s;

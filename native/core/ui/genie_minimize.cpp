@@ -26,6 +26,7 @@ constexpr UINT WM_GENIE_PICTURE = WM_APP + 0x5E;
 constexpr UINT WM_GENIE_PRESS = WM_APP + 0x62, WM_GENIE_RELEASE = WM_APP + 0x63; // from the left-button gate (hook thread)
 // ... a release in the zone whose press came before the gate moved there (the press brought the window to the front)
 constexpr UINT WM_GENIE_LATE_RELEASE = WM_APP + 0x64;
+constexpr UINT WM_GENIE_TITLE = WM_APP + 0x66; // a double click on the title bar (hook thread)
 constexpr UINT WM_GENIE_KEY = WM_APP + 0x65; // wParam: the window Win+Down (lParam 0) or Win+M (1) was pressed on (hook thread)
 constexpr ULONGLONG kFrontFreshMs = 5000; // the picture of the window in front is taken again this much later, if it was used since
 constexpr ULONGLONG kJustFrontMs = 600; // a window that goes down is told of a little late: another may be in front by then
@@ -96,6 +97,7 @@ bool GenieMinimize::OnMessage(UINT m, WPARAM w, LPARAM l)
     case WM_GENIE_PRESS: OnPress(POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}); return true;
     case WM_GENIE_RELEASE:
     case WM_GENIE_LATE_RELEASE: OnRelease(uint32_t(w), POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}, m == WM_GENIE_LATE_RELEASE); return true;
+    case WM_GENIE_TITLE: OnTitleClick(uint32_t(w), POINT{GET_X_LPARAM(l), GET_Y_LPARAM(l)}); return true;
     case WM_GENIE_KEY: DownByKey(reinterpret_cast<HWND>(w), l == 1); return true;
     case WM_GENIE_RESTORE: RunRestores(); return true;
     case WM_GENIE_PICTURE:
@@ -757,7 +759,7 @@ void GenieMinimize::SetGate(HWND window, const RECT& zone)
         KillTimer(surface_.Hwnd(), kDeferTimer);
         KeyboardHook::Instance().ClearLeftButtonGate();
         const std::lock_guard l(gate_->lock);
-        gate_->zone = RECT{};
+        gate_->zone = gate_->title = RECT{};
         gate_->pressedIn = false;
         SetEvent(gate_->released); // a release still waiting goes on
         return;
@@ -773,6 +775,12 @@ void GenieMinimize::SetGate(HWND window, const RECT& zone)
     {
         const std::lock_guard l(gate_->lock);
         gate_->zone = zone;
+        // The title bar of a window another animation owns: up to its buttons, no higher than any app's.
+        gate_->title = RECT{};
+        if (zoom_ && HandedOff(window)) {
+            const RECT frame = Frame(window);
+            gate_->title = RECT{frame.left, frame.top, zone.left, frame.top + LONG(std::lround(48.f * float(GetDpiForWindow(window)) / 96.f))};
+        }
         if (gateWindow_ != window)
             ++gate_->zoneGen;
     }
@@ -794,6 +802,25 @@ void GenieMinimize::SetGate(HWND window, const RECT& zone)
             g->pressGen = g->zoneGen;
             if (in)
                 PostMessageW(g->notify, WM_GENIE_PRESS, 0, MAKELPARAM(pt.x, pt.y));
+            if (in || !PtInRect(&g->title, pt)) {
+                g->titleMs = 0;
+                return;
+            }
+            const ULONGLONG now = GetTickCount64();
+            const bool twice = g->titleMs && now - g->titleMs <= GetDoubleClickTime() &&
+                               2 * std::abs(pt.x - g->titleAt.x) <= GetSystemMetrics(SM_CXDOUBLECLK) &&
+                               2 * std::abs(pt.y - g->titleAt.y) <= GetSystemMetrics(SM_CYDOUBLECLK);
+            g->titleMs = twice ? 0 : now;
+            g->titleAt = pt;
+            if (!twice)
+                return;
+            const uint32_t seq = ++g->seq;
+            ResetEvent(g->released);
+            if (!PostMessageW(g->notify, WM_GENIE_TITLE, seq, MAKELPARAM(pt.x, pt.y)))
+                return;
+            const HANDLE released = g->released;
+            l.unlock();
+            WaitForSingleObject(released, kGateWaitMs);
             return;
         }
         // A press on the buttons of a window behind others brings it to the front, and the gate moves to it
@@ -901,8 +928,15 @@ void GenieMinimize::OnRelease(uint32_t seq, POINT pt, bool late)
     const HWND window = gateWindow_;
     int pressed = std::exchange(pressHit_, HTNOWHERE);
     if (HandedOff(window)) {
+        const int hit = late || pressed == HTMAXBUTTON ? CaptionHit(window, pt) : HTNOWHERE;
         if (late)
-            pressed = enabled_ && PressedOn(window, pt) && OnMinButton(window, pt, CaptionHit(window, pt)) ? HTMINBUTTON : HTNOWHERE;
+            pressed = !enabled_ || !PressedOn(window, pt) ? HTNOWHERE :
+                      hit == HTMAXBUTTON                  ? HTMAXBUTTON :
+                      OnMinButton(window, pt, hit)        ? HTMINBUTTON :
+                                                            HTNOWHERE;
+        if (enabled_ && pressed == HTMAXBUTTON && hit == HTMAXBUTTON && zoom_ && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) &&
+            zoom_(window, [this, seq] { OpenGate(seq); }))
+            return;
         if (enabled_ && pressed == HTMINBUTTON && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) && ReleasedOnMin(window, pt) &&
             handOff_(window, [this, seq] { OpenGate(seq); }))
             return;
@@ -947,6 +981,15 @@ void GenieMinimize::OnRelease(uint32_t seq, POINT pt, bool late)
     if (CoverForRelease(window, seq))
         return;
     Log(L"genie: %p minimize button, no picture of it as it is: Windows animates it", window);
+    OpenGate(seq);
+}
+
+void GenieMinimize::OnTitleClick(uint32_t seq, POINT pt)
+{
+    const HWND window = gateWindow_;
+    if (enabled_ && zoom_ && HandedOff(window) && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) && CaptionHit(window, pt) == HTCAPTION &&
+        zoom_(window, [this, seq] { OpenGate(seq); }))
+        return;
     OpenGate(seq);
 }
 

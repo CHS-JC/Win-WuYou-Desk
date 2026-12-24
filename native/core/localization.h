@@ -1,4 +1,5 @@
-// The interface's language (SETTINGS-PROTOCOL: `language`). English is the
+// The interface's language: Windows' display language where there is a locale
+// file for it (the settings window alone has a choice of its own). English is the
 // source language: every user-visible literal is written in English, and a
 // locale file supplies another language. An untranslated key falls back to
 // English, so a missing translation never blanks a label.
@@ -14,8 +15,8 @@
 
 namespace wuyou {
 
-// "auto" follows Windows' UI language (Chinese -> zh-Hans, anything else ->
-// en); any other value names a locale file. Unknown values fall back to en.
+// "auto" follows Windows' UI language; any other value names a locale file. One
+// that is not there falls back to en.
 // Locale snapshots are loaded on first use and reused until process exit.
 // Returns true when the active language changed.
 bool SetLanguage(const std::wstring& setting);

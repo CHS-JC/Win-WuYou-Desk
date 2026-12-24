@@ -165,6 +165,7 @@ std::optional<KeyboardLayoutChoice> LayoutSwitch::Next(bool back)
                       choice.all.begin());
     if (from == choice.all.size())
         from = CurrentKeyboardLayout(choice.all, now);
+    choice.before = from;
     choice.current = NextKeyboardLayout(from, choice.all.size(), back);
     window_ = front, wanted_ = choice.all[choice.current], again_ = false;
     if (wanted_.method)

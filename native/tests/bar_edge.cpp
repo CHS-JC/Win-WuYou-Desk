@@ -442,6 +442,40 @@ TEST(BarEdgeTest, MouseEdgeSummonLayers012)
     EXPECT_EQ(EdgeSummonThicknessPx(true, 2.0f), 12);
 }
 
+TEST(BarEdgeTest, DockedAppsAreAGroupOfTheirOwn)
+{
+    const auto app = [](const wchar_t* key, bool pinned, bool docked) {
+        TaskItem t;
+        t.key = key;
+        t.pinned = pinned;
+        t.docked = docked;
+        return t;
+    };
+    const std::vector<TaskItem> all{app(L"a", true, false), app(L"b", true, true), app(L"c", true, false), app(L"d", false, true), app(L"e", false, false)};
+    const auto keys = [](const std::vector<TaskItem>& items) {
+        std::wstring out;
+        for (const TaskItem& t : items)
+            out += t.key;
+        return out;
+    };
+    std::vector<TaskItem> items = all;
+    GroupTaskItems(items, false);
+    EXPECT_EQ(keys(items), L"acebd") << "docked at the right: on the right";
+    EXPECT_EQ(TaskItemsSplit(items), 3);
+    EXPECT_EQ(TaskDragSlots(items, 0, 5), std::pair(0, 1)) << "among the pinned ones of its group";
+    EXPECT_EQ(TaskDragSlots(items, 2, 5), std::pair(2, 2));
+    EXPECT_EQ(TaskDragSlots(items, 4, 5), std::pair(4, 4));
+    items = all;
+    GroupTaskItems(items, true);
+    EXPECT_EQ(keys(items), L"bdace") << "the sides changed";
+    EXPECT_EQ(TaskItemsSplit(items), 2);
+    items = {app(L"a", true, false), app(L"b", false, false), app(L"c", false, false)};
+    EXPECT_EQ(TaskItemsSplit(items), 0);
+    EXPECT_EQ(TaskDragSlots(items, 1, 3), std::pair(1, 2));
+    EXPECT_EQ(TaskItemsSplit({}), 0);
+    EXPECT_FALSE(AreBarItemListsVisuallyEqual({app(L"a", true, false)}, {app(L"a", true, true)}));
+}
+
 TEST(BarEdgeTest, PlanTaskbarReorderNeverPinsUnpinned)
 {
     const TaskReorderPlan unpinned = PlanTaskbarReorder(false, 2, 0, 1);

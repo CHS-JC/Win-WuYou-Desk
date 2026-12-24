@@ -423,6 +423,8 @@ namespace {
 void RestoreOffscreenWindowIfNeeded(HWND h)
 {
     RECT wr{};
+    if (GetPropW(h, detail::kDockedMark))
+        return; // it slides in from there as it has the keys; put in the middle first, it would jump
     if (!GetWindowRect(h, &wr) || MonitorFromRect(&wr, MONITOR_DEFAULTTONULL) != nullptr)
         return;
     WINDOWPLACEMENT wp{sizeof(wp)};

@@ -35,6 +35,7 @@ class DesktopAgentClient;
 class DesktopGestures;
 class DesktopIconAvoider;
 class DesktopWidgets;
+class EdgeDock;
 class ExplorerRest;
 class ExtrasHost;
 class FeishuSource;
@@ -160,6 +161,7 @@ struct AppState {
     std::wstring menuMusicTip;
     std::unique_ptr<WindowPreview> preview;
     std::unique_ptr<StageHost> stage;
+    std::unique_ptr<EdgeDock> edgeDock;
     std::unique_ptr<GenieMinimize> genie;
     std::unique_ptr<WinKey> winKey;
     std::unique_ptr<SwitchKey> switchKey;      // Alt+Tab, while altTabSwitcher
@@ -184,6 +186,7 @@ struct AppState {
     Settings userSettings;
     Settings displaySettings;
     GamePauseState gamePause;
+    bool barAside = false; // with Stage Manager on: the user has put the taskbar aside (shell/stage_bar.h)
     bool gamePauseUpdating = false;
     bool displayChangedWhilePaused = false;
     std::uint32_t gameWatchPid = 0;
@@ -238,6 +241,7 @@ void SetStageManager(bool on);
 AppMenuEnv MenuEnv();
 NoticeActionEnv NoticeEnv();
 void ShowMenu(POINT pt);
+void ShowLaunchpadMenu(POINT pt);
 void ShowStartMenu(POINT pt);
 void ShowItemMenu(const std::wstring& key, POINT pt);
 void ShowCatalogMenu(const CatalogApp& app, POINT pt, std::function<void(bool)> done, std::vector<AppMenuExtra> extras);
@@ -247,6 +251,7 @@ void Reorder(const std::wstring& key, int to);
 void ApplySettings(const Settings& s);
 void SyncGamePause(bool manualResume = false, bool fromTimer = false, const std::vector<TaskItem>* allTasks = nullptr);
 void ResumeFromGamePause();
+void ToggleBarAside(); // with Stage Manager on: the taskbar goes for one window, or stays again
 void ClearGamePauseWatch();
 // The tray host and the system taskbar's chrome, which wait for Explorer (g_app.shellReady).
 void ApplyShellSettings(const Settings& s);
@@ -261,6 +266,7 @@ void CloseBarPopups();
 void ConfigureBar(Bar& bar);
 const std::vector<DisplayInfo>& CachedDisplays(bool refresh = false);
 void InvalidateCachedDisplays();
+RECT OverviewArea(HMONITOR monitor); // its work area less the bars on it
 std::wstring_view StripTaskKeyPid(std::wstring_view key);
 DWORD ParseTaskKeyPid(std::wstring_view key);
 void ToggleIme();

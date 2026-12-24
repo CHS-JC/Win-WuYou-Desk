@@ -41,5 +41,6 @@ constexpr UINT WM_JUMP_LIST_READY = WM_APP + 33; // lParam: async jump list payl
 constexpr UINT WM_OPEN_SETTINGS_QUEUED = WM_APP + 34; // host-owned queue wakeup for LifecycleServer open-settings
 // Windows' own Settings, 1: display, 2: personalization; posted by rust/explorer/src/desktop.rs and the settings app.
 constexpr UINT WM_WINDOWS_SETTINGS = WM_APP + 35;
+constexpr UINT WM_FOLDER_TAKEN = WM_APP + 36; // SetFolderTakeover: wParam 1: taken over, 0: it stays with Explorer
 
 } // namespace wuyou

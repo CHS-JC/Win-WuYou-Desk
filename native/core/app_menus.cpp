@@ -61,6 +61,7 @@ enum MenuCmd : UINT {
     CmdClose,
     CmdOpenLocation,
     CmdDesktop,
+    CmdAside, // the taskbar put aside while Stage Manager is on, or back
     CmdTaskManager,
     CmdTerminate,
     CmdTerminateConfirm,
@@ -68,6 +69,8 @@ enum MenuCmd : UINT {
     CmdStage,
     CmdWidgetsModule,
     CmdStageAdd,
+    CmdEdgeDock,
+    CmdHideLaunchpad,
     CmdRunAs,
     CmdProperties,
     CmdResumeGamePause,
@@ -197,6 +200,7 @@ void ExecuteAppMenuCommand(const AppCommandContext& ctx, int cmd)
         else
             ctx.target.launch();
         break;
+    case CmdEdgeDock: ctx.env.edgeDock(ctx.target.key, !ctx.env.edgeDocked(ctx.target.key)); break;
     case CmdPin: ModifyPins(ctx.env.server, [&pin = ctx.target.pin](std::vector<PinnedApp>& pins) { return AddUniquePin(pins, pin); }); break;
     case CmdUnpin:
         ModifyPins(ctx.env.server,
@@ -392,6 +396,9 @@ std::vector<MenuEntry> BuildAppMenuEntries(const AppMenuEnv& env, const AppMenuT
     entries.push_back({target.windows.empty() || !target.multipleWindows ? Tr(L"Open") : Tr(L"Open New Window"), CmdNewWindow});
     if (env.stage && !env.stage->Excluded(target.key))
         entries.push_back({Tr(L"Open / Add to Current Group"), CmdStageAdd});
+    if (env.edgeDock && env.edgeDocked && !target.key.empty())
+        if (const bool docked = env.edgeDocked(target.key); docked || !target.windows.empty())
+            entries.push_back({Tr(L"Dock at the Screen's Edge"), CmdEdgeDock, docked});
     AppendJumpEntries(sections, entries, outListed);
     if (windowsEntries && !appPath.empty() && FoldCase(appPath).find(L"\\windowsapps\\") == std::wstring::npos)
         entries.push_back({Tr(L"Run as administrator"), CmdRunAs});
@@ -494,6 +501,9 @@ void ShowBarContextMenu(const AppMenuEnv& env, POINT pt)
     }
     entries.push_back({Tr(L"Appearance Settings…"), CmdSettings});
     entries.push_back({});
+    const StageBar stageBar = env.stageBar ? env.stageBar() : StageBar::Free;
+    if (stageBar != StageBar::Free)
+        entries.push_back({stageBar == StageBar::Aside ? Tr(L"Keep the taskbar in view") : Tr(L"Hide the taskbar for a full-size window"), CmdAside});
     entries.push_back({Tr(L"Show Desktop"), CmdDesktop});
     entries.push_back({Tr(L"Task Manager"), CmdTaskManager});
     if (widgetsOn)
@@ -514,12 +524,27 @@ void ShowBarContextMenu(const AppMenuEnv& env, POINT pt)
         case CmdWidgets: env.openSettings(L"widgets"); break;
         case CmdToggle: env.setBar(!env.barOn()); break;
         case CmdWidgetsModule: env.setWidgets(!env.widgetsOn()); break;
+        case CmdAside: env.toggleBarAside(); break;
         case CmdDesktop: SendWinShortcut('D'); break;
         case CmdStage: env.setStage(!(env.stageOn ? env.stageOn() : (env.stage && env.stage->Enabled()))); break;
         case CmdTaskManager: OpenTaskManager(); break;
         case CmdExit: DestroyWindow(env.host); break;
         default: break;
         }
+    });
+}
+
+void ShowLaunchpadContextMenu(const AppMenuEnv& env, POINT pt)
+{
+    std::vector<MenuEntry> entries{{Tr(L"Hide Launchpad"), CmdHideLaunchpad},
+                                   {.text = Tr(L"Bring it back in Settings › Taskbar"), .disabled = true},
+                                   {},
+                                   {Tr(L"Launchpad settings…"), CmdSettings}};
+    env.menu->Open(std::move(entries), pt, BarMenuPlace(env.activeBar(), false), [env](int cmd) {
+        if (cmd == CmdSettings)
+            env.openSettings(L"launchpad");
+        else if (cmd == CmdHideLaunchpad && env.server)
+            env.server->Modify([](Settings& s) { s.showLaunchpad = false; });
     });
 }
 
@@ -646,17 +671,24 @@ void ReorderBarTask(const AppMenuEnv& env, const std::wstring& key, int to)
         return;
     const bool wasPinned = it->pinned;
     const int oldPinIndex = it->pinIndex;
+    const bool docked = it->docked;
     items.erase(it);
     to = std::clamp(to, 0, int(items.size()));
+    // Its neighbour of the same kind: before that one, or after the one before.
+    const auto alike = [&](int i) { return i >= 0 && i < int(items.size()) && items[size_t(i)].pinned == wasPinned && items[size_t(i)].docked == docked; };
+    const bool before = alike(to);
+    if (!before && !alike(to - 1))
+        return;
+    const TaskItem& neighbour = items[size_t(before ? to : to - 1)];
     const int pinnedLeft = int(std::count_if(items.begin(), items.end(), [](const TaskItem& t) { return t.pinned; }));
     const int runningBeforeCount = [&] {
-        const int clampedTo = std::max(to, pinnedLeft);
-        const std::wstring before = clampedTo < int(items.size()) ? items[size_t(clampedTo)].key : L"";
         int running = 0;
         if (env.tasks) {
             for (const TaskItem& item : env.tasks->Snapshot()) {
-                if (item.key == before)
+                if (item.key == neighbour.key) {
+                    running += !before;
                     break;
+                }
                 if (!item.pinned && item.key != key)
                     ++running;
             }
@@ -670,7 +702,7 @@ void ReorderBarTask(const AppMenuEnv& env, const std::wstring& key, int to)
         Log(L"bar: %s moved to running slot %d", key.c_str(), plan.toIndex);
         return;
     }
-    const int at = plan.toIndex < pinnedLeft ? items[size_t(plan.toIndex)].pinIndex : pinnedLeft ? items[size_t(pinnedLeft - 1)].pinIndex + 1 : 0;
+    const int at = neighbour.pinIndex + int(!before);
     ModifyPins(env.server, [&](std::vector<PinnedApp>& pins) {
         if (oldPinIndex < 0 || oldPinIndex >= int(pins.size()))
             return false;

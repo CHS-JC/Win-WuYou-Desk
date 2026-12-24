@@ -28,7 +28,7 @@ internal sealed record GlassMaterial(string Preset, double Transparency, double 
 // Mirrors native/core/settings.h (same keys, ranges and presets). Lengths in DIP.
 internal sealed partial class BarSettings
 {
-    public const int CurrentVersion = 3; // 3: notifications at the top right, the system's banners as cards there (as in the core)
+    public const int CurrentVersion = 4; // 3: notifications at the top right, the system's banners as cards there; 4: startupMode task (as in the core)
 
     // The surfaces' own materials in settings.json, by MaterialSurface (kMaterialKeys).
     public static readonly string?[] MaterialKeys = [null, "materialTaskbar", "materialStart", "materialLaunchpad", "materialSpotlight", "materialWidgets"];
@@ -163,6 +163,10 @@ internal sealed partial class BarSettings
     public bool StageMinimize { get; set; }            // a window minimized on the stage goes to the strip (off unless chosen)
     public bool StageDragMerge { get; set; } = true;   // a window released over a group in the strip joins it; beside the cards, leaves its set
     public bool StageOneAtATime { get; set; }          // one window of each app on the stage, the others on its card (macOS's One at a Time)
+    public bool StageArrange { get; set; } = true;     // windows brought together on the stage are laid out beside each other
+    public bool StageAdjust { get; set; } = true;      // laid out, they keep the borders between them: one sized, the others follow
+    public string StageInSpeed { get; set; } = "normal"; // windows coming onto the stage: fastest | fast | normal | slow (as GenieSpeed)
+    public string StageOutSpeed { get; set; } = "normal"; // windows going into the strip: the same
     public bool StageShortcut { get; set; } = true;    // Ctrl+Alt+G: the window in front alone on the stage, or grouped again
     public bool StageReserve { get; set; } = true;     // always shown, the strip keeps its edge of the screen: maximized windows end beside it
     public bool StageAvoid { get; set; } = true;       // always shown, a window taking the stage over the strip moves beside it
@@ -174,6 +178,7 @@ internal sealed partial class BarSettings
     // Keep in step with DefaultStageExcluded() in native/core/stage_excluded.h.
     public static readonly string[] StageExcludedDefaults = ["snippingtool.exe", "screenclippinghost.exe", "microsoft.screensketch_"];
     public List<string> StageExcluded { get; set; } = [.. StageExcludedDefaults];
+    public List<string> EdgeDockApps { get; set; } = []; // docked at the screen's edge; entries as in StageExcluded
     public string WidgetMaterial { get; set; } = "glass"; // glass (the bar's) | dusk (dimmed glass, white ink) | color (their own faces)
     public string WidgetLocationMode { get; set; } = "auto"; // auto (Windows location) | manual (selected city)
     public string WidgetLocationCountry { get; set; } = "";
@@ -204,7 +209,7 @@ internal sealed partial class BarSettings
     public bool TaskManager { get; set; } = true;      // WuYou opens WuYouTasks.exe instead of Windows' Task Manager
     public string ExplorerMode { get; set; } = "light"; // normal | light | off: Windows' own shell while WuYou runs
     public bool StartOnLogin { get; set; } = true;
-    public string StartupMode { get; set; } = "run";   // run | task
+    public string StartupMode { get; set; } = "task";  // task | run
     public bool AutoUpdate { get; set; } = true;
     // Null = the key was absent (never saved); the core then imports the Windows pins.
     public List<PinnedApp>? Pins { get; set; }
@@ -270,6 +275,7 @@ internal sealed partial class BarSettings
         copy.Materials = [.. Materials];
         copy.Pins = Pins == null ? null : [.. Pins];
         copy.StageExcluded = [.. StageExcluded];
+        copy.EdgeDockApps = [.. EdgeDockApps];
         copy.NowPlayingApps = [.. NowPlayingApps];
         copy.FolderStacks = [.. FolderStacks];
         copy.FolderStackFiles = [.. FolderStackFiles];
@@ -289,6 +295,8 @@ internal sealed partial class BarSettings
     {
         GenieSpeed = NormalizeGenieSpeed(GenieSpeed);
         SwitcherSpeed = NormalizeGenieSpeed(SwitcherSpeed);
+        StageInSpeed = NormalizeGenieSpeed(StageInSpeed);
+        StageOutSpeed = NormalizeGenieSpeed(StageOutSpeed);
         OverviewSpeed = NormalizeGenieSpeed(OverviewSpeed);
         GenieQuality = NormalizeGenieQuality(GenieQuality);
     }
@@ -333,9 +341,11 @@ internal sealed partial class BarSettings
         StageAutoHide == o.StageAutoHide && StageMinimize == o.StageMinimize &&
         StageDragMerge == o.StageDragMerge && StageOneAtATime == o.StageOneAtATime && StageCloseButton == o.StageCloseButton &&
         StageScrollWrap == o.StageScrollWrap && StageNotFullscreen == o.StageNotFullscreen &&
-        StageAvoid == o.StageAvoid &&
+        StageAvoid == o.StageAvoid && StageArrange == o.StageArrange && StageAdjust == o.StageAdjust &&
+        StageInSpeed == o.StageInSpeed && StageOutSpeed == o.StageOutSpeed &&
         StageReserve == o.StageReserve && StageShortcut == o.StageShortcut &&
-        StageExcluded.SequenceEqual(o.StageExcluded, StringComparer.OrdinalIgnoreCase) && WidgetMaterial == o.WidgetMaterial &&
+        StageExcluded.SequenceEqual(o.StageExcluded, StringComparer.OrdinalIgnoreCase) &&
+        EdgeDockApps.SequenceEqual(o.EdgeDockApps, StringComparer.OrdinalIgnoreCase) && WidgetMaterial == o.WidgetMaterial &&
         WidgetLocationMode == o.WidgetLocationMode && WidgetLocationCountry == o.WidgetLocationCountry &&
         WidgetLocationRegion == o.WidgetLocationRegion && WidgetLocationCity == o.WidgetLocationCity &&
         WidgetLocationCoords == o.WidgetLocationCoords && WidgetLocationTimezone == o.WidgetLocationTimezone &&

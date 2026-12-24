@@ -70,12 +70,27 @@ public sealed partial class NavLabel : StackPanel
 
     public string Glyph { get => _icon.Glyph; set => _icon.Glyph = value; }
     public string Text { get => _text.Text; set => _text.Text = value; }
+    public bool Compact { get => _text.Visibility == Visibility.Collapsed; set => _text.Visibility = value ? Visibility.Collapsed : Visibility.Visible; }
 }
 
-// A named switch; supporting help is available on hover.
+// A named switch. What it does is one click away, on the small "i" beside its name (and on hover over the switch):
+// all the descriptions at once would hide the switches.
 public sealed partial class ToggleTile : UserControl
 {
     private readonly TextBlock _title = new() { Style = Res<Style>("RowTitleStyle"), VerticalAlignment = VerticalAlignment.Center };
+
+    private readonly TextBlock _note = new() { Style = Res<Style>("RowNoteStyle"), Visibility = Visibility.Collapsed };
+    private readonly Button _about = new()
+    {
+        Style = Res<Style>("IconButtonStyle"),
+        Width = 28,
+        Height = 28,
+        MinHeight = 0,
+        CornerRadius = new CornerRadius(14),
+        VerticalAlignment = VerticalAlignment.Center,
+        Visibility = Visibility.Collapsed,
+        Content = new FontIcon { Glyph = "\uE946", FontSize = 13 },
+    };
 
     public ToggleSwitch Switch { get; } = new() { Style = Res<Style>("SwitchStyle") };
     public event RoutedEventHandler? Toggled;
@@ -83,13 +98,20 @@ public sealed partial class ToggleTile : UserControl
     public ToggleTile()
     {
         IsTabStop = false;
-        var grid = new Grid { ColumnSpacing = 12, MinHeight = 32 };
+        var grid = new Grid { ColumnSpacing = 6, MinHeight = 32 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(Switch, 1);
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(_about, 1);
+        Grid.SetColumn(Switch, 2);
         grid.Children.Add(_title);
+        grid.Children.Add(_about);
         grid.Children.Add(Switch);
-        Content = _surface = new Border { Style = Res<Style>("TileStyle"), Child = grid };
+        var rows = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        rows.Children.Add(grid);
+        rows.Children.Add(_note);
+        Content = _surface = new Border { Style = Res<Style>("TileStyle"), Child = rows };
+        _about.Click += (_, _) => _note.Visibility = _note.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         Switch.Toggled += (_, e) => Toggled?.Invoke(this, e);
         Loaded += (_, _) =>
         {
@@ -110,8 +132,16 @@ public sealed partial class ToggleTile : UserControl
     public string Title { get => _title.Text; set => _title.Text = value; }
     public string Note
     {
-        get => ToolTipService.GetToolTip(Switch)?.ToString() ?? "";
-        set => ToolTipService.SetToolTip(Switch, string.IsNullOrWhiteSpace(value) ? null : value);
+        get => _note.Text;
+        set
+        {
+            bool any = !string.IsNullOrWhiteSpace(value);
+            _note.Text = any ? value : "";
+            _about.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+            if (!any) _note.Visibility = Visibility.Collapsed;
+            AutomationProperties.SetName(_about, Loc.F("About “{0}”", Title));
+            ToolTipService.SetToolTip(Switch, any ? value : null);
+        }
     }
     // The switch's name for UI Automation (and screen readers).
     public string SwitchName { get => AutomationProperties.GetName(Switch); set => AutomationProperties.SetName(Switch, value); }

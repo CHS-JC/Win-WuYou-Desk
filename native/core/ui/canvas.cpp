@@ -438,7 +438,7 @@ ID2D1Bitmap* Canvas::Bitmap(const std::wstring& key, const IconImage& image)
     D2D1_BITMAP_PROPERTIES bp = D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
     if (FAILED(d2d_->CreateBitmap(D2D1::SizeU(UINT32(image.width), UINT32(image.height)), image.Data(), UINT32(rowBytes), &bp, bmp.put())) || !bmp)
         return nullptr;
-    while (!s_.bitmaps_.empty() && (s_.bitmaps_.size() >= Surface::kMaxBitmapCount || s_.bitmapBytes_ + bytes > Surface::kMaxBitmapBytes)) {
+    while (!s_.bitmaps_.empty() && (s_.bitmaps_.size() >= Surface::kMaxBitmapCount || s_.bitmapBytes_ + bytes > s_.bitmapRoom_)) {
         const auto victim = std::ranges::min_element(s_.bitmaps_, [](const auto& a, const auto& b) { return a.second.lastUsed < b.second.lastUsed; });
         if (victim == s_.bitmaps_.end())
             break;
@@ -469,6 +469,45 @@ void Canvas::ImagePerspective(const std::wstring& key, const IconImage& image, D
         const D2D1_RECT_F px = Px(r);
         d2d_->DrawBitmap(b, &px, opacity * alpha_, D2D1_INTERPOLATION_MODE_LINEAR, nullptr, &perspective);
     }
+}
+
+void Canvas::ImageDrawnOut(const std::wstring& key, const IconImage& image, const D2D1_RECT_U& inner, D2D1_POINT_2F origin, D2D1_RECT_F r, float corner,
+                           float opacity, float whole)
+{
+    ID2D1Bitmap* b = Bitmap(key, image);
+    if (!b || inner.right <= inner.left || inner.bottom <= inner.top)
+        return;
+    // Its inner part is a bitmap of its own (copied on the GPU): a brush repeats the edges of a bitmap, and the picture's
+    // own are transparent.
+    const std::wstring part = key + L"|in";
+    ID2D1Bitmap* in = nullptr;
+    if (const auto it = s_.bitmaps_.find(part); it != s_.bitmaps_.end()) {
+        it->second.lastUsed = ++s_.bitmapUseSeq_;
+        in = it->second.bitmap.get();
+    } else {
+        winrt::com_ptr<ID2D1Bitmap> made;
+        const D2D1_SIZE_U size{inner.right - inner.left, inner.bottom - inner.top};
+        if (FAILED(d2d_->CreateBitmap(size, D2D1::BitmapProperties(b->GetPixelFormat()), made.put())) || FAILED(made->CopyFromBitmap(nullptr, b, &inner)))
+            return;
+        in = made.get();
+        const size_t bytes = size_t(size.width) * size.height * 4;
+        s_.bitmapBytes_ += bytes;
+        s_.bitmaps_.emplace(part, Surface::CachedBitmap{std::move(made), bytes, ++s_.bitmapUseSeq_});
+    }
+    const D2D1_RECT_F px = Px(r);
+    const float x = std::round(px.left) - origin.x, y = std::round(px.top) - origin.y; // the image's own corner
+    winrt::com_ptr<ID2D1BitmapBrush> brush;
+    if (FAILED(d2d_->CreateBitmapBrush(in, D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR),
+                                       D2D1::BrushProperties(opacity * alpha_, D2D1::Matrix3x2F::Translation(x + float(inner.left), y + float(inner.top))),
+                                       brush.put())))
+        return;
+    d2d_->FillRoundedRectangle(D2D1::RoundedRect(px, corner, corner), brush.get());
+    if (whole <= 0)
+        return;
+    const D2D1_SIZE_F size = b->GetSize();
+    const D2D1_RECT_F source = D2D1::RectF(0, 0, std::min(size.width, px.right - x), std::min(size.height, px.bottom - y));
+    const D2D1_RECT_F dest = D2D1::RectF(x, y, x + source.right, y + source.bottom);
+    d2d_->DrawBitmap(b, &dest, opacity * whole * alpha_, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
 }
 
 void Canvas::ImageQuad(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, const std::array<D2D1_POINT_2F, 4>& quad, float opacity)

@@ -25,6 +25,7 @@
 #include "shell/messengers.h"
 #include "shell/notification_listener.h"
 #include "shell/shell_launch.h"
+#include "shell/stage_bar.h"
 #include "shell/system_chrome.h"
 #include "shell/task_model.h"
 #include "shell/tasks_program.h"
@@ -36,11 +37,13 @@
 #include "shell/file_search.h"
 #include "shell/explorer_rest.h"
 #include "shell/file_dialogs.h"
+#include "shell/folder_takeover.h"
 #include "shell/files_program.h"
 #include "shell/win_key.h"
 #include "ui/calendar_panel.h"
 #include "ui/control_center.h"
 #include "ui/desktop_widgets.h"
+#include "ui/edge_dock.h"
 #include "ui/genie_minimize.h"
 #include "ui/glass_menu.h"
 #include "ui/menu_bar.h"
@@ -186,6 +189,12 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     Settings stageSettings = s;
     stageSettings.stageManager = g_app.userSettings.stageManager;
     g_app.stage->ApplySettings(stageSettings, displays, g_app.gamePause.paused);
+    if (g_app.edgeDock->SetApps(s.edgeDockApps)) {
+        const std::vector<TaskItem> all = g_app.tasks->Snapshot(true);
+        g_app.edgeDock->Update(all);
+        g_app.stage->Update(all);
+        g_app.edgeDock->Grow();
+    }
     if (const bool shortcut = s.stageShortcut && g_app.stage->Enabled(); shortcut != g_app.stageHotKey) {
         if (!shortcut)
             UnregisterHotKey(g_app.host, kStageHotKey);
@@ -223,6 +232,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
 
     UseFilesProgram(s.filesExplorer);
     SetFolderVerb(s.filesDefault);
+    SetFolderTakeover(s.filesDefault && !LowIntegrity(), g_app.host, WM_FOLDER_TAKEN);
     SetFileDialogs(s.filesDialogs);
     UseTasksProgram(s.taskManager);
     if (const bool key = !TasksProgram().empty() && !LowIntegrity(); key != bool(g_app.taskKey))
@@ -272,6 +282,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     if (!g_app.touchpad)
         TakeWindowsSwipes(false);
     ApplyShellSettings(s);
+    g_app.explorer->SetGame(g_app.gamePause.paused); // Windows' taskbar as the user has it by now (ApplyShellSettings)
     if (s.remoteVisible != RemoteVisible()) {
         SetRemoteVisible(s.remoteVisible);
         RefreshCaptureExclusion();
@@ -370,6 +381,9 @@ GamePauseStep StepAndWatchGamePause(bool manualResume, bool fromTimer, const std
     return step;
 }
 
+// What applies now: the user's settings, a game's pause and Stage Manager's taskbar.
+Settings RuntimeSettings() { return WithStageBar(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), g_app.barAside); }
+
 void PrepareForGamePauseTransition()
 {
     CloseBarPopups();
@@ -409,11 +423,6 @@ void FinishGamePauseResume()
 
 void ApplyEffectiveSettings(const Settings& s, bool refreshDisplays)
 {
-    if (SetLanguage(s.language)) {
-        if (g_app.widgets)
-            g_app.widgets->ReloadLanguage();
-        ForMenuBars([](MenuBar& bar) { bar.ReloadLanguage(); });
-    }
     ApplyImeSettings(s);
     const bool badgesChanged = g_app.displaySettings.barBadges != s.barBadges;
     g_app.desktopDisplay = s.desktopDisplay;
@@ -523,18 +532,37 @@ void SyncGamePause(bool manualResume, bool fromTimer, const std::vector<TaskItem
     if (step.action == GamePauseAction::EnterPause) {
         Log(L"game-pause: pausing WuYou for game pid %lu", static_cast<unsigned long>(g_app.gamePause.gamePid));
         PrepareForGamePauseTransition();
-        ApplyEffectiveSettings(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), false);
+        ApplyEffectiveSettings(RuntimeSettings(), false);
     } else {
         const bool refresh = g_app.displayChangedWhilePaused;
         g_app.displayChangedWhilePaused = false;
         Log(L"game-pause: resuming WuYou%s", manualResume ? L" (manual)" : L" (game exited)");
-        ApplyEffectiveSettings(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), refresh);
+        ApplyEffectiveSettings(RuntimeSettings(), refresh);
         FinishGamePauseResume();
     }
     SyncDesktopBackdropPause();
 }
 
 void ResumeFromGamePause() { SyncGamePause(true); }
+
+void ToggleBarAside()
+{
+    if (g_app.displaySettings.stageBar == StageBar::Free)
+        return;
+    g_app.barAside = !g_app.barAside;
+    Log(L"bar: %s", g_app.barAside ? L"put aside for one window" : L"in view again, Stage Manager is on");
+    if (g_app.barAside) {
+        CloseBarPopups();
+        ForBars([](Bar& bar) { bar.PutAside(); });
+    }
+    // The maximized window goes along with the bar, not after it in one jump.
+    const auto sync = [] {
+        g_app.displaySettings = RuntimeSettings();
+        SyncDisplayBars(g_app.displaySettings, false);
+    };
+    if (!g_app.stage || !g_app.stage->CoverRefit(sync))
+        sync();
+}
 
 // Without Explorer the tray icons have no other place; one that comes back is to find the place free.
 bool WantTrayHost(const Settings& s)
@@ -575,6 +603,7 @@ void ApplySettings(const Settings& s)
 {
     ScopedFlag updating(g_app.gamePauseUpdating);
     g_app.userSettings = s;
+    g_app.barAside = g_app.barAside && s.stageManager; // Stage Manager turned on anew begins with the bar in view
     SetUserGames(s.stageExcluded);
     const GamePauseStep step = StepAndWatchGamePause(false, false);
     if (step.action == GamePauseAction::EnterPause) {
@@ -586,7 +615,7 @@ void ApplySettings(const Settings& s)
     const bool refresh = !g_app.gamePause.paused && g_app.displayChangedWhilePaused;
     if (!g_app.gamePause.paused)
         g_app.displayChangedWhilePaused = false;
-    ApplyEffectiveSettings(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), refresh);
+    ApplyEffectiveSettings(RuntimeSettings(), refresh);
     if (step.action == GamePauseAction::ExitPause)
         FinishGamePauseResume();
 }
@@ -634,9 +663,12 @@ void ConfigureBar(Bar& bar)
     bar.onOverflow = ShowOverflow;
     bar.onStartClick = ToggleStart;
     bar.onStartMenu = ShowStartMenu;
+    bar.onLaunchpadMenu = ShowLaunchpadMenu;
+    bar.dockedFirst = [](HMONITOR monitor) { return g_app.stage && g_app.stage->StripOnRight(monitor); };
     bar.onNotifyClick = [](RECT) { g_app.notes->ToggleCenter(); };
     bar.onTrayClick = ToggleTray;
     bar.onDesktopClick = [] { SendWinShortcut('D'); }; // the system's Show Desktop: a second click brings the windows back
+    bar.onAsideClick = ToggleBarAside;
     bar.onStatusClick = ToggleControl;
     g_app.extras->ConfigureBar(bar);
     bar.onImeClick = ToggleIme;
@@ -855,6 +887,9 @@ std::vector<TaskItem> BarItems(const std::vector<TaskItem>* allTasks)
 {
     const bool badgesOn = g_app.displaySettings.barBadges;
     std::vector<TaskItem> items = SelectBaseBarItems(allTasks, badgesOn);
+    if (g_app.stage && g_app.stage->Enabled())
+        for (TaskItem& item : items)
+            item.docked = StageAppExcluded(g_app.displaySettings.edgeDockApps, item.key);
     const std::vector<FlashingTrayIcon> flashing = g_app.tray ? g_app.tray->FlashingIcons() : std::vector<FlashingTrayIcon>{};
     const bool wechatLive = badgesOn && g_app.wechat && g_app.wechat->Reading();
     const int wechatUnread = wechatLive ? g_app.wechat->Unread() : 0;
@@ -938,6 +973,8 @@ void UpdateDesktopMonitor(bool notify)
 {
     const auto& displays = CachedDisplays();
     g_app.stage->SyncDisplays(displays, true);
+    if (g_app.edgeDock)
+        g_app.edgeDock->SyncDisplays();
     g_app.widgets->SetDisplays(BuildWidgetDisplays(g_app.displaySettings, displays), ResolveDisplayId(displays, g_app.desktopDisplay),
                                g_app.displaySettings.widgetDisplayMode == L"all", true);
     if (notify)

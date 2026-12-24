@@ -1,6 +1,7 @@
 #include "ui/stage_host.h"
 
 #include "log.h"
+#include "shell/window_snap.h"
 
 #include <algorithm>
 #include <utility>
@@ -39,6 +40,7 @@ void CALLBACK OnDeferredSyncTimer(HWND, UINT, UINT_PTR id, DWORD)
 StageHost::StageHost(HINSTANCE instance, TaskModel& tasks) : instance_(instance), tasks_(tasks)
 {
     g_stageHost = this;
+    window_snap::UndoLeftover();
     LoadFromDisk();
 }
 
@@ -83,7 +85,13 @@ void StageHost::OnMoveSize(HWND window, bool start)
 {
     if (!Active())
         return;
+    window_snap::Drag(window, start);
     const StageManager::BusyScope busy;
+    if (dragged && dragged(window, start)) { // docked at the edge: no stage's any more
+        for (const auto& stage : stages_)
+            stage->LetGo(window);
+        return;
+    }
     bool merged = false;
     for (const auto& stage : stages_)
         merged |= stage->MoveSize(window, start);
@@ -101,7 +109,7 @@ void StageHost::OnMoveSize(HWND window, bool start)
 void StageHost::SyncHooks()
 {
     const bool wantMin = Active() && minimizeToStrip_;
-    const bool wantMove = Active() && (dragMerge_ || stages_.size() > 1);
+    const bool wantMove = Active() && (dragged || dragMerge_ || (arrange_ && adjust_) || stages_.size() > 1);
     if (wantMin && !minimizeHook_) {
         g_stageHost = this;
         minimizeHook_ = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZESTART, nullptr, OnStageWinEvent, 0, 0,
@@ -162,6 +170,9 @@ void StageHost::ApplyParamsToStage(StageManager& stage, bool onRight) const
     stage.SetScrollWrap(scrollWrap_);
     stage.SetNotFullscreen(notFullscreen_);
     stage.SetAvoid(avoid_);
+    stage.SetArrange(arrange_);
+    stage.SetAdjust(adjust_);
+    stage.SetPace(inPace_, outPace_);
 }
 
 void StageHost::ConfigureStage(StageManager& stage, const StageDisplayTarget& target, HMONITOR legacyMonitor)
@@ -171,6 +182,8 @@ void StageHost::ConfigureStage(StageManager& stage, const StageDisplayTarget& ta
             onCoverSoon(monitor);
     };
     stage.underBars = [this] { return underBars ? underBars() : HWND_TOPMOST; };
+    stage.freeArea = [this](HMONITOR monitor) { return freeArea ? freeArea(monitor) : RECT{}; };
+    stage.docking = [this](HWND window) { return docking && docking(window); };
     stage.onStateChanged = [this] {
         if (!suppressSave_)
             SaveToDisk();
@@ -222,6 +235,10 @@ void StageHost::ApplySettings(const Settings& s, const std::vector<DisplayInfo>&
     dragMerge_ = s.stageDragMerge;
     oneAtATime_ = s.stageOneAtATime;
     avoid_ = s.stageAvoid;
+    arrange_ = s.stageArrange;
+    adjust_ = s.stageAdjust;
+    inPace_ = motion::SpeedPace(s.stageInSpeed);
+    outPace_ = motion::SpeedPace(s.stageOutSpeed);
     reserve_ = s.stageReserve;
     closeButton_ = s.stageCloseButton;
     scrollWrap_ = s.stageScrollWrap;
@@ -232,6 +249,7 @@ void StageHost::ApplySettings(const Settings& s, const std::vector<DisplayInfo>&
     enabled_ = s.stageManager;
     suspended_ = suspended;
     SyncHooks();
+    window_snap::Hold(Active());
     if (suspended_) {
         const StageManager::BusyScope busy;
         for (const auto& stage : stages_) {
@@ -346,6 +364,33 @@ bool StageHost::CoverMinimize(HWND window, std::function<void()> release)
     return owner >= 0 && stages_[static_cast<size_t>(owner)]->CoverMinimize(window, std::move(release));
 }
 
+bool StageHost::CoverZoom(HWND window, std::function<void()> release)
+{
+    const int owner = OwnerStageForMinimize(window, WindowDisplayMonitor(window));
+    return owner >= 0 && stages_[static_cast<size_t>(owner)]->CoverZoom(window, std::move(release));
+}
+
+bool StageHost::Grow(HWND window, const RECT& to)
+{
+    return std::ranges::any_of(stages_, [&](const auto& stage) { return stage->Grow(window, to); });
+}
+
+bool StageHost::CoverRefit(const std::function<void()>& release)
+{
+    if (!Active())
+        return false;
+    const auto waiting = std::make_shared<int>(0); // the last one covered lets the bars go
+    for (const auto& stage : stages_) {
+        ++*waiting;
+        if (!stage->CoverRefit([waiting, release] {
+                if (--*waiting == 0)
+                    release();
+            }))
+            --*waiting;
+    }
+    return *waiting > 0;
+}
+
 void StageHost::PrimeCover(HWND window)
 {
     if (!Active())
@@ -367,6 +412,13 @@ bool StageHost::BringBack(HWND window)
 {
     const int owner = OwnerStageForMinimize(window, WindowDisplayMonitor(window));
     return owner >= 0 && stages_[static_cast<size_t>(owner)]->BringBack(window);
+}
+
+void StageHost::Release(HWND window)
+{
+    const StageManager::BusyScope busy;
+    for (const auto& stage : stages_)
+        stage->ReleaseWindow(window);
 }
 
 void StageHost::Update(const std::vector<TaskItem>& items)
@@ -425,8 +477,15 @@ int StageHost::StageSideOnMonitor(HMONITOR monitor) const
     return 0;
 }
 
+bool StageHost::StripOnRight(HMONITOR monitor) const
+{
+    const auto it = std::ranges::find_if(stages_, [monitor](const auto& s) { return s->Monitor() == monitor; });
+    return Active() && it != stages_.end() ? (*it)->OnRight() : onRight_;
+}
+
 void StageHost::RestoreAll()
 {
+    window_snap::Hold(false);
     const StageManager::BusyScope busy;
     suppressSave_ = true;
     for (const auto& stage : stages_)

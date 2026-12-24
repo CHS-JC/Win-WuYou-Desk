@@ -21,7 +21,7 @@ namespace wuyou {
 namespace {
 
 // Positions (items, the bar's edges) ease towards new places at this rate per second (about 0.3 s).
-constexpr float kSlideRate = 14;
+constexpr float kSlideRate = 14, kCrossRate = 9; // the second: an icon going over to the other group
 // An app asking for attention: its plate pulses kAlertPulseMs (once each kAlertPeriodMs), then stays lit.
 constexpr double kAlertPulseMs = 4000, kAlertPeriodMs = 1000;
 // One hop: launch feedback, and kAlertHops of them for an app asking for attention.
@@ -416,10 +416,16 @@ bool BarPainter::StepSingleItemMotion(const BarScene& scene, const std::wstring&
         m.x = x;
         m.placed = true;
     } else {
-        const float nx = ApproachPx(m.x, x, dt, kSlideRate);
+        m.crossing |= m.docked != item->docked;
+        const float nx = ApproachPx(m.x, x, dt, m.crossing ? kCrossRate : kSlideRate);
         moving |= nx != m.x;
         m.x = nx;
     }
+    m.docked = item->docked;
+    m.crossing = m.crossing && std::fabs(m.x - x) > (item->plate.right - item->plate.left) * 0.3f; // lands on its last bit
+    const float cr = Approach(m.cross, m.crossing ? 1.f : 0.f, dt, m.crossing ? 16.f : 10.f);
+    moving |= cr != m.cross;
+    m.cross = cr;
     moving |= StepItemHop(scene, *item, m.alertSince, nowMs, m.hop);
     return moving;
 }
@@ -472,6 +478,15 @@ bool BarPainter::PruneLeavingItems(const BarScene& scene, double dt, bool snap, 
     return moving;
 }
 
+bool BarPainter::StepLine(Line& line, float target, double dt, bool snap)
+{
+    const Line was = line;
+    if (target >= 0)
+        line.x = line.x < 0 || line.seen <= 0 || snap ? target : ApproachPx(line.x, target, dt, kSlideRate);
+    line.seen = snap ? (target >= 0 ? 1.f : 0.f) : Approach(line.seen, target >= 0 ? 1.f : 0.f, dt, 10);
+    return line.x != was.x || line.seen != was.seen;
+}
+
 bool BarPainter::StepRipple(const BarScene& scene, double nowMs)
 {
     frame_.rippleA = 0;
@@ -522,6 +537,8 @@ BarAnimation BarPainter::Animate(const BarScene& scene, double nowMs, uint64_t s
         sepX_ = scene.separatorX;
     else
         slide(sepX_, scene.separatorX, anim.body);
+    anim.body |= StepLine(startSep_, scene.startSepX, dt, snap);
+    anim.body |= StepLine(splitSep_, scene.splitSepX, dt, snap);
     slide(clockX_, (scene.clock.left + scene.clock.right) / 2, anim.body);
 
     // Magnification: follows the pointer at once, grows and settles smoothly. A pointer
@@ -739,30 +756,42 @@ void BarPainter::DrawContent(ID2D1DeviceContext2* d2d, const BarScene& scene, In
     drawnIcons_.clear();
     for (const auto& it : scene.extras) { // the right group follows the clock's ink, the others the apps'
         bool right = it.key == L"#notify" || it.key == L"#tray" || it.key == L"#status" || it.key == L"#ime" || it.key == L"#desktop" || it.key == L"#music" ||
-                     it.key == L"#stacks";
+                     it.key == L"#stacks" || it.key == L"#aside";
         DrawItem(d2d, scene, it, brush.get(), right ? inkFor(darkText) : ink, right ? BarWashColor(darkText) : wash);
     }
     for (const auto& [key, m] : motion_)
         if (m.leaving)
             DrawItem(d2d, scene, m.ghost, brush.get(), ink, wash);
-    for (const auto& it : scene.items)
-        if (it.key != scene.dragKey)
-            DrawItem(d2d, scene, it, brush.get(), ink, wash);
-    for (const auto& it : scene.items)
-        if (it.key == scene.dragKey)
-            DrawItem(d2d, scene, it, brush.get(), ink, wash); // on top of the others
+    const auto above = [&](const SceneItem& it) { return it.key == scene.dragKey || motion_[it.key].cross > 0; };
+    for (const bool top : {false, true}) // on top of the others
+        for (const auto& it : scene.items)
+            if (above(it) == top)
+                DrawItem(d2d, scene, it, brush.get(), ink, wash);
     // Drop bitmaps of icons that are gone or were replaced.
     for (auto it = bitmaps_.begin(); it != bitmaps_.end();)
         it = std::ranges::find(usedBitmaps_, it->first) != usedBitmaps_.end() ? std::next(it) : bitmaps_.erase(it);
 
     const EdgeFrame frame = BarFrameFor(scene);
-    if (sepX_ >= 0) {
-        D2D1_COLOR_F c = inkFor(darkText);
-        c.a = 0.30f + (0.18f - 0.30f) * darkText;
-        brush->SetColor(c);
-        float h = (scene.bar.bottom - scene.bar.top) * 0.46f, mid = (scene.bar.top + scene.bar.bottom) / 2, x = MapX(sepX_);
-        d2d->FillRectangle(frame.ToArea(D2D1::RectF(x - 0.5f * s, mid - h / 2, x + 0.5f * s, mid + h / 2)), brush.get());
-    }
+    // Soft lines: full in the middle, gone at their ends.
+    const auto line = [&](float at, float seen, float dark) {
+        if (at < 0 || seen <= 0.004f)
+            return;
+        D2D1_COLOR_F c = inkFor(dark);
+        const float full = (0.34f + (0.22f - 0.34f) * dark) * motion::EaseOut(seen);
+        const float h = (scene.bar.bottom - scene.bar.top) * 0.54f, top = (scene.bar.top + scene.bar.bottom - h) / 2, x = MapX(at);
+        constexpr int kParts = 16;
+        for (int i = 0; i < kParts; ++i) {
+            const float y0 = std::round(top + h * float(i) / kParts), y1 = std::round(top + h * float(i + 1) / kParts);
+            const float out = std::fabs((float(i) + 0.5f) / kParts * 2 - 1); // 0 in the middle, 1 at the ends
+            const float t = std::clamp((1 - out) / 0.55f, 0.f, 1.f);
+            c.a = full * t * t * (3 - 2 * t);
+            brush->SetColor(c);
+            d2d->FillRectangle(frame.ToArea(D2D1::RectF(x - 0.5f * s, y0, x + 0.5f * s, y1)), brush.get());
+        }
+    };
+    line(startSep_.x, startSep_.seen, inks.darkApps);
+    line(splitSep_.x, splitSep_.seen, inks.darkApps);
+    line(sepX_, 1, darkText);
 
     if (scene.clock.right > scene.clock.left) {
         const Motion& m = motion_[L"#clock"];
@@ -838,6 +867,7 @@ void BarPainter::DrawItem(ID2D1DeviceContext2* d2d, const BarScene& scene, const
     const float size = icon.right - icon.left, bx = (icon.left + icon.right) / 2, bottom = icon.bottom;
     const float grow = wave_.Scale(bx, std::max(1.f, plate.right - plate.left)), cx = MapX(bx);
     const float hover = motion::EaseOut(m.hover), lift = motion::EaseOut(m.lift);
+    const float pour = motion::EaseOut(m.pour), cross = motion::EaseOut(m.cross);
     const EdgeFrame frame = BarFrameFor(scene);
     const D2D1_RECT_F plateArea = frame.ToArea(plate), iconArea = frame.ToArea(icon);
     const D2D1_POINT_2F plateAnchor = frame.ToArea(D2D1::Point2F(bx, plate.bottom));
@@ -845,10 +875,9 @@ void BarPainter::DrawItem(ID2D1DeviceContext2* d2d, const BarScene& scene, const
 
     DrawItemPlates(d2d, scene, brush, wash, plateArea, plateAnchor, plateShift, grow, magnifying, hover, lift, m.alert, m.appear, m.alertSince, lastMs_);
 
-    const float k = grow * (magnifying ? 1.f : 1 + 0.06f * hover) * (1 + 0.08f * lift) * (1 - 0.08f * m.press) * (0.85f + 0.15f * m.appear) *
+    const float k = grow * (magnifying ? 1.f : 1 + 0.06f * hover) * (1 + 0.08f * lift + 0.08f * cross) * (1 - 0.08f * m.press) * (0.85f + 0.15f * m.appear) *
                     (m.leaving ? 0.45f + 0.55f * m.appear : 1.f);
-    const float pour = motion::EaseOut(m.pour);
-    const float up = m.hop * 0.32f * size + (magnifying ? 0.f : 1.5f * s * hover) + 2.0f * s * lift + 4.5f * s * pour;
+    const float up = m.hop * 0.32f * size + (magnifying ? 0.f : 1.5f * s * hover) + 2.0f * s * lift + 4.5f * s * std::max(pour, cross);
     const D2D1_POINT_2F iconAnchor = frame.ToArea(D2D1::Point2F(bx, bottom));
     const D2D1_POINT_2F iconShift = BarVectorToArea(frame, cx - bx, -up);
     const D2D1::Matrix3x2F iconPlace = D2D1::Matrix3x2F::Scale(k, k, iconAnchor) * D2D1::Matrix3x2F::Translation(iconShift.x, iconShift.y);

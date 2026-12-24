@@ -96,4 +96,46 @@ inline StageKeys StageInPlaceOf(const StageKeys& stage, const std::wstring& key)
     return out;
 }
 
+// Windows taken out of their card by their icons: into the card that holds one of `into`, or (none) onto a card of their
+// own right after the one they were on. False: nothing changed.
+inline bool StageMoveKeys(std::vector<StageKeys>& cards, const StageKeys& keys, const StageKeys& into)
+{
+    const auto holds = [](const StageKeys& card, const StageKeys& any) {
+        return std::ranges::any_of(any, [&](const std::wstring& k) { return std::ranges::find(card, k) != card.end(); });
+    };
+    const auto from = std::ranges::find_if(cards, [&](const StageKeys& c) { return holds(c, keys); });
+    if (keys.empty() || from == cards.end())
+        return false;
+    auto to = cards.end();
+    if (!into.empty()) {
+        to = std::ranges::find_if(cards, [&](const StageKeys& c) { return holds(c, into); });
+        if (to == cards.end() || to == from)
+            return false;
+    } else if (std::ranges::all_of(*from, [&](const std::wstring& k) { return std::ranges::find(keys, k) != keys.end(); })) {
+        return false; // it is a card of its own already
+    }
+    std::erase_if(*from, [&](const std::wstring& k) { return std::ranges::find(keys, k) != keys.end(); });
+    if (to != cards.end())
+        to->insert(to->end(), keys.begin(), keys.end());
+    else
+        cards.insert(from + 1, keys);
+    std::erase_if(cards, [](const StageKeys& c) { return c.empty(); });
+    return true;
+}
+
+// Which of the cards there were (`old`) is the one that holds `now` still, though a window has joined or left it: the one
+// that shares the most with it and has the fewest others. -1: none.
+inline int StageSameCard(const std::vector<StageKeys>& old, const StageKeys& now)
+{
+    int best = -1;
+    ptrdiff_t most = 0;
+    for (size_t i = 0; i < old.size(); ++i) {
+        const ptrdiff_t shared = std::ranges::count_if(old[i], [&](const std::wstring& k) { return std::ranges::find(now, k) != now.end(); });
+        const ptrdiff_t score = 4 * shared - (ptrdiff_t(old[i].size()) - shared);
+        if (shared > 0 && (best < 0 || score > most))
+            best = int(i), most = score;
+    }
+    return best;
+}
+
 } // namespace wuyou

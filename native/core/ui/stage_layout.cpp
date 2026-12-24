@@ -6,6 +6,8 @@
 #include "screen_state.h"
 #include "shell/displays.h"
 #include "shell/shell_taskbar.h"
+#include "shell/stage_order.h"
+#include "shell/window_snap.h"
 
 #include <dwmapi.h>
 #include <shellapi.h>
@@ -32,7 +34,9 @@ constexpr int kMaxEntries = 6;
 constexpr ULONGLONG kDesktopMs = 250; // the desktop in front this long: it was clicked
 // The pointer at the screen's edge for kEdgeMs brings the strip out; away from it for kPeekLeaveMs
 // sends it back. Whether a window covers the strip's place is looked at every kCoverMs.
-constexpr ULONGLONG kEdgeMs = 40, kPeekLeaveMs = 350, kCoverMs = 150;
+constexpr ULONGLONG kEdgeMs = 25, kPeekLeaveMs = 350, kCoverMs = 150;
+constexpr float kNearEdge = 10; // DIP from the edge: resting there counts too
+constexpr ULONGLONG kStaleMs = 400; // no button held for so long: nothing is dragged
 constexpr double kRevealInMs = 380, kRevealOutMs = 210, kRevealStagger = 32;
 constexpr motion::Spring kGlide{0.42f, 0.86f};
 constexpr motion::Spring kFadeSpring{0.30f, 1.f};
@@ -281,21 +285,38 @@ void StageManager::Rebuild(bool keepAnchor)
     if (!sameSlot(closePressed_))
         closePressed_ = -1;
     const bool visible = shown_ && surface_.Visible();
-    // A set keeps its card (where it is, how far it is hovered).
-    for (Entry& e : next) {
-        auto old = std::ranges::find_if(entries_, [&](const Entry& o) { return o.keys == e.keys; });
-        if (old != entries_.end()) {
-            e.hover = old->hover;
-            e.drop = old->drop;
-            e.y = old->y;
-            e.vy = old->vy;
-            e.appear = old->appear;
-            e.va = old->va;
-            e.closeAt = old->closeAt;
-            old->keys.clear(); // taken
-        } else {
-            e.appear = visible ? 0.f : 1.f; // a new card fades in; a strip coming out slides as a whole
+    // A set keeps its card (where it is, how far it is hovered), also as a window joins or leaves it.
+    std::vector<bool> kept(next.size(), false);
+    const auto keep = [&](size_t i, Entry& old) {
+        Entry& e = next[i];
+        e.hover = old.hover;
+        e.drop = old.drop;
+        e.press = old.press;
+        e.icons = old.icons;
+        e.y = old.y;
+        e.vy = old.vy;
+        e.appear = old.appear;
+        e.va = old.va;
+        e.closeAt = old.closeAt;
+        e.pluck = old.pluck;
+        old.keys.clear(); // taken
+        kept[i] = true;
+    };
+    for (size_t i = 0; i < next.size(); ++i)
+        if (auto old = std::ranges::find_if(entries_, [&](const Entry& o) { return o.keys == next[i].keys; }); old != entries_.end())
+            keep(i, *old);
+    for (size_t i = 0; i < next.size(); ++i) {
+        if (kept[i])
+            continue;
+        std::vector<Set> before; // empty: taken
+        for (const Entry& o : entries_)
+            before.push_back(o.keys);
+        if (const int old = StageSameCard(before, next[i].keys); old >= 0) {
+            keep(i, entries_[size_t(old)]);
+            continue;
         }
+        next[i].appear = visible ? 0.f : 1.f; // a new card fades in; a strip coming out slides as a whole
+        next[i].icons.value = 1;
     }
     // Cards that went fade out where they were.
     for (Entry& old : entries_) {
@@ -304,6 +325,7 @@ void StageManager::Rebuild(bool keepAnchor)
         old.targetAppear = 0;
         old.hover = motion::Follow{};
         old.drop = motion::Follow{};
+        old.press = motion::Follow{};
         leaving_.push_back(std::move(old));
     }
     if (!visible)
@@ -513,15 +535,17 @@ bool StageManager::NeedsAdopt(ULONGLONG now) const
 
 bool StageManager::WatchActive(ULONGLONG now) const
 {
-    if (dragWindow_ != nullptr || carrying_ || !flights_.empty() || !leaving_.empty() || lastStep_ != 0)
+    if (dragWindow_ != nullptr || carrying_ || !flights_.empty() || !slides_.empty() || !leaving_.empty() || lastStep_ != 0)
         return true;
-    if (peek_ || edgeSince_ != 0 || inside_ || pressed_ >= 0 || closePressed_ >= 0)
+    if (peek_.out || peek_.edgeSince != 0 || inside_ || pressed_ >= 0 || closePressed_ >= 0)
         return true;
     if ((desktopStow_.desktopSince != 0 && !desktopStow_.onDesktop) || desktopStow_.buttonDown)
         return true;
-    if (!pending_.empty() || !restoring_.empty() || NeedsAdopt(now))
+    if (!pending_.empty() || !restoring_.empty() || TilesOpen() || NeedsAdopt(now))
         return true;
-    if (outCue_.moving || std::ranges::any_of(entries_, [](const Entry& e) { return e.hover.moving || e.drop.moving; }))
+    if (now < downSoon_ || heldMinimize_.window || !looks_.empty())
+        return true;
+    if (outCue_.moving || std::ranges::any_of(entries_, [](const Entry& e) { return e.hover.moving || e.dim.moving || e.drop.moving || e.press.moving; }))
         return true;
     return std::ranges::any_of(parked_, [](const auto& kv) { return !kv.second.down; });
 }
@@ -530,49 +554,79 @@ void StageManager::SyncWatchTimer(ULONGLONG now)
 {
     if (!Active())
         return;
-    if (entries_.empty() && !minimizeToStrip_ && leaving_.empty() && flights_.empty() && dragWindow_ == nullptr) {
+    if (entries_.empty() && !minimizeToStrip_ && leaving_.empty() && flights_.empty() && dragWindow_ == nullptr && tiles_.empty()) {
         if (watchMs_ != 0) {
             KillTimer(surface_.Hwnd(), kWatchTimer);
             watchMs_ = 0;
         }
         return;
     }
-    const UINT want = WatchActive(now) ? kWatchActiveMs : kWatchIdleMs;
+    LASTINPUTINFO input{sizeof(input), 0};
+    const bool hand = !entries_.empty() && !shown_ && GetLastInputInfo(&input) && StageHandOn(input.dwTime, GetTickCount());
+    const UINT want = WatchActive(now) ? kWatchActiveMs : hand ? kWatchHandMs : kWatchIdleMs;
     if (want == watchMs_)
         return;
     watchMs_ = want;
     SetTimer(surface_.Hwnd(), kWatchTimer, want, nullptr);
 }
 
-void StageManager::UpdateAutoHidePeek(POINT p, bool dragging, ULONGLONG now)
+StageEdgeResult StageManager::EdgeAt(POINT p, bool dragging) const
 {
     const MONITORINFO mi = MonitorInfo();
+    // Below the work area it counts as well, down to the corner, unless a bar is under the pointer there.
+    RECT work = mi.rcWork;
+    if (HWND at = p.y >= work.bottom && !dragging ? WindowFromPoint(p) : nullptr; at) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(at, &pid);
+        if (pid != GetCurrentProcessId())
+            work.bottom = mi.rcMonitor.bottom;
+    }
     const bool adjacentAtPointerY = MonitorFromPoint(POINT{onRight_ ? mi.rcMonitor.right : mi.rcMonitor.left - 1, p.y}, MONITOR_DEFAULTTONULL) != nullptr;
-    const StageEdgeResult edge =
-        EvaluateStageEdge(mi.rcMonitor, mi.rcWork, p, onRight_, adjacentAtPointerY, PopupScale(mi.rcWork), dragging, dragWindow_ != nullptr, kEdgeMs);
-    edgeSince_ = edge.atEdge ? (edgeSince_ ? edgeSince_ : now) : 0;
+    return EvaluateStageEdge(mi.rcMonitor, work, p, onRight_, adjacentAtPointerY, PopupScale(mi.rcWork), dragging, dragWindow_ != nullptr, kEdgeMs, 100, 14,
+                             kNearEdge);
+}
+
+void StageManager::UpdateAutoHidePeek(POINT p, bool dragging, ULONGLONG now)
+{
     if (!autoHide_ && !Covered()) {
-        peek_ = false;
+        peek_ = {};
         Show();
         return;
     }
-    if (!peek_ && edgeSince_ && now - edgeSince_ >= edge.dwellMs && !FullScreenInFront(monitor_)) {
-        peek_ = true;
-        leftAt_ = 0;
-    }
-    if (peek_) {
-        const RECT zone = Zone();
-        if (edge.atEdge || inside_ || PtInRect(&zone, p))
-            leftAt_ = 0;
-        else if (!leftAt_)
-            leftAt_ = now;
-        else if (now - leftAt_ >= kPeekLeaveMs)
-            peek_ = false;
-    }
-    if (peek_)
+    const RECT zone = Zone();
+    StagePeekLook look;
+    look.edge = EdgeAt(p, dragging);
+    look.inZone = PtInRect(&zone, p) != FALSE;
+    look.held = pressed_ >= 0 || closePressed_ >= 0 || std::ranges::any_of(flights_, [](const Flight& f) { return f.toStrip; });
+    look.blocked = !peek_.out && look.edge.atEdge && FullScreenInFront(monitor_);
+    look.pointer = p;
+    if (StepStagePeek(peek_, look, GetSystemMetrics(SM_CXDRAG), now, kPeekLeaveMs))
         Show();
     else
         Hide();
+}
+
+void StageManager::LetGoStale(POINT p, bool dragging, ULONGLONG now)
+{
+    if (dragging)
+        buttonAt_ = now;
+    const bool captured = GetCapture() == surface_.Hwnd(), let = !dragging && now - buttonAt_ >= kStaleMs;
+    if (carrying_ && (!captured || let))
+        DropCarry(p, true);
+    if (let && captured)
+        ReleaseCapture();
+    if (let && (pressed_ >= 0 || closePressed_ >= 0))
+        pressed_ = closePressed_ = -1, surface_.Invalidate();
+    if (dragWindow_ && let && now - buttonAt_ >= 5 * kStaleMs)
+        CancelDrag(); // its app never said that the drag was over
+    if (inside_ && !captured) {
+        if (HWND at = WindowFromPoint(p); at != surface_.Hwnd()) {
+            inside_ = tracking_ = false;
+            hover_ = closeHot_ = -1;
+            iconHot_.clear();
+            surface_.Invalidate();
+        }
+    }
 }
 
 // Every kWatchActiveMs while active or kWatchIdleMs while idle. Always shown, the strip is out unless a
@@ -581,10 +635,14 @@ void StageManager::UpdateAutoHidePeek(POINT p, bool dragging, ULONGLONG now)
 void StageManager::Watch()
 {
     const ULONGLONG now = GetTickCount64();
+    watchedAt_ = now;
     // A picture that never showed (the flight layer not painting): its window goes down all the same.
     for (Flight& f : flights_)
         if (auto p = parked_.find(f.window); f.down && (f.cover ? now - f.since > kDownLateMs : p == parked_.end() || now - p->second.since > kDownLateMs))
             GoDown(f);
+    for (Slide& s : slides_)
+        if (s.release && now - s.since > kDownLateMs)
+            LetChange(s);
     // No one sees the screen: nothing to follow or picture until input comes (screen_state.h).
     if (ScreenAsleep()) {
         if (Active() && watchMs_ != kWatchIdleMs)
@@ -595,20 +653,47 @@ void StageManager::Watch()
     GetCursorPos(&p);
     const bool anyButtonDown = ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000) != 0;
     const bool dragging = (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0;
+    LetGoStale(p, dragging, now);
     // A click on the desktop clears the stage, while pressing to drag a desktop file must not.
     if (Active()) {
         HWND fg = GetForegroundWindow();
         wchar_t cls[16] = {};
         const bool rawDesktop = fg && GetClassNameW(fg, cls, 16) && (!wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW"));
+        // The window in front was closed or put away and Windows gave the desktop the front: the others stay, and the
+        // topmost of them is in front now. (A click on the desktop leaves the window it takes the front from up.)
+        if (!rawDesktop) {
+            if (HWND root = fg ? GetAncestor(fg, GA_ROOTOWNER) : nullptr)
+                lastFront_ = InStage(root) ? root : nullptr;
+        } else if (HWND was = std::exchange(lastFront_, nullptr); was && (!IsWindow(was) || !IsWindowVisible(was) || IsIconic(was))) {
+            HoldStageDesktopStow(desktopStow_);
+            if (HWND next = pending_.empty() ? FrontOf(stage_, was) : nullptr) {
+                Log(L"stage: %p in front, the one before it is gone", next);
+                EnqueueAction({Action::Kind::Activate, next});
+            }
+        }
         if (!rawDesktop)
             desktopFgMonitor_ = nullptr;
         else if (!desktopFgMonitor_ || (anyButtonDown && !desktopStow_.buttonDown))
             desktopFgMonitor_ = MonitorFromPoint(p, MONITOR_DEFAULTTONULL);
         const bool atDesktop = rawDesktop && IsDesktopStowOnMonitor(monitor_, desktopFgMonitor_);
+        // A press counts as one on the desktop only there: one on a card, the desktop still in front, picks its set.
+        if (anyButtonDown && !pressSeen_) {
+            wchar_t under[16] = {};
+            HWND at = WindowFromPoint(p);
+            at = at ? GetAncestor(at, GA_ROOT) : nullptr;
+            pressOnDesktop_ = at && GetClassNameW(at, under, 16) && (!wcscmp(under, L"Progman") || !wcscmp(under, L"WorkerW"));
+        }
+        pressSeen_ = anyButtonDown;
+        // What comes back, comes up over the desktop.
+        if (now - sunkAt_ >= kWatchIdleMs || !flights_.empty() || !restoring_.empty())
+            stage_order::SinkDesktop(), sunkAt_ = now;
+        if (now - snapAt_ >= kWatchIdleMs)
+            window_snap::Look(), snapAt_ = now;
         // A window minimized on the stage goes to the strip even when nothing else told of it.
         if (NeedsAdopt(now) && AdoptMinimized())
             Rebuild();
-        if (StepStageDesktopStow(desktopStow_, atDesktop, anyButtonDown, p, GetSystemMetrics(SM_CXDRAG), GetSystemMetrics(SM_CYDRAG), now, kDesktopMs)) {
+        if (StepStageDesktopStow(desktopStow_, atDesktop, anyButtonDown && pressOnDesktop_, p, GetSystemMetrics(SM_CXDRAG), GetSystemMetrics(SM_CYDRAG), now,
+                                 kDesktopMs, Settling())) {
             if (AdoptMinimized())
                 Rebuild();
             if (!stage_.empty()) {
@@ -618,10 +703,15 @@ void StageManager::Watch()
             }
         }
         KeepPicture();
+        PictureStage();
+        LookAgain(now);
+        TendAlone();
+        StepLink(p);
+        TendTiles();
+        PartWindows();
     }
     if (!Active() || entries_.empty()) {
-        peek_ = false;
-        edgeSince_ = 0;
+        peek_ = {};
         StepDrag(POINT{});
         if (leaving_.empty())
             Hide();
@@ -637,9 +727,11 @@ void StageManager::Watch()
 void StageManager::Show()
 {
     if (shown_) {
-        if (surface_.Visible())
+        if (surface_.Visible()) {
             surface_.Move(rect_);
-        return;
+            return;
+        }
+        shown_ = false; // its window went all the same: out again
     }
     const double now = ClockMs();
     const bool visible = surface_.Visible();
@@ -653,7 +745,8 @@ void StageManager::Show()
         for (Entry& e : entries_) {
             e.y = e.targetY, e.vy = 0;
             e.appear = e.targetAppear = 1, e.va = 0;
-            e.hover = e.drop = motion::Follow{};
+            e.hover = e.drop = e.press = motion::Follow{};
+            e.icons.value = 1;
         }
         region_ = RECT{};
         const MONITORINFO mi = MonitorInfo();
@@ -674,6 +767,7 @@ void StageManager::Hide()
     revealFrom_ = Reveal(0, now), revealStart_ = now, shown_ = false, inside_ = false;
     hover_ = pressed_ = dragHover_ = closeHot_ = closePressed_ = -1;
     surface_.Invalidate(); // the cards slide back into the edge; then the window goes
+    SetTimer(surface_.Hwnd(), kHideTimer, UINT(kRevealOutMs + kRevealStagger * kMaxEntries) + 200, nullptr); // whatever is drawn
     SyncWatchTimer(GetTickCount64());
 }
 

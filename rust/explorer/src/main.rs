@@ -9,7 +9,7 @@
 #![windows_subsystem = "windows"]
 use std::{cell::RefCell, env, fs, os::windows::fs::MetadataExt, path::{Path, PathBuf}, ptr, sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed}};
 use wuyou_common::{t, tf, THIS_PC, is_this_pc_address};
-use windows_sys::Win32::{Foundation::*, Graphics::Gdi::{ClientToScreen, GetStockObject, InvalidateRect, ScreenToClient}, System::LibraryLoader::GetModuleHandleW, UI::{Controls::*, HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::{GetCapture, GetFocus, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture, SetFocus}, Shell::*, WindowsAndMessaging::*}};
+use windows_sys::Win32::{Foundation::*, Graphics::Gdi::{ClientToScreen, GetStockObject, InvalidateRect, RedrawWindow, ScreenToClient, RDW_ALLCHILDREN, RDW_UPDATENOW}, System::LibraryLoader::GetModuleHandleW, UI::{Controls::*, HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::{GetCapture, GetFocus, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture, SetFocus}, Shell::*, WindowsAndMessaging::*}};
 
 mod handlers;
 use handlers::*;
@@ -34,6 +34,7 @@ mod folder_menu; // right click on empty space, and where the switches are kept
 mod desktop; // --desktop: the desktop's window, menu and end
 mod snip; // --snip: a picture of the screen, while Explorer and so Windows' own capture are away
 mod wallpaper; // the picture behind the icons, laid out like Windows does
+mod wallpaper_service; // that picture for Windows' Settings, which ask Explorer for it otherwise
 mod newfile; // "New" submenu: registry ShellNew file types with their icons, plus "New file type…"
 mod listing;
 mod actions;
@@ -316,6 +317,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 }
                 ui::layout_children(cw, ch);
                 InvalidateRect(h, ptr::null(), 0);
+                // Drawn with the size, not after it: the next size is waiting already (sized by the mouse, or by Stage
+                // Manager), WM_PAINT comes last of all, and the window stayed empty until it was let go.
+                if IsWindowVisible(h) != 0 { RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_UPDATENOW | RDW_ALLCHILDREN); }
                 if WAS_MINIMIZED.swap(false, Relaxed) && ST.with_borrow(|st| !st.dir.as_os_str().is_empty()) {
                     let dir = cur_dir();
                     maybe_auto_calc_folder_sizes(h, &dir);
@@ -327,6 +331,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 0
             }
             WM_PAINT if !desk() => { ui::paint_status(h); 0 }
+            WM_ERASEBKGND if !desk() => 1, // WM_PAINT covers what the children leave free
             WM_COPYDATA if !desk() => {
                 let c = &*(lp as *const windows_sys::Win32::System::DataExchange::COPYDATASTRUCT);
                 if !matches!(c.dwData, TAB_MAGIC | TAB_MOVE_MAGIC | REUSE_MAGIC) || c.lpData.is_null() { return 0; }
@@ -724,6 +729,7 @@ fn main() {
             let d = CreateWindowExW(WS_EX_TOOLWINDOW, pm.as_ptr(), w(desktop::TITLE).as_ptr(), WS_POPUP, vx, vy, vw, vh, 0 as _, 0 as _, inst, ptr::null());
             SetWindowPos(d, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             if let Some(pid) = env::args().nth(2).and_then(|a| a.parse().ok()) { desktop::follow_owner(d, pid); }
+            wallpaper_service::start();
             ptr::null_mut()
         } else {
             if let Some((c, a)) = fs::read_to_string(sort_file()).ok().as_deref().and_then(parse_sort) {
