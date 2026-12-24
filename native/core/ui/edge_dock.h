@@ -46,6 +46,8 @@ public:
     // The bar's click on the one in front: it slides out first, and `release` minimizes it once nothing is seen of it (the
     // keys go to the next window then). False: not a docked window, or not in sight.
     bool Minimize(HWND window, std::function<void()> release);
+    // Where it is docked, and where it goes from there. False: not one, or it does not slide.
+    bool AwayOf(HWND window, RECT& docked, RECT& away) const;
     // Its own minimize button: its picture goes over the edge, `release` lets the app minimize it under that. False: at once.
     bool CoverMinimize(HWND window, std::function<void()> release);
     // The bar's click on one that is away: it slides in from its edge, in the place of the one that is out there, and `raise`
@@ -53,6 +55,8 @@ public:
     bool Call(HWND window, const std::function<void()>& raise);
     // Those the user dragged away from the edge get as large as they were, once Stage Manager knows of them (its Update).
     void Grow();
+    // Any window, by the keys: it glides to `frame`.
+    bool Glide(HWND window, const RECT& frame);
     // The user takes hold of an ordinary window (start) and lets go of it. True: let go at the edge, it is docked now.
     bool Drag(HWND window, bool start);
     bool Taking(HWND window) const { return drag_.window == window && drag_.pull == EdgeDockPull::In; } // were it let go now

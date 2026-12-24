@@ -20,7 +20,7 @@ constexpr float kDimFade = 0.22f, kDimDark = 0.34f; // the cards the pointer is 
 constexpr float kHoverTilt = 0.7f, kDepth = 340, kComeTilt = 34, kKeystone = 0.45f;
 constexpr float kStackDx = 9, kStackDy = 8, kStackZ = 26;
 constexpr float kShadowDrop = 6, kShadowAlpha = 0.5f;
-constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150;
+constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150, kEdgeTurnMs = 140;
 constexpr float kRestoreAt = 0.8f; // of its time: as good as there (StageEase)
 constexpr float kSeenAt = 0.62f;   // one that came up unseen is seen from here, if it has been up kDrawnMs
 constexpr double kDrawnMs = 150, kSeenLateMs = 200;
@@ -338,10 +338,10 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
         if (!f.down && !f.cover && (!IsWindow(f.window) || IsIconic(f.window) || f.held >= kHoldMaxMs))
             f.hold = false;
     } else {
-        f.elapsed += step;
+        f.elapsed += SeenStep(f.drawn, f.shown, f.unseenMs, step);
     }
     if (!std::exchange(f.drawn, true))
-        f.shown = flight_.Presents() + 1; // this frame, and one after it
+        f.shown = flight_.Presents() + 1; // this frame
     if (f.toStrip)
         return true;
     if (f.unseen && f.up < 0 && IsWindow(f.window) && !IsIconic(f.window) && IsWindowVisible(f.window))
@@ -388,10 +388,17 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
     const StageStep step = StageFlightStep(t, f.toStrip);
     Pose a = f.toStrip ? f.place : f.from, b = f.toStrip ? Pose{} : f.place;
     float opacity = 1;
-    if (f.toStrip && !StripPose(f.window, b)) {
-        // The strip is not out: into the screen's edge.
-        b = EdgePose();
-        opacity = 1 - step.x * step.x;
+    if (f.toStrip) {
+        // The strip is not out: into the screen's edge. It may come out, or go, on the way: from one to the other softly.
+        const bool card = StripPose(f.window, b);
+        const float to = card ? 0.f : 1.f;
+        const float by = float(std::clamp(c.now - f.edgeAt, 0.0, 40.0) / kEdgeTurnMs);
+        f.edge = f.edge < 0 ? to : std::clamp(to, f.edge - by, f.edge + by);
+        f.edgeAt = c.now;
+        if (f.edge > 0) {
+            b = card ? Between(b, EdgePose(), f.edge) : EdgePose();
+            opacity = 1 - f.edge * step.x * step.x;
+        }
     }
     const double over = f.elapsed - fadeAt;
     if (!f.toStrip && over > 0 && !layered)
@@ -632,6 +639,7 @@ void StageManager::PaintFlights(Canvas& c)
             DeleteObject(none);
         flightUnseen_ = true;
         revealOnPresent_ = false;
+        Pace(false);
         SetTimer(flight_.Hwnd(), kFlightTimer, !enabled_ ? kFlightOffMs : Lean() ? kFlightLeanMs : kFlightIdleMs, nullptr);
         if (primed_ && !unseen)
             c.Continue(); // drawn the next frame, once the empty region has hidden the layer

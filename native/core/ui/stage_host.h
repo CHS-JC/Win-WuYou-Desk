@@ -42,11 +42,16 @@ public:
     void PrimeCover(HWND window);
     // The user maximizes a window of a stage or restores it (StageManager::CoverZoom). False: it does so at once.
     bool CoverZoom(HWND window, std::function<void()> release, bool guess = false);
+    void LiveSoon(HWND window); // the button for that is pressed (StageManager::LiveSoon)
     // The bars are about to leave another work area (StageManager::CoverRefit), on every screen: `release` runs once.
     bool CoverRefit(const std::function<void()>& release);
     void Refit(); // they left it: the windows of the stages go along (StageManager::Refit)
     // A window of a stage, just undocked, gets as large as that under its picture (StageManager::Grow). False: not one.
     bool Grow(HWND window, const RECT& to);
+    bool ToSide(HWND window, const RECT& half);
+    // Win+D, Win+M (StageManager::ToDesktop): true if a stage had windows up; `open` keeps those that no stage looks after.
+    bool ToDesktop(std::vector<HWND>& open);
+    bool FromDesktop();
     // A window docked at the screen's edge (StageManager::SlideAway, StopAway, Sliding, PictureDocked).
     bool SlideAway(HWND window, const RECT& docked, const RECT& away, std::function<void()>& release);
     RECT StopAway(HWND window);
@@ -76,6 +81,7 @@ public:
     std::function<RECT(HMONITOR)> freeArea; // what the bars leave of a screen (StageManager::freeArea)
     // The user takes hold of a window, or lets go of it. True: it was let go at the edge it is docked at.
     std::function<bool(HWND window, bool start)> dragged;
+    std::function<bool(HWND, RECT& docked, RECT& away)> dockedAway; // StageManager::dockedAway
     std::function<bool(HWND)> docking; // let go now, it would be docked: StageManager::docking
 
 private:
@@ -104,7 +110,7 @@ private:
     bool dragMerge_ = true;
     bool oneAtATime_ = false;
     bool avoid_ = true;
-    bool arrange_ = true, adjust_ = true;
+    bool arrange_ = true, adjust_ = true, live_ = true;
     float inPace_ = 1, outPace_ = 1;
     bool reserve_ = true;
     bool closeButton_ = true;

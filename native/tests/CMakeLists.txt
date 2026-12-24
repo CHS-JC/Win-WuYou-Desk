@@ -64,6 +64,7 @@ add_executable(wuyou_unit_tests
     stage_arrange.cpp
     stage_displays.cpp
     stage_glide.cpp
+    stage_live.cpp
     stage_excluded.cpp
     stage_scroll.cpp
     stage_sets.cpp

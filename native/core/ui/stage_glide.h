@@ -7,11 +7,13 @@
 #pragma once
 
 #include "ui/stage_arrange.h"
+#include "ui/stage_live.h"
 
 #include <windows.h>
 
 #include <condition_variable>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -74,6 +76,7 @@ public:
     void Under(HWND window, const RECT& frame, const End& end);
     void Unfold(HWND window, const RECT& frame); // minimized: up again there, unseen, without the keys; as Under() from then on
     void Hide(HWND window);           // unseen where it is: it is about to change its size itself (SizedFor: since it has)
+    void Again(HWND window);          // the same for one that is on its way already, beside the screens or unseen: back at its place first
     void WasVeiled(HWND window);      // unseen already, by another thread: looked after from here
     bool Veiled(HWND window) const;
     bool Unveilable(HWND window) const; // it was to be unseen and cannot be: no use waiting for it
@@ -81,6 +84,18 @@ public:
     void Reveal(HWND window, bool atOnce = false);
     void RevealDown(HWND window);     // once it is minimized
     void RevealAll();
+
+    // Beside the screens but for a corner, and seen there, while what it shows is drawn elsewhere (ui/stage_follow.cpp):
+    // `size` of its frame at once, others as they are asked for, until it goes to its place. to: where that is, its frame;
+    // none: where it is now. One that is unseen (Hide, Under) is seen again once it is there.
+    void Aside(HWND window, const StageAsidePlace& place, SIZE size, const std::optional<RECT>& to);
+    void Size(HWND window, SIZE frame);
+    void Home(HWND window, const RECT& to);
+    void Land(HWND window, bool unseen = false); // to its place, its last size with it; unseen: as after Under()
+    bool Away(HWND window) const;       // it is, or it is back and not given back yet (Reveal)
+    double AsideFor(HWND window) const; // ms it has been there, seen; -1: not yet
+    double LandedFor(HWND window) const; // ms it has been back; -1: not yet
+    bool PlaceMoved(HWND window, RECT& frame); // once: something else put it elsewhere meanwhile, where it belongs now
 
     // One pixel less, and back: an app built on Chromium that came back empty from being minimized (a known fault of
     // theirs) draws itself again only once its size changes. Done by itself for those coming back unseen.
@@ -117,6 +132,7 @@ private:
         bool on = false, down = false, never = false;
         bool still = false; // Hide: `to` is where it was last
         bool came = false;  // from being minimized
+        bool coming = false; // Again: not back at `to` yet
     };
     struct Order {
         HWND window = nullptr;
@@ -125,6 +141,25 @@ private:
         End end;
         bool unfold = false;
         bool still = false; // no other place
+        bool home = false;  // from beside the screens: `to` is its window rectangle
+    };
+    struct Beside { // Aside
+        StageAsidePlace place;
+        SIZE want{};
+        std::optional<RECT> to;
+        RECT home{}, border{}; // its window rectangle where it belongs; against its frame
+        RECT normal{};         // where it belongs as an ordinary window, if it was maximized
+        double since = 0, at = -1, landing = -1, landed = -1;
+        double told = 0; // when it was last asked for a size, or told to come back
+        bool opened = false, given = false, zoomed = false, moved = false;
+        LONG_PTR style = 0; // has it a title bar
+        std::optional<std::pair<RECT, RECT>> windowed; // home and border before it went full screen
+        int again = 0; // asked for the same size
+        StagePace pace;
+    };
+    struct Back { // minimized, maximized or restored beside the screens: looked after for a moment (stage_aside::Settle)
+        RECT normal{};
+        double since = 0, at = 0;
     };
     struct Push { // Nudge
         double at = -1;
@@ -134,6 +169,9 @@ private:
     void Cover(HWND window, const RECT& frame, const End& end, bool unfold);
     void ObeyNow(std::unique_lock<std::mutex>& lock);
     void StepVeils(double now);
+    void StepBeside(double now);
+    bool StepOne(HWND window, Beside& b, double now); // false: no longer beside
+    void StepBacks(double now);
     void StepNudges(double now);
 
     void Run();
@@ -154,8 +192,10 @@ private:
     bool sized_ = false, stop_ = false;
     std::vector<HWND> ask_;
     std::unordered_map<HWND, Veil> veils_;
+    std::unordered_map<HWND, Beside> beside_;
     std::vector<Order> orders_;
     std::unordered_map<HWND, Push> nudges_;
+    std::unordered_map<HWND, Back> backs_;
     std::unordered_map<HWND, SIZE> least_;
     std::thread thread_;
 };

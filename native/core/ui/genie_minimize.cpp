@@ -628,8 +628,8 @@ void GenieMinimize::HandOffGate(HWND window, PictureMeta& meta, bool settled, UL
     const bool nearButtons = PtInRect(&band, pt) != FALSE;
     if ((settled || nearButtons) && (!SameSize(meta.probed, r) || (!meta.hitButtons && nearButtons && now - meta.probedAt >= kReprobeMs)))
         ProbeButtons(window, meta);
-    // A docked one always: many chat apps draw their buttons themselves and say nothing of them (OnRelease).
-    SetGate(meta.hitButtons || Docked(window) ? window : nullptr, buttons);
+    // Always: many chat apps draw their buttons themselves and say nothing of them (OnRelease).
+    SetGate(window, buttons);
     // Its cover drawn ahead while the pointer is near its buttons: on the release only shown.
     PrimeHanded(nearButtons && (meta.hitButtons || Docked(window)) ? window : nullptr);
     Pace(nearButtons);
@@ -917,6 +917,9 @@ void GenieMinimize::OnPress(POINT pt)
         }
     if (pressHit_ == HTMINBUTTON && HandedOff(gateWindow_))
         PrimeHanded(gateWindow_);
+    // Before its release: what it shows as it changes its size takes Windows a few frames to give (ui/live_window.h).
+    if (on && zoomSoon_ && HandedOff(gateWindow_) && (pressHit_ == HTMAXBUTTON || (pressHit_ == HTCLIENT && AmongOwnButtons(gateWindow_, pt))))
+        zoomSoon_(gateWindow_);
     const auto meta = pressHit_ == HTMINBUTTON && !HandedOff(gateWindow_) ? pictureMeta_.find(gateWindow_) : pictureMeta_.end();
     if (meta == pictureMeta_.end())
         return;
@@ -948,8 +951,8 @@ void GenieMinimize::OnRelease(uint32_t seq, POINT pt, bool late)
         if (enabled_ && pressed == HTMAXBUTTON && hit == HTMAXBUTTON && zoom_ && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) &&
             zoom_(window, [this, seq] { OpenGate(seq); }, false))
             return;
-        // Among the buttons a docked window draws itself: it may be the one that maximizes it.
-        if (enabled_ && !late && pressed == HTCLIENT && zoom_ && Docked(window) && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) &&
+        // Among the buttons a window draws itself: it may be the one that maximizes it, or minimizes it.
+        if (enabled_ && !late && pressed == HTCLIENT && zoom_ && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) &&
             AmongOwnButtons(window, pt) && !ReleasedOnMin(window, pt) && zoom_(window, [this, seq] { OpenGate(seq); }, true))
             return;
         if (enabled_ && pressed == HTMINBUTTON && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) && ReleasedOnMin(window, pt) &&

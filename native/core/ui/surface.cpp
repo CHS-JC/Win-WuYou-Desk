@@ -934,6 +934,29 @@ unsigned Surface::Done()
     return done_;
 }
 
+void Surface::AskSeen()
+{
+    if (!swap_ || !seen_.Known() || seen_.seen >= seen_.handed)
+        return;
+    DXGI_FRAME_STATISTICS is{};
+    const HRESULT hr = swap_->GetFrameStatistics(&is);
+    seen_.Said(SUCCEEDED(hr), is.PresentCount, ClockMs());
+    if (!seen_.Known())
+        Log(L"surface: Windows does not say which frames were shown (0x%08X)", unsigned(hr));
+}
+
+bool Surface::Seen(unsigned frame)
+{
+    AskSeen();
+    return seen_.Known() && swap_ ? seen_.seen >= frame : Done() > frame;
+}
+
+double Surface::Stalled()
+{
+    AskSeen();
+    return swap_ ? seen_.Stalled(ClockMs()) : 0;
+}
+
 void Surface::AskDone()
 {
     Done();
@@ -976,6 +999,8 @@ void Surface::Present()
     }
     failedFrames_ = 0;
     ++presents_;
+    if (UINT count = 0; SUCCEEDED(swap_->GetLastPresentCount(&count)))
+        seen_.Handed(presents_, count, ClockMs());
     AskDone();
     const double ms = paintMs_;
     // Frame statistics of an animation (a run of frames that asked for more).

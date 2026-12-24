@@ -478,14 +478,13 @@ void Canvas::ImagePerspective(const std::wstring& key, const IconImage& image, D
 }
 
 // Its margin is transparent, and a brush repeats that beyond it.
-void Canvas::WithinPx(ID2D1Bitmap* b, float pad, const D2D1_RECT_F& px, float corner, float opacity)
+void Canvas::WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity)
 {
     const float x = std::round(px.left), y = std::round(px.top);
-    const D2D1_SIZE_F size = b->GetSize();
-    const float right = x + size.width - 2 * pad, bottom = y + size.height - 2 * pad;
+    const float right = x + size.width, bottom = y + size.height;
     winrt::com_ptr<ID2D1BitmapBrush1> brush;
     if (FAILED(d2d_->CreateBitmapBrush(b, D2D1::BitmapBrushProperties1(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_INTERPOLATION_MODE_LINEAR),
-                                       D2D1::BrushProperties(opacity, D2D1::Matrix3x2F::Translation(x - pad, y - pad)), brush.put())))
+                                       D2D1::BrushProperties(opacity, D2D1::Matrix3x2F::Translation(x - origin.x, y - origin.y)), brush.put())))
         return;
     int layers = 0;
     const auto end = [&](D2D1_POINT_2F from, D2D1_POINT_2F to) {
@@ -518,8 +517,16 @@ void Canvas::Plain(D2D1_RECT_F r, float corner, D2D1_COLOR_F c)
 
 void Canvas::ImageWithin(const std::wstring& key, const IconImage& image, float pad, D2D1_RECT_F r, float corner, float opacity)
 {
-    if (ID2D1Bitmap* b = Bitmap(key, image))
-        WithinPx(b, pad, Px(r), corner, opacity * alpha_);
+    if (ID2D1Bitmap* b = Bitmap(key, image)) {
+        const D2D1_SIZE_F size = b->GetSize();
+        WithinPx(b, D2D1::Point2F(pad, pad), D2D1::SizeF(size.width - 2 * pad, size.height - 2 * pad), Px(r), corner, opacity * alpha_);
+    }
+}
+
+void Canvas::Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity)
+{
+    if (bitmap && size.width > 0 && size.height > 0)
+        WithinPx(bitmap, origin, size, Px(r), corner, opacity * alpha_);
 }
 
 void Canvas::MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner)
@@ -543,7 +550,8 @@ void Canvas::MakeGrown(const std::wstring& made, const std::wstring& key, const 
     const D2D1_RECT_F px = D2D1::RectF(pad, pad, float(size.width) - pad, float(size.height) - pad);
     if (ID2D1SolidColorBrush* brush = Brush(tone))
         d2d_->FillRoundedRectangle(D2D1::RoundedRect(px, corner, corner), brush);
-    WithinPx(b.get(), pad, px, corner, 1);
+    const D2D1_SIZE_F of = b->GetSize();
+    WithinPx(b.get(), D2D1::Point2F(pad, pad), D2D1::SizeF(of.width - 2 * pad, of.height - 2 * pad), px, corner, 1);
     d2d_->SetTarget(target.get());
     d2d_->SetTransform(was);
     Keep(made, out.as<ID2D1Bitmap>(), size_t(size.width) * size.height * 4);

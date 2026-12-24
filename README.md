@@ -123,6 +123,7 @@ Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als k
 - **Einzelnes Fenster umhängen:** Unter einer Karte mit mehreren Fenstern hat jedes sein Symbol. Zieh das Symbol auf eine andere Karte, und das Fenster gehört zu dieser Gruppe; in die Mitte, und es kommt zu den Fenstern dort; auf eine freie Stelle neben den Karten, und es bekommt eine eigene.
 - **Größe ändern:** Mach ein Fenster der Gruppe größer oder kleiner, die anderen passen sich sofort an. Wird dabei neben einem Fenster Platz frei, wächst es von selbst hinein, sobald du loslässt. Schließt du eines, füllen die übrigen den Platz.
 - **Tempo einstellen:** Unter Einstellungen › Stage Manager gibt es je ein Tempo für Fenster, die kommen, und für Fenster, die an den Rand gehen.
+- **Inhalt in Echtzeit:** Wird ein Fenster größer oder kleiner, ordnet sich sein Inhalt laufend mit, nicht erst am Ende. Das braucht Windows 11. Abschalten kannst du es unter Einstellungen › Stage Manager.
 - **Gruppe kurz auflösen:** **Strg+Alt+G**. Noch einmal gedrückt, kommt sie zurück.
 - **Fenster einer Karte schließen:** Zeige auf die Karte und klicke auf das Kreuz.
 

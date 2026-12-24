@@ -116,6 +116,7 @@ internal sealed partial class BarSettings
             ["stageOneAtATime"] = StageOneAtATime,
             ["stageArrange"] = StageArrange,
             ["stageAdjust"] = StageAdjust,
+            ["stageLive"] = StageLive,
             ["stageInSpeed"] = StageInSpeed,
             ["stageOutSpeed"] = StageOutSpeed,
             ["stageAvoid"] = StageAvoid,
@@ -348,6 +349,7 @@ internal sealed partial class BarSettings
         s.StageOneAtATime = Flag("stageOneAtATime", f.StageOneAtATime);
         s.StageArrange = Flag("stageArrange", f.StageArrange);
         s.StageAdjust = Flag("stageAdjust", f.StageAdjust);
+        s.StageLive = Flag("stageLive", f.StageLive);
         s.StageInSpeed = NormalizeGenieSpeed(Str("stageInSpeed", f.StageInSpeed));
         s.StageOutSpeed = NormalizeGenieSpeed(Str("stageOutSpeed", f.StageOutSpeed));
         s.StageAvoid = Flag("stageAvoid", f.StageAvoid);

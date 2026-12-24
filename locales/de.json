@@ -1129,6 +1129,8 @@
   "Windows brought together stand beside each other instead of on top of each other. Alone again, a window goes back to the size it had. Off, every window stays where it is.": "Zusammengebrachte Fenster stehen nebeneinander statt übereinander. Wieder allein, bekommt ein Fenster seine frühere Größe zurück. Aus: Jedes Fenster bleibt, wo es ist.",
   "Grouped windows share their borders": "Gruppierte Fenster teilen sich ihre Ränder",
   "Make one window larger or smaller and the others follow at once. Dragged over another, the two change places. Off, windows can be moved freely and overlap.": "Wird ein Fenster größer oder kleiner gezogen, folgen die anderen sofort. Über ein anderes gezogen, tauschen beide den Platz; keines liegt über einem anderen. Aus: Fenster sind frei verschiebbar und dürfen sich überlappen.",
+  "Windows show their content while they change size": "Fenster zeigen ihren Inhalt, während sie die Größe ändern",
+  "What is in a window is laid out again in every frame as it grows or shrinks. Off, a picture of it is shown until it has got there. In Economical mode and on battery it is always the picture.": "Was in einem Fenster steht, ordnet sich in jedem Bild neu, während es wächst oder schrumpft. Aus: Bis es angekommen ist, wird ein Bild davon gezeigt. Im Modus „Sparsam“ und im Akkubetrieb ist es immer das Bild.",
   "Speed of windows coming in": "Tempo ankommender Fenster",
   "Speed of windows going to the side": "Tempo weggehender Fenster",
   "Windows avoid the strip": "Fenster weichen dem Streifen aus",

@@ -36,6 +36,7 @@ public sealed partial class StageInspector : UserControl
         StageNotFullscreenSwitch.IsOn = s.StageNotFullscreen;
         StageArrangeSwitch.IsOn = s.StageArrange;
         StageAdjustSwitch.IsOn = s.StageAdjust;
+        StageLiveSwitch.IsOn = s.StageLive;
         StageAdjustSwitch.Visibility = s.StageArrange ? Visibility.Visible : Visibility.Collapsed;
         (s.StageInSpeed switch
         { "fastest" => StageInSpeedFastest, "fast" => StageInSpeedFast, "slow" => StageInSpeedSlow, _ => StageInSpeedNormal }).IsChecked = true;
@@ -96,6 +97,9 @@ public sealed partial class StageInspector : UserControl
 
     private void OnStageAdjustToggled(object sender, RoutedEventArgs e) =>
         Apply(s => s.StageAdjust = StageAdjustSwitch.IsOn);
+
+    private void OnStageLiveToggled(object sender, RoutedEventArgs e) =>
+        Apply(s => s.StageLive = StageLiveSwitch.IsOn);
 
     private void OnStageInSpeedChecked(object sender, RoutedEventArgs e)
     {

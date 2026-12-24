@@ -10,6 +10,7 @@
 #include "shell/process_integrity.h"
 #include "shell/screen_air.h"
 #include "shell/shell_taskbar.h"
+#include "shell/stage_aside.h"
 #include "shell/task_model.h"
 #include "stage_excluded.h"
 #include "ui/popup_theme.h"
@@ -782,6 +783,17 @@ bool EdgeDock::Minimize(HWND window, std::function<void()> release)
     return true;
 }
 
+bool EdgeDock::AwayOf(HWND window, RECT& docked, RECT& away) const
+{
+    const auto it = std::ranges::find_if(docked_, [&](const auto& d) { return d->window == window; });
+    if (it == docked_.end() || !(*it)->here)
+        return false;
+    const EdgeDockAway to = Away(**it);
+    docked = Out(**it);
+    away = to.frame;
+    return to.slide;
+}
+
 bool EdgeDock::CoverMinimize(HWND window, std::function<void()> release)
 {
     const auto it = std::ranges::find_if(docked_, [&](const auto& d) { return d->window == window; });
@@ -826,6 +838,16 @@ void EdgeDock::Grow()
             glide_->To(f.window, f.to, kInMs, {});
 }
 
+bool EdgeDock::Glide(HWND window, const RECT& frame)
+{
+    if (!host_ || !IsWindow(window) || IsIconic(window) || IsHungAppWindow(window) || WindowHasHigherIntegrity(window))
+        return false;
+    if (!glide_)
+        glide_ = std::make_unique<StageGlide>(host_, WM_GLIDED);
+    glide_->To(window, frame, kInMs, {});
+    return true;
+}
+
 float EdgeDock::Leaves(const Docked& d, const RECT& is) const
 {
     const HMONITOR monitor = Monitor(d);
@@ -841,7 +863,8 @@ void EdgeDock::SyncHandle(POINT p, ULONGLONG now)
     const Docked* moved = nullptr;
     RECT is{}, frame{};
     for (const auto& d : docked_) {
-        if (!d->here || !d->out || d->leave || d->release || d->way != Way::None || IsZoomed(d->window) || !FrameOf(d->window, is))
+        if (!d->here || !d->out || d->leave || d->release || d->way != Way::None || IsZoomed(d->window) || stage_aside::Is(d->window) ||
+            !FrameOf(d->window, is))
             continue;
         if (d->held && !EdgeDockSized(d->rest, is) && !StageNearRect(d->rest, is, 2))
             moved = d.get(), frame = is;
@@ -878,7 +901,8 @@ void EdgeDock::SyncHandle(POINT p, ULONGLONG now)
 bool EdgeDock::Lost(const Docked& d, ULONGLONG now) const
 {
     RECT is{};
-    if (!d.out || d.way != Way::None || d.held || d.release || now - d.since < kLostMs || IsZoomed(d.window) || !FrameOf(d.window, is))
+    if (!d.out || d.way != Way::None || d.held || d.release || now - d.since < kLostMs || IsZoomed(d.window) || stage_aside::Is(d.window) ||
+        !FrameOf(d.window, is))
         return false;
     return MonitorFromRect(&is, MONITOR_DEFAULTTONULL) != Monitor(d) || !(GetWindowLongPtrW(d.window, GWL_EXSTYLE) & WS_EX_TOPMOST);
 }
@@ -1016,8 +1040,8 @@ void EdgeDock::Step(Docked& d, bool called, ULONGLONG now)
         if (d.way == Way::Unfold)
             return;
     }
-    if (d.way == Way::None && Sliding(h))
-        return; // maximized or restored, its picture over it
+    if (d.way == Way::None && (Sliding(h) || stage_aside::Is(h)))
+        return; // maximized or restored, its picture over it, itself maybe beside the screens
     if (d.out)
         d.tuckAt = 0;
     d.sent = d.sent && front_ == h;

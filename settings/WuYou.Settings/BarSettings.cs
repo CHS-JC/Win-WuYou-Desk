@@ -165,6 +165,7 @@ internal sealed partial class BarSettings
     public bool StageOneAtATime { get; set; }          // one window of each app on the stage, the others on its card (macOS's One at a Time)
     public bool StageArrange { get; set; } = true;     // windows brought together on the stage are laid out beside each other
     public bool StageAdjust { get; set; } = true;      // laid out, they keep the borders between them: one sized, the others follow
+    public bool StageLive { get; set; } = true;        // a window going to another size there shows what is in it meanwhile, not a picture
     public string StageInSpeed { get; set; } = "normal"; // windows coming onto the stage: fastest | fast | normal | slow (as GenieSpeed)
     public string StageOutSpeed { get; set; } = "normal"; // windows going into the strip: the same
     public bool StageShortcut { get; set; } = true;    // Ctrl+Alt+G: the window in front alone on the stage, or grouped again
@@ -346,7 +347,7 @@ internal sealed partial class BarSettings
         StageAutoHide == o.StageAutoHide && StageMinimize == o.StageMinimize &&
         StageDragMerge == o.StageDragMerge && StageOneAtATime == o.StageOneAtATime && StageCloseButton == o.StageCloseButton &&
         StageScrollWrap == o.StageScrollWrap && StageNotFullscreen == o.StageNotFullscreen &&
-        StageAvoid == o.StageAvoid && StageArrange == o.StageArrange && StageAdjust == o.StageAdjust &&
+        StageAvoid == o.StageAvoid && StageArrange == o.StageArrange && StageAdjust == o.StageAdjust && StageLive == o.StageLive &&
         StageInSpeed == o.StageInSpeed && StageOutSpeed == o.StageOutSpeed &&
         StageReserve == o.StageReserve && StageShortcut == o.StageShortcut &&
         StageExcluded.SequenceEqual(o.StageExcluded, StringComparer.OrdinalIgnoreCase) &&

@@ -1,0 +1,86 @@
+# Alltagsfälle: Was mit Fenstern passiert, und wie es geprüft ist
+
+Diese Liste geht die Situationen durch, die mit Stage Manager und angedockten Fenstern im Alltag vorkommen. Für jede steht hier, was der Benutzer sehen soll und wie der Fall geprüft ist.
+
+Wie geprüft wurde:
+
+- **S** – in einer Simulation: der echte Stage Manager mit echten Fenstern eines anderen Programms unter Wine. Alle paar Millisekunden wird festgehalten, was der Benutzer von jedem Fenster sähe. Ein Fall besteht, wenn nie nichts zu sehen ist, das Fenster nicht springt und am Ende am richtigen Platz steht. Grafikkarte, Bildschirmaufnahme und die Vorschaubilder sind dabei nachgestellt.
+- **T** – ein Test in `native/tests`.
+- **C** – am Code durchgegangen, nicht ausgeführt.
+
+Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann: wie schnell eine bestimmte Grafikkarte das erste Bild liefert und wie sich ein bestimmtes Programm (WeChat, Chrome, Word) genau verhält.
+
+## Ein Fenster
+
+| Situation | Was zu sehen ist | Geprüft |
+| --- | --- | --- |
+| Maximieren und wiederherstellen (Knopf, Doppelklick auf die Titelleiste) | Das Fenster wächst oder schrumpft fließend, sein Inhalt ordnet sich dabei in Echtzeit neu | S |
+| Maximieren und sofort wieder zurück, auch fünfmal schnell hintereinander | Es kehrt um, wo es gerade ist. Ist es eben erst angekommen, wartet es höchstens 160 ms auf sein Bild und schrumpft dann genauso fließend | S |
+| Win+Pfeil hoch, runter (Explorer beendet) | Dieselbe Bewegung wie mit dem Knopf | S |
+| Win+Pfeil links, rechts (Explorer beendet), auch aus dem maximierten Zustand und schnell hintereinander | Das Fenster gleitet in die halbe Bildschirmbreite; ein zweiter Druck lenkt es unterwegs um | S |
+| Mit der Maus an der Titelleiste ziehen, auch aus dem maximierten Zustand | Es hängt am Mauszeiger, Windows bewegt es selbst. WuYou ordnet erst wieder, wenn du loslässt; wartende Fenster der Gruppe kommen dann zurück | C |
+| Minimieren | Das Bild fliegt vom Platz des Fensters in die Kartenleiste; das Fenster geht erst, wenn das Bild zu sehen ist | S |
+| Minimieren, während es noch wächst | Es fliegt von dort weiter, wo es gerade ist, und kommt später an seinen richtigen Platz zurück | S |
+| Eigene Knöpfe des Programms (WeChat, Electron) | Wie mit den Knöpfen von Windows. War es ein anderer Knopf und nichts ändert sich, bleibt das Fenster stehen | S |
+| Eine andere Karte oder der Desktop, während es noch wächst | Es fliegt von dort in die Leiste; beim Zurückholen ist es so groß, wie es werden sollte | S |
+| Dasselbe, und gleich wieder zurück, bevor es minimiert ist | Sein Bild kehrt um und fliegt an seinen Platz | S |
+
+## Gruppen
+
+| Situation | Was zu sehen ist | Geprüft |
+| --- | --- | --- |
+| Eines von zweien maximieren | Es wächst, das andere fliegt gleichzeitig in die Leiste | S |
+| Wiederherstellen | Es schrumpft an seinen Platz, das andere kommt gleichzeitig zurück | S |
+| Eines schließen, minimieren oder dazuholen | Die übrigen füllen den Platz oder machen Platz, ohne sich zu überlappen | S |
+| Ein Fenster verlangt mehr Platz, als seine Kachel hat | Die anderen werden schmaler, es überlappt nichts | S |
+| Drei Fenster: ein drittes kommt dazu, eines wird maximiert und wiederhergestellt, eines minimiert | Die anderen machen Platz, gehen und kommen gleichzeitig | S |
+| Win+Pfeil links, rechts (Explorer beendet) | Das Fenster tauscht den Platz mit dem auf dieser Seite; ist dort keines, bleibt es stehen | S |
+| Eines maximiert, dann Win+Pfeil links oder rechts | Es wird wiederhergestellt, die anderen kommen zurück | S |
+| Win+D, Win+M (Explorer beendet) | Die Gruppe geht gemeinsam auf eine Karte und kommt beim zweiten Win+D gemeinsam zurück | S |
+| Windows oder ein anderes Programm minimiert alle auf einmal | Die Gruppe bleibt zusammen auf einer Karte. Weil WuYou davon erst hinterher erfährt, fehlt das Fenster etwa eine Zehntelsekunde, bis sein Bild losfliegt | S |
+| Windows oder das Programm holt sie selbst zurück | Sie stehen wieder an ihrem Platz, ohne dass noch ein Bild hinterherfliegt | S |
+
+## Angedockte Fenster
+
+| Situation | Was zu sehen ist | Geprüft |
+| --- | --- | --- |
+| Maximieren, wiederherstellen, auch mit eigenen Knöpfen | Es wächst vom Rand aus und schrumpft dorthin zurück, nie leer | S |
+| Maximiert, dann minimieren | Zuerst so schmal wie vorher, dann in den Rand | S |
+| Maximieren und sofort minimieren | Von dort, wo es ist, in den Rand | S |
+
+## Programme, die nicht mitspielen
+
+| Situation | Was zu sehen ist | Geprüft |
+| --- | --- | --- |
+| Das Programm zeichnet langsam (70 ms je Größe) | Der Umriss bleibt fließend und wartet kurz; was noch fehlt, hat die Hintergrundfarbe des Fensters | S |
+| Es zeichnet sehr langsam (300 ms) | Statt des Inhalts bewegt sich sein Bild | S |
+| Es reagiert unterwegs nicht | Sein letztes Bild bleibt am Ziel stehen, bis es wieder reagiert (höchstens 15 Sekunden). Öffnest du davor etwas anderes, zum Beispiel den Task-Manager, macht es sofort Platz | S, C |
+| Es reagiert schon beim Klick nicht | Sein Bild bleibt knapp eine Sekunde stehen. Danach ändert es seine Größe ohne Animation, sobald es wieder reagiert | S |
+| Es wird unterwegs geschlossen oder stürzt ab | Sein Bild blendet weich aus, die anderen füllen den Platz | S |
+| Es versteckt sich kurz, während es seine Größe ändert | Sein Bild überbrückt das | S |
+| Es öffnet unterwegs einen Dialog | Der Dialog steht auf dem Bildschirm, notfalls holt WuYou ihn dorthin | S |
+| Es setzt sich unterwegs selbst woandershin oder verschwindet in den Infobereich | Es endet dort, wo das Programm es haben will | S |
+| Es maximiert oder minimiert sich unterwegs selbst, oder du tust es | Es ist sofort maximiert oder minimiert. WuYou prüft danach etwa eine Sekunde lang nach, dass es wirklich auf dem Bildschirm steht und sich seinen richtigen Platz gemerkt hat | S, T |
+| Es lässt keine Aufnahme zu, oder sie bleibt leer | Statt des Inhalts bewegt sich sein Bild | S |
+
+## Vollbild
+
+| Situation | Was zu sehen ist | Geprüft |
+| --- | --- | --- |
+| Video im Vollbild oder F11, danach wieder heraus; allein, in einer Gruppe, vorher maximiert | Das Programm wechselt sofort, wie überall in Windows. Danach steht das Fenster wieder an seinem Platz, die anderen sind unverändert | S |
+| F11, während das Fenster noch wächst oder schrumpft | Es wächst von dort weiter ins Vollbild | S |
+| Danach wieder heraus | Das Programm hat sich dann oft eine falsche Stelle gemerkt, außerhalb des Bildschirms. WuYou findet das Fenster dort und holt es nach etwa 0,2 Sekunden zurück | S, T |
+
+## Rundherum
+
+| Situation | Was zu sehen ist | Geprüft |
+| --- | --- | --- |
+| Taskleiste aus- und einblenden, auch schnell hintereinander | Alle Fenster passen ihre Höhe gleichzeitig an | S |
+| Die Grafikkarte war im Ruhezustand (erstes Bild nach 170 ms) | Das Fenster bleibt so lange stehen, wie es ist; nichts verschwindet | S |
+| Stage Manager wird unterwegs ausgeschaltet, ein Spiel startet, der Bildschirm ändert sich | Die Bewegung wird abgebrochen, alle Fenster sind sofort an ihrem Platz | S |
+| Ein Fenster ist trotz allem neben den Bildschirmen liegen geblieben | WuYou erkennt das bei jedem Blick auf die Fenster (mehrmals in der Sekunde) und holt es zurück | S, T |
+| Der Desktop von WuYou (Explorer beendet) liegt vor einem Fenster, das gerade zurückkommt | WuYou schiebt ihn sofort wieder nach hinten, solange sich etwas bewegt alle 30 Millisekunden | S |
+| WuYou stürzt unterwegs ab | Der Wächterprozess holt jedes Fenster sofort zurück, spätestens der nächste Start | T, C |
+| HDR-Bildschirm, Energiesparmodus, „Sparsam“, andere Bildschirme auf allen Seiten | Statt des Inhalts bewegt sich sein Bild | T, C |
+| Kopiergeschützte Videos | Das Videobild kann während der Bewegung schwarz sein, wie bei jeder Aufnahme | C |
+| Programme mit Administratorrechten | Windows lässt WuYou sie nicht bewegen; sie ändern ihre Größe ohne die Animation | C |

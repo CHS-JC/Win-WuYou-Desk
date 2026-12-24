@@ -9,6 +9,8 @@
 #include "shell/process_integrity.h"
 #include "shell/shell_handover.h"
 #include "shell/shell_taskbar.h"
+#include "shell/stage_aside.h"
+#include "shell/stage_veil.h"
 #include "shell/system_chrome.h"
 #include "shell/window_snap.h"
 
@@ -337,6 +339,9 @@ int RunGuard(DWORD pid, const wchar_t* hostClass, uint64_t generation)
             static_cast<unsigned long long>(activeGeneration));
         return 0;
     }
+    // Windows it was just showing on their way: back to their places, and seen.
+    stage_aside::Sweep();
+    stage_veil::Sweep();
     // A clean exit put everything back (system.json is gone); anything else is put back here.
     SetFolderVerb(false);
     SetFileDialogs(false);

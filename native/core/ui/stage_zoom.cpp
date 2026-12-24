@@ -36,21 +36,57 @@ bool StageManager::CoverZoom(HWND window, std::function<void()> release, bool gu
         return false;
     const bool zoomed = IsZoomed(window) != FALSE;
     RECT to = zoomed ? NormalOf(window, wp) : WorkArea();
+    if (Slide* s = SlideOf(window))
+        return !guess && SlideBack(*s, to, release); // on its way still
+    if (heldMinimize_.window == window)
+        return !guess; // clicked again while its picture is taken
     if (guess && !SeenFrame(window, to))
         return false;
     // One docked at the screen's edge is none of the stage's, and changes its size as those do.
     const bool docked = GetPropW(window, detail::kDockedMark) != nullptr;
+    POINT at{};
+    if (guess && GetCursorPos(&at)) {
+        at = POINT{to.right - at.x, at.y - to.top};
+        const auto missed = guessMiss_.find(window);
+        if (missed != guessMiss_.end() && std::ranges::any_of(missed->second, [&](POINT m) { return StageMissed(m, at, GetDpiForWindow(window)); }))
+            return false; // it changed nothing the last time
+    }
     if (SlideOver(window, to, guess, release, docked)) {
-        SlideOf(window)->guess = guess;
+        Slide& s = *SlideOf(window);
+        s.guess = guess;
+        s.guessAt = at;
         if (!guess)
             Log(L"stage: %p %s under its picture%s", window, zoomed ? L"restored" : L"maximized", docked ? L", docked" : L"");
         return true;
     }
-    if (!guess && (docked || InStage(window)) && !Flying(window) && !Moving(window)) {
-        Log(L"stage: %p %s with no picture of it as it is", window, zoomed ? L"restored" : L"maximized");
+    if (guess || !(docked || (InStage(window) && TileUp(window))) || Flying(window) || Moving(window))
+        return false;
+    if (carrying_ || dragWindow_ || linked_ || glide_.Veiled(window) || glide_.Away(window) || IsHungAppWindow(window)) {
         SetTransitions(window, true); // Windows' own animation; off again with its next picture
+        return false;
     }
-    return false;
+    // No picture of it as it is (it has just come to this size): one is taken first, it goes a moment later.
+    LetMinimize();
+    heldMinimize_ = {window, std::move(release), true, docked};
+    RequestPicture(window, true);
+    SetTimer(surface_.Hwnd(), kHeldTimer, kHeldMs, nullptr);
+    return true;
+}
+
+void StageManager::LetZoom(Held held)
+{
+    const HWND h = held.window;
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    if (!IsWindow(h) || IsIconic(h) || !GetWindowPlacement(h, &wp))
+        return;
+    const bool zoomed = IsZoomed(h) != FALSE;
+    if (!SlideOf(h) && SlideOver(h, zoomed ? NormalOf(h, wp) : WorkArea(), false, held.release, held.docked)) {
+        Log(L"stage: %p %s under its picture, just taken", h, zoomed ? L"restored" : L"maximized");
+        return;
+    }
+    Log(L"stage: %p %s with no picture of it as it is", h, zoomed ? L"restored" : L"maximized");
+    SetTransitions(h, true);
+    held.release();
 }
 
 bool StageManager::CoverRefit(std::function<void()> release)
@@ -171,8 +207,49 @@ bool StageManager::Grow(HWND window, const RECT& to)
         return true; // it joined others: on its way to its place beside them
     RECT at = to;
     Beside(at);
-    Log(L"stage: %p undocked, as large as it was", window);
+    Log(L"stage: %p goes to its new place", window);
     return SlideTo(window, at, {}, 1.0);
+}
+
+// Win+Left, Win+Right. Alone, it takes `half`; laid out with others, it changes places with the one on that side.
+bool StageManager::ToSide(HWND window, const RECT& half)
+{
+    if (!Active() || carrying_ || dragWindow_ || linked_ || !InStage(window) || !TileUp(window) || Flying(window))
+        return false;
+    if (IsZoomed(window) && alone_.window == window && !alone_.others.empty() && !Moving(window)) // they come back as it leaves the whole screen
+        return CoverZoom(window, [window] { ShowWindowAsync(window, SW_RESTORE); });
+    const RECT work = WorkArea();
+    const bool left = half.left + half.right < work.left + work.right;
+    if (const auto mine = tiles_.find(window); arrange_ && adjust_ && mine != tiles_.end() && !mine->second.free && !IsZoomed(window)) {
+        const RECT slot = mine->second.slot;
+        HWND other = nullptr;
+        LONG nearest = 0;
+        int beside = 0;
+        for (const auto& [h, t] : tiles_) {
+            if (h == window || t.free || !InStage(h) || !TileUp(h) || IsZoomed(h) || t.group != mine->second.group)
+                continue;
+            ++beside;
+            if (left ? (t.slot.right > slot.left) : (t.slot.left < slot.right))
+                continue;
+            const LONG far_ = std::abs(t.slot.left - slot.left) + 2 * std::abs(t.slot.top - slot.top);
+            if (!other || far_ < nearest)
+                other = h, nearest = far_;
+        }
+        if (other) {
+            Log(L"stage: %p changes places with the one on its %s", window, left ? L"left" : L"right");
+            ChangePlaces(window, other);
+            mine->second.settled = false;
+            mine->second.tries = 0;
+            MoveTo(window, mine->second.rect);
+        }
+        if (beside)
+            return true; // on that side already: it stays
+    }
+    RECT at = half;
+    Beside(at);
+    Log(L"stage: %p goes to its new place", window);
+    MoveTo(window, at, nullptr);
+    return true;
 }
 
 // The picture of a docked window, ahead, as the pointer comes near its buttons.
@@ -292,6 +369,36 @@ bool StageManager::Empty(const WindowSnapshots::Result& r)
     looks_[r.window] = GetTickCount64() + 2 * kLookMs;
     // The last one with something in it is the better one for its card and its flight.
     return taken && HasPicture(r.window) && heldMinimize_.window != r.window;
+}
+
+// Win+D, Win+M: the stage's windows into the strip, on one card. Those of `open` that are looked after so are taken out of it.
+bool StageManager::ToDesktop(std::vector<HWND>& open)
+{
+    if (!Active() || carrying_)
+        return false;
+    const bool any = StageHasWindows();
+    if (any) {
+        beforeDesktop_ = stage_;
+        pending_.clear();
+        Stage(Set{}, false, nullptr, false);
+        Rebuild();
+    }
+    std::erase_if(open, [this](HWND h) { return parked_.contains(h); });
+    return any;
+}
+
+// Win+D once more: back they come.
+bool StageManager::FromDesktop()
+{
+    const Set set = Sorted(std::exchange(beforeDesktop_, Set{}));
+    if (!Active() || carrying_ || set.empty() || StageHasWindows())
+        return false;
+    const auto card = std::ranges::find_if(recent_, [&](const Set& waits) { return Sorted(waits) == set; });
+    if (card == recent_.end())
+        return false;
+    const Set keys = *card;
+    Pick(keys, false);
+    return true;
 }
 
 } // namespace wuyou

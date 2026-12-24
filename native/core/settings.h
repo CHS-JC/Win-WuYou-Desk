@@ -194,6 +194,7 @@ struct Settings {
     bool stageShortcut = true;       // Ctrl+Alt+G: the window in front alone on the stage, or grouped again
     bool stageArrange = true;        // windows brought together on the stage are laid out beside each other
     bool stageAdjust = true;         // laid out, they keep the borders between them: one sized, the others follow
+    bool stageLive = true;           // a window going to another size there shows what is in it meanwhile, not a picture
     std::wstring stageInSpeed = L"normal";  // windows coming onto the stage: fastest | fast | normal | slow (motion::SpeedPace)
     std::wstring stageOutSpeed = L"normal"; // windows going into the strip: the same
     bool stageAvoid = true;          // always shown, a window taking the stage over the strip moves beside it

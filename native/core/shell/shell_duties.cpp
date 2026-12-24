@@ -3,6 +3,7 @@
 #include "log.h"
 #include "shell/shell_launch.h"
 #include "shell/shell_stand_in.h"
+#include "shell/stage_aside.h"
 #include "shell/system_status.h"
 #include "win32_path.h"
 
@@ -16,6 +17,8 @@
 namespace wuyou {
 
 namespace {
+
+WindowMoves g_moves;
 
 constexpr wchar_t kClass[] = L"WuYouShellDuties";
 constexpr LONG kParked = -32000; // where Windows itself puts a minimized window that is not shown
@@ -111,6 +114,13 @@ RECT WorkAreaOf(HWND h)
     return mi.rcWork;
 }
 
+void Zoom(HWND h, int show)
+{
+    if ((show == SW_MAXIMIZE) != (IsZoomed(h) != FALSE) && g_moves.zoom && g_moves.zoom(h, [h, show] { ShowWindowAsync(h, show); }))
+        return;
+    ShowWindowAsync(h, show);
+}
+
 void MoveByArrow(int key)
 {
     const HWND h = GetForegroundWindow();
@@ -119,19 +129,24 @@ void MoveByArrow(int key)
     const bool sizable = (GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME) != 0;
     if (key == kUp) {
         if (GetWindowLongPtrW(h, GWL_STYLE) & WS_MAXIMIZEBOX)
-            ShowWindowAsync(h, SW_MAXIMIZE);
+            Zoom(h, SW_MAXIMIZE);
         return;
     }
     if (key == kDown) {
-        ShowWindowAsync(h, IsZoomed(h) ? SW_RESTORE : SW_MINIMIZE);
+        if (IsZoomed(h))
+            Zoom(h, SW_RESTORE);
+        else if (!g_moves.minimize || !g_moves.minimize(h, [h] { ShowWindowAsync(h, SW_MINIMIZE); }))
+            ShowWindowAsync(h, SW_MINIMIZE);
         return;
     }
     if (!sizable)
         return;
-    if (IsZoomed(h))
-        ShowWindowAsync(h, SW_RESTORE);
     // Its visible frame is to fill the half: Windows' shadow around it is part of the window.
     RECT half = HalfOf(WorkAreaOf(h), key == kLeft), window{}, seen{};
+    if (g_moves.move && g_moves.move(h, half))
+        return;
+    if (IsZoomed(h))
+        ShowWindowAsync(h, SW_RESTORE);
     if (!IsZoomed(h) && GetWindowRect(h, &window) && SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &seen, sizeof(seen)))) {
         half.left -= seen.left - window.left, half.top -= seen.top - window.top;
         half.right += window.right - seen.right, half.bottom += window.bottom - seen.bottom;
@@ -163,6 +178,8 @@ winrt::fire_and_forget CommandMedia(Media command)
 }
 
 } // namespace
+
+void SetWindowMoves(WindowMoves moves) { g_moves = std::move(moves); }
 
 RECT HalfOf(const RECT& work, bool left)
 {
@@ -249,7 +266,8 @@ LRESULT CALLBACK ShellDuties::Proc(HWND h, UINT m, WPARAM w, LPARAM l)
 
 void CALLBACK ShellDuties::OnShown(HWINEVENTHOOK, DWORD, HWND h, LONG object, LONG child, DWORD, DWORD)
 {
-    if (object != OBJID_WINDOW || child != CHILDID_SELF || !IsWindowVisible(h) || IsIconic(h) || IsZoomed(h) || GetAncestor(h, GA_ROOT) != h)
+    if (object != OBJID_WINDOW || child != CHILDID_SELF || !IsWindowVisible(h) || IsIconic(h) || IsZoomed(h) || GetAncestor(h, GA_ROOT) != h ||
+        stage_aside::Is(h))
         return;
     // Off every display: parked there on purpose. A bar or a popup that slides in is no dialog.
     RECT r{};
@@ -305,7 +323,8 @@ void ShellDuties::ToggleDesktop(bool onlyMinimize)
             return TRUE;
         },
         reinterpret_cast<LPARAM>(&open));
-    if (!open.empty()) {
+    const bool staged = g_moves.toDesktop && g_moves.toDesktop(open);
+    if (staged || !open.empty()) {
         for (const HWND h : open)
             ShowWindowAsync(h, SW_SHOWMINNOACTIVE);
         minimized_ = std::move(open);
@@ -315,6 +334,8 @@ void ShellDuties::ToggleDesktop(bool onlyMinimize)
     }
     if (onlyMinimize)
         return;
+    if (g_moves.fromDesktop)
+        g_moves.fromDesktop();
     for (auto h = minimized_.rbegin(); h != minimized_.rend(); ++h) // the lowest first
         if (IsWindow(*h) && IsIconic(*h))
             ShowWindowAsync(*h, SW_RESTORE);

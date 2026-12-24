@@ -391,7 +391,7 @@ void StageManager::TendTiles()
             t.free = !adjust_ || IsZoomed(h) || !StageNearRect(is, t.rect, kLaidPx);
             continue;
         }
-        if (IsZoomed(h)) {
+        if (IsZoomed(h) || FillsScreen(h)) {
             t.free = true;
         } else if (t.settled) {
             t.free = !StageNearRect(is, t.rect, kLaidPx);
@@ -555,10 +555,15 @@ void StageManager::StepLink(POINT p)
     if (!over || now - linkOverSince_ < kSwapMs)
         return;
     linkOver_ = nullptr;
-    Tile &mine = tiles_[linked_], &other = tiles_[over];
+    ChangePlaces(linked_, over);
+}
+
+void StageManager::ChangePlaces(HWND window, HWND over)
+{
+    Tile &mine = tiles_[window], &other = tiles_[over];
     std::swap(mine.slot, other.slot);
     mine.sized = other.sized = true; // as the user has them
-    mine.rect = StageFit(TileOf(linked_), mine.slot, ArrangeArea());
+    mine.rect = StageFit(TileOf(window), mine.slot, ArrangeArea());
     other.rect = StageFit(TileOf(over), other.slot, ArrangeArea());
     other.settled = false;
     other.tries = 0;

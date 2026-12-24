@@ -182,7 +182,12 @@ public:
     }
     // Its maximize button's release, and the second click of a double click on its title bar, wait likewise until `zoom` has
     // that window covered (false: they go at once).
-    void SetZoom(std::function<bool(HWND, std::function<void()>, bool guess)> zoom) { zoom_ = std::move(zoom); }
+    // soon: a button that may do that is pressed, its release is still to come.
+    void SetZoom(std::function<bool(HWND, std::function<void()>, bool guess)> zoom, std::function<void(HWND)> soon = {})
+    {
+        zoom_ = std::move(zoom);
+        zoomSoon_ = std::move(soon);
+    }
     bool Restore(HWND window, std::function<void()> restore);
     // The bar's click on an app whose window is open behind others: a fresh picture of it pours out of the
     // icon to where the window is, and `raise` brings it to the front as it lands (as a restore does), so it
@@ -373,6 +378,7 @@ private:
     std::function<bool(HWND)> skip_;
     std::function<bool(HWND, std::function<void()>)> handOff_;
     std::function<bool(HWND, std::function<void()>, bool guess)> zoom_;
+    std::function<void(HWND)> zoomSoon_;
     std::function<void(HWND)> handPrime_;
     HWND handPrimed_ = nullptr; // the window handPrime_ was last told of
     bool HandedOff(HWND window) const { return window && handOff_ && skip_ && skip_(window); }

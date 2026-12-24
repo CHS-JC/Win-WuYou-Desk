@@ -4,6 +4,7 @@
 #include "frame_thread.h"
 #include "ui/stage_motion.h"
 #include "ui/popup_theme.h"
+#include "shell/stage_aside.h"
 #include "shell/stage_veil.h"
 
 #include <dwmapi.h>
@@ -24,12 +25,19 @@ constexpr auto kNoFrame = std::chrono::milliseconds(8); // DWM gives no frames (
 constexpr UINT kAskMs = 100;
 constexpr double kVeilTryMs = 200;   // an app that is busy is asked again for so long; then it changes, seen or not
 constexpr double kVeilMostMs = 2000; // unseen this long: something went wrong, seen again
+constexpr double kAsideStepMs = 14;  // between two sizes beside the screens: each is to be drawn
+constexpr double kAsideOutMs = 300;  // an app that does not go there in this time stays where it is
+constexpr double kAsideBackMs = 15'000; // told to come back, it is waited for so long
+constexpr double kBackStepMs = 90, kBackMostMs = 1200; // changed by the user meanwhile: looked at so often, for so long
+constexpr int kAsideAgain = 2;       // an app that takes another size than asked is asked so often
 constexpr double kNudgeMs = 120, kNudgeMostMs = 600; // a pixel less for so long; for an app that is slow to take it
 
 bool FrameOf(HWND h, RECT& frame)
 {
     return SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame))) || GetWindowRect(h, &frame);
 }
+
+LONG_PTR StyleOf(HWND h) { return GetWindowLongPtrW(h, GWL_STYLE) & WS_CAPTION; }
 
 // Its invisible borders: what its window rectangle has more than its frame, each side as an offset.
 RECT BorderOf(HWND h)
@@ -60,6 +68,8 @@ void StageGlide::To(HWND window, const RECT& frame, double ms, const End& end)
 {
     {
         std::lock_guard lock(lock_);
+        if (beside_.erase(window))
+            stage_aside::Unmark(window);
         Job job;
         if (const auto old = jobs_.find(window); old != jobs_.end())
             job.pace = old->second.pace, job.border = old->second.border, job.bordered = old->second.bordered; // from where its last step leaves it
@@ -165,6 +175,7 @@ void StageGlide::Cover(HWND window, const RECT& frame, const End& end, bool unfo
         std::lock_guard lock(lock_);
         jobs_.erase(window);
         const bool on = veils_.contains(window) && veils_[window].on;
+        beside_.erase(window); // (its mark goes as it is placed: ObeyNow)
         Veil veil;
         veil.since = ClockMs();
         veil.to = end.maximize ? RECT{} : frame;
@@ -191,6 +202,38 @@ void StageGlide::Hide(HWND window)
         Order order;
         order.window = window;
         order.under = order.still = true;
+        orders_.push_back(order);
+    }
+    wake_.notify_all();
+}
+
+void StageGlide::Again(HWND window)
+{
+    const auto b = [&] {
+        std::lock_guard lock(lock_);
+        const auto it = beside_.find(window);
+        std::optional<Beside> was;
+        if (it != beside_.end() && it->second.opened && it->second.landed < 0)
+            was = it->second;
+        if (it != beside_.end())
+            beside_.erase(it);
+        return was;
+    }();
+    if (!b) {
+        Hide(window);
+        return;
+    }
+    {
+        std::lock_guard lock(lock_);
+        Veil veil;
+        veil.since = ClockMs();
+        veil.to = Plus(b->home, RECT{-b->border.left, -b->border.top, -b->border.right, -b->border.bottom});
+        veil.still = veil.coming = true;
+        veils_[window] = veil;
+        Order order;
+        order.window = window;
+        order.under = order.home = true;
+        order.to = b->home;
         orders_.push_back(order);
     }
     wake_.notify_all();
@@ -227,7 +270,7 @@ bool StageGlide::Veiled(HWND window) const
 {
     std::lock_guard lock(lock_);
     const auto veil = veils_.find(window);
-    return veil != veils_.end() && veil->second.on;
+    return veil != veils_.end() && veil->second.on && !veil->second.coming;
 }
 
 bool StageGlide::Unveilable(HWND window) const
@@ -247,6 +290,12 @@ double StageGlide::SizedFor(HWND window) const
 void StageGlide::Reveal(HWND window, bool atOnce)
 {
     std::lock_guard lock(lock_);
+    if (const auto b = beside_.find(window); b != beside_.end()) {
+        if (b->second.landed >= 0)
+            beside_.erase(b);
+        else if (b->second.landing < 0)
+            b->second.landing = 0;
+    }
     if (const auto veil = veils_.find(window); veil != veils_.end() && (veil->second.reveal < 0 || atOnce)) {
         veil->second.reveal = atOnce ? 0 : ClockMs();
         veil->second.down = false;
@@ -265,6 +314,110 @@ void StageGlide::RevealAll()
     std::lock_guard lock(lock_);
     for (auto& [h, veil] : veils_)
         veil.reveal = 0;
+    for (auto& [h, b] : beside_)
+        if (b.landing < 0)
+            b.landing = 0;
+}
+
+void StageGlide::Aside(HWND window, const StageAsidePlace& place, SIZE size, const std::optional<RECT>& to)
+{
+    {
+        std::lock_guard lock(lock_);
+        jobs_.erase(window);
+        Beside b;
+        b.place = place;
+        b.want = size;
+        b.to = to;
+        b.since = b.told = ClockMs();
+        beside_[window] = b;
+    }
+    wake_.notify_all();
+}
+
+void StageGlide::Size(HWND window, SIZE frame)
+{
+    std::lock_guard lock(lock_);
+    const auto b = beside_.find(window);
+    if (b == beside_.end() || b->second.landing >= 0)
+        return;
+    b->second.told = ClockMs();
+    if (b->second.want.cx != frame.cx || b->second.want.cy != frame.cy)
+        b->second.want = frame, b->second.again = 0;
+}
+
+void StageGlide::Home(HWND window, const RECT& to)
+{
+    std::lock_guard lock(lock_);
+    if (const auto b = beside_.find(window); b != beside_.end()) {
+        b->second.to = to;
+        b->second.told = ClockMs();
+        b->second.landing = b->second.landed = -1;
+        if (b->second.opened) {
+            b->second.home = Plus(to, b->second.border);
+            stage_aside::Mark(window, b->second.home);
+        }
+    }
+}
+
+void StageGlide::Land(HWND window, bool unseen)
+{
+    {
+        std::lock_guard lock(lock_);
+        const auto b = beside_.find(window);
+        if (b == beside_.end())
+            return;
+        if (!unseen) {
+            if (b->second.landing < 0)
+                b->second.landing = 0;
+            return;
+        }
+        RECT home = b->second.home;
+        if (!b->second.opened)
+            GetWindowRect(window, &home);
+        Veil veil;
+        veil.since = ClockMs();
+        veil.to =
+            b->second.opened ? Plus(home, RECT{-b->second.border.left, -b->second.border.top, -b->second.border.right, -b->second.border.bottom}) : RECT{};
+        veils_[window] = veil;
+        Order order;
+        order.window = window;
+        order.under = order.home = true;
+        order.to = home;
+        orders_.push_back(order);
+        beside_.erase(b);
+    }
+    wake_.notify_all();
+}
+
+bool StageGlide::Away(HWND window) const
+{
+    std::lock_guard lock(lock_);
+    return beside_.contains(window);
+}
+
+double StageGlide::AsideFor(HWND window) const
+{
+    std::lock_guard lock(lock_);
+    const auto b = beside_.find(window);
+    return b != beside_.end() && b->second.at >= 0 ? ClockMs() - b->second.at : -1;
+}
+
+double StageGlide::LandedFor(HWND window) const
+{
+    std::lock_guard lock(lock_);
+    const auto b = beside_.find(window);
+    return b != beside_.end() && b->second.landed >= 0 ? ClockMs() - b->second.landed : -1;
+}
+
+bool StageGlide::PlaceMoved(HWND window, RECT& frame)
+{
+    std::lock_guard lock(lock_);
+    const auto b = beside_.find(window);
+    if (b == beside_.end() || !std::exchange(b->second.moved, false))
+        return false;
+    const RECT& e = b->second.border;
+    frame = Plus(b->second.home, RECT{-e.left, -e.top, -e.right, -e.bottom});
+    return true;
 }
 
 // To its new place in one step.
@@ -298,6 +451,7 @@ void StageGlide::ObeyNow(std::unique_lock<std::mutex>& lock)
     for (const Order& o : std::exchange(orders_, {})) {
         const auto wanted = veils_.find(o.window);
         const bool more = wanted != veils_.end() && ClockMs() - wanted->second.since < kVeilTryMs;
+        const bool left = !o.under && !beside_.contains(o.window);
         lock.unlock();
         const stage_veil::Said said = o.under ? stage_veil::Try(o.window) : stage_veil::Said::Never;
         const bool on = said == stage_veil::Said::On;
@@ -307,11 +461,20 @@ void StageGlide::ObeyNow(std::unique_lock<std::mutex>& lock)
                 orders_.push_back(o); // changed before it is unseen, it would show beside its picture
             continue;
         }
-        if (o.under && !o.still)
+        if (o.home) {
+            if (stage_aside::Is(o.window))
+                stage_aside::Put(o.window, IsZoomed(o.window) != FALSE);
+        } else if (o.under && !o.still) {
             Place(o.window, o.to, o.end, o.unfold); // seen or not: its picture is over it
-        else if (!o.under)
+            stage_aside::Unmark(o.window);
+        } else if (!o.under) {
+            if (left && stage_aside::Is(o.window)) // this overtook what was to bring it home
+                stage_aside::Put(o.window, IsZoomed(o.window) != FALSE);
             stage_veil::Off(o.window);
+        }
         lock.lock();
+        if (const auto b = beside_.find(o.window); !o.under && b != beside_.end() && b->second.given && b->second.at < 0)
+            b->second.at = ClockMs(); // seen again, beside the screens
         if (const auto veil = veils_.find(o.window); o.under && veil != veils_.end())
             veil->second.on = on, veil->second.never = !on;
     }
@@ -323,7 +486,11 @@ void StageGlide::StepVeils(double now)
         auto& [h, veil] = kv;
         if (!IsWindow(h))
             return true;
-        if (veil.still) {
+        if (veil.coming) {
+            RECT is{};
+            if ((FrameOf(h, is) && StageNearRect(is, veil.to, 2)) || now - veil.since > kArriveMs)
+                veil.coming = false, veil.to = is, veil.since = now;
+        } else if (veil.still) {
             RECT is{};
             if (FrameOf(h, is) && !EqualRect(&is, &veil.to))
                 veil.to = is, veil.sized = now;
@@ -349,6 +516,125 @@ void StageGlide::StepVeils(double now)
         }
         orders_.push_back({h, false, {}, {}, false});
         return true;
+    });
+}
+
+void StageGlide::StepBeside(double now)
+{
+    std::erase_if(beside_, [&](auto& kv) { return !StepOne(kv.first, kv.second, now); });
+}
+
+bool StageGlide::StepOne(HWND h, Beside& b, double now)
+{
+    RECT is{};
+    if (!IsWindow(h) || !GetWindowRect(h, &is))
+        return false;
+    if (b.landed >= 0)
+        return now - b.landed < kVeilMostMs;
+    if (!b.opened) {
+        b.opened = true;
+        b.zoomed = IsZoomed(h) != FALSE;
+        b.border = BorderOf(h);
+        b.home = b.to ? Plus(*b.to, b.border) : is;
+        if (b.zoomed)
+            b.normal = stage_aside::NormalOf(h);
+        b.pace.sent = is;
+        b.style = StyleOf(h);
+        if (IsIconic(h) || !IsWindowVisible(h) || !stage_aside::Mark(h, b.home))
+            return false;
+    }
+    // Minimized, closed into its tray, maximized or made an ordinary window by the user meanwhile: that is what counts now.
+    if (IsIconic(h) || !IsWindowVisible(h) || (IsZoomed(h) != FALSE) != b.zoomed) {
+        stage_aside::Put(h, b.zoomed);
+        if (const RECT normal = b.zoomed ? b.normal : b.home; !IsRectEmpty(&normal))
+            backs_[h] = {normal, now, now};
+        return false;
+    }
+    const RECT frame{is.left - b.border.left, is.top - b.border.top, is.right - b.border.right, is.bottom - b.border.bottom};
+    const bool out = (b.place.right ? frame.left >= b.place.at.x - 1 : frame.right <= b.place.at.x + 1) ||
+                     (b.place.bottom ? frame.top >= b.place.at.y - 1 : frame.bottom <= b.place.at.y + 1);
+    if (const LONG_PTR style = StyleOf(h); style != std::exchange(b.style, style)) {
+        // Full screen in the middle of it (F11, a video), or out of it again: there it belongs now. What it was told since
+        // would be the last word.
+        MONITORINFO mi{sizeof(mi)};
+        const bool bare = style != WS_CAPTION && !b.zoomed; // (many an app gives up its title bar as it is maximized)
+        if ((bare ? !b.windowed : b.windowed.has_value()) && GetMonitorInfoW(MonitorFromRect(&b.home, MONITOR_DEFAULTTONEAREST), &mi)) {
+            const std::pair was{b.home, b.border};
+            b.home = bare ? mi.rcMonitor : b.windowed->first;
+            b.border = bare ? RECT{} : b.windowed->second;
+            if (bare)
+                b.windowed = was;
+            else
+                b.windowed.reset();
+            b.moved = true;
+            b.told = b.landing >= 0 ? 0 : now;
+            stage_aside::Mark(h, b.home);
+        }
+    }
+    if (b.landing < 0 && now - b.told > kVeilMostMs)
+        b.landing = 0; // nobody asks for it any more: back it comes by itself
+    if (b.landing >= 0) {
+        const auto put = [&] { SetWindowPos(h, nullptr, b.home.left, b.home.top, b.home.right - b.home.left, b.home.bottom - b.home.top, kMoveFlags); };
+        if (b.landing == 0) {
+            b.landing = b.told = now;
+            put();
+        }
+        const bool there = std::abs(is.left - b.home.left) <= 2 && std::abs(is.top - b.home.top) <= 2 && !EqualRect(&is, &b.pace.sent);
+        // An app that is busy comes once it is not: what is seen of it stays until then (StageManager::StepLive).
+        if (!there && !EqualRect(&is, &b.home) && now - b.landing <= (out ? kAsideBackMs : kArriveMs)) {
+            if (now - b.told > kArriveMs)
+                b.told = now, put();
+            return true;
+        }
+        if (b.given && b.at < 0)
+            return now - b.landing <= kVeilMostMs; // unseen still: that first
+        stage_aside::PutOwned(h, b.pace.sent, b.home);
+        stage_aside::Unmark(h);
+        b.landed = now;
+        return true;
+    }
+    if (out && b.at < 0 && !b.given) {
+        b.given = true;
+        if (veils_.erase(h))
+            orders_.push_back({h, false, {}, {}, false}); // seen again: b.at once it is
+        else
+            b.at = now;
+    }
+    if (!out && b.at < 0 && now - b.since > kAsideOutMs) { // it does not go
+        stage_aside::Put(h, b.zoomed);
+        return false;
+    }
+    if (!out && b.at >= 0 && !EqualRect(&is, &b.pace.before) && !EqualRect(&is, &b.pace.sent)) {
+        // Put into another place by something else (the bars leave another area): that is where it belongs now.
+        b.home = is;
+        b.moved = true;
+        b.again = 0;
+        stage_aside::Mark(h, is);
+    }
+    const RECT to = Plus(StageAsideRect(b.place, b.want), b.border);
+    if (EqualRect(&to, &is) || now - b.pace.at < kAsideStepMs || !b.pace.Ready(is, now))
+        return true;
+    if (EqualRect(&to, &b.pace.sent) && b.again++ >= kAsideAgain)
+        return true;
+    b.pace.Sent(is, to, now);
+    if (SetWindowPos(h, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top, kMoveFlags))
+        return true;
+    stage_aside::Put(h, b.zoomed); // not ours to move
+    return false;
+}
+
+void StageGlide::StepBacks(double now)
+{
+    std::erase_if(backs_, [&](auto& kv) {
+        auto& [h, back] = kv;
+        if (!IsWindow(h) || now - back.since > kBackMostMs || jobs_.contains(h) || beside_.contains(h) || veils_.contains(h))
+            return true;
+        if (now - back.at < kBackStepMs)
+            return false; // time to answer the last
+        back.at = now;
+        if (!stage_aside::Settled(h, back.normal))
+            stage_aside::Settle(h, back.normal);
+        return false;
     });
 }
 
@@ -409,12 +695,19 @@ void StageGlide::Run()
 {
     FrameThread();
     static std::once_flag swept; // left unseen by a WuYou that ended just then
-    std::call_once(swept, stage_veil::Sweep);
+    std::call_once(swept, [] {
+        stage_aside::Sweep();
+        stage_veil::Sweep();
+    });
     std::unique_lock lock(lock_);
     for (;;) {
-        wake_.wait(lock,
-                   [this] { return stop_ || !jobs_.empty() || !links_.empty() || !ask_.empty() || !veils_.empty() || !orders_.empty() || !nudges_.empty(); });
+        wake_.wait(lock, [this] {
+            return stop_ || !jobs_.empty() || !links_.empty() || !ask_.empty() || !veils_.empty() || !orders_.empty() || !nudges_.empty() || !beside_.empty() ||
+                   !backs_.empty();
+        });
         if (stop_) {
+            for (const auto& [h, b] : beside_)
+                stage_aside::Put(h, b.zoomed);
             for (const auto& [h, veil] : veils_)
                 stage_veil::Off(h);
             for (const Order& o : orders_)
@@ -425,10 +718,12 @@ void StageGlide::Run()
         if (!ask_.empty())
             LearnNow(lock);
         const bool busy = !jobs_.empty();
-        if (!busy && links_.empty() && veils_.empty() && nudges_.empty())
+        if (!busy && links_.empty() && veils_.empty() && nudges_.empty() && beside_.empty() && backs_.empty())
             continue;
         Tick(ClockMs());
+        StepBeside(ClockMs());
         StepVeils(ClockMs());
+        StepBacks(ClockMs());
         StepNudges(ClockMs());
         if (busy && jobs_.empty() && links_.empty())
             PostMessageW(notify_, message_, 0, 0);

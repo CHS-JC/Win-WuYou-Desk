@@ -25,6 +25,7 @@
 #include "shell/notification_listener.h"
 #include "shell/process_integrity.h"
 #include "shell/screen_air.h"
+#include "shell/shell_duties.h"
 #include "shell/shell_icon.h"
 #include "shell/shell_launch.h"
 #include "shell/system_chrome.h"
@@ -761,6 +762,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
         g_app.stage->Update(all);
     };
     g_app.stage->dragged = [](HWND window, bool start) { return g_app.edgeDock && g_app.edgeDock->Drag(window, start); };
+    g_app.stage->dockedAway = [](HWND window, RECT& docked, RECT& away) { return g_app.edgeDock && g_app.edgeDock->AwayOf(window, docked, away); };
     g_app.stage->docking = [](HWND window) { return g_app.edgeDock && g_app.edgeDock->Taking(window); };
     g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget,
                                                   [](HWND window) { return EdgeDocked(window) || (g_app.stage && g_app.stage->OwnsMinimize(window)); });
@@ -779,7 +781,20 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
             g_app.stage->PrimeCover(docked ? nullptr : window);
         });
     g_app.genie->SetZoom(
-        [](HWND window, std::function<void()> release, bool guess) { return g_app.stage && g_app.stage->CoverZoom(window, std::move(release), guess); });
+        [](HWND window, std::function<void()> release, bool guess) { return g_app.stage && g_app.stage->CoverZoom(window, std::move(release), guess); },
+        [](HWND window) {
+            if (g_app.stage)
+                g_app.stage->LiveSoon(window);
+        });
+    SetWindowMoves(
+        {[](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverZoom(window, std::move(release)); },
+         [](HWND window, std::function<void()> release) {
+             return (g_app.edgeDock && g_app.edgeDock->Minimize(window, release)) || (g_app.stage && g_app.stage->CoverMinimize(window, std::move(release)));
+         },
+         [](HWND window, const RECT& frame) {
+             return !EdgeDocked(window) && ((g_app.stage && g_app.stage->ToSide(window, frame)) || (g_app.edgeDock && g_app.edgeDock->Glide(window, frame)));
+         },
+         [](std::vector<HWND>& open) { return g_app.stage && g_app.stage->ToDesktop(open); }, [] { return g_app.stage && g_app.stage->FromDesktop(); }});
     g_app.genie->SetRise(RiseForGenie);
     g_app.genie->SetHardwareHost(g_app.bar.get());
     g_app.genie->SetLand([](HWND window) {
@@ -1030,6 +1045,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.menu.reset(), g_app.preview.reset(), g_app.overview.reset(), g_app.switcher.reset();
     g_app.desktopSwipe.reset();
     TaskModel::SetWindowSteps({}, {});
+    SetWindowMoves({});
     if (g_app.tasks)
         g_app.tasks->SetMinimizeTarget({}); // Windows' own answer again while the bars go
     if (g_app.genie)

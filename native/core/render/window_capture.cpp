@@ -1,5 +1,7 @@
 #include "render/window_capture.h"
 
+#include "render/capture_origin.h"
+
 #include <d3d11_4.h>
 #include <dwmapi.h>
 #include <dxgi.h>
@@ -98,6 +100,14 @@ bool ComputeWindowCrop(HWND window, int maxW, int maxH, int& x, int& y, int& w, 
         y = 0;
         w = maxW;
         h = maxH;
+        return true;
+    }
+    // Most come without their invisible borders: cut off once more, each picture lacked a strip at its left and top.
+    if (CaptureOrigin(SIZE{maxW, maxH}, win, frame) != CaptureOf::Window) {
+        x = 0;
+        y = 0;
+        w = std::min<int>(maxW, frame.right - frame.left);
+        h = std::min<int>(maxH, frame.bottom - frame.top);
         return true;
     }
     const int left = std::clamp<int>(frame.left - win.left, 0, maxW);

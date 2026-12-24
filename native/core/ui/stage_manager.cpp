@@ -44,9 +44,21 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
     flight_.SetImageRoom(kFlightImages);
     flight_.paint = [this](Canvas& c) { PaintFlights(c); };
     flight_.onPresented = [this] { FlightShown(); };
+    catch_.twice = [this](POINT at) { TurnOnTitle(at); };
     flight_.message = [this](UINT m, WPARAM w, LPARAM, LRESULT&) {
         if (m == kReleaseMessage) {
             RunReleases();
+            return true;
+        }
+        if (m == WM_TIMER && w == kSoonTimer) {
+            KillTimer(flight_.Hwnd(), kSoonTimer);
+            soon_.clear();
+            return true;
+        }
+        if (m == WM_TIMER && w == kPaceTimer) {
+            KillTimer(flight_.Hwnd(), kPaceTimer);
+            if (flights_.empty() && slides_.empty())
+                Pace(false);
             return true;
         }
         if (m != WM_TIMER || w != kFlightTimer)
@@ -490,6 +502,7 @@ void StageManager::Update(const std::vector<TaskItem>& items)
         for (const TaskItem& t : items_)
             for (HWND h : t.windows)
                 glide_.Learn(h); // the least size each takes, known before it is laid out
+    TendStrays();
     TendTiles();
     Rebuild();
 }
@@ -762,6 +775,7 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
     switch (m) {
     case WM_STAGE_PICTURE: PictureTaken(); return true;
     case kGlidedMessage: GlideDone(); return true;
+    case kZoomedMessage: TendAlone(); return true;
     case WM_TIMER: return OnTimerMessage(w);
     case WM_MOUSEWHEEL:
     case WM_MOUSEHWHEEL: {

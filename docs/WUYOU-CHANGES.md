@@ -224,6 +224,7 @@
 | `overviewSpeed` | `normal` | Win+Tab 速度 | 15df728 |
 | `stageArrange` | 开 | 台前调度：组合的窗口并排放置 | 本次 |
 | `stageAdjust` | 开 | 台前调度：组合的窗口共用边界，一个改大小，其他实时跟着调整 | 本次 |
+| `stageLive` | 开 | 台前调度：窗口改变大小时实时显示内容，而不是静止画面 | 本次 |
 | `stageInSpeed` / `stageOutSpeed` | `normal` | 台前调度：窗口来去的速度 | 本次 |
 | `taskManager` | 开 | 使用 WuYou 的任务管理器 | feb9515 |
 | `explorerMode` | `light` | WuYou 运行时的资源管理器：normal / light / off | 923b645 |

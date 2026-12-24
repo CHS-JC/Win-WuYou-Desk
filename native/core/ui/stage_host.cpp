@@ -172,6 +172,8 @@ void StageHost::ApplyParamsToStage(StageManager& stage, bool onRight) const
     stage.SetAvoid(avoid_);
     stage.SetArrange(arrange_);
     stage.SetAdjust(adjust_);
+    stage.SetLive(live_);
+    stage.dockedAway = dockedAway;
     stage.SetPace(inPace_, outPace_);
 }
 
@@ -237,6 +239,7 @@ void StageHost::ApplySettings(const Settings& s, const std::vector<DisplayInfo>&
     avoid_ = s.stageAvoid;
     arrange_ = s.stageArrange;
     adjust_ = s.stageAdjust;
+    live_ = s.stageLive;
     inPace_ = motion::SpeedPace(s.stageInSpeed);
     outPace_ = motion::SpeedPace(s.stageOutSpeed);
     reserve_ = s.stageReserve;
@@ -370,13 +373,41 @@ bool StageHost::CoverZoom(HWND window, std::function<void()> release, bool guess
         StageManager* stage = StageAt(window);
         return stage && stage->CoverZoom(window, std::move(release), guess);
     }
-    const int owner = guess ? -1 : OwnerStageForMinimize(window, WindowDisplayMonitor(window));
-    return owner >= 0 && stages_[static_cast<size_t>(owner)]->CoverZoom(window, std::move(release));
+    const int owner = OwnerStageForMinimize(window, WindowDisplayMonitor(window));
+    return owner >= 0 && stages_[static_cast<size_t>(owner)]->CoverZoom(window, std::move(release), guess);
+}
+
+void StageHost::LiveSoon(HWND window)
+{
+    const int owner = GetPropW(window, detail::kDockedMark) ? -1 : OwnerStageForMinimize(window, WindowDisplayMonitor(window));
+    if (StageManager* stage = owner >= 0 ? stages_[static_cast<size_t>(owner)].get() : GetPropW(window, detail::kDockedMark) ? StageAt(window) : nullptr)
+        stage->LiveSoon(window);
+}
+
+bool StageHost::ToSide(HWND window, const RECT& half)
+{
+    return std::ranges::any_of(stages_, [&](const auto& stage) { return stage->ToSide(window, half); });
 }
 
 bool StageHost::Grow(HWND window, const RECT& to)
 {
     return std::ranges::any_of(stages_, [&](const auto& stage) { return stage->Grow(window, to); });
+}
+
+bool StageHost::ToDesktop(std::vector<HWND>& open)
+{
+    bool any = false;
+    for (const auto& stage : stages_)
+        any |= stage->ToDesktop(open);
+    return any;
+}
+
+bool StageHost::FromDesktop()
+{
+    bool any = false;
+    for (const auto& stage : stages_)
+        any |= stage->FromDesktop();
+    return any;
 }
 
 StageManager* StageHost::StageAt(HWND window) const

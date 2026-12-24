@@ -61,8 +61,16 @@ float EaseOut3(float t) { return 1 - (1 - t) * (1 - t) * (1 - t); }
 // then (Pulse's Ctrl Ctrl, #285), for as long as the layer is up.
 void StageManager::Launch(bool shown)
 {
+    // A picture flies into the strip: that is out by then, unless it stays hidden.
+    if (shown && !shown_ && !autoHide_ && enabled_ && !suspended_ && std::ranges::any_of(flights_, [](const Flight& f) { return f.toStrip && !f.cover; })) {
+        coveredAt_ = 0;
+        if (!Covered())
+            Show();
+    }
     const MONITORINFO mi = MonitorInfo();
     RECT layer = mi.rcMonitor;
+    if (shown)
+        Pace(true);
     if (notFullscreen_)
         --layer.bottom;
     KillTimer(flight_.Hwnd(), kFlightTimer);
@@ -518,6 +526,7 @@ bool StageManager::Covered()
     if (covered_)
         return covered_;
     const RECT zone = Band();
+    const LONG most = LONG(std::lround(kOverStrip * PopupScale(WorkArea())));
     std::vector<HWND> windows = excludedWindows_; // an excluded app's window over the strip counts too
     for (const TaskItem& t : items_)
         windows.insert(windows.end(), t.windows.begin(), t.windows.end());
@@ -525,12 +534,15 @@ bool StageManager::Covered()
         if (h == dragWindow_ || parked_.contains(h) || !IsWindowVisible(h) || IsIconic(h) || !OnMonitor(h, monitor_))
             continue;
         RECT r{}, hit{};
-        if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) && !GetWindowRect(h, &r))
+        if (Moving(h)) // maybe beside the screens meanwhile: where it goes counts
+            r = PlaceOf(h);
+        else if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) && !GetWindowRect(h, &r))
             continue;
         BOOL cloaked = FALSE;
         if (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked)
             continue; // on another virtual desktop
-        if (IntersectRect(&hit, &r, &zone))
+        // A few px over it are none: an app that draws its own frame is a border off until its place is put right.
+        if (IntersectRect(&hit, &r, &zone) && hit.right - hit.left > most)
             return covered_ = true;
     }
     return covered_;
@@ -712,8 +724,8 @@ void StageManager::Watch()
             pressOnDesktop_ = at && GetClassNameW(at, under, 16) && (!wcscmp(under, L"Progman") || !wcscmp(under, L"WorkerW"));
         }
         pressSeen_ = anyButtonDown;
-        // What comes back, comes up over the desktop.
-        if (now - sunkAt_ >= kWatchIdleMs || !flights_.empty() || !restoring_.empty())
+        // What comes back, comes up over the desktop: seen to at every look while something is on its way.
+        if (now - sunkAt_ >= kWatchIdleMs || WatchActive(now))
             stage_order::SinkDesktop(), sunkAt_ = now;
         if (now - snapAt_ >= kWatchIdleMs)
             window_snap::Look(), snapAt_ = now;
@@ -738,6 +750,7 @@ void StageManager::Watch()
         LookAgain(now);
         TendAlone();
         StepLink(p);
+        TendStrays();
         TendTiles();
         PartWindows();
     }

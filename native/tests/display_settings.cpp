@@ -305,6 +305,9 @@ TEST(DisplaySettingsTest, StageDragMergeAndFlags)
                 Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && !parsed.stageArrange && !parsed.stageAdjust && parsed.stageInSpeed == L"slow" &&
                 parsed.stageOutSpeed == L"fastest" && Settings::FromJson(LR"({"stageInSpeed":"warp"})", Settings{}, parsed) && parsed.stageInSpeed == L"normal")
         << "a group is laid out by default; that and Stage Manager's two speeds survive saving";
+    EXPECT_TRUE(defaults.stageLive && Settings::FromJson(LR"({"stageLive":false})", Settings{}, parsed) && !parsed.stageLive &&
+                Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && !parsed.stageLive)
+        << "windows show what is in them on their way by default; turned off, it stays off";
     EXPECT_TRUE(defaults.fastSearch && defaults.filesExplorer && !defaults.filesDefault && defaults.filesDialogs &&
                 Settings::FromJson(LR"({"fastSearch":false,"filesExplorer":false,"filesDefault":true,"filesDialogs":false})", Settings{}, parsed) &&
                 !parsed.fastSearch && !parsed.filesExplorer && parsed.filesDefault && !parsed.filesDialogs)

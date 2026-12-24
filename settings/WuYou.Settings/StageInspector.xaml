@@ -47,6 +47,10 @@
             <local:ToggleTile x:Name="StageAdjustSwitch" Title="Grouped windows share their borders" SwitchName="Grouped windows share their borders"
                               Note="Make one window larger or smaller and the others follow at once. Dragged over another, the two change places. Off, windows can be moved freely and overlap."
                               Toggled="OnStageAdjustToggled" Flat="True" />
+            <local:ToggleTile x:Name="StageLiveSwitch" Title="Windows show their content while they change size"
+                              SwitchName="Windows show their content while they change size"
+                              Note="What is in a window is laid out again in every frame as it grows or shrinks. Off, a picture of it is shown until it has got there. In Economical mode and on battery it is always the picture."
+                              Toggled="OnStageLiveToggled" Flat="True" />
             <StackPanel Style="{StaticResource FlatRowStyle}">
                 <TextBlock Text="Speed of windows coming in" Style="{StaticResource RowTitleStyle}" />
                 <local:SegmentTrack>

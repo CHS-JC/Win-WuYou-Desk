@@ -136,6 +136,7 @@ add_library(wuyou_core_lib STATIC
     ui/popup_theme.cpp
     ui/canvas.cpp
     ui/draw_device.cpp
+    ui/live_window.cpp
     ui/start_menu.cpp
     ui/start_menu_data.cpp
     ui/start_menu_input.cpp
@@ -186,10 +187,13 @@ add_library(wuyou_core_lib STATIC
     ui/stage_pluck.cpp
     ui/stage_fade.cpp
     ui/stage_glide.cpp
+    ui/stage_catch.cpp
+    ui/stage_follow.cpp
     ui/stage_slide.cpp
     ui/stage_tiles.cpp
     ui/stage_zoom.cpp
     shell/stage_order.cpp
+    shell/stage_aside.cpp
     shell/stage_veil.cpp
     shell/window_snap.cpp
     ui/stage_windows.cpp

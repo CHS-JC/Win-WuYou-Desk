@@ -129,6 +129,10 @@ Require(new BarSettings() is { StageArrange: true, StageAdjust: true, StageInSpe
         BarSettings.FromJson(JsonNode.Parse("""{"stageInSpeed":"warp"}""")!.AsObject(), new()).StageInSpeed == "normal" &&
         !new BarSettings().SameAs(stageLook),
     "Stage Manager lays out a group by default; that and its two speeds survive a round trip, an unknown speed is the normal one.");
+var stageStill = BarSettings.FromJson(JsonNode.Parse("""{"stageLive":false}""")!.AsObject(), new());
+Require(new BarSettings().StageLive && !stageStill.StageLive && !BarSettings.FromJson(stageStill.ToJson(), new()).StageLive &&
+        !new BarSettings().SameAs(stageStill),
+    "Windows show their content on their way by default, and off survives a round trip.");
 var ownFiles = BarSettings.FromJson(JsonNode.Parse(
     """{"fastSearch":false,"filesExplorer":false,"filesDefault":true,"filesDialogs":false,"taskManager":false,"explorerMode":"off"}""")!.AsObject(), new());
 Require(new BarSettings() is { FastSearch: true, FilesExplorer: true, FilesDefault: false, FilesDialogs: true, TaskManager: true, ExplorerMode: "light" } &&

@@ -1129,6 +1129,8 @@
   "Windows brought together stand beside each other instead of on top of each other. Alone again, a window goes back to the size it had. Off, every window stays where it is.": "Собранные вместе окна встают рядом, а не друг на друга. Оставшись одно, окно возвращается к прежнему размеру. Если выключено, каждое окно остаётся на месте.",
   "Grouped windows share their borders": "Общие границы окон группы",
   "Make one window larger or smaller and the others follow at once. Dragged over another, the two change places. Off, windows can be moved freely and overlap.": "Измените размер одного окна, и остальные сразу подстроятся. Если перетащить окно на другое, они поменяются местами. Если выключено, окна можно свободно двигать и накладывать друг на друга.",
+  "Windows show their content while they change size": "Окна показывают содержимое, пока меняют размер",
+  "What is in a window is laid out again in every frame as it grows or shrinks. Off, a picture of it is shown until it has got there. In Economical mode and on battery it is always the picture.": "Пока окно растёт или уменьшается, его содержимое перестраивается в каждом кадре. Если выключено, до конца движения показывается его снимок. В режиме «Экономно» и при работе от батареи всегда показывается снимок.",
   "Speed of windows coming in": "Скорость появления окон",
   "Speed of windows going to the side": "Скорость ухода окон в сторону",
   "Windows avoid the strip": "Окна обходят полосу",

@@ -23,6 +23,7 @@
 #include <dxgi1_3.h>
 #include <winrt/base.h>
 
+#include <algorithm>
 #include <functional>
 #include <array>
 #include <map>
@@ -55,6 +56,42 @@ struct ShapeDip {
 
 class Surface;
 class DrawDevice;
+
+// Which of the frames handed to Windows have been on the screen, by the swap chain's own statistics. Some drivers give
+// none, or stand still: then nobody waits for them.
+struct PresentsSeen {
+    static constexpr double kStillMs = 1200;   // no driver takes that long
+    static constexpr double kAskedMs = 100;    // asked again after a longer time than this: what was before does not count
+    unsigned handed = 0;  // our count of the newest frame
+    UINT chain = 0;       // the swap chain's of the same frame
+    unsigned seen = 0;    // ours, of the newest one known to have been shown
+    double movedAt = -1;  // when that went on, or there was nothing to wait for
+    double askedAt = -1;
+    bool useless = false;
+
+    void Handed(unsigned ours, UINT theirs, double now)
+    {
+        if (seen >= handed)
+            movedAt = now;
+        handed = ours, chain = theirs;
+    }
+    // ok: the statistics were given; shown: their PresentCount.
+    void Said(bool ok, UINT shown, double now)
+    {
+        if (askedAt < 0 || now - askedAt > kAskedMs)
+            movedAt = now;
+        askedAt = now;
+        const unsigned behind = ok ? unsigned(std::min<INT>(std::max<INT>(INT(chain - shown), 0), INT(handed))) : handed;
+        if (const unsigned is = ok ? handed - behind : 0; is > seen)
+            seen = is, movedAt = now;
+        if (seen < handed && now - movedAt > kStillMs)
+            useless = true;
+    }
+    // How long none of those handed over has come on the screen, while some wait (ms).
+    double Stalled(double now) const { return useless || seen >= handed || movedAt < 0 ? 0 : now - movedAt; }
+    bool Known() const { return !useless; }
+    void Fresh() { *this = PresentsSeen{.handed = handed, .seen = handed, .useless = useless}; } // another swap chain
+};
 
 // Drawing helpers bound to one surface's device context.
 class Canvas {
@@ -131,6 +168,9 @@ public:
     void Plain(D2D1_RECT_F r, float corner, D2D1_COLOR_F c); // `corner` px, as a window's
     // `image` at its own size, the px `pad` of its margin outside r's corner: cut at r, softly ending where r is larger.
     void ImageWithin(const std::wstring& key, const IconImage& image, float pad, D2D1_RECT_F r, float corner, float opacity = 1);
+    // What a window shows right now (ui/live_window.h), its px one for one: `size` of them from `origin` on, cut and ending
+    // as ImageWithin does.
+    void Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity = 1);
     // The same on a plain `tone`, made once, `size` px large with a margin of `pad`, as the image `made` (drawn by its key
     // from then on). Not inside a layer.
     void MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner);
@@ -157,7 +197,8 @@ public:
 private:
     ID2D1Bitmap* Bitmap(const std::wstring& key, const IconImage& image); // cached under key
     ID2D1Bitmap* Keep(const std::wstring& key, winrt::com_ptr<ID2D1Bitmap> bitmap, size_t bytes);
-    void WithinPx(ID2D1Bitmap* b, float pad, const D2D1_RECT_F& px, float corner, float opacity); // px of the target
+    // `size` of b's px from `origin` on, laid at px's corner.
+    void WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity); // px of the target
     IDWriteTextFormat* Format(float px, DWRITE_FONT_WEIGHT w, bool glyph, int align, bool wrap);
     IDWriteTextLayout* Layout(const std::wstring& s, IDWriteTextFormat* f, float width, float height); // px, kept
     D2D1_COLOR_F InkAt(D2D1_RECT_F r, D2D1_COLOR_F c, D2D1_COLOR_F& haloInk) const; // c, and its halo, for what is under r
@@ -223,6 +264,11 @@ public:
     // Frames handed to Windows so far, and how many of them the graphics card has finished: only those can be on the screen.
     unsigned Presents() const { return presents_; }
     unsigned Done();
+    // Whether that frame (Presents() as it was handed over) has been on the screen. Finished is not yet shown: Windows may
+    // take a moment to bring a layer up, and what set off meanwhile was seen only once it was half way there.
+    bool Seen(unsigned frame);
+    double Stalled(); // ms: frames are handed over and none of them is shown (0 where Windows does not say)
+    const std::shared_ptr<DrawDevice>& Device() const { return shared_; } // null while it is not up
     // Input and content changes paint immediately; continuing animation frames use the frame pump.
     void Invalidate();
     HWND Hwnd() const { return hwnd_; }
@@ -311,6 +357,8 @@ private:
     unsigned presentGen_ = 0;
     double paintMs_ = 0;
     unsigned presents_ = 0, done_ = 0, asked_ = 0; // asked_: the frame doneQuery_ waits for (0: none)
+    PresentsSeen seen_;
+    void AskSeen();
     winrt::com_ptr<ID3D11Query> doneQuery_;
     double lastNow_ = 0; // the last frame's Canvas::now
     TouchPanTracker touchPan_;
