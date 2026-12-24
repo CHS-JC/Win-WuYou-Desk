@@ -18,7 +18,6 @@ constexpr float kRest = 0.55f;                             // how much of the ot
 
 EdgeDockTabs::EdgeDockTabs(HINSTANCE instance) : surface_(instance, L"WuYou Edge Dock Apps", false)
 {
-    surface_.SetRadius(kEdgeDockTabs / 2 - 6);
     surface_.paint = [this](Canvas& c) { Paint(c); };
     surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT& r) { return Message(m, w, l, r); };
 }
@@ -49,6 +48,7 @@ void EdgeDockTabs::Show(const std::vector<Tab>& tabs, HWND current, const RECT& 
     const bool other = std::exchange(current_, current) != current;
     const bool moved = !EqualRect(&place, &place_);
     place_ = place;
+    surface_.SetRadius(Corner(kEdgeDockTabs));
     if (!std::exchange(shown_, true)) // out of the window it belongs to
         surface_.Show(place, false, POINT{right ? place.right : place.left, (place.top + place.bottom) / 2});
     else if (moved)

@@ -243,6 +243,8 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
         s.genieSpeed = std::wstring(o.GetNamedString(L"genieSpeed"));
     if (o.HasKey(L"genieQuality") && o.GetNamedValue(L"genieQuality").ValueType() == json::JsonValueType::String)
         s.genieQuality = std::wstring(o.GetNamedString(L"genieQuality"));
+    if (o.HasKey(L"performance") && o.GetNamedValue(L"performance").ValueType() == json::JsonValueType::String)
+        s.performance = std::wstring(o.GetNamedString(L"performance"));
     if (o.HasKey(L"stageInSpeed") && o.GetNamedValue(L"stageInSpeed").ValueType() == json::JsonValueType::String)
         s.stageInSpeed = std::wstring(o.GetNamedString(L"stageInSpeed"));
     if (o.HasKey(L"stageOutSpeed") && o.GetNamedValue(L"stageOutSpeed").ValueType() == json::JsonValueType::String)
@@ -578,6 +580,7 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"genieMinimize", s.genieMinimize);
     str(L"genieSpeed", s.genieSpeed);
     str(L"genieQuality", s.genieQuality);
+    str(L"performance", s.performance);
     flag(L"windowPeek", s.windowPeek);
     flag(L"altTabSwitcher", s.altTabSwitcher);
     flag(L"winTabOverview", s.winTabOverview);
@@ -725,6 +728,8 @@ void Settings::Clamp()
             *speed = L"normal";
     if (genieQuality != L"efficient" && genieQuality != L"sharp")
         genieQuality = L"auto";
+    if (performance != L"sparing" && performance != L"effects")
+        performance = L"balanced";
     if (nowPlayingMotion != L"off" && nowPlayingMotion != L"subtle" && nowPlayingMotion != L"vivid")
         nowPlayingMotion = L"normal";
     NormalizeLaunchers(*this);

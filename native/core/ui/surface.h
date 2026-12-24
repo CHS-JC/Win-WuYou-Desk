@@ -54,6 +54,7 @@ struct ShapeDip {
 };
 
 class Surface;
+class DrawDevice;
 
 // Drawing helpers bound to one surface's device context.
 class Canvas {
@@ -127,11 +128,13 @@ public:
     void ImageQuad(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, const std::array<D2D1_POINT_2F, 4>& quad, float opacity = 1);
     // An image as Image draws it into `r`, then through `perspective`: a 4x4 transform in px of the
     // content (what Px gives), before the group's transform.
-    // `image` at its own size (px), its px `origin` on r's corner: cut at r, and drawn out (the px at the edges of its
-    // part `inner` repeated) where r is larger. r's corners are rounded by `corner` px. `whole`: how much its own rim
-    // is seen over that.
-    void ImageDrawnOut(const std::wstring& key, const IconImage& image, const D2D1_RECT_U& inner, D2D1_POINT_2F origin, D2D1_RECT_F r, float corner,
-                       float opacity, float whole);
+    void Plain(D2D1_RECT_F r, float corner, D2D1_COLOR_F c); // `corner` px, as a window's
+    // `image` at its own size, the px `pad` of its margin outside r's corner: cut at r, softly ending where r is larger.
+    void ImageWithin(const std::wstring& key, const IconImage& image, float pad, D2D1_RECT_F r, float corner, float opacity = 1);
+    // The same on a plain `tone`, made once, `size` px large with a margin of `pad`, as the image `made` (drawn by its key
+    // from then on). Not inside a layer.
+    void MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner);
+    void Ready(const std::wstring& key, const IconImage& image) { Bitmap(key, image); } // on the graphics card before it is needed
     void ImagePerspective(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, const D2D1_MATRIX_4X4_F& perspective, float opacity = 1);
     bool Cached(const std::wstring& key) const;
     // A press ripple: a soft disc growing from (x, y) inside the rounded
@@ -153,6 +156,8 @@ public:
 
 private:
     ID2D1Bitmap* Bitmap(const std::wstring& key, const IconImage& image); // cached under key
+    ID2D1Bitmap* Keep(const std::wstring& key, winrt::com_ptr<ID2D1Bitmap> bitmap, size_t bytes);
+    void WithinPx(ID2D1Bitmap* b, float pad, const D2D1_RECT_F& px, float corner, float opacity); // px of the target
     IDWriteTextFormat* Format(float px, DWRITE_FONT_WEIGHT w, bool glyph, int align, bool wrap);
     IDWriteTextLayout* Layout(const std::wstring& s, IDWriteTextFormat* f, float width, float height); // px, kept
     D2D1_COLOR_F InkAt(D2D1_RECT_F r, D2D1_COLOR_F c, D2D1_COLOR_F& haloInk) const; // c, and its halo, for what is under r
@@ -305,7 +310,7 @@ private:
     TouchPanTracker touchPan_;
     // An animation's frames, logged when it ends (smoothness checks).
     struct Burst {
-        double start = 0, last = 0, maxGap = 0, maxPaint = 0, sumPaint = 0;
+        double start = 0, last = 0, maxGap = 0, maxPaint = 0, sumPaint = 0, cpu = 0;
         int frames = 0;
     } burst_;
     double shownMs_ = 0;
@@ -334,13 +339,10 @@ private:
     bool underGlass_ = false;
     void ApplyCaptureExclusion();
     int bufW_ = 0, bufH_ = 0;
-    // One D3D11/D2D/DirectComposition device for all popups (a device per
-    // window costs tens of MB and dozens of driver threads); per window only
-    // the swap chain, its composition target and a device context, released
-    // while the window is hidden.
-    struct Shared;
-    static std::shared_ptr<Shared> SharedDevice();
-    std::shared_ptr<Shared> shared_;
+    // One device for all surfaces (ui/draw_device.h; one per window costs tens of
+    // MB and dozens of driver threads); per window only the swap chain, its
+    // composition target and a device context, released while it is hidden.
+    std::shared_ptr<DrawDevice> shared_;
     winrt::com_ptr<IDXGISwapChain1> swap_;
     winrt::com_ptr<ID2D1Bitmap1> backTarget_; // the back buffer for D2D (buffer 0 is always the one to draw in)
     winrt::com_ptr<IDCompositionTarget> target_;

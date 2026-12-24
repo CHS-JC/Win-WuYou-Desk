@@ -11,7 +11,6 @@ namespace wuyou {
 namespace {
 
 constexpr float kPeek = 34;   // DIP of the place that look out of the edge at first
-constexpr float kRound = 12;
 constexpr LONG kRoom = 4;     // px around it
 constexpr motion::Spring kGlide{0.32f, 0.86f};
 
@@ -73,9 +72,9 @@ void EdgeDockHint::Paint(Canvas& c)
     const D2D1_RECT_F r = D2D1::RectF(left, top, left + width, top + height);
     const float open = std::clamp((out_ - 0.35f) / 0.55f, 0.f, 1.f), a = std::min(1.f, seen);
     // Dark glass, brighter towards the edge the window goes to.
-    c.Fill(r, kRound, D2D1::ColorF(0.06f, 0.06f, 0.08f, (0.42f + 0.16f * open) * a));
+    c.Fill(r, kWindowCorner, D2D1::ColorF(0.06f, 0.06f, 0.08f, (0.42f + 0.16f * open) * a));
     const D2D1_COLOR_F in = D2D1::ColorF(1, 1, 1, 0.05f * a), edge = D2D1::ColorF(1, 1, 1, (0.20f + 0.10f * open) * a);
-    c.Gradient(r, kRound, right_ ? in : edge, right_ ? edge : in, false);
+    c.Gradient(r, kWindowCorner, right_ ? in : edge, right_ ? edge : in, false);
     c.halo = false;
     const float middle = (r.top + r.bottom) / 2;
     if (const float arrow = a * (1 - open); arrow > 0.01f) { // towards the edge: further

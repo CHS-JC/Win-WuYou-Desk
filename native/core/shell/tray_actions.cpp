@@ -1,4 +1,5 @@
 // Tray button discovery, overflow chevron invocation, click dispatch, and response observation.
+#include "shell/let_forward.h"
 #include "shell/tray_model.h"
 
 #include "log.h"
@@ -584,7 +585,7 @@ int32_t InvokeTrayRoute(tray_detail::Found* target, const tray::ShellSession& se
     HRESULT hr = UIA_E_ELEMENTNOTAVAILABLE;
     auto elem = target ? target->element.try_as<IUIAutomationElement>() : winrt::com_ptr<IUIAutomationElement>{};
     if (target && elem && session == tray_detail::ReadShellSession()) {
-        const BOOL allowed = AllowSetForegroundWindow(session.pid);
+        const BOOL allowed = LetForward(session.pid);
         Log(L"tray: click foreground-delegate pid=%lu allowed=%d error=%lu", DWORD(session.pid), allowed, allowed ? 0 : GetLastError());
         if (route == tray::Route::Toolbar)
             hr = ToolbarClick(*target, action);
@@ -715,7 +716,7 @@ HostSendStatus TrayModel::SendHosted(const std::wstring& key, tray::HostAction a
             }
         }
         if (pid != 0)
-            AllowSetForegroundWindow(pid);
+            LetForward(pid);
     }
     DesktopAgentClient* agent = desktopAgent_.load();
     if (!agent)
@@ -733,7 +734,7 @@ void TrayModel::MiddleClick(const TrayIcon& icon, RECT cell)
     POINT at{};
     if (!icon.hostKey.empty() && GetCursorPos(&at)) {
         if (const DWORD pid = icon.pid ? icon.pid : tray::RecordPid(icon.recordId); pid != 0)
-            AllowSetForegroundWindow(pid);
+            LetForward(pid);
         SendHosted(icon.hostKey, tray::HostAction::Middle, at, cell);
     }
 }
@@ -762,7 +763,7 @@ bool TrayModel::ClickHosted(const TrayIcon& icon, tray::HostAction hostAction, R
     if (icon.hostKey.empty())
         return false;
     if (const DWORD pid = icon.pid ? icon.pid : tray::RecordPid(icon.recordId); pid != 0)
-        AllowSetForegroundWindow(pid);
+        LetForward(pid);
     POINT at{};
     GetCursorPos(&at);
     const HostSendStatus status = SendHosted(icon.hostKey, hostAction, at, cell);

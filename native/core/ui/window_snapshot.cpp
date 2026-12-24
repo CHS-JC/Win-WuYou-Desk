@@ -1,5 +1,9 @@
 #include "ui/window_snapshot.h"
 
+#include "frame_thread.h"
+#include "ui/picture_bare.h"
+#include "ui/picture_tone.h"
+
 #include "log.h"
 #include "shell/process_integrity.h"
 #include "render/window_capture.h"
@@ -75,6 +79,15 @@ IconImage SoftShadow(int w, int h)
     return IconImage::FromBgra(outW, outH, std::move(px));
 }
 
+D2D1_COLOR_F PictureTone(const WindowPicture& p)
+{
+    if (p.image.Empty() || p.width <= 0 || p.height <= 0)
+        return D2D1::ColorF(0.12f, 0.12f, 0.12f);
+    const size_t stride = size_t(p.image.width) * 4;
+    const auto tone = ToneOf(p.image.Data() + size_t(kPicturePad) * stride + size_t(kPicturePad) * 4, p.width, p.height, stride);
+    return D2D1::ColorF(float(tone[2]) / 255, float(tone[1]) / 255, float(tone[0]) / 255);
+}
+
 WindowPicture BuildWindowPictureFromBgra(const uint8_t* src, int sw, int sh, int stride, int tw, int th, float radius, bool shadow)
 {
     if (!src || sw <= 0 || sh <= 0 || tw <= 0 || th <= 0 || stride < sw * 4)
@@ -100,17 +113,29 @@ WindowPicture BuildWindowPictureFromBgra(const uint8_t* src, int sw, int sh, int
         d[3] = uint8_t(std::lround(255 * a));
     };
     if (sw == tw && sh == th) {
+        // Only the corners need more than a copy: this is a whole window, each time one sets off.
+        const int rim = radius <= 0.5f ? 0 : std::min(int(std::ceil(radius)) + 1, (tw + 1) / 2);
         for (int y = 0; y < th; ++y) {
             const uint8_t* row = src + size_t(y) * stride;
-            for (int x = 0; x < tw; ++x) {
-                const uint8_t* s = row + size_t(x) * 4;
-                writePixel(x, y, s[0], s[1], s[2]);
+            uint8_t* to = &bgra[(size_t(y + kPicturePad) * outW + kPicturePad) * 4];
+            const auto edge = [&](int from, int end) {
+                for (int x = from; x < end; ++x)
+                    writePixel(x, y, row[size_t(x) * 4], row[size_t(x) * 4 + 1], row[size_t(x) * 4 + 2]);
+            };
+            const int side = y < rim || y >= th - rim ? rim : 0;
+            edge(0, side);
+            for (size_t x = size_t(side) * 4; x < size_t(tw - side) * 4; x += 4) {
+                to[x] = row[x], to[x + 1] = row[x + 1], to[x + 2] = row[x + 2];
+                to[x + 3] = 255;
             }
+            edge(std::max(side, tw - side), tw);
         }
     } else {
-        std::vector<int> col(static_cast<size_t>(sw));
-        for (int x = 0; x < sw; ++x)
-            col[size_t(x)] = std::min(tw - 1, int(int64_t(x) * tw / sw));
+        std::vector<int> col(size_t(tw) + 1, sw); // where each px of the picture begins in the window
+        for (int x = sw; x-- > 0;)
+            col[size_t(std::min(tw - 1, int(int64_t(x) * tw / sw)))] = x;
+        for (int tx = tw; tx-- > 0;)
+            col[size_t(tx)] = std::min(col[size_t(tx)], col[size_t(tx) + 1]);
         std::vector<uint64_t> rowSum(size_t(tw) * 3, 0);
         std::vector<uint32_t> rowCount(size_t(tw), 0);
         auto flushRow = [&](int ty) {
@@ -128,13 +153,16 @@ WindowPicture BuildWindowPictureFromBgra(const uint8_t* src, int sw, int sh, int
             while (curTy < ty)
                 flushRow(curTy++);
             const uint8_t* row = src + size_t(y) * stride;
-            for (int x = 0; x < sw; ++x) {
-                const size_t tx = size_t(col[size_t(x)]);
-                const uint8_t* s = row + size_t(x) * 4;
-                rowSum[tx * 3] += s[0];
-                rowSum[tx * 3 + 1] += s[1];
-                rowSum[tx * 3 + 2] += s[2];
-                ++rowCount[tx];
+            for (size_t tx = 0; tx < size_t(tw); ++tx) {
+                uint32_t b = 0, g = 0, r = 0;
+                for (int x = col[tx]; x < col[tx + 1]; ++x) {
+                    const uint8_t* s = row + size_t(x) * 4;
+                    b += s[0], g += s[1], r += s[2];
+                }
+                rowSum[tx * 3] += b;
+                rowSum[tx * 3 + 1] += g;
+                rowSum[tx * 3 + 2] += r;
+                rowCount[tx] += uint32_t(col[tx + 1] - col[tx]);
             }
         }
         while (curTy < th)
@@ -244,11 +272,13 @@ WindowPicture TryPrintWindow(HWND window, const RECT& win, const RECT& frame, in
         RECT part{std::max(0L, frame.left - win.left), std::max(0L, frame.top - win.top), std::min<LONG>(ww, frame.right - win.left),
                   std::min<LONG>(wh, frame.bottom - win.top)};
         const int pw = part.right - part.left, ph = part.bottom - part.top;
-        const uint8_t* src = static_cast<const uint8_t*>(bits) + (size_t(part.top) * ww + part.left) * 4;
+        uint8_t* src = static_cast<uint8_t*>(bits) + (size_t(part.top) * ww + part.left) * 4;
         // Nothing came (some windows cannot be printed), or one plain colour (a window that has not
         // drawn itself yet): fall back to Windows.Graphics.Capture.
-        if (pw > 0 && ph > 0 && !Blank(src, pw, ph, ww * 4))
+        if (pw > 0 && ph > 0 && !Blank(src, pw, ph, ww * 4)) {
+            FillBareEdges(src, pw, ph, size_t(ww) * 4);
             result = BuildPictures(window, src, pw, ph, ww * 4, maxWidth, maxHeight, radius, largeMax, large);
+        }
     }
     SelectObject(dc, old);
     DeleteObject(dib);
@@ -416,45 +446,6 @@ WindowPicture Smaller(const WindowPicture& picture, int largeMax)
     return out;
 }
 
-WindowPicture DrawnOut(const WindowPicture& picture, int width, int height, float corner)
-{
-    const int rim = int(std::ceil(picture.corner)) + 1, pw = picture.width, ph = picture.height;
-    if (!picture.ok || width <= 0 || height <= 0 || pw <= 2 * rim || ph <= 2 * rim)
-        return picture;
-    const int from = picture.image.width, w = width + 2 * kPicturePad, h = height + 2 * kPicturePad;
-    const auto* src = reinterpret_cast<const uint32_t*>(picture.image.Data());
-    std::vector<uint8_t> px(size_t(w) * h * 4);
-    auto* out = reinterpret_cast<uint32_t*>(px.data());
-    for (int y = 0; y < height; ++y) {
-        const bool edge = y < rim || y >= ph - rim; // in line with its corners: their px are not whole
-        const uint32_t* row = src + size_t(kPicturePad + std::min(y, ph - 1)) * from + kPicturePad;
-        const uint32_t* inner = src + size_t(kPicturePad + std::clamp(y, rim, ph - 1 - rim)) * from + kPicturePad;
-        uint32_t* to = out + size_t(kPicturePad + y) * w + kPicturePad;
-        std::copy_n(row, std::min(width, pw), to);
-        if (edge) {
-            std::copy_n(inner, std::min(width, rim), to);
-            if (width > pw - rim)
-                std::copy_n(inner + pw - rim, std::min(width, pw) - (pw - rim), to + pw - rim);
-        }
-        if (width > pw)
-            std::fill_n(to + pw, width - pw, (edge ? inner : row)[pw - 1]);
-    }
-    const int cut = std::min({int(std::ceil(corner)), width, height});
-    for (int y = 0; y < cut; ++y)
-        for (int x = 0; x < cut; ++x) {
-            const float part = RoundedCoverage(x, y, width, height, corner);
-            for (const auto& [cx, cy] : {std::pair{x, y}, {width - 1 - x, y}, {x, height - 1 - y}, {width - 1 - x, height - 1 - y}}) {
-                uint8_t* p = px.data() + (size_t(kPicturePad + cy) * w + kPicturePad + cx) * 4;
-                for (int k = 0; k < 4; ++k)
-                    p[k] = uint8_t(std::lround(p[k] * part));
-            }
-        }
-    WindowPicture result;
-    result.image = IconImage(w, h, std::move(px));
-    result.width = width, result.height = height, result.corner = corner, result.ok = !result.image.Empty();
-    return result;
-}
-
 WindowPicture PlaceholderPicture(const IconImage& icon, int width, int height, bool dark)
 {
     std::vector<uint8_t> px(size_t(width) * height * 4);
@@ -482,9 +473,10 @@ WindowPicture PlaceholderPicture(const IconImage& icon, int width, int height, b
     return BuildWindowPictureFromBgra(px.data(), width, height, width * 4, width, height, float(std::max(6, width / 24)));
 }
 
-WindowSnapshots::WindowSnapshots(HWND notify, UINT message)
+WindowSnapshots::WindowSnapshots(HWND notify, UINT message, Ready ready)
     : notify_(notify),
       message_(message),
+      ready_(ready),
       stopEvent_(CreateEventW(nullptr, TRUE, FALSE, nullptr)),
       doneEvent_(CreateEventW(nullptr, TRUE, FALSE, nullptr)),
       worker_([this] { Worker(); })
@@ -579,6 +571,7 @@ void WindowSnapshots::Worker()
     } doneSignal(doneEvent_);
     // Physical px of every monitor, as the window's own picture is.
     SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    FastCores(GetCurrentThread()); // a flight may wait for the picture
     const HRESULT roHr = RoInitialize(RO_INIT_MULTITHREADED);
     std::unordered_set<HWND> loggedFailures;
     WindowFrameCapturer capturer;
@@ -603,6 +596,9 @@ void WindowSnapshots::Worker()
         }
         if (isCapture) {
             WindowPicture large, p = Capture(job.window, job.maxWidth, job.maxHeight, job.radius, job.largeMax, &large, loggedFailures, capturer, stopEvent_);
+            if (ready_ && p.ok)
+                for (const IconImage* image : {&large.image, &p.image, &p.shadow})
+                    ready_(*image);
             std::lock_guard g(lock_);
             inFlightWindow_ = nullptr;
             if (stop_ || !notify_)

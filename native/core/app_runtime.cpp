@@ -24,6 +24,7 @@
 #include "shell/jump_list.h"
 #include "shell/notification_listener.h"
 #include "shell/process_integrity.h"
+#include "shell/screen_air.h"
 #include "shell/shell_icon.h"
 #include "shell/shell_launch.h"
 #include "shell/system_chrome.h"
@@ -52,6 +53,7 @@
 #include "ui/menu_bar.h"
 #include "ui/notifications.h"
 #include "shell/games.h"
+#include "ui/popup_theme.h"
 #include "ui/stage_host.h"
 #include "ui/start_menu.h"
 #include "ui/tray_panel.h"
@@ -381,12 +383,15 @@ void InitializeDesktopAgent()
 
 // The part of a screen Win+Tab's overview spreads the windows in: its work area less the bars on it (the menu
 // bar, the Dock), which stay over the overview as they stay over the windows. The list of the layouts stands in it, too.
-RECT OverviewArea(HMONITOR monitor)
+namespace {
+
+RECT AreaBesideBars(HMONITOR monitor, bool stays, bool air)
 {
     MONITORINFO mi{sizeof(mi)};
     if (!GetMonitorInfoW(monitor, &mi))
         return RECT{};
-    RECT a = mi.rcWork;
+    const RECT work = air ? mi.rcWork : screen_air::Without(monitor, mi.rcWork, mi.rcMonitor);
+    RECT a = work;
     auto cut = [&](RECT b) {
         RECT on{};
         if (IsRectEmpty(&b) || !IntersectRect(&on, &b, &mi.rcMonitor))
@@ -403,13 +408,32 @@ RECT OverviewArea(HMONITOR monitor)
         }
     };
     ForBars([&](Bar& b) {
-        if (b.Monitor() == monitor)
+        if (b.Monitor() == monitor && (!stays || b.Stays()))
             cut(b.BarRect());
     });
     if (g_app.menuBar)
         cut(g_app.menuBar->BarRect());
-    return a.right - a.left > 200 && a.bottom - a.top > 200 ? a : mi.rcWork;
+    return a.right - a.left > 200 && a.bottom - a.top > 200 ? a : work;
 }
+
+// Where Stage Manager lays windows out. While the taskbar is in view they float: its margin is part of the work area
+// (bar_air.h). Put aside, or hidden for good, it leaves them the whole screen.
+RECT StageFreeArea(HMONITOR monitor)
+{
+    RECT a = AreaBesideBars(monitor, true, true);
+    if (!g_app.displaySettings.bar) { // Windows' own taskbar stands there: a margin all the same
+        const LONG gap = std::lround(kScreenAir * PopupScale(a));
+        InflateRect(&a, -gap, -gap);
+    }
+    return a;
+}
+
+// Where a docked window comes out: it has a margin of its own.
+RECT DockFreeArea(HMONITOR monitor) { return AreaBesideBars(monitor, true, false); }
+
+} // namespace
+
+RECT OverviewArea(HMONITOR monitor) { return AreaBesideBars(monitor, false, true); }
 
 AppState g_app;
 
@@ -518,6 +542,7 @@ void UpdateStatus()
     if (g_app.gamePause.paused)
         return;
     g_app.statusAskedAt = GetTickCount64();
+    ApplyPerformance(false);
     if (g_app.status)
         g_app.status->Refresh();
 }
@@ -643,6 +668,8 @@ void HandleForegroundTaskChange(HWND window)
 {
     if (g_app.switcher)
         g_app.switcher->Foreground(window);
+    if (g_app.edgeDock)
+        g_app.edgeDock->Foreground();
     const bool clearedMessenger =
         WithdrawForegroundMessenger(g_app.alerts, g_app.notes.get(), &g_app.messengerBadges, g_app.wechat.get(), g_app.tray.get(), g_app.tasks.get());
     const bool clearedBadgeApp = WithdrawForegroundBadgeApp();
@@ -708,15 +735,20 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
         });
     };
     g_app.stage->underBars = UnderBars;
-    g_app.stage->freeArea = OverviewArea;
+    g_app.stage->freeArea = StageFreeArea;
     g_app.edgeDock = std::make_unique<EdgeDock>(instance);
-    g_app.edgeDock->freeArea = OverviewArea;
+    g_app.edgeDock->freeArea = DockFreeArea;
     g_app.edgeDock->onRight = [](HMONITOR monitor) { return !g_app.stage->StripOnRight(monitor); };
     g_app.edgeDock->taken = [](HWND window) { g_app.stage->Release(window); };
     g_app.edgeDock->staged = [] { return g_app.stage->Enabled(); };
     g_app.edgeDock->icon = [](const std::wstring& key, int px) { return g_app.tasks ? g_app.tasks->Icon(key, px) : IconImage{}; };
     g_app.edgeDock->focus = [](HWND window) { SetForegroundWindow(window); };
     g_app.edgeDock->grow = [](HWND window, const RECT& to) { return g_app.stage->Grow(window, to); };
+    g_app.edgeDock->slideAway = [](HWND window, const RECT& docked, const RECT& away, std::function<void()>& release) {
+        return g_app.stage->SlideAway(window, docked, away, release);
+    };
+    g_app.edgeDock->sliding = [](HWND window) { return g_app.stage->Sliding(window); };
+    g_app.edgeDock->stopAway = [](HWND window) { return g_app.stage->StopAway(window); };
     g_app.edgeDock->undocked = [](const std::wstring& key) { DockAtEdge(key, false); };
     g_app.edgeDock->dock = [](const std::wstring& key) {
         if (!StageAppExcluded(g_app.userSettings.edgeDockApps, key)) {
@@ -731,11 +763,20 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.stage->docking = [](HWND window) { return g_app.edgeDock && g_app.edgeDock->Taking(window); };
     g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget,
                                                   [](HWND window) { return EdgeDocked(window) || (g_app.stage && g_app.stage->OwnsMinimize(window)); });
-    g_app.genie->SetHandOff([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverMinimize(window, std::move(release)); },
-                            [](HWND window) {
-                                if (g_app.stage)
-                                    g_app.stage->PrimeCover(window);
-                            });
+    g_app.genie->SetHandOff(
+        [](HWND window, std::function<void()> release) {
+            if (EdgeDocked(window))
+                return g_app.edgeDock && g_app.edgeDock->CoverMinimize(window, std::move(release));
+            return g_app.stage && g_app.stage->CoverMinimize(window, std::move(release));
+        },
+        [](HWND window) {
+            if (!g_app.stage)
+                return;
+            const bool docked = window && EdgeDocked(window);
+            if (docked)
+                g_app.stage->PictureDocked(window);
+            g_app.stage->PrimeCover(docked ? nullptr : window);
+        });
     g_app.genie->SetZoom([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverZoom(window, std::move(release)); });
     g_app.genie->SetRise(RiseForGenie);
     g_app.genie->SetHardwareHost(g_app.bar.get());

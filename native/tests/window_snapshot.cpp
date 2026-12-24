@@ -1,14 +1,19 @@
 // Verifies BuildWindowPictureFromBgra and Smaller match the legacy Shrink+Finish algorithm byte-for-byte.
 #include "ui/window_snapshot.h"
+#include "ui/draw_device.h"
+#include "ui/picture_bare.h"
+#include "ui/picture_tone.h"
 
 #include <gtest/gtest.h>
 
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -372,34 +377,92 @@ TEST(WindowSnapshotTest, RequestIdPropagationAndUrgentFollowUp)
     EXPECT_TRUE(saw202) << "urgent follow-up requestId 202 was never delivered";
 }
 
-// A picture of a window laid out small, for its place at another size: nothing of it is stretched.
-TEST(WindowSnapshotTest, DrawnOutKeepsItsPixels)
+// Just made larger, not drawn yet there: black from top to bottom at the right, or from side to side below.
+TEST(WindowSnapshotTest, ABareEdgeTakesTheToneBesideIt)
 {
-    constexpr int w = 40, h = 30;
+    constexpr int w = 160, h = 120;
+    const auto make = [](int right, int below, bool title) {
+        std::vector<uint8_t> px(size_t(w) * h * 4, 0);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+                if ((x < w - right && y < h - below) || (title && y < 20))
+                    px[(size_t(y) * w + x) * 4] = 40, px[(size_t(y) * w + x) * 4 + 1] = uint8_t(100 + y);
+        return px;
+    };
+    const auto at = [](const std::vector<uint8_t>& px, int x, int y) { return int(px[(size_t(y) * w + x) * 4 + 1]); };
+    auto both = make(30, 25, false);
+    EXPECT_TRUE(wuyou::FillBareEdges(both.data(), w, h, w * 4));
+    EXPECT_EQ(at(both, w - 1, 50), 100 + (h - 25) / 2); // one tone, not each row's own drawn out
+    EXPECT_EQ(at(both, w - 1, 5), at(both, w - 1, 50));
+    EXPECT_EQ(at(both, 10, h - 1), 100 + h - 25 - 3);
+    EXPECT_EQ(at(both, w - 1, h - 1), 100 + h - 25 - 3);
+    EXPECT_EQ(at(both, 10, 50), 150); // the rest is as it was
+    auto film = make(30, 0, true); // its title bar goes on over the bar beside it: that is what the app shows
+    EXPECT_FALSE(wuyou::FillBareEdges(film.data(), w, h, w * 4));
+    auto whole = make(0, 0, false);
+    EXPECT_FALSE(wuyou::FillBareEdges(whole.data(), w, h, w * 4));
+    std::vector<uint8_t> dark(size_t(w) * h * 4, 0); // a black app with something at its left
+    for (int y = 30; y < 90; ++y)
+        for (int x = 0; x < 60; ++x)
+            dark[(size_t(y) * w + x) * 4 + 1] = 200;
+    EXPECT_FALSE(wuyou::FillBareEdges(dark.data(), w, h, w * 4));
+}
+
+// A window that grows is plain where it has not drawn itself: in its background's colour, whatever else is in it.
+TEST(WindowSnapshotTest, TheToneIsTheBackgrounds)
+{
+    constexpr int w = 480, h = 300;
     std::vector<uint8_t> px(size_t(w) * h * 4, 255);
     for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x)
-            px[(size_t(y) * w + x) * 4] = uint8_t(x * 5), px[(size_t(y) * w + x) * 4 + 1] = uint8_t(y * 7);
-    WindowPicture small = BuildWindowPictureFromBgra(px.data(), w, h, w * 4, w, h, 4.f, false);
-    small.corner = 4.f;
-    ASSERT_TRUE(small.ok);
-    const auto at = [](const WindowPicture& p, int x, int y) { return p.image.Data() + (size_t(kPicturePad + y) * p.image.width + kPicturePad + x) * 4; };
-    const WindowPicture large = DrawnOut(small, 100, 80, 0.f);
-    ASSERT_TRUE(large.ok);
-    EXPECT_EQ(large.width, 100);
-    EXPECT_EQ(large.height, 80);
-    EXPECT_EQ(large.image.width, 100 + 2 * kPicturePad);
-    EXPECT_NEAR(at(large, 20, 15)[0], 100, 1); // where it was
-    EXPECT_NEAR(at(large, 20, 15)[1], 105, 1);
-    EXPECT_NEAR(at(large, 90, 15)[0], 195, 1); // beyond: its edge
-    EXPECT_NEAR(at(large, 20, 70)[1], 203, 1);
-    for (const auto& [x, y] : {std::pair{0, 0}, {39, 0}, {99, 0}, {0, 79}, {99, 79}, {39, 29}})
-        EXPECT_EQ(at(large, x, y)[3], 255) << x << "," << y; // no trace of the small one's round corners
-    const WindowPicture cut = DrawnOut(small, 20, 16, 4.f);
-    EXPECT_EQ(cut.width, 20);
-    EXPECT_NEAR(at(cut, 10, 8)[0], 50, 1);
-    EXPECT_LT(at(cut, 0, 0)[3], 60);
-    EXPECT_LT(at(cut, 19, 15)[3], 60);
+        for (int x = 0; x < w; ++x) {
+            uint8_t* p = &px[(size_t(y) * w + x) * 4];
+            const bool side = x < 90, picture = x > 200 && x < 330 && y > 60 && y < 200, text = y % 20 < 3 && x > 340;
+            p[0] = side ? 90 : picture ? uint8_t(x) : text ? 230 : 34;
+            p[1] = side ? 60 : picture ? uint8_t(y) : text ? 230 : 35;
+            p[2] = side ? 160 : picture ? 200 : text ? 230 : 36;
+        }
+    EXPECT_EQ(wuyou::ToneOf(px.data(), w, h, size_t(w) * 4), (std::array<uint8_t, 3>{34, 35, 36}));
+}
+
+// A whole window's picture, each time one sets off: as px by px, and far within a frame or two.
+TEST(WindowSnapshotTest, PicturesAreCopiedWholeAndAveragedAsBefore)
+{
+    constexpr int w = 97, h = 61, tw = 23, th = 17;
+    std::vector<uint8_t> px(size_t(w) * h * 4);
+    for (size_t i = 0; i < px.size(); ++i)
+        px[i] = uint8_t(i * 37 % 251);
+    const auto same = wuyou::BuildWindowPictureFromBgra(px.data(), w, h, w * 4, w, h, 9.f, false);
+    const auto out = [](const wuyou::WindowPicture& p, int x, int y) {
+        return p.image.Data() + (size_t(y + wuyou::kPicturePad) * p.image.width + x + wuyou::kPicturePad) * 4;
+    };
+    EXPECT_EQ(out(same, 0, 0)[3], 0);
+    for (const auto& [x, y] : {std::pair{40, 0}, {0, 30}, {w - 1, 30}, {50, 60}, {12, 12}}) {
+        for (int c = 0; c < 3; ++c)
+            EXPECT_EQ(out(same, x, y)[c], px[(size_t(y) * w + x) * 4 + c]);
+        EXPECT_EQ(out(same, x, y)[3], 255);
+    }
+    const auto less = wuyou::BuildWindowPictureFromBgra(px.data(), w, h, w * 4, tw, th, 0, false);
+    for (int ty = 0; ty < th; ++ty)
+        for (int tx = 0; tx < tw; ++tx) {
+            unsigned sum = 0, n = 0;
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x)
+                    if (std::min(tw - 1, x * tw / w) == tx && std::min(th - 1, y * th / h) == ty)
+                        sum += px[(size_t(y) * w + x) * 4 + 1], ++n;
+            ASSERT_EQ(out(less, tx, ty)[1], sum / n) << tx << "," << ty;
+        }
+}
+
+// A driver that takes the card away again and again is not given every surface once more each time.
+TEST(DrawDeviceTest, ACardLostOftenInARowIsLeftAlone)
+{
+    wuyou::GpuTrust trust;
+    EXPECT_FALSE(trust.Lost(1'000));
+    EXPECT_FALSE(trust.Lost(2'000));
+    EXPECT_TRUE(trust.Lost(3'000));
+    wuyou::GpuTrust rare; // now and then: a new driver, a night asleep
+    for (int i = 0; i < 10; ++i)
+        EXPECT_FALSE(rare.Lost(i * 3'600'000.0));
 }
 
 } // namespace

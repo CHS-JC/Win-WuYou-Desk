@@ -11,6 +11,9 @@
 
 #include "log.h"
 #include "shell/displays.h"
+#include "shell/own_app_bars.h"
+#include "shell/shell_taskbar.h"
+#include "shell/task_model.h"
 #include "ui/stage_empty.h"
 
 #include <algorithm>
@@ -20,6 +23,8 @@ namespace wuyou {
 
 namespace {
 
+constexpr ULONGLONG kPictureDockedMs = 700;
+constexpr ULONGLONG kFitAgainMs = 700; // after the bars left another area: any window still not in it?
 constexpr int kEmptyMost = 3; // an app with nothing to show is left alone after that
 
 } // namespace
@@ -31,7 +36,8 @@ bool StageManager::CoverZoom(HWND window, std::function<void()> release)
         return false;
     const bool zoomed = IsZoomed(window) != FALSE;
     const RECT to = zoomed ? NormalOf(window, wp) : WorkArea();
-    if (SlideOver(window, to, false, release)) {
+    // One docked at the screen's edge is none of the stage's, and changes its size as those do.
+    if (SlideOver(window, to, false, release, GetPropW(window, detail::kDockedMark) != nullptr)) {
         Log(L"stage: %p %s under its picture", window, zoomed ? L"restored" : L"maximized");
         return true;
     }
@@ -50,8 +56,106 @@ bool StageManager::CoverRefit(std::function<void()> release)
     for (HWND h = GetTopWindow(nullptr); h && !front; h = GetWindow(h, GW_HWNDNEXT))
         if (InStage(h) && TileUp(h))
             front = h;
+    if (Slide* s = front ? SlideOf(front) : nullptr)
+        return SlideAgain(*s, release);
     RECT is{};
     return front && IsZoomed(front) && SeenFrame(front, is) && SlideOver(front, is, true, release);
+}
+
+// A maximized window was just being fitted as the bars left yet another area: it was looked at while it still had its old
+// size, and would keep a wrong one.
+void StageManager::FitAgain(ULONGLONG now)
+{
+    if (fitAt_ == 0 || now < fitAt_)
+        return;
+    fitAt_ = 0;
+    if (g_appBarHost.load())
+        RefitMaximized(true);
+}
+
+void StageManager::Refit(bool now)
+{
+    if (now)
+        fitAt_ = GetTickCount64() + kFitAgainMs;
+    const MONITORINFO mi = MonitorInfo();
+    const RECT area = ArrangeArea();
+    const POINT work{mi.rcWork.left, mi.rcWork.top};
+    if (!Active() || IsRectEmpty(&laidArea_) || !EqualRect(&laidScreen_, &mi.rcMonitor)) {
+        laidArea_ = nextArea_ = area;
+        laidScreen_ = mi.rcMonitor;
+        laidWork_ = work;
+        return;
+    }
+    const bool stood = EqualRect(&area, &nextArea_) != FALSE;
+    nextArea_ = area;
+    if (EqualRect(&area, &laidArea_)) {
+        laidWork_ = work;
+        return;
+    }
+    if ((!stood && !now) || carrying_ || dragWindow_ || linked_ || Settling() ||
+        ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000 && !now))
+        return; // looked at again
+    const RECT was = std::exchange(laidArea_, area);
+    const POINT corner = std::exchange(laidWork_, work);
+    const LONG gap = Gap(), reach = gap + 6;
+    const auto alone = [&](HWND h, const RECT& r) { return StageFrameIn(r, was, area, reach, !Sizable(h)); };
+    const auto tile = [&](Tile& t) {
+        t.slot = StageSlotIn(t.slot, was, area, gap);
+        t.rect = StageSlotIn(t.rect, was, area, gap);
+        t.settled = false;
+        t.tries = 0;
+    };
+    Log(L"stage: the bar leaves another area, the windows go along (%ld,%ld,%ld,%ld)", area.left, area.top, area.right, area.bottom);
+    for (auto& [h, own] : own_) { // where they go back to once alone, too
+        own.frame = alone(h, own.frame);
+        OffsetRect(&own.normal, corner.x - work.x, corner.y - work.y);
+    }
+    if (alone_.tile)
+        tile(*alone_.tile);
+    if (alone_.own) {
+        alone_.own->frame = alone(alone_.window, alone_.own->frame);
+        OffsetRect(&alone_.own->normal, corner.x - work.x, corner.y - work.y);
+    }
+    std::vector<HWND> up;
+    for (HWND h : WindowsOf(stage_))
+        if (TileUp(h) && !IsZoomed(h))
+            up.push_back(h);
+    std::vector<std::pair<HWND, RECT>> goals;
+    for (HWND h : up) {
+        const auto t = tiles_.find(h);
+        if (t == tiles_.end() || t->second.free) {
+            goals.emplace_back(h, alone(h, PlaceOf(h)));
+            continue;
+        }
+        tile(t->second);
+        t->second.rect = StageFit(TileOf(h), t->second.slot, area);
+        goals.emplace_back(h, t->second.rect);
+    }
+    for (const auto& [h, to] : goals)
+        MoveTo(h, to);
+    for (auto& [h, p] : parked_) {
+        WINDOWPLACEMENT wp{sizeof(wp)};
+        if (!IsWindow(h) || !GetWindowPlacement(h, &wp))
+            continue;
+        if (IsZoomed(h) || (wp.flags & WPF_RESTORETOMAXIMIZED)) {
+            p.frame = WorkArea();
+            continue;
+        }
+        const RECT is = PlaceOf(h);
+        const auto t = tiles_.find(h);
+        const bool laid = t != tiles_.end() && !t->second.free;
+        if (laid) {
+            tile(t->second);
+            t->second.rect = StageFit(TileOf(h), t->second.slot, area);
+        }
+        const RECT to = laid ? t->second.rect : alone(h, is);
+        if (IsRectEmpty(&is) || EqualRect(&is, &to))
+            continue;
+        if (IsIconic(h))
+            PlaceParked(h, to, nullptr);
+        else
+            p.frame = to;
+    }
 }
 
 bool StageManager::Grow(HWND window, const RECT& to)
@@ -64,6 +168,16 @@ bool StageManager::Grow(HWND window, const RECT& to)
     Beside(at);
     Log(L"stage: %p undocked, as large as it was", window);
     return SlideTo(window, at, {}, 1.0);
+}
+
+// The picture of a docked window, ahead, as the pointer comes near its buttons.
+void StageManager::PictureDocked(HWND window)
+{
+    const ULONGLONG now = GetTickCount64();
+    if (!Active() || !IsWindow(window) || IsIconic(window) || Moving(window) || now - pictures_[window].taken < kPictureDockedMs)
+        return;
+    pictures_[window].taken = now;
+    RequestPicture(window, true);
 }
 
 // Watch: has one of the stage's windows been maximized since the last look, or the one alone been restored?

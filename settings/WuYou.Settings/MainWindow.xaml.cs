@@ -830,6 +830,14 @@ public sealed partial class MainWindow : Window, IDisposable
         Changed();
     }
 
+    // The one corner as Windows rounds every program's window (kWindowCorner in the core).
+    private void OnMatchWindows(object sender, RoutedEventArgs e)
+    {
+        CurrentSettings.CornerRadius = 8;
+        LoadIntoControls();
+        Changed();
+    }
+
     // The material back to the Liquid preset (layout, apps and sources stay as they are).
     private void OnDefaults(object sender, RoutedEventArgs e)
     {

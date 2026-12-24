@@ -69,8 +69,21 @@ fn work() -> RECT {
     if unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut r as *mut _ as *mut _, 0) } == 0 {
         r = unsafe { RECT { left: 0, top: 0, right: GetSystemMetrics(SM_CXSCREEN), bottom: GetSystemMetrics(SM_CYSCREEN) } };
     }
-    r
+    let screen = unsafe { RECT { left: 0, top: 0, right: GetSystemMetrics(SM_CXSCREEN), bottom: GetSystemMetrics(SM_CYSCREEN) } };
+    without_margin(r, screen, ui::sc(MARGIN_MOST))
 }
+
+/// The work area `r` of `screen`, but for a margin of at most `most`: that is room WuYou's bar keeps round the windows
+/// while it is in view, no bar. The icons stay where they are as it comes and goes.
+pub(super) fn without_margin(r: RECT, screen: RECT, most: i32) -> RECT {
+    RECT {
+        left: if r.left - screen.left <= most { screen.left } else { r.left },
+        top: if r.top - screen.top <= most { screen.top } else { r.top },
+        right: if screen.right - r.right <= most { screen.right } else { r.right },
+        bottom: if screen.bottom - r.bottom <= most { screen.bottom } else { r.bottom },
+    }
+}
+pub(super) const MARGIN_MOST: i32 = 18; // logical pixels
 
 /// Margins of the desktop's icons on the primary monitor.
 pub(super) fn desk_top() -> i32 { work().top.max(0) + ui::sc(8) }
@@ -80,4 +93,21 @@ pub(super) fn desk_bottom() -> i32 { (unsafe { GetSystemMetrics(SM_CYSCREEN) } -
 pub(super) fn desk_sides() -> (i32, i32) {
     let r = work();
     (r.left.max(0), (unsafe { GetSystemMetrics(SM_CXSCREEN) } - r.right).max(0))
+}
+
+#[cfg(test)]
+mod margin_tests {
+    use super::{without_margin, RECT};
+
+    #[test]
+    fn a_margin_round_the_windows_is_no_bar() {
+        let of = |r: RECT| (r.left, r.top, r.right, r.bottom);
+        let at = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let screen = at(0, 0, 3840, 2160);
+        // WuYou's bar below, its margin on the other sides: the icons stay where they are without it
+        assert_eq!(of(without_margin(at(27, 27, 3813, 1950), screen, 40)), (0, 0, 3840, 1950));
+        assert_eq!(of(without_margin(at(0, 0, 3840, 1950), screen, 40)), (0, 0, 3840, 1950));
+        // a real bar at a side counts, on the second monitor too
+        assert_eq!(of(without_margin(at(3920, 27, 5733, 1080), at(3840, 0, 5760, 1080), 40)), (3920, 0, 5760, 1080));
+    }
 }

@@ -34,6 +34,7 @@
 #include "ui/control_center.h"
 #include "ui/desktop_gestures.h"
 #include "ui/desktop_widgets.h"
+#include "ui/draw_device.h"
 #include "ui/ime_bubble.h"
 #include "ui/layout_panel.h"
 #include "ui/menu_bar.h"
@@ -949,6 +950,8 @@ bool HandleHostTimer(HWND h, WPARAM w)
         const ULONGLONG every = now - g_app.statusChangedAt < kStatusLivelyMs ? kStatusMs : kStatusRestMs;
         if (!g_app.gamePause.paused && !ScreenAsleep() && now - g_app.statusAskedAt + 500 >= every)
             UpdateStatus();
+        if (g_app.resources.Due(now))
+            g_app.resources.Look(now, DrawDevice::CardMb());
         const bool rested = RestedForTrim(g_app.trimmedInput);
         UpdateExplorer(rested);
         if (rested) {

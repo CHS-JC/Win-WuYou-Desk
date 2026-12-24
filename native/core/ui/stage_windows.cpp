@@ -1,8 +1,10 @@
 // Stage Manager window lifecycle: staging, minimizing/adopting, picture capture, cache pruning, and beside-strip placement.
 #include "ui/stage_manager.h"
 #include "shell/stage_veil.h"
+#include "ui/stage_empty.h"
 
 #include "log.h"
+#include "performance.h"
 #include "shell/displays.h"
 #include "shell/process_integrity.h"
 #include "shell/task_rules.h"
@@ -411,12 +413,20 @@ void StageManager::Foresee()
     }
 }
 
-void StageManager::RequestPicture(HWND window, bool urgent)
+WindowSnapshots& StageManager::SnapshotsOf(HWND window)
 {
-    if (glide_.Veiled(window))
-        return; // unseen: nothing to picture
+    if (snapshotsOf_.size() > 256)
+        std::erase_if(snapshotsOf_, [](const auto& kv) { return !IsWindow(kv.first); });
+    return snapshotsOf_.try_emplace(window, snapshotsOf_.size() % 2 != 0).first->second ? moreSnapshots_ : snapshots_;
+}
+
+void StageManager::RequestPicture(HWND window, bool urgent, uint64_t id)
+{
+    if (glide_.Veiled(window) && id != kUnseenLook)
+        return; // unseen: only who asked for just that takes what comes of it
     const float s = PopupScale(WorkArea());
-    snapshots_.Request(window, int(kBoxW * kPictureScale * s), int(kBoxH * kPictureScale * s), kPictureRadius * kPictureScale * s, kLargeMax, urgent);
+    SnapshotsOf(window).Request(window, int(kBoxW * kPictureScale * s), int(kBoxH * kPictureScale * s), kPictureRadius * kPictureScale * s, kLargeMax, urgent,
+                                id);
 }
 
 bool StageManager::PictureFits(HWND window, const RECT& frame) const
@@ -442,8 +452,13 @@ void StageManager::SetLarge(Flight& f, const RECT& frame)
     const int w = int(std::lround(float(frame.right - frame.left) * scale)), h = int(std::lround(float(frame.bottom - frame.top) * scale));
     const RECT work = WorkArea();
     const bool fills = frame.left <= work.left && frame.top <= work.top && frame.right >= work.right && frame.bottom >= work.bottom;
-    f.large = std::make_shared<const WindowPicture>(DrawnOut(*p.large, w, h, fills ? 0.f : p.large->corner));
-    f.other = true;
+    if (w <= 0 || h <= 0)
+        return;
+    WindowPicture made; // its px are on the graphics card alone
+    made.image.width = w + 2 * kPicturePad, made.image.height = h + 2 * kPicturePad;
+    made.width = w, made.height = h, made.corner = fills ? 0.f : p.large->corner, made.ok = true;
+    f.other = p.large;
+    f.large = std::make_shared<const WindowPicture>(std::move(made));
     f.largeKey = f.key + L"|O" + std::to_wstring(w) + L"x" + std::to_wstring(h);
     Log(L"stage: %p pictured at %ldx%ld, its place is %dx%d", f.window, p.full.cx, p.full.cy, int(frame.right - frame.left), int(frame.bottom - frame.top));
 }
@@ -1327,7 +1342,7 @@ void StageManager::ScheduleOldLargeShrinks()
         if (q.large && std::max(q.large->width, q.large->height) > kLargeOld)
             full.emplace_back(q.taken, h);
     std::ranges::sort(full, std::greater<>());
-    for (size_t i = kLargeKept; i < full.size(); ++i) {
+    for (size_t i = Lean() ? kLargeKept / 2 : kLargeKept; i < full.size(); ++i) {
         Picture& q = pictures_[full[i].second];
         if (!q.large || q.shrinkingGen == q.gen)
             continue;
@@ -1336,13 +1351,15 @@ void StageManager::ScheduleOldLargeShrinks()
             continue;
         }
         q.shrinkingGen = q.gen;
-        snapshots_.RequestShrink(full[i].second, q.gen, q.large, kLargeOld);
+        SnapshotsOf(full[i].second).RequestShrink(full[i].second, q.gen, q.large, kLargeOld);
     }
 }
 
 void StageManager::PictureTaken()
 {
-    for (WindowSnapshots::Result& r : snapshots_.Take()) {
+    std::vector<WindowSnapshots::Result> taken = snapshots_.Take();
+    std::ranges::move(moreSnapshots_.Take(), std::back_inserter(taken));
+    for (WindowSnapshots::Result& r : taken) {
         if (r.shrinkGen != 0) {
             ApplyShrinkResult(r);
             continue;
@@ -1351,6 +1368,12 @@ void StageManager::PictureTaken()
             continue;
         if (heldMinimize_.window == r.window && !r.picture.ok)
             LetMinimize();
+        if (r.requestId == kUnseenLook &&
+            (!r.picture.ok || !r.large.ok ||
+             (StageEmptyPicture(r.large.image.Data(), r.large.image.width, r.large.image.height, size_t(r.large.image.width) * 4)))) {
+            Log(L"stage: no picture of %p while it is unseen", r.window);
+            continue; // it is seen as it lands
+        }
         if (Empty(r))
             continue;
         if (parked_.contains(r.window))
@@ -1376,7 +1399,7 @@ void StageManager::PictureTaken()
         p.large = r.large.ok ? std::make_shared<const WindowPicture>(std::move(r.large)) : nullptr;
         p.gen = ++pictureGen_;
         p.shrinkingGen = 0;
-        p.taken = GetTickCount64();
+        p.taken = p.seen = GetTickCount64();
         p.misses = 0;
         if (minimizeToStrip_ && Active() && up_.contains(r.window))
             SetTransitions(r.window, false);

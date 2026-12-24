@@ -300,6 +300,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 }
                 0
             }
+            // narrow enough for a column of the screen; below that nothing in it could be used
+            WM_GETMINMAXINFO if !desk() => {
+                let info = &mut *(lp as *mut MINMAXINFO);
+                info.ptMinTrackSize = POINT { x: ui::sc(ui::WIN_MIN.0), y: ui::sc(ui::WIN_MIN.1) };
+                0
+            }
             WM_SIZE => {
                 let list = ST.with_borrow(|st| st.list);
                 let (cw, ch) = ((lp & 0xFFFF) as i32, ((lp >> 16) & 0xFFFF) as i32);

@@ -113,8 +113,10 @@ public sealed partial class MainWindow
         (Loc.T("Popup panel"), Loc.T("Same as the bar, 8 to height / 2"), Loc.T("Popup and bar share one material and one shape")),
         (Loc.T("Modules inside a panel"), Loc.T("min(panel radius, 22)"), Loc.T("A very round panel does not turn its modules into capsules")),
         (Loc.T("Tray icon plate"), "clamp(R − m − 2, 6, 12)", Loc.T("Concentric: outer radius minus the inset")),
-        (Loc.T("Desktop widget"), Loc.T("22 (cell 164)"), Loc.T("About 13% of the side, as macOS widgets")),
+        (Loc.T("Desktop widget"), Loc.T("Same as the bar, at most 32"), Loc.T("One corner for everything WuYou draws")),
         (Loc.T("Capsule control"), Loc.T("Height / 2"), Loc.T("G3 continuous ends; round knobs stay circular")),
+        (Loc.T("Menus, keyboard layouts, docked windows' tabs"), Loc.T("Same as the bar"), Loc.T("One corner for everything WuYou draws")),
+        (Loc.T("Program windows"), "8", Loc.T("Windows rounds them all itself: set 8 for one corner everywhere")),
         (Loc.T("Hover and press plates"), "8–12", Loc.T("At most the container radius minus the inset")),
     ];
 

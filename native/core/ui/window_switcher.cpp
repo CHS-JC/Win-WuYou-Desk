@@ -21,7 +21,7 @@ namespace wuyou {
 namespace {
 
 // DIP. The glass, the cards in it (title row over the picture), the pictures' height range.
-constexpr float kRadius = 26, kPad = 14, kCardPad = 10, kTitleH = 26, kGap = 6, kCardR = kRadius - kPad, kIcon = 18;
+constexpr float kPad = 14, kCardPad = 10, kTitleH = 26, kGap = 6, kIcon = 18;
 constexpr float kThumbMaxH = 150, kThumbMinH = 72, kMinAspect = 0.62f, kMaxAspect = 1.9f;
 constexpr UINT_PTR kShowTimer = 0x5D01, kAltTimer = 0x5D02, kRefreshTimer = 0x5D04, kFlightTimer = 0x5D05, kQuietTimer = 0x5D06;
 // The flight is done: it ends from the message loop, never inside the layer's own frame (hiding the layer
@@ -88,7 +88,6 @@ WindowSwitcher::WindowSwitcher(HINSTANCE instance, std::function<std::vector<Swi
       windows_(std::move(windows)),
       icon_(std::move(icon))
 {
-    glass_.SetRadius(kRadius);
     glass_.paint = [this](Canvas& c) { Paint(c); };
     glass_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT& r) { return Message(m, w, l, r); };
     glass_.onDismiss = [this] { Cancel(); };
@@ -457,7 +456,7 @@ void WindowSwitcher::Paint(Canvas& c)
     const float dt = lastPaint_ > 0 ? float(std::clamp(c.now - lastPaint_, 0.0, FrameStepCap()) / 1000.0) : 0.f;
     lastPaint_ = c.now;
     if (c.panel)
-        c.Fill(D2D1::RectF(0, 0, size_.width, size_.height), kRadius, t.panel);
+        c.Fill(D2D1::RectF(0, 0, size_.width, size_.height), Corner(), t.panel);
     bool moving = false;
     // switcherSpeed: the springs take pace_ times as long, their damping as it is.
     const motion::Spring glide{kGlide.response * pace_, kGlide.damping}, choice{kChoice.response * pace_, kChoice.damping};
@@ -483,8 +482,8 @@ void WindowSwitcher::Paint(Canvas& c)
             std::fabs(plate_.w - w) > 0.1f || std::fabs(plate_.h - h) > 0.1f)
             moving = true;
         const D2D1_RECT_F plate = D2D1::RectF(plate_.x, plate_.y, plate_.x + plate_.w, plate_.y + plate_.h);
-        c.Fill(plate, kCardR, t.press);
-        c.Stroke(D2D1::RectF(plate.left + 0.5f, plate.top + 0.5f, plate.right - 0.5f, plate.bottom - 0.5f), kCardR - 0.5f, Alpha(t.text, 0.14f), 1);
+        c.Fill(plate, InnerCorner(kPad), t.press);
+        c.Stroke(D2D1::RectF(plate.left + 0.5f, plate.top + 0.5f, plate.right - 0.5f, plate.bottom - 0.5f), InnerCorner(kPad) - 0.5f, Alpha(t.text, 0.14f), 1);
     }
     const int iconPx = int(std::lround(kIcon * c.scale));
     for (size_t i = 0; i < cards_.size(); ++i) {

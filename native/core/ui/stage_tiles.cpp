@@ -9,6 +9,7 @@
 #include "clock.h"
 #include "log.h"
 #include "shell/displays.h"
+#include "shell/screen_air.h"
 
 #include <dwmapi.h>
 
@@ -20,7 +21,7 @@ namespace wuyou {
 
 namespace {
 
-constexpr float kTileGap = 12;               // DIP between windows laid out, and to the screen's edges
+constexpr float kTileGap = kScreenAir;       // DIP between windows laid out, as to the screen's edges
 constexpr LONG kLaidPx = 6;                  // a window this near its place is where it was laid
 constexpr ULONGLONG kOverMs = 350;           // lying over each other so long: they are parted
 constexpr ULONGLONG kPartedMs = 10000;       // apart so long: that counts as settled
@@ -59,10 +60,10 @@ bool StageManager::Sizable(HWND h) { return (GetWindowLongPtrW(h, GWL_STYLE) & W
 RECT StageManager::ArrangeArea() const
 {
     RECT area = freeArea && monitor_ ? freeArea(monitor_) : WorkArea();
-    if (IsRectEmpty(&area))
+    if (IsRectEmpty(&area)) {
         area = WorkArea();
-    const LONG gap = Gap();
-    InflateRect(&area, -gap, -gap);
+        InflateRect(&area, -Gap(), -Gap());
+    }
     if (!autoHide_ && !IsRectEmpty(&rect_)) {
         const RECT band = Band(); // with room of its own to the cards
         if (onRight_)
@@ -589,7 +590,10 @@ void StageManager::EndLink(bool keep)
         for (const auto& [h, t] : tiles_)
             if (h != window && !t.free && TileUp(h) && !IsZoomed(h))
                 windows.push_back(h), slots.push_back(t.slot), least.push_back(LeastOf(h));
-        slots = StageResize(slots, 0, linkFrame_, is, least, Gap());
+        std::vector<char> fixed;
+        for (HWND h : windows)
+            fixed.push_back(!Sizable(h));
+        slots = StageFill(StageResize(slots, 0, linkFrame_, is, least, Gap()), 0, area, fixed, Gap());
         for (size_t i = 0; i < windows.size(); ++i) {
             Tile& t = tiles_[windows[i]];
             if (EqualRect(&t.slot, &slots[i]))
@@ -697,7 +701,7 @@ void StageManager::PaintPreview(Canvas& c)
         }
     }
     const D2D1_RECT_F& b = previewBoard_;
-    c.Fill(D2D1::RectF(b.left - kTileGap, b.top - kTileGap, b.right + kTileGap, b.bottom + kTileGap), 12 + kTileGap,
+    c.Fill(D2D1::RectF(b.left - kTileGap, b.top - kTileGap, b.right + kTileGap, b.bottom + kTileGap), kWindowCorner + kTileGap,
            D2D1::ColorF(0.02f, 0.02f, 0.04f, 0.46f * shown));
     const auto with = [&](D2D1_COLOR_F ink, float a) { return D2D1::ColorF(ink.r, ink.g, ink.b, a * shown); };
     const D2D1_COLOR_F accent = c.theme.accent, white = D2D1::ColorF(1, 1, 1);
@@ -707,12 +711,12 @@ void StageManager::PaintPreview(Canvas& c)
                 continue;
             const D2D1_RECT_F r = D2D1::RectF(p.v[0], p.v[1], p.v[2], p.v[3]);
             if (carried) {
-                c.Fill(D2D1::RectF(r.left - 5, r.top - 5, r.right + 5, r.bottom + 5), 17, with(accent, 0.18f)); // a glow round it
-                c.Gradient(r, 12, with(accent, 0.42f), with(accent, 0.28f));
-                c.Stroke(r, 12, with(accent, 1), 3);
+                c.Fill(D2D1::RectF(r.left - 5, r.top - 5, r.right + 5, r.bottom + 5), kWindowCorner + 5, with(accent, 0.18f)); // a glow round it
+                c.Gradient(r, kWindowCorner, with(accent, 0.42f), with(accent, 0.28f));
+                c.Stroke(r, kWindowCorner, with(accent, 1), 3);
             } else {
-                c.Gradient(r, 12, with(white, 0.20f), with(white, 0.13f));
-                c.Stroke(r, 12, with(white, 0.34f), 1);
+                c.Gradient(r, kWindowCorner, with(white, 0.20f), with(white, 0.13f));
+                c.Stroke(r, kWindowCorner, with(white, 0.34f), 1);
             }
             PaintPlaceIcon(c, h, r, shown);
         }

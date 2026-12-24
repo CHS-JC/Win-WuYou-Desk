@@ -169,7 +169,7 @@ void Spotlight::Open(RECT work, HWND previous)
     const LONG cx = (work.left + work.right) / 2, halfW = std::lround(w_ * s / 2);
     const LONG top = work.top + LONG(float(work.bottom - work.top) * kFromTop);
     const RECT rect{cx - halfW, top, cx + halfW, top + std::lround(maxH_ * s)};
-    surface_.SetRadius(std::max(radius_, 18.f));
+    surface_.SetRadius(radius_);
     Publish();
     surface_.Show(rect, true, POINT{cx, top + std::lround(kFieldH * s / 2)});
     // From the shortcut the keys belong to the app in front: borrow its input to take them.
@@ -543,7 +543,7 @@ float Spotlight::TargetHeight() const
 void Spotlight::Publish()
 {
     const D2D1_RECT_F glass = D2D1::RectF(0, 0, w_, shownH_);
-    ShapeDip shape{glass, std::max(radius_, 18.f)};
+    ShapeDip shape{glass, radius_};
     surface_.SetShapes({shape}, std::abs(shownH_ - TargetHeight()) > 0.5f);
     surface_.SetRegion(glass);
 }
@@ -637,7 +637,7 @@ void Spotlight::Paint(Canvas& c)
         c.Continue();
     Publish();
     if (c.panel)
-        c.Fill(D2D1::RectF(0, 0, w_, shownH_), std::max(radius_, 18.f), t.panel);
+        c.Fill(D2D1::RectF(0, 0, w_, shownH_), radius_, t.panel);
     visibleIcons_.clear();
     PaintField(c, t);
     if (!rows_.empty() && shownH_ > kFieldH + 1) {

@@ -366,6 +366,10 @@ bool StageHost::CoverMinimize(HWND window, std::function<void()> release)
 
 bool StageHost::CoverZoom(HWND window, std::function<void()> release)
 {
+    if (GetPropW(window, detail::kDockedMark)) {
+        StageManager* stage = StageAt(window);
+        return stage && stage->CoverZoom(window, std::move(release));
+    }
     const int owner = OwnerStageForMinimize(window, WindowDisplayMonitor(window));
     return owner >= 0 && stages_[static_cast<size_t>(owner)]->CoverZoom(window, std::move(release));
 }
@@ -373,6 +377,38 @@ bool StageHost::CoverZoom(HWND window, std::function<void()> release)
 bool StageHost::Grow(HWND window, const RECT& to)
 {
     return std::ranges::any_of(stages_, [&](const auto& stage) { return stage->Grow(window, to); });
+}
+
+StageManager* StageHost::StageAt(HWND window) const
+{
+    const HMONITOR monitor = Active() ? WindowDisplayMonitor(window) : nullptr;
+    const auto it = std::ranges::find_if(stages_, [monitor](const auto& s) { return monitor && s->Monitor() == monitor; });
+    return it != stages_.end() ? it->get() : nullptr;
+}
+
+bool StageHost::SlideAway(HWND window, const RECT& docked, const RECT& away, std::function<void()>& release)
+{
+    StageManager* stage = StageAt(window);
+    return stage && stage->SlideAway(window, docked, away, release);
+}
+
+RECT StageHost::StopAway(HWND window)
+{
+    for (const auto& stage : stages_)
+        if (stage->Sliding(window))
+            return stage->StopAway(window);
+    return RECT{};
+}
+
+bool StageHost::Sliding(HWND window) const
+{
+    return std::ranges::any_of(stages_, [&](const auto& stage) { return stage->Sliding(window); });
+}
+
+void StageHost::PictureDocked(HWND window)
+{
+    if (StageManager* stage = StageAt(window))
+        stage->PictureDocked(window);
 }
 
 bool StageHost::CoverRefit(const std::function<void()>& release)
@@ -389,6 +425,12 @@ bool StageHost::CoverRefit(const std::function<void()>& release)
             --*waiting;
     }
     return *waiting > 0;
+}
+
+void StageHost::Refit()
+{
+    for (const auto& stage : stages_)
+        stage->Refit(true);
 }
 
 void StageHost::PrimeCover(HWND window)

@@ -2,6 +2,7 @@
 
 #include "clock.h"
 #include "log.h"
+#include "performance.h"
 #include "render/capture.h"
 #include "render/glass_renderer.h"
 #include "render/panel_glass_host.h"
@@ -875,6 +876,8 @@ struct BarRender {
         Boost(genieActive || panelsMoving || (animating && !musicOnly));
         if (paced && kWaitForCompositorClock) {
             DWORD w = kWaitForCompositorClock(hc, handles, 100);
+            for (int left = FrameStep(Lean() ? CompositorRate() : 0) - 1; left > 0 && w == WAIT_OBJECT_0 + hc; --left, ++tick)
+                w = kWaitForCompositorClock(hc, handles, 100);
             if (w == WAIT_OBJECT_0 + hc || w == WAIT_TIMEOUT)
                 ++tick;
             else if (w > WAIT_OBJECT_0 + hc) {
@@ -917,20 +920,12 @@ struct BarRender {
 
     // Desktop Duplication is polled: every frame while the desktop changes under the glass, less often the
     // longer it has not (its updates wait in it meanwhile, none is lost), never more than 30 times a second
-    // on battery and 20 with Windows' energy saver on. A desktop still under the glass then wakes this thread
+    // to spare the PC (performance.h) and 20 with Windows' energy saver on. A desktop still under the glass then wakes this thread
     // 10 times a second, not 60, whatever moves elsewhere on the screen.
     DWORD PollMs()
     {
-        const ULONGLONG now = GetTickCount64();
-        if (now - powerCheckedAt >= 5000) {
-            powerCheckedAt = now;
-            SYSTEM_POWER_STATUS ps{};
-            const bool read = GetSystemPowerStatus(&ps) != FALSE;
-            onBattery = read && ps.ACLineStatus == 0;
-            energySaver = read && (ps.SystemStatusFlag & 1) != 0;
-        }
         const DWORD ms = quietPolls < 30 ? 16 : quietPolls < 90 ? 33 : 100;
-        return std::max<DWORD>(ms, energySaver ? 50 : onBattery ? 33 : 16);
+        return std::max<DWORD>(ms, !Lean() ? 16 : g_energySaver.load(std::memory_order_relaxed) ? 50 : 33);
     }
 
     Bar& bar;
@@ -977,8 +972,6 @@ struct BarRender {
     double readyStalledSinceMs = 0;
     uint64_t tick = 1; // compositor frames (every wake-up when not paced by the clock)
     unsigned quietPolls = 0;       // polls of the capture in a row that brought no change under the glass (PollMs)
-    ULONGLONG powerCheckedAt = 0;  // PollMs: on battery, energy saver on, as last asked
-    bool onBattery = false, energySaver = false;
     winrt::com_ptr<ID3D11Texture2D> frozen; // --debug-capturable only
     RenderMinuteStats stats;
 };

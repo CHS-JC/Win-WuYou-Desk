@@ -80,6 +80,7 @@ add_executable(wuyou_unit_tests
     tray_match.cpp
     touch_gestures.cpp
     widget_layout.cpp
+    performance.cpp
     quick_answer.cpp
     tray_protocol.cpp
     weather.cpp

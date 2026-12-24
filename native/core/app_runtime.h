@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "shell/badge_apps.h"
 #include "shell/displays.h"
+#include "resource_watch.h"
 #include "shell/game_pause.h"
 #include "shell/ime_status.h"
 #include "shell/messengers.h"
@@ -186,6 +187,7 @@ struct AppState {
     Settings userSettings;
     Settings displaySettings;
     GamePauseState gamePause;
+    ResourceWatch resources;
     bool barAside = false; // with Stage Manager on: the user has put the taskbar aside (shell/stage_bar.h)
     bool gamePauseUpdating = false;
     bool displayChangedWhilePaused = false;
@@ -251,6 +253,7 @@ void Reorder(const std::wstring& key, int to);
 void ApplySettings(const Settings& s);
 void SyncGamePause(bool manualResume = false, bool fromTimer = false, const std::vector<TaskItem>* allTasks = nullptr);
 void ResumeFromGamePause();
+void ApplyPerformance(bool changed); // what WuYou may cost now (performance.h); `changed`: applied whatever it was
 void ToggleBarAside(); // with Stage Manager on: the taskbar goes for one window, or stays again
 void ClearGamePauseWatch();
 // The tray host and the system taskbar's chrome, which wait for Explorer (g_app.shellReady).

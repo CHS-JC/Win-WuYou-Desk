@@ -163,7 +163,7 @@ fn work_area(m: RECT, (vx, vy): (i32, i32)) -> RECT {
     let mut mi: MONITORINFO = unsafe { std::mem::zeroed() };
     mi.cbSize = size_of::<MONITORINFO>() as u32;
     if unsafe { GetMonitorInfoW(MonitorFromRect(&screen, MONITOR_DEFAULTTONEAREST), &mut mi) } == 0 { return m; }
-    let r = mi.rcWork;
+    let r = places::without_margin(mi.rcWork, mi.rcMonitor, ui::sc(places::MARGIN_MOST));
     RECT { left: r.left - vx, top: r.top - vy, right: r.right - vx, bottom: r.bottom - vy }
 }
 

@@ -559,6 +559,9 @@
                                             AutomationProperties.Name="Restore size defaults" />
                                 </Grid>
                                 <StackPanel x:Name="SizeRows" />
+                                <TextBlock Style="{StaticResource FootnoteStyle}" Margin="16,4,16,8"
+                                           Text="The one corner of everything WuYou draws: the taskbar, its panels and menus, widgets, the keyboard layouts and the docked windows' tabs. Windows rounds the windows of all programs itself, by 8, and offers no other value: at 8 everything matches." />
+                                <Button Content="Match the windows" Click="OnMatchWindows" HorizontalAlignment="Left" Margin="16,0,16,12" />
                                 <local:ToggleTile x:Name="HoverRiseSwitch" Title="Rise with the pointer" SwitchName="Rise under pointer"
                                                   Toggled="OnHoverRiseToggled" Flat="True"
                                                   Note="With the pointer on the bar, the glass rises with the magnification wave." />

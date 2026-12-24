@@ -5,6 +5,7 @@
 #include "shell/games.h"
 #include "shell/shell_taskbar.h"
 #include "shell/stage_order.h"
+#include "ui/draw_device.h"
 
 #include <shellapi.h>
 #include <windowsx.h>
@@ -31,7 +32,8 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
     : tasks_(tasks),
       surface_(instance, L"WuYou Stage Manager", false),
       flight_(instance, L"WuYou Stage Flight", false, 0, false, true),
-      snapshots_(surface_.Hwnd(), WM_STAGE_PICTURE),
+      snapshots_(surface_.Hwnd(), WM_STAGE_PICTURE, &DrawDevice::Put),
+      moreSnapshots_(surface_.Hwnd(), WM_STAGE_PICTURE, &DrawDevice::Put),
       displayId_(std::move(displayId)),
       actionWorker_([this] { ActionWorker(); }),
       glide_(surface_.Hwnd(), kGlidedMessage)
@@ -789,6 +791,7 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
         int i = shown_ ? EntryAt(pt) : -1;
         if (i != hover_) {
             hover_ = i;
+            Warm(i);
             surface_.Invalidate();
         }
         CloseInput(m, pt);

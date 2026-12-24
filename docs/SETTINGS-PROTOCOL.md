@@ -23,7 +23,7 @@
 | `materialLaunchpad` | object / null | 同 `materialTaskbar` | null | 启动台自己的材质，格式同 `materialTaskbar` |
 | `materialSpotlight` | object / null | 同 `materialTaskbar` | null | 聚焦搜索自己的材质，格式同 `materialTaskbar` |
 | `materialWidgets` | object / null | 同 `materialTaskbar` | null | 桌面小组件自己的材质，格式同 `materialTaskbar` |
-| `cornerRadius` | number | 0–200 DIP | 30 | 绘制时不超过高度的一半 |
+| `cornerRadius` | number | 0–200 DIP | 30 | 绘制时不超过高度的一半；面板、菜单、小组件、键盘布局与停靠切换条共用它；8 与 Windows 的窗口相同 |
 | `width` | number | 200–8000 DIP | 1200 | `autoWidth` 关闭时的固定宽度，不超过工作区 |
 | `height` | number | 32–160 DIP | 60 | |
 | `margin` | number | 0–400 DIP | 10 | 与工作区底边的距离 |
@@ -156,6 +156,7 @@
 | `touchpadGestures` | bool | | true | 精确式触控板的三指、四指滑动像 macOS 一样跟手（`shell/touchpad_input.h`、`ui/desktop_gestures.h`）：三指（或四指）上滑，窗口随手指从原位铺开（Win+Tab 的总览；关闭了总览时松手打开 Windows 的任务视图）；总览打开时下滑，窗口随手指回到原位；其余时候下滑是“显示桌面”：每个窗口从屏幕中央向外滑出屏幕，松手后发送 Win+D，之后再上滑窗口滑回来。四指左右滑动，Windows 的虚拟桌面并排跟着手指移动，最左、最右一个之后有橡皮筋回弹，松手过半（或快速一划）就在图层下面发送 Ctrl+Win+方向键，Windows 切换完成后图层离开。三指左右滑动打开 Alt+Tab 切换器，手指每移动一段选中下一个窗口，抬起即切换。抬起时按位置和速度（投影到停止点）决定继续还是退回。开启期间 Windows 自己的三指、四指滑动（`HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad` 的 `ThreeFingerSlideEnabled`、`FourFingerSlideEnabled`）设为 0，原值保存在 `HKCU\Software\WuYou\TouchpadSwipes`，关闭此项或退出时恢复（期间被用户改过的值不动）；若 Windows 要重新登录才读这两个值，在那之前它自己的滑动也会出现。前台是全屏游戏或以管理员身份运行的应用时不显示图层，抬起过半时直接执行 Windows 的对应操作 |
 | `genieMinimize` | bool | | false | 最小化的神奇效果：窗口最小化时像 macOS 一样“倒进”它在任务栏上的图标（两侧向图标弯曲、画面滑入）；开启时最前面的窗口不播放系统自己的最小化动画，恢复窗口仍是系统动画；台前调度接管的窗口不受影响 |
 | `genieSpeed` | string | `fastest` / `fast` / `normal` / `slow` | `normal` | 最小化神奇效果速度档位：`fastest`（280 ms）、`fast`（400 ms）、`normal`（560 ms，默认）、`slow`（760 ms）；在“任务栏”设置页开启 `genieMinimize` 后可调节 |
+| `performance` | string | `sparing` / `balanced` / `effects` | `balanced` | 效果与耗电：`sparing` 约每秒 60 帧、内存中保留更少的窗口画面；`balanced` 接电源时完整帧率，用电池或 Windows 节能模式时等同 `sparing`；`effects` 始终完整帧率与清晰度。`genieQuality` 为 `auto` 时跟随它 |
 | `genieQuality` | string | `auto` / `efficient` / `sharp` | `auto` | 神奇效果的窗口画面清晰度：`efficient`（笔记本）后台窗口（包括已最小化的窗口）的画面缩小到最长边 2560 px 保存，画面缓存上限 128 MB；`sharp`（台式机）按屏幕原始分辨率保存（最高 8K），缓存上限 384 MB，4K 屏幕上从图标恢复窗口时不再发虚，没有画面时的替身也更清晰；`auto`（默认）在没有电池的电脑上按 `sharp`，有电池时按 `efficient`。在“任务栏”设置页开启 `genieMinimize` 后可调节 |
 | `hideBanners` | bool | | true | 默认打开（版本 3 起，之前的文件迁移一次为打开），所有通知都只在 `notifyPlacement` 的位置以卡片出现；只在 WuYou 读得到 Windows 通知（`notifyListener` 且已授权）时生效，读不到时系统横幅照常出现。打开“请勿打扰”（仅闹钟）去掉系统横幅，通知仍显示为 WuYou 卡片；Windows 已是“仅优先”等更宽松的勿扰模式时也改为“仅闹钟”；自动播放（AutoPlay）的 U 盘通知能穿透勿扰，另关掉它自己的横幅开关（通知仍在通知中心并成为 WuYou 卡片）；而“弹出成功”（可安全移除硬件）的系统提示在勿扰下被整体拦截（连通知中心都不进），WuYou 监听卷设备事件自己弹出拔出卡片（能确认弹出时与直接拔出的文案不同，不受本设置影响，`bar` 开着就有）。设备扫描与卷标读取在后台进行，也识别报告为固定介质的 USB 移动硬盘；失败的扫描不视作所有设备已拔出。关闭或退出时恢复原来的模式和开关（D37） |
 | `winKeyStart` | bool | | false | 单独按下 Win 键时打开 WuYou 的开始菜单，Windows 的开始菜单不出现。低级键盘钩子在单独的线程上先扣下 Win 键：后面跟了别的键（Win + E 等）就把两个键一起交给 Windows，单独松开则 Windows 始终没有收到它。前台是管理员权限的窗口时（补发的按键送不进去）不拦截。Win + L 由系统在钩子之前处理，不受影响。需要打开 `bar` |

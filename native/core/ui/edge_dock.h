@@ -10,6 +10,7 @@
 #pragma once
 
 #include "shell/task_model.h"
+#include "ui/dock_pace.h"
 #include "ui/dock_slide.h"
 #include "ui/edge_dock_handle.h"
 #include "ui/edge_dock_hint.h"
@@ -41,9 +42,12 @@ public:
     bool SetApps(std::vector<std::wstring> apps); // true: others than before (Update is to follow)
     void Update(const std::vector<TaskItem>& items);
     void SyncDisplays();
+    void Foreground(); // another window is in front: seen at once, not on the next watch
     // The bar's click on the one in front: it slides out first, and `release` minimizes it once nothing is seen of it (the
     // keys go to the next window then). False: not a docked window, or not in sight.
     bool Minimize(HWND window, std::function<void()> release);
+    // Its own minimize button: its picture goes over the edge, `release` lets the app minimize it under that. False: at once.
+    bool CoverMinimize(HWND window, std::function<void()> release);
     // The bar's click on one that is away: it slides in from its edge, in the place of the one that is out there, and `raise`
     // gives it the keys. False: not a docked window.
     bool Call(HWND window, const std::function<void()>& raise);
@@ -60,12 +64,17 @@ public:
     std::function<bool()> staged;                // Stage Manager finds a place for one no longer docked
     std::function<IconImage(const std::wstring& key, int px)> icon; // an app's
     std::function<void(HWND)> focus;             // gives a window of an app the keys
+    // From maximized Stage Manager draws its way: as narrow as it is docked (`docked`), then over the edge to `away`. The
+    // window goes there unseen; or minimizes itself, once `release` lets it. False: it cannot (StageManager::SlideAway).
+    std::function<bool(HWND, const RECT& docked, const RECT& away, std::function<void()>& release)> slideAway;
+    std::function<bool(HWND)> sliding;           // its picture is on its way there, or over it as it changes its size
+    std::function<RECT(HWND)> stopAway;          // it is called back: where it is seen, or empty
     std::function<void(const std::wstring&)> undocked; // the user dragged this app's window away from the edge
     std::function<bool(HWND, const RECT&)> grow; // Stage Manager lets it grow to that frame; false: it is none of its windows
     std::function<void(const std::wstring&)> dock;     // or one to it: its app is to be remembered, and Update to follow
 
 private:
-    enum class Way { None, Slide, Cover, Unfold };
+    enum class Way { None, Slide, Cover, Unfold, Away }; // Away: slideAway
     struct Docked {
         HWND window = nullptr;
         std::wstring key;
@@ -74,6 +83,7 @@ private:
         RECT from{};       // where it was let go at the edge: its first way starts there
         EdgeDockSize size;
         bool out = false, here = false; // here: among the windows of the last Update
+        bool hidden = false; // it was not, as its app had hidden it
         bool fitted = false, held = false, wasTop = false, leave = false;
         bool sent = false; // away by the user's will though it still has the keys, until another window has them
         bool keys = false; // it is to have them once it is up again
@@ -113,6 +123,9 @@ private:
     void Switch(HWND to);
     void SyncTabs(POINT p, ULONGLONG now);
     void LetGo();
+    void LookAtKeys(ULONGLONG now);
+    void KeepPace(ULONGLONG now);
+    bool Sliding(HWND window) const { return sliding && sliding(window); }
     void SyncHandle(POINT p, ULONGLONG now);
     float Leaves(const Docked& d, const RECT& is) const; // EdgeDockLeaves
     bool Shares(const Docked& d) const; // another one is docked at the same edge: their icons are beside it
@@ -153,7 +166,17 @@ private:
     ULONGLONG restSince_ = 0; // the pointer at the edge, and none came: why not is said once (core.log)
     bool restNoted_ = false;
     HWND front_ = nullptr;
-    bool passed_ = false; // Windows gave it the keys, as the window in front went
+    struct Keys { // who has them, and had them before (never "no one", as it is for a moment between two)
+        HWND window = nullptr;
+        DWORD pid = 0;
+        bool ordinary = false, switcher = false;
+    };
+    Keys now_, before_;
+    HWND last_ = nullptr;     // the last ordinary window that had them, not a docked one
+    ULONGLONG wentAt_ = 0;    // a window that had them went
+    ULONGLONG givenAt_ = 0;   // the desktop was to have them
+    bool passed_ = false;     // the docked one that has them, away, was not called for (EdgeDockPassed)
+    std::unique_ptr<DockPace> pace_;
     UINT timerMs_ = 0;
 };
 

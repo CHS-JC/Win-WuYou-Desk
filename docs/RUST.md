@@ -113,6 +113,13 @@ Snipping Tool and Snap layouts.
 
 By hand: `WuYouFiles.exe --desktop` beside a running Explorer lies over its desktop; `Alt+F4` does not close it, Task Manager does.
 
+## A narrow window
+
+The file manager's window goes down to 360 x 260 (logical px), and nothing in it lies over anything else. As it gets
+narrower, the address keeps at least 150 px, and the buttons give way in this order (`Shows::fit` in `ui.rs`): the copy,
+paste, rename and delete buttons, the word "New", the details pane, Refresh, the view, New, Forward. What has gone from
+the toolbar is in the folder menu ("..."). In the list, Type goes first, then Size, then Date modified, each whole.
+
 ## The search
 
 - No service, no administrator rights. It reads the folders as the user does, so it finds what the user may see, and

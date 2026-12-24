@@ -1,7 +1,9 @@
 #include "ui/stage_glide.h"
 
 #include "clock.h"
+#include "frame_thread.h"
 #include "ui/stage_motion.h"
+#include "ui/popup_theme.h"
 #include "shell/stage_veil.h"
 
 #include <dwmapi.h>
@@ -390,6 +392,7 @@ void StageGlide::LearnNow(std::unique_lock<std::mutex>& lock)
 
 void StageGlide::Run()
 {
+    FrameThread();
     static std::once_flag swept; // left unseen by a WuYou that ended just then
     std::call_once(swept, stage_veil::Sweep);
     std::unique_lock lock(lock_);
@@ -414,9 +417,8 @@ void StageGlide::Run()
         StepNudges(ClockMs());
         if (busy && jobs_.empty() && links_.empty())
             PostMessageW(notify_, message_, 0, 0);
-        const double before = ClockMs();
         lock.unlock();
-        const bool frame = SUCCEEDED(DwmFlush()) && ClockMs() - before > 0.5;
+        const bool frame = WaitFrame();
         lock.lock();
         if (!frame)
             wake_.wait_for(lock, kNoFrame, [this] { return stop_; });

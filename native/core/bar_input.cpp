@@ -135,7 +135,7 @@ bool Bar::HandleInputTimer(HWND h, WPARAM w)
     case kGuardTimer: {
         const bool wantReserve = visible_ && settings_.bar && settings_.autoHide == L"never" && settings_.barReserve;
         if (wantReserve) {
-            if (appBar_.NeedsRefresh())
+            if (appBar_.NeedsRefresh() || air_.NeedsRefresh())
                 Relayout();
         } else if (appBar_.Active()) {
             UpdateAppBar(nullptr, RECT{}, 0);
@@ -821,7 +821,7 @@ void Bar::ShowTooltip()
         left = std::max(minX, int(tip.x) - w - margin);
     const bool tail = edge_ == BarEdge::Bottom;
     const RECT rect{left, top, left + w, top + h + (tail ? Px(kTooltipTailH, scale_) : 0)};
-    const float radius = std::min(16.f, tooltipSize_.height / 2);
+    const float radius = Corner(tooltipSize_.height);
     tooltip_->SetRadius(radius);
     if (tail) {
         tooltipTailX_ = std::clamp(float(tip.x - left) / scale_, 0.f, tooltipSize_.width);

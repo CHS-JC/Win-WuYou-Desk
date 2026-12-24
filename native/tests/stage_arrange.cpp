@@ -166,6 +166,63 @@ TEST(StageResizeTest, ASmallWindowMovesTheBorderOnlyPastItsSlot)
     EXPECT_EQ(r[1].left, 1112);
 }
 
+// The recording: two above, one below as wide as the screen, made as narrow as the one over its left half.
+TEST(StageFillTest, TheNeighbourGrowsIntoTheRoomLeft)
+{
+    const RECT area{12, 12, 2012, 1212};
+    const std::vector<char> free(3, 0);
+    const std::vector<RECT> slots{{12, 624, 1000, 1212}, {12, 12, 1006, 612}, {1018, 12, 2012, 612}};
+    auto r = StageFill(slots, 0, area, free, 12);
+    EXPECT_EQ(r[0].right, 1006) << "in line with the one above";
+    EXPECT_TRUE(StageNearRect(r[2], RECT{1018, 12, 2012, 1212}, 0)) << "down to the edge of the stage";
+    EXPECT_TRUE(EqualRect(&r[1], &slots[1]));
+    r = StageFill(slots, 0, area, std::vector<char>{0, 0, 1}, 12);
+    EXPECT_EQ(r[2].bottom, 612) << "one that cannot be sized stays";
+}
+
+TEST(StageFillTest, OnlyWholeEdgesAndNotTheOneTheUserSized)
+{
+    const RECT area{0, 0, 2000, 1000};
+    const std::vector<char> free(3, 0);
+    // The room is only half as wide as the window over it: it stays free, as the user has it.
+    std::vector<RECT> slots{{0, 506, 1500, 1000}, {0, 0, 994, 494}, {1006, 0, 2000, 494}};
+    auto r = StageFill(slots, 0, area, free, 12);
+    for (size_t i = 0; i < 3; ++i)
+        EXPECT_TRUE(EqualRect(&r[i], &slots[i])) << i;
+    // Nothing free: nothing moves.
+    slots = {{0, 506, 2000, 1000}, {0, 0, 994, 494}, {1006, 0, 2000, 494}};
+    r = StageFill(slots, 0, area, free, 12);
+    for (size_t i = 0; i < 3; ++i)
+        EXPECT_TRUE(EqualRect(&r[i], &slots[i])) << i;
+}
+
+TEST(StageRefitTest, SlotsKeepTheirPartAndTheirGaps)
+{
+    const RECT was{27, 27, 3813, 1955}, is{0, 0, 3840, 2160};
+    const RECT a = StageSlotIn({27, 27, 1800, 1955}, was, is, 27), b = StageSlotIn({1827, 27, 3813, 1955}, was, is, 27);
+    EXPECT_EQ(a.left, 0);
+    EXPECT_EQ(a.top, 0);
+    EXPECT_EQ(a.bottom, 2160);
+    EXPECT_EQ(b.right, 3840);
+    EXPECT_EQ(b.left - a.right, 27);
+    const RECT back = StageSlotIn(b, is, was, 27);
+    EXPECT_TRUE(StageNearRect(back, RECT{1827, 27, 3813, 1955}, 1)) << "and back as it was";
+}
+
+TEST(StageRefitTest, AWindowByItself)
+{
+    const RECT small{27, 27, 3813, 1955}, whole{0, 0, 3840, 2160};
+    EXPECT_TRUE(StageNearRect(StageFrameIn(small, small, whole, 30, false), whole, 0)) << "from edge to edge it stays so";
+    const RECT left{27, 27, 1500, 1955};
+    EXPECT_TRUE(StageNearRect(StageFrameIn(left, small, whole, 30, false), RECT{0, 0, 1473, 2160}, 0)) << "its height goes along, its width is the user's";
+    const RECT open{400, 300, 1400, 1100};
+    EXPECT_TRUE(StageNearRect(StageFrameIn(open, small, whole, 30, false), open, 0));
+    EXPECT_TRUE(StageNearRect(StageFrameIn({400, 1200, 1400, 2100}, whole, small, 30, false), RECT{400, 1055, 1400, 1955}, 0))
+        << "the bar comes: out from under it";
+    EXPECT_TRUE(StageNearRect(StageFrameIn({0, 0, 3840, 2160}, whole, small, 30, true), RECT{27, 27, 3867, 2187}, 2160))
+        << "one that cannot be sized keeps its size";
+}
+
 TEST(StageArrangeTest, OverlapIsSeen)
 {
     EXPECT_TRUE(StageOverlap(std::vector<RECT>{{0, 0, 100, 100}, {50, 50, 150, 150}}));

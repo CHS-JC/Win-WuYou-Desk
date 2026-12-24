@@ -1,5 +1,6 @@
 #include "notice_actions.h"
 
+#include "shell/let_forward.h"
 #include "desktop_helpers.h"
 #include "localization.h"
 #include "log.h"
@@ -108,7 +109,7 @@ bool SameAppItem(const TaskItem& t, const PinnedApp& pin, const std::wstring& ke
 
 bool LaunchNoticeApp(const std::wstring& aumid)
 {
-    AllowSetForegroundWindow(ASFW_ANY);
+    LetForward(ASFW_ANY);
     const bool isDrivePath = aumid.size() > 2 && aumid[1] == L':';
     LaunchRequest req;
     req.target = aumid;
@@ -218,7 +219,7 @@ void ActivateWeChatChat(const NoticeActionEnv& env, const Notice& n, const std::
 {
     if (!ShowNoticeAppTarget(env.tasks, appTaskKey, n.pid, allowPidFallback)) {
         if (trayIcon && env.tray) {
-            AllowSetForegroundWindow(ASFW_ANY);
+            LetForward(ASFW_ANY);
             env.tray->OpenIcon(*trayIcon);
         } else if (env.tray && env.tray->OpenExisting(aumid, n.pid, allowPidFallback)) {
             // Opened the matching existing tray session.
@@ -267,7 +268,7 @@ bool RunNoticeAction(const NoticeActionEnv& env, const Notice& n)
     case NoticeAppRoute::WeChatOpenChat: ActivateWeChatChat(env, n, aumid, appTaskKey, allowPidFallback, trayIcon); return true;
     case NoticeAppRoute::ClickTrayIcon:
         if (trayIcon && env.tray) {
-            AllowSetForegroundWindow(ASFW_ANY);
+            LetForward(ASFW_ANY);
             // A non-hosted MSIX record-only icon (overflow closed, no live UIA runtimeId) cannot be
             // clicked directly without popping Explorer's overflow; activate its AUMID first instead.
             if (trayIcon->hostKey.empty() && trayIcon->runtimeId.empty() && !trayIcon->flashing && aumid.find(L'!') != std::wstring::npos &&

@@ -1,4 +1,5 @@
 #include "shell/switch_key.h"
+#include "ui/popup_theme.h"
 #include "ui/switcher_layout.h"
 
 #include <gtest/gtest.h>
@@ -147,4 +148,18 @@ TEST(SwitcherLayout, UpAndDownFindTheNearestAcross)
     EXPECT_EQ(CardAcross(r, 4, -1), 1u);
     EXPECT_EQ(CardAcross(r, 0, -1), 0u) << "the top row stays";
     EXPECT_EQ(CardAcross(r, 3, 1), 3u) << "the bottom row stays";
+}
+
+TEST(CornerTest, OneForAllAndConcentricInside)
+{
+    SetCorner(30);
+    EXPECT_FLOAT_EQ(Corner(), 30);
+    EXPECT_FLOAT_EQ(Corner(28), 14); // a tooltip ends in half circles
+    EXPECT_FLOAT_EQ(InnerCorner(8), 22);
+    EXPECT_FLOAT_EQ(InnerCorner(6, 32), 16);
+    SetCorner(kWindowCorner); // as Windows rounds every window
+    EXPECT_FLOAT_EQ(Corner(), 8);
+    EXPECT_FLOAT_EQ(Corner(56), 8);
+    EXPECT_FLOAT_EQ(InnerCorner(6), 4); // still round to the eye
+    SetCorner(30);
 }

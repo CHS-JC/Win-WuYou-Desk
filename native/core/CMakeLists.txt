@@ -34,6 +34,7 @@ add_custom_target(wuyou_shaders DEPENDS ${shader_headers})
 add_library(wuyou_core_lib STATIC
     app_menus.cpp
     bar.cpp
+    bar_air.cpp
     bar_audio.cpp
     bar_input.cpp
     bar_touch.cpp
@@ -131,8 +132,10 @@ add_library(wuyou_core_lib STATIC
     shell/wechat_db.cpp
     shell/feishu_source.cpp
     ui/surface.cpp
+    resource_watch.cpp
     ui/popup_theme.cpp
     ui/canvas.cpp
+    ui/draw_device.cpp
     ui/start_menu.cpp
     ui/start_menu_data.cpp
     ui/start_menu_input.cpp
@@ -169,6 +172,7 @@ add_library(wuyou_core_lib STATIC
     ui/launchpad_drag.cpp
     ui/now_playing_card.cpp
     ui/spotlight.cpp
+    ui/dock_pace.cpp
     ui/dock_slide.cpp
     ui/edge_dock.cpp
     ui/edge_dock_handle.cpp

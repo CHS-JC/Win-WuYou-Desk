@@ -14,6 +14,7 @@ public sealed partial class SystemPage : UserControl
     public SystemPage()
     {
         InitializeComponent();
+        WatchUsage();
     }
 
     internal event RoutedEventHandler? AdminActionClicked;
@@ -61,6 +62,9 @@ public sealed partial class SystemPage : UserControl
         WinNumbersSwitch.IsOn = s.WinNumbers;
         RemoteVisibleSwitch.IsOn = s.RemoteVisible;
         PauseDuringGamesSwitch.IsOn = s.PauseDuringGames;
+        (s.Performance switch
+        { "sparing" => PerformanceSparing, "effects" => PerformanceEffects, _ => PerformanceBalanced }).IsChecked = true;
+        ShowPerformanceNote(s.Performance);
         StartupSwitch.IsOn = s.StartOnLogin;
         UpdateStartupMethodState(s);
 

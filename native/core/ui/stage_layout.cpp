@@ -5,6 +5,7 @@
 #include "log.h"
 #include "screen_state.h"
 #include "shell/displays.h"
+#include "shell/screen_air.h"
 #include "shell/shell_taskbar.h"
 #include "shell/stage_order.h"
 #include "shell/window_snap.h"
@@ -90,6 +91,27 @@ void StageManager::Launch(bool shown)
     SyncWatchTimer(GetTickCount64());
 }
 
+void StageManager::Warm(int entry)
+{
+    warm_.clear();
+    if (entry < 0 || entry >= int(entries_.size()) || carrying_ || !flights_.empty() || !slides_.empty() || (flight_.Visible() && !flightUnseen_))
+        return;
+    warm_ = entries_[size_t(entry)].windows;
+    if (warm_.empty())
+        return;
+    if (flight_.Visible())
+        flight_.Invalidate();
+    else
+        Launch(false);
+}
+
+void StageManager::MakeLarge(Canvas& c, const Flight& f)
+{
+    if (f.other && f.large)
+        c.MakeGrown(f.largeKey, f.key + L"|L", f.other->image, PictureTone(*f.picture),
+                    D2D1::SizeU(UINT32(f.large->image.width), UINT32(f.large->image.height)), float(kPicturePad), f.large->corner);
+}
+
 void StageManager::Reveal()
 {
     SetWindowRgn(flight_.Hwnd(), nullptr, FALSE);
@@ -116,6 +138,12 @@ RECT StageManager::WorkArea() const
     return reserved_ && reservedMonitor_ == monitor_ ? StageAreaWithStrip(mi.rcWork, reservedRect_, reservedRight_) : mi.rcWork;
 }
 
+RECT StageManager::StripRoom() const
+{
+    const MONITORINFO mi = MonitorInfo();
+    return screen_air::Without(monitor_, WorkArea(), mi.rcMonitor);
+}
+
 // Always shown, the strip keeps its edge of the screen, as the bar keeps its own: maximized windows end
 // beside it instead of covering it (Windows' own work area, given back when it goes or WuYou ends).
 void StageManager::UpdateReserve()
@@ -139,7 +167,7 @@ void StageManager::UpdateReserve()
         return;
     }
     const MONITORINFO mi = MonitorInfo();
-    const RECT wa = WorkArea(), band = Band();
+    const RECT wa = StripRoom(), band = Band();
     const LONG width = onRight_ ? wa.right - band.left : band.right - wa.left;
     if (width <= 0 || width * 2 > mi.rcMonitor.right - mi.rcMonitor.left)
         return; // no room for it on a screen this narrow
@@ -206,7 +234,7 @@ void StageManager::OnTaskbarCreated()
 
 int StageManager::Capacity() const
 {
-    RECT wa = WorkArea();
+    const RECT wa = StripRoom();
     float avail = float(wa.bottom - wa.top) / PopupScale(wa) - 2 * kVPad - (Vertical(barEdge_) ? 0 : kBarRoom);
     return std::clamp(int((avail + kSlotGap) / kSlot), 1, kMaxEntries);
 }
@@ -360,7 +388,7 @@ void StageManager::Rebuild(bool keepAnchor)
 // that changes.
 void StageManager::Layout()
 {
-    RECT wa = WorkArea();
+    const RECT wa = StripRoom();
     const float s = PopupScale(wa);
     const int cap = Capacity();
     size_ = D2D1::SizeF(kStripW, float(cap) * kSlot - kSlotGap + 2 * kVPad);
@@ -574,7 +602,7 @@ StageEdgeResult StageManager::EdgeAt(POINT p, bool dragging) const
 {
     const MONITORINFO mi = MonitorInfo();
     // Below the work area it counts as well, down to the corner, unless a bar is under the pointer there.
-    RECT work = mi.rcWork;
+    RECT work = screen_air::Without(monitor_, mi.rcWork, mi.rcMonitor);
     if (HWND at = p.y >= work.bottom && !dragging ? WindowFromPoint(p) : nullptr; at) {
         DWORD pid = 0;
         GetWindowThreadProcessId(at, &pid);
@@ -702,6 +730,9 @@ void StageManager::Watch()
                 Rebuild();
             }
         }
+        TendSlides(now);
+        FitAgain(now);
+        Refit(false);
         KeepPicture();
         PictureStage();
         LookAgain(now);

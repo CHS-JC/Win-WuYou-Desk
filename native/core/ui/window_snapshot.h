@@ -7,6 +7,7 @@
 #include "icon_image.h"
 
 #include <windows.h>
+#include <d2d1.h>
 
 #include <condition_variable>
 #include <cstdint>
@@ -33,16 +34,14 @@ constexpr int kShadowPad = 24;
 // The soft shadow of a w x h rounded rectangle, at half its size, kShadowPad of its px around it.
 IconImage SoftShadow(int w, int h);
 
+D2D1_COLOR_F PictureTone(const WindowPicture& picture); // the window's background (ui/picture_tone.h)
+
 // The picture of a placeholder window: `icon` in the middle of a plain rounded panel (a window
 // put away before WuYou started has no picture).
 WindowPicture PlaceholderPicture(const IconImage& icon, int width, int height, bool dark);
 
 // `picture` (a large one, no shadow) at most `largeMax` px either way.
 WindowPicture Smaller(const WindowPicture& picture, int largeMax);
-
-// `picture` (no shadow) as of a window `width` x `height` px large: at its own size from the top left corner, cut or its
-// edges drawn out, never stretched.
-WindowPicture DrawnOut(const WindowPicture& picture, int width, int height, float corner);
 
 // Builds a premultiplied rounded snapshot from BGRA pixels (`sw` x `sh`, byte `stride`)
 // at size `tw` x `th`, preserving legacy area-average math without full-image temp buffers.
@@ -100,8 +99,9 @@ private:
 
 class WindowSnapshots {
 public:
-    // Results are announced with `message` posted to `notify`, then Take()n.
-    WindowSnapshots(HWND notify, UINT message);
+    // Results are announced with `message` posted to `notify`, then Take()n. `ready`: told each picture taken, on the worker.
+    using Ready = void (*)(const IconImage&);
+    WindowSnapshots(HWND notify, UINT message, Ready ready = nullptr);
     ~WindowSnapshots();
     WindowSnapshots(const WindowSnapshots&) = delete;
     WindowSnapshots& operator=(const WindowSnapshots&) = delete;
@@ -147,6 +147,7 @@ private:
     std::vector<Result> done_;
     HWND notify_ = nullptr;
     UINT message_ = 0;
+    Ready ready_ = nullptr;
     bool stop_ = false;
     HANDLE stopEvent_ = nullptr;
     HANDLE doneEvent_ = nullptr;

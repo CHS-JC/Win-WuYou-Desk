@@ -50,4 +50,16 @@ inline float StageLength(float a, float b, float s)
     return (line + a * std::pow(b / a, s)) / 2;
 }
 
+// A picture over its window (ui/stage_slide.cpp): does it go on its way, or stand still yet?
+// letting: the window has not been let change yet. waits: where to is known only once it has changed (`sized`, ms since; < 0:
+// not yet, or no longer known, as it is seen again). unseen: the window beneath. Once on its way it always goes on: one that
+// stood still then stayed over its window for good, and hid it.
+inline constexpr double kStageVeilWaitMs = 120;
+inline bool StageSlideGoes(bool moving, bool letting, bool waits, double sized, bool unseen, double heldMs)
+{
+    if (letting)
+        return false;
+    return moving || (!(waits && sized < 0) && (unseen || heldMs >= kStageVeilWaitMs));
+}
+
 } // namespace wuyou

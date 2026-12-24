@@ -12,7 +12,7 @@ namespace wuyou {
 namespace {
 
 // DIP and ms.
-constexpr float kWidth = 320, kRow = 48, kPad = 8, kRadius = 20, kTag = 56;
+constexpr float kWidth = 320, kRow = 48, kPad = 8, kTag = 56;
 constexpr size_t kMost = 8; // rows; of more, those round the current one
 constexpr UINT kHoldMs = 1100, kHeldMs = 150;
 constexpr motion::Spring kGlide{0.34f, 0.8f}; // the highlight to another row; two switches a second are nothing unusual
@@ -35,7 +35,6 @@ D2D1_COLOR_F Faded(D2D1_COLOR_F color, float share)
 
 LayoutPanel::LayoutPanel(HINSTANCE instance) : panel_(instance, L"WuYou Keyboard Layouts", false, 12, false, true)
 {
-    panel_.SetRadius(kRadius);
     panel_.paint = [this](Canvas& c) { Paint(c); };
     panel_.message = [this](UINT m, WPARAM w, LPARAM, LRESULT&) {
         if (m != WM_TIMER || w != kCloseTimer)
@@ -72,6 +71,7 @@ bool LayoutPanel::Show(KeyboardLayoutChoice choice, HMONITOR monitor, RECT area)
     }
     layouts_ = std::move(all);
     const float scale = PopupScale(mi.rcWork);
+    panel_.SetRadius(Corner());
     const LONG w = std::lround(kWidth * scale), h = std::lround((kRow * float(layouts_.size()) + 2 * kPad) * scale);
     const LONG middle = (area.left + area.right) / 2, bottom = area.bottom - std::lround(ImeBubbleModel::kBottom * scale);
     const RECT rect{middle - w / 2, bottom - h, middle - w / 2 + w, bottom};
@@ -100,8 +100,8 @@ void LayoutPanel::Paint(Canvas& c)
     const Theme theme = c.panel ? Theme::Panel() : c.theme;
     const float height = kRow * float(layouts_.size()) + 2 * kPad;
     if (c.panel) { // the glass is on its way
-        c.Fill(D2D1::RectF(0, 0, kWidth, height), kRadius, theme.panel);
-        c.Stroke(D2D1::RectF(0, 0, kWidth, height), kRadius, theme.border);
+        c.Fill(D2D1::RectF(0, 0, kWidth, height), Corner(), theme.panel);
+        c.Stroke(D2D1::RectF(0, 0, kWidth, height), Corner(), theme.border);
     }
     const double passed = lastMs_ > 0 ? std::clamp(c.now - lastMs_, 0.0, 50.0) : 0;
     const auto target = float(current_);
@@ -113,7 +113,7 @@ void LayoutPanel::Paint(Canvas& c)
         c.Continue();
     }
     const float mark = kPad + kRow * at_;
-    c.Fill(D2D1::RectF(kPad, mark, kWidth - kPad, mark + kRow), kRadius - kPad, theme.press);
+    c.Fill(D2D1::RectF(kPad, mark, kWidth - kPad, mark + kRow), InnerCorner(kPad, kRow), theme.press);
     for (size_t i = 0; i < layouts_.size(); ++i) {
         const KeyboardLayoutName& name = layouts_[i];
         const float top = kPad + kRow * float(i);

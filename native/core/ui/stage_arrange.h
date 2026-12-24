@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numeric>
 #include <span>
@@ -271,6 +272,101 @@ inline std::vector<RECT> StageResize(std::span<const RECT> slots, size_t k, cons
                     out[i].*s.lo += by;
             }
         }
+    return out;
+}
+
+// Room a window left as the user made it smaller, at its side: the neighbour whose whole edge faces it grows into it. `k`
+// keeps the size the user gave it, but for its border falling in line with the others' when it was let go near them.
+inline std::vector<RECT> StageFill(std::span<const RECT> slots, size_t k, const RECT& area, std::span<const char> fixed, LONG gap)
+{
+    constexpr LONG kNear = 3, kLeast = 24; // less is not worth a move
+    std::vector<RECT> out(slots.begin(), slots.end());
+    const size_t n = slots.size();
+    if (k >= n || fixed.size() != n)
+        return out;
+    const LONG snap = 2 * gap;
+    const auto line = [&](LONG RECT::* lo, LONG RECT::* hi) {
+        for (const bool outer : {true, false}) {
+            const LONG is = outer ? slots[k].*hi : slots[k].*lo;
+            LONG best = (outer ? area.*hi : area.*lo) - is;
+            for (size_t j = 0; j < n; ++j)
+                if (j != k)
+                    for (const LONG at : outer ? std::array<LONG, 2>{slots[j].*hi, slots[j].*lo - gap} : std::array<LONG, 2>{slots[j].*lo, slots[j].*hi + gap})
+                        if (std::abs(at - is) < std::abs(best))
+                            best = at - is;
+            if (std::abs(best) <= snap && slots[k].*hi - slots[k].*lo > 4 * snap)
+                (outer ? out[k].*hi : out[k].*lo) += best;
+        }
+    };
+    line(&RECT::left, &RECT::right);
+    line(&RECT::top, &RECT::bottom);
+    for (size_t j = 0; j < n; ++j) // the line it fell in with must not lie in another one
+        if (RECT both{}; j != k && IntersectRect(&both, &out[k], &out[j]))
+            out[k] = slots[k];
+    // Up and down first: a window reads better taller than wider.
+    struct Way {
+        LONG RECT::*lo, RECT::*hi, RECT::*crossLo, RECT::*crossHi;
+    };
+    constexpr Way kWays[] = {{&RECT::top, &RECT::bottom, &RECT::left, &RECT::right}, {&RECT::left, &RECT::right, &RECT::top, &RECT::bottom}};
+    for (const Way& w : kWays)
+        for (size_t i = 0; i < n; ++i) {
+            if (i == k || fixed[i])
+                continue;
+            for (const bool outer : {true, false}) {
+                LONG to = outer ? area.*w.hi : area.*w.lo;
+                for (size_t j = 0; j < n; ++j) {
+                    if (j == i || std::min(out[i].*w.crossHi, out[j].*w.crossHi) - std::max(out[i].*w.crossLo, out[j].*w.crossLo) <= -gap + kNear)
+                        continue; // not in its way, with the gap between them
+                    if (outer && out[j].*w.lo >= out[i].*w.hi - kNear)
+                        to = std::min(to, out[j].*w.lo - gap);
+                    else if (!outer && out[j].*w.hi <= out[i].*w.lo + kNear)
+                        to = std::max(to, out[j].*w.hi + gap);
+                }
+                if (outer ? to - out[i].*w.hi >= kLeast : out[i].*w.lo - to >= kLeast)
+                    (outer ? out[i].*w.hi : out[i].*w.lo) = to;
+            }
+        }
+    return out;
+}
+
+// The area the windows are laid out in is another one (the taskbar went, or came back): a slot of the old one in the new
+// one, the gaps as wide as they were.
+inline RECT StageSlotIn(const RECT& slot, const RECT& was, const RECT& is, LONG gap)
+{
+    const auto along = [gap](LONG lo, LONG hi, LONG a0, LONG a1, LONG b0, LONG b1, LONG& outLo, LONG& outHi) {
+        const double k = double(b1 - b0 + gap) / std::max(1.0, double(a1 - a0 + gap));
+        outLo = b0 + LONG(std::lround(double(lo - a0) * k));
+        outHi = b0 + LONG(std::lround(double(hi + gap - a0) * k)) - gap;
+    };
+    RECT out{};
+    along(slot.left, slot.right, was.left, was.right, is.left, is.right, out.left, out.right);
+    along(slot.top, slot.bottom, was.top, was.bottom, is.top, is.bottom, out.top, out.bottom);
+    return out;
+}
+
+// A window that stands by itself: from edge to edge it stays so, at one edge it goes along with it, and one in the open
+// stays where it is, unless the bar would come to lie over it.
+inline RECT StageFrameIn(const RECT& frame, const RECT& was, const RECT& is, LONG reach, bool fixed)
+{
+    const auto along = [&](LONG lo, LONG hi, LONG a0, LONG a1, LONG b0, LONG b1, LONG& outLo, LONG& outHi) {
+        const bool first = lo <= a0 + reach, last = hi >= a1 - reach;
+        outLo = lo, outHi = hi;
+        if (first && last && !fixed) {
+            outLo = b0, outHi = b1;
+            return;
+        }
+        if (first != last)
+            outLo += first ? b0 - lo : b1 - hi, outHi += first ? b0 - lo : b1 - hi;
+        if (outHi > b1)
+            outLo -= outHi - b1, outHi = b1;
+        if (outLo < b0) {
+            outHi = fixed ? outHi + b0 - outLo : std::min(b1, outHi + b0 - outLo);
+            outLo = b0;
+        }
+    };
+    RECT out{};
+    along(frame.left, frame.right, was.left, was.right, is.left, is.right, out.left, out.right);
+    along(frame.top, frame.bottom, was.top, was.bottom, is.top, is.bottom, out.top, out.bottom);
     return out;
 }
 
