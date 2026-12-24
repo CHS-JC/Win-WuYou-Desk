@@ -19,6 +19,7 @@
 #include "shell/desktop_icons.h"
 #include "shell/displays.h"
 #include "shell/feishu_source.h"
+#include "performance.h"
 #include "shell/game_pause.h"
 #include "shell/games.h"
 #include "shell/ime_status.h"
@@ -50,6 +51,7 @@
 #include "ui/ime_bubble.h"
 #include "ui/layout_panel.h"
 #include "ui/notifications.h"
+#include "ui/draw_device.h"
 #include "ui/popup_theme.h"
 #include "ui/stage_host.h"
 #include "ui/start_menu.h"
@@ -206,9 +208,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     g_app.widgets->SetOnRight(s.widgetsOnRight);
     const GenieTiming gt = GenieTimingForSpeed(s.genieSpeed);
     g_app.genie->SetTiming(gt.flightMs, gt.dissolveMs);
-    SYSTEM_POWER_STATUS power{};
-    const bool battery = !GetSystemPowerStatus(&power) || (power.BatteryFlag != 128 && power.BatteryFlag != 255); // 128: none, 255: unknown
-    g_app.genie->SetSharp(GenieSharpFor(s.genieQuality, battery));
+    ApplyPerformance(true);
     g_app.genie->SetEnabled(s.genieMinimize && s.bar);
     g_app.switcher->SetSpeed(motion::SpeedPace(s.switcherSpeed)); // Alt+Tab's and Win+Tab's motion, as the genie's
     g_app.overview->SetSpeed(motion::SpeedPace(s.overviewSpeed));
@@ -429,6 +429,9 @@ void ApplyEffectiveSettings(const Settings& s, bool refreshDisplays)
     g_app.displaySettings = s;
     Theme::SetGlass(s.tint, s.transparency);
     const float radius = float(std::clamp(s.cornerRadius, 8.0, std::max(8.0, s.height / 2)));
+    SetCorner(radius);
+    if (g_app.widgets)
+        g_app.widgets->CornerChanged();
     g_app.start->SetRadius(radius), g_app.trayPanel->SetRadius(radius), g_app.extras->Apply(s, radius);
     g_app.control->SetRadius(radius), g_app.control->SetBarHeight(float(s.height));
     g_app.calendar->SetRadius(radius), g_app.calendar->SetBarHeight(float(s.height));
@@ -533,10 +536,12 @@ void SyncGamePause(bool manualResume, bool fromTimer, const std::vector<TaskItem
         Log(L"game-pause: pausing WuYou for game pid %lu", static_cast<unsigned long>(g_app.gamePause.gamePid));
         PrepareForGamePauseTransition();
         ApplyEffectiveSettings(RuntimeSettings(), false);
+        DrawDevice::Keep(false); // the card is the game's
     } else {
         const bool refresh = g_app.displayChangedWhilePaused;
         g_app.displayChangedWhilePaused = false;
         Log(L"game-pause: resuming WuYou%s", manualResume ? L" (manual)" : L" (game exited)");
+        DrawDevice::Keep(true);
         ApplyEffectiveSettings(RuntimeSettings(), refresh);
         FinishGamePauseResume();
     }
@@ -571,6 +576,22 @@ bool WantTrayHost(const Settings& s)
 {
     const bool out = g_app.explorer && g_app.explorer->Out();
     return g_app.shellReady && (out ? !g_app.explorer->Returning() : s.trayHost);
+}
+
+void ApplyPerformance(bool changed)
+{
+    static Performance now; // as the atomics start
+    const Settings& s = g_app.displaySettings;
+    const Performance want = PerformanceFor(PerformanceLevelOf(s.performance), ReadPower());
+    if (want != now)
+        Log(L"performance: %s: %s", s.performance.c_str(), want.lean ? L"sparing (60 frames a second)" : L"every frame of the screen");
+    else if (!changed)
+        return;
+    now = want;
+    g_lean.store(want.lean, std::memory_order_relaxed);
+    g_energySaver.store(want.saver, std::memory_order_relaxed);
+    if (g_app.genie)
+        g_app.genie->SetSharp(GenieSharpFor(s.genieQuality, !want.sharp));
 }
 
 void ApplyShellSettings(const Settings& s)

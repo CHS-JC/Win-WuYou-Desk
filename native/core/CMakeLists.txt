@@ -132,8 +132,10 @@ add_library(wuyou_core_lib STATIC
     shell/wechat_db.cpp
     shell/feishu_source.cpp
     ui/surface.cpp
+    resource_watch.cpp
     ui/popup_theme.cpp
     ui/canvas.cpp
+    ui/draw_device.cpp
     ui/start_menu.cpp
     ui/start_menu_data.cpp
     ui/start_menu_input.cpp

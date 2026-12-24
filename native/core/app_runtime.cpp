@@ -542,6 +542,7 @@ void UpdateStatus()
     if (g_app.gamePause.paused)
         return;
     g_app.statusAskedAt = GetTickCount64();
+    ApplyPerformance(false);
     if (g_app.status)
         g_app.status->Refresh();
 }
@@ -667,6 +668,8 @@ void HandleForegroundTaskChange(HWND window)
 {
     if (g_app.switcher)
         g_app.switcher->Foreground(window);
+    if (g_app.edgeDock)
+        g_app.edgeDock->Foreground();
     const bool clearedMessenger =
         WithdrawForegroundMessenger(g_app.alerts, g_app.notes.get(), &g_app.messengerBadges, g_app.wechat.get(), g_app.tray.get(), g_app.tasks.get());
     const bool clearedBadgeApp = WithdrawForegroundBadgeApp();

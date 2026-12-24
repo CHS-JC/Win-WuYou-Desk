@@ -701,7 +701,7 @@ void StageManager::PaintPreview(Canvas& c)
         }
     }
     const D2D1_RECT_F& b = previewBoard_;
-    c.Fill(D2D1::RectF(b.left - kTileGap, b.top - kTileGap, b.right + kTileGap, b.bottom + kTileGap), 12 + kTileGap,
+    c.Fill(D2D1::RectF(b.left - kTileGap, b.top - kTileGap, b.right + kTileGap, b.bottom + kTileGap), kWindowCorner + kTileGap,
            D2D1::ColorF(0.02f, 0.02f, 0.04f, 0.46f * shown));
     const auto with = [&](D2D1_COLOR_F ink, float a) { return D2D1::ColorF(ink.r, ink.g, ink.b, a * shown); };
     const D2D1_COLOR_F accent = c.theme.accent, white = D2D1::ColorF(1, 1, 1);
@@ -711,12 +711,12 @@ void StageManager::PaintPreview(Canvas& c)
                 continue;
             const D2D1_RECT_F r = D2D1::RectF(p.v[0], p.v[1], p.v[2], p.v[3]);
             if (carried) {
-                c.Fill(D2D1::RectF(r.left - 5, r.top - 5, r.right + 5, r.bottom + 5), 17, with(accent, 0.18f)); // a glow round it
-                c.Gradient(r, 12, with(accent, 0.42f), with(accent, 0.28f));
-                c.Stroke(r, 12, with(accent, 1), 3);
+                c.Fill(D2D1::RectF(r.left - 5, r.top - 5, r.right + 5, r.bottom + 5), kWindowCorner + 5, with(accent, 0.18f)); // a glow round it
+                c.Gradient(r, kWindowCorner, with(accent, 0.42f), with(accent, 0.28f));
+                c.Stroke(r, kWindowCorner, with(accent, 1), 3);
             } else {
-                c.Gradient(r, 12, with(white, 0.20f), with(white, 0.13f));
-                c.Stroke(r, 12, with(white, 0.34f), 1);
+                c.Gradient(r, kWindowCorner, with(white, 0.20f), with(white, 0.13f));
+                c.Stroke(r, kWindowCorner, with(white, 0.34f), 1);
             }
             PaintPlaceIcon(c, h, r, shown);
         }

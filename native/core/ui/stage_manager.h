@@ -186,8 +186,8 @@ public:
     // Everything put away comes back: at once (on exit), or with `fly` (Stage Manager turned off) their
     // pictures flying from the cards to the windows' places, as when a card is picked.
     void RestoreAll(bool fly = false);
-    void SignalSnapshotStop() { snapshots_.SignalStop(); }
-    bool WaitSnapshotStop(DWORD timeoutMs) const { return snapshots_.WaitStop(timeoutMs); }
+    void SignalSnapshotStop() { snapshots_.SignalStop(), moreSnapshots_.SignalStop(); }
+    bool WaitSnapshotStop(DWORD timeoutMs) const { return snapshots_.WaitStop(timeoutMs) && moreSnapshots_.WaitStop(timeoutMs); }
     static std::wstring WindowKey(const std::wstring& app, HWND h);
 
 private:
@@ -204,6 +204,7 @@ private:
         unsigned gen = 0;          // its images' cache keys change with it
         unsigned shrinkingGen = 0; // gen currently queued/running for background downsampling
         ULONGLONG taken = 0;       // when it was taken (or asked for)
+        ULONGLONG seen = 0;        // when it was taken
         SIZE full{};               // the window's size then, px
         int misses = 0;            // consecutive failed/blank captures before a picture exists
     };
@@ -259,7 +260,7 @@ private:
         bool cut = false;   // PaintFlights: it ends this frame
         RECT to{};             // back: the window's place it flies to, px
         Pose at;               // where it was drawn last: turned round, it goes on from there
-        // `large` is a picture of another size (SetLarge), made of this one on the graphics card (MakeDrawnOut): the small
+        // `large` is a picture of another size (SetLarge), made of this one on the graphics card (MakeGrown): the small
         // one, stretched, goes sooner.
         std::shared_ptr<const WindowPicture> other;
         bool unseen = false;   // back: told to come up unseen as it sets off (Action::Kind::ShowUnseen)
@@ -269,12 +270,20 @@ private:
         HWND window = nullptr;
         std::shared_ptr<const WindowPicture> picture, large; // the small one for its shadow
         std::wstring key, largeKey;
+        D2D1_COLOR_F tone{}; // the window's background, where the picture does not reach
         RECT from{}, to{};
         StageGlide::End end;
         double ms = 1, elapsed = 0, last = 0, held = 0, revealed = -1, fadeAt = -1;
         ULONGLONG since = 0; // told to go: it waits for its picture
         int shown = 0;
         bool asked = false, going = false, drawn = false, under = false, moving = false;
+        unsigned askedGen = 0;   // the picture there was as another was asked for
+        // The window in its new size, pictured unseen once it has drawn itself: it comes over the old picture on the way.
+        std::shared_ptr<const WindowPicture> after;
+        std::wstring afterKey;
+        double afterAt = -1; // Canvas::now
+        bool looked = false;
+        unsigned lookGen = 0;
         // SlideOver: the window changes itself, once `release` lets it. waits: where to is not known before.
         bool itself = false, waits = false;
         std::function<void()> release;
@@ -302,6 +311,7 @@ private:
     double inMs_ = kStageInMs, outMs_ = kStageOutMs; // a flight onto the stage, into the strip
     double FlightMs(const Flight& f) const { return f.toStrip ? outMs_ : inMs_; }
     static constexpr float kBoxW = 172, kBoxH = 112, kTilt = 22, kPictureScale = 1.25f, kPictureRadius = 8, kIcon = 34;
+    static constexpr uint64_t kUnseenLook = 1; // WindowSnapshots::Request: of a window that is unseen (Slide::after)
     static constexpr int kLargeOld = 1440, kLargeMax = 4096;
     static constexpr size_t kLargeKept = 4, kStack = 4;
     static constexpr size_t kAsIsMost = 32; // sets remembered as the user has them
@@ -388,6 +398,7 @@ private:
     void StartSlides();                  // kSlideTimer
     void SlidesShown();
     void PaintSlides(Canvas& c);
+    void PaintSlide(Canvas& c, const Slide& s, const D2D1_RECT_F& at, float opacity);
     void StopMove(HWND h);
     void StopSlides();
     Slide* SlideOf(HWND h);
@@ -470,7 +481,8 @@ private:
     bool NeedsAdopt(ULONGLONG now) const;
     void UnparkDirect(HWND h, bool showQuietly, ULONGLONG now);
     void KeepPicture();        // a picture of the window in front, ready for when it is minimized
-    void RequestPicture(HWND window, bool urgent = false);
+    void RequestPicture(HWND window, bool urgent = false, uint64_t id = 0);
+    WindowSnapshots& SnapshotsOf(HWND window); // two at work, each window always with the same
     // The flight's large picture, if the window has one; taken at another size than `frame` (laid out beside others, then
     // back at its own size), as it would lie in that, not stretched to it.
     void SetLarge(Flight& f, const RECT& frame);
@@ -609,7 +621,8 @@ private:
     TaskModel& tasks_;
     Surface surface_;
     Surface flight_; // over the whole screen while pictures fly
-    WindowSnapshots snapshots_;
+    WindowSnapshots snapshots_, moreSnapshots_;
+    std::unordered_map<HWND, bool> snapshotsOf_;
     winrt::com_ptr<IVirtualDesktopManager> desktops_; // the strip shows the current virtual desktop's windows
     bool enabled_ = false, suspended_ = false, onRight_ = false, autoHide_ = false, minimizeToStrip_ = false, dragMerge_ = true, closeButton_ = true,
          scrollWrap_ = true, avoid_ = true, notFullscreen_ = true, oneAtATime_ = false;

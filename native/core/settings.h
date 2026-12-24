@@ -221,6 +221,7 @@ struct Settings {
     // The genie's pictures of windows: auto (sharp on a PC with no battery, efficient on one with) | efficient
     // (those of windows not in front made smaller, less memory) | sharp (whole, at the screen's resolution)
     std::wstring genieQuality = L"auto";
+    std::wstring performance = L"balanced"; // what WuYou may cost (performance.h): sparing | balanced | effects
     bool windowPeek = true;          // resting on a window's picture in the bar's preview shows that window, the others veiled
     bool altTabSwitcher = true;      // Alt+Tab opens WuYou's switcher (ui/window_switcher.h) instead of Windows'
     bool winTabOverview = true;      // Win+Tab opens WuYou's overview (ui/window_overview.h) instead of Windows' Task View

@@ -2,9 +2,10 @@
 
 #include "clock.h"
 #include "render/capture.h"
-#include "render/continuous_corners.h"
 #include "log.h"
+#include "performance.h"
 #include "render/glass_renderer.h"
+#include "ui/draw_device.h"
 
 #include <windowsx.h>
 
@@ -17,7 +18,6 @@ namespace wuyou {
 
 namespace {
 
-constexpr wchar_t kClass[] = L"WuYouSurface";
 constexpr UINT_PTR kHideTimer = 0x5A01, kGlassWaitTimer = 0x5A03, kPresentFallbackTimer = 0x5A04;
 constexpr UINT kHideMs = 140;            // the closing pop (PopVisual) lasts 130 ms
 constexpr double kQuickPaintMs = 2;       // a frame that takes no longer does not keep input waiting
@@ -38,54 +38,6 @@ bool HasPendingUserInput()
 
 // ---- Surface -----------------------------------------------------------------
 
-struct Surface::Shared {
-    winrt::com_ptr<ID3D11Device> d3d;
-    winrt::com_ptr<IDXGIFactory2> dxgi;
-    winrt::com_ptr<IDCompositionDevice> dcomp;
-    winrt::com_ptr<ID2D1Factory1> d2dFactory;
-    winrt::com_ptr<ID2D1Device> d2d;
-    bool lost = false;
-    Shared() = default;
-    Shared(const Shared&) = delete;
-    Shared& operator=(const Shared&) = delete;
-    ~Shared()
-    {
-        if (d2d)
-            ForgetContinuousMaskDomain(d2d.as<IUnknown>().get());
-    }
-};
-
-std::shared_ptr<Surface::Shared> Surface::SharedDevice()
-{
-    static std::weak_ptr<Shared> cache;
-    if (auto s = cache.lock(); s && !s->lost)
-        return s;
-    auto s = std::make_shared<Shared>();
-    // WARP (software): popups are small 2D content, and a second hardware
-    // device costs 70-100 MB of driver memory and wakes the GPU (V16).
-    D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0};
-    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 2, D3D11_SDK_VERSION, s->d3d.put(), nullptr,
-                                 nullptr))) {
-        Log(L"surface: no D3D11 device");
-        return nullptr;
-    }
-    auto dxgiDevice = s->d3d.try_as<IDXGIDevice>();
-    winrt::com_ptr<IDXGIAdapter> adapter;
-    if (!dxgiDevice || FAILED(dxgiDevice->GetAdapter(adapter.put())) || !adapter || FAILED(adapter->GetParent(IID_PPV_ARGS(s->dxgi.put()))) || !s->dxgi) {
-        Log(L"surface: dxgi adapter/factory setup failed");
-        return nullptr;
-    }
-    D2D1_FACTORY_OPTIONS fo{};
-    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), &fo, s->d2dFactory.put_void())) || !s->d2dFactory ||
-        FAILED(s->d2dFactory->CreateDevice(dxgiDevice.get(), s->d2d.put())) || !s->d2d ||
-        FAILED(DCompositionCreateDevice(dxgiDevice.get(), IID_PPV_ARGS(s->dcomp.put()))) || !s->dcomp) {
-        Log(L"surface: device setup failed");
-        return nullptr;
-    }
-    cache = s;
-    return s;
-}
-
 Surface::Surface(HINSTANCE instance, const wchar_t* title, bool activatable, float insetDip, bool desktopLayer, bool clickThrough)
     : activatable_(activatable),
       desktopLayer_(desktopLayer),
@@ -98,13 +50,13 @@ Surface::Surface(HINSTANCE instance, const wchar_t* title, bool activatable, flo
         wc.hInstance = instance;
         wc.lpfnWndProc = Proc;
         wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.lpszClassName = kClass;
+        wc.lpszClassName = kSurfaceClass;
         RegisterClassExW(&wc);
         registered = true;
     }
     DWORD ex = WS_EX_TOOLWINDOW | (desktopLayer ? 0 : WS_EX_TOPMOST) | WS_EX_NOREDIRECTIONBITMAP | (activatable ? 0 : WS_EX_NOACTIVATE) |
                (clickThrough ? (WS_EX_TRANSPARENT | WS_EX_LAYERED) : 0);
-    hwnd_ = CreateWindowExW(ex, kClass, title, WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance, this);
+    hwnd_ = CreateWindowExW(ex, kSurfaceClass, title, WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, instance, this);
     if (clickThrough)
         SetLayeredWindowAttributes(hwnd_, 0, 255, LWA_ALPHA);
     SetWindowLongPtrW(hwnd_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
@@ -152,6 +104,7 @@ void Surface::SetGlassHost(GlassHost* host)
         if (host && std::ranges::find(g_all, s) != g_all.end() && (s->visible_ || s->hiding_))
             s->PublishPanel();
     }
+    DrawDevice::Keep(host != nullptr);
     if (!host)
         FramePump::Get().Shutdown();
 }
@@ -781,7 +734,7 @@ void Surface::ResetDevice()
     roundStroke_.Clear();
     bufW_ = bufH_ = 0;
     if (shared_)
-        shared_->dcomp->Commit();
+        shared_->dcomp->Commit(), shared_->Idle();
     shared_ = nullptr;
 }
 
@@ -797,7 +750,7 @@ bool Surface::EnsureDevice()
 {
     if (d2d_)
         return true;
-    shared_ = SharedDevice();
+    shared_ = DrawDevice::Get();
     if (!shared_) {
         RetryFrame();
         return false;
@@ -819,7 +772,7 @@ bool Surface::EnsureDevice()
         FAILED(visual_->SetContent(swap_.get())) || FAILED(target_->SetRoot(visual_.get())) || FAILED(s.dcomp->Commit()) ||
         FAILED(s.d2d->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, d2d_.put()))) {
         Log(L"surface: swap chain setup failed");
-        RecoverDevice(); // marks shared_->lost, resets, and retries boundedly
+        RecoverDevice(); // gives the device up, resets, and retries boundedly
         return false;
     }
     bufW_ = w;
@@ -830,7 +783,7 @@ bool Surface::EnsureDevice()
 void Surface::RecoverDevice()
 {
     if (shared_)
-        shared_->lost = true;
+        shared_->Lose();
     ResetDevice();
     RetryFrame();
 }
@@ -997,7 +950,7 @@ void Surface::Present()
     double end = ClockMs();
     if (frameWanted_) {
         if (!burst_.frames)
-            burst_ = Burst{end, end, 0, 0, 0, 0};
+            burst_ = Burst{end, end, 0, 0, 0, ProcessCpuMs(), 0};
         burst_.maxGap = std::max(burst_.maxGap, end - burst_.last);
         burst_.maxPaint = std::max(burst_.maxPaint, ms);
         burst_.sumPaint += ms;
@@ -1008,9 +961,11 @@ void Surface::Present()
             wchar_t title[64] = {};
             GetWindowTextW(hwnd_, title, 64);
             double span = end - burst_.start;
-            Log(L"surface: %s animated %d frames in %.0f ms (%.0f fps, compositor %.0f Hz), longest gap %.1f ms, paint %.1f ms on average, slowest %.1f ms",
+            Log(L"surface: %s animated %d frames in %.0f ms (%.0f fps, compositor %.0f Hz), longest gap %.1f ms, paint %.1f ms on average, slowest %.1f ms; "
+                L"processor %.0f%% of one core",
                 title, burst_.frames + 1, span, span > 0 ? 1000.0 * burst_.frames / span : 0.0, CompositorRate(), std::max(burst_.maxGap, end - burst_.last),
-                (burst_.sumPaint + ms) / (burst_.frames + 1), std::max(burst_.maxPaint, ms));
+                (burst_.sumPaint + ms) / (burst_.frames + 1), std::max(burst_.maxPaint, ms), span > 0 ? 100 * (ProcessCpuMs() - burst_.cpu) / span : 0.0);
+            NotePace(burst_.frames, span);
         }
         burst_ = Burst{};
     }

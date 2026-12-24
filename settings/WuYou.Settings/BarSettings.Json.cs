@@ -136,6 +136,7 @@ internal sealed partial class BarSettings
             ["genieMinimize"] = GenieMinimize,
             ["genieSpeed"] = GenieSpeed,
             ["genieQuality"] = GenieQuality,
+            ["performance"] = Performance,
             ["windowPeek"] = WindowPeek,
             ["altTabSwitcher"] = AltTabSwitcher,
             ["winTabOverview"] = WinTabOverview,
@@ -371,6 +372,7 @@ internal sealed partial class BarSettings
         s.GenieMinimize = Flag("genieMinimize", f.GenieMinimize);
         s.GenieSpeed = NormalizeGenieSpeed(Str("genieSpeed", f.GenieSpeed));
         s.GenieQuality = NormalizeGenieQuality(Str("genieQuality", f.GenieQuality));
+        s.Performance = NormalizePerformance(Str("performance", f.Performance));
         s.WindowPeek = Flag("windowPeek", f.WindowPeek);
         s.AltTabSwitcher = Flag("altTabSwitcher", f.AltTabSwitcher);
         s.WinTabOverview = Flag("winTabOverview", f.WinTabOverview);

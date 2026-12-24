@@ -40,6 +40,15 @@ POINT PopupOrigin(RECT bar, RECT popup, RECT anchor);
 
 constexpr UINT WM_SURFACE_FRAME = WM_APP + 0x42;
 
+// One corner for all WuYou draws (setting cornerRadius, DIP): the bar, its panels and menus, a docked window's
+// neighbours, the keyboard layouts, the widgets. What is smaller than two of them ends in a half circle; what lies
+// `pad` inside one is concentric with it. Windows' own are kWindowCorner, whatever the app, and cannot be told
+// another one: with the setting there, all are alike. UI thread.
+inline constexpr float kWindowCorner = 8;
+void SetCorner(float dip);
+float Corner(float height = 1000);
+float InnerCorner(float pad, float height = 1000);
+
 // The compositor at the display's highest refresh rate while anything moves (DCompositionBoostCompositorClock,
 // Windows 11): a display that lowers its rate while little changes (Dynamic Refresh Rate: most 120 Hz and faster
 // laptops, some desktop monitors) showed every animation at 60 frames a second. Each holder (the frame pump, the
@@ -53,6 +62,11 @@ double CompositorRate();
 // frame then moves them on by whole refresh periods, however soon after the tick the UI thread came to draw it
 // (taken as the moment it was drawn, the steps went uneven, a few ms either way at 240 Hz: visible as judder).
 double FrameTime(double nowMs);
+// Waits for the next frame this PC is to draw (performance.h), for the threads that move windows: false if the compositor
+// gave none.
+bool WaitFrame();
+// Told of each animation as it ends: how many frames it had in how many ms (FramePace).
+void NotePace(int frames, double ms);
 // How far one frame may move an animation on (ms). A frame later than that (the UI thread held up) moves it only
 // that far: the motion waits rather than jumps.
 double FrameStepCap();

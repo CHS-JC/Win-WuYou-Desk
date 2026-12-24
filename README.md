@@ -155,6 +155,18 @@ Brauchst du das Launchpad nicht: Rechtsklick auf sein Symbol › **Launchpad aus
 
 Gesucht wird nur auf deinem PC, die Dateinamen verlassen ihn nicht.
 
+### Leistung und Akku
+
+WuYou zeichnet mit der Grafikkarte, an der dein Bildschirm hängt; auf den meisten Laptops ist das die sparsame integrierte. Unter **System** › **Effekte und Verbrauch** wählst du:
+
+| Stufe | Was sie bewirkt |
+| --- | --- |
+| **Sparsam** | Gleiche Animationen mit etwa 60 Bildern pro Sekunde, weniger Fensterbilder im Speicher. |
+| **Ausgewogen** (anfangs gewählt) | Am Netz volle Bildrate, im Akkubetrieb und im Energiesparmodus sparsam. |
+| **Beste Effekte** | Immer volle Bildrate und volle Schärfe. |
+
+Daneben steht, wie viel Speicher und Prozessor WuYou gerade braucht.
+
 ### Weniger Speicher für den Explorer
 
 Der Windows-Explorer läuft auch ohne offenen Ordner, denn er zeichnet den Desktop und die Benachrichtigungen von Windows. Unter Einstellungen › Rust-Werkzeuge › Windows-Explorer hast du drei Möglichkeiten:

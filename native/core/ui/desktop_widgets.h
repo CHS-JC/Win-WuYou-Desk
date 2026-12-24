@@ -105,6 +105,7 @@ public:
     // Connected displays with per-display stage side and bar edge, the resolved desktop display ID,
     // and whether widgets appear on every connected display ("all") or only the desktop display ("desktop").
     void SetDisplays(std::vector<WidgetDisplay> displays, std::wstring desktopDisplayId, bool allDisplays, bool refresh = false);
+    void CornerChanged(); // SetCorner
     void SetMaterial(WidgetMaterial material);
     void SetLocation(const WidgetLocationConfig& location);
     // A language change: the weather's labels are fetched, so fetch them again and repaint.

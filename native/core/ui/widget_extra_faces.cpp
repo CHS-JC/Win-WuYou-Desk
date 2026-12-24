@@ -351,7 +351,7 @@ void PaintShelfFace(Canvas& c, WidgetKind kind, WidgetSize size, WidgetContent& 
     if (draggedItem && content.dragAt)
         PaintLiftedShelfIcon(c, p, g, *draggedItem, *content.dragAt);
     if (content.dropHover)
-        c.Stroke(D2D1::RectF(2, 2, fw - 2, fh - 2), kWidgetRadius - 2, WidgetAlpha(p.blue, 0.78f), 2.5f);
+        c.Stroke(D2D1::RectF(2, 2, fw - 2, fh - 2), WidgetRadius() - 2, WidgetAlpha(p.blue, 0.78f), 2.5f);
     if (tip)
         PaintNameTip(c, *tip, tipCell, fw);
 }

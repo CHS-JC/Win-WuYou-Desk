@@ -39,20 +39,30 @@ template<class At> int BareEdge(int depth, int along, const At& at)
     return other * 5 >= seen * 3 ? bare : 0; // (not all: it can be bare on both sides)
 }
 
-// bgra: `stride` bytes a row. Bare parts at the right and below take on the colours beside them. True: there were some.
+// bgra: `stride` bytes a row. Bare parts at the right and below take on the tone beside them: one for each, as the colours
+// themselves drawn out were stripes. True: there were some.
 inline bool FillBareEdges(uint8_t* bgra, int width, int height, size_t stride)
 {
     const auto at = [&](int x, int y) { return bgra + size_t(y) * stride + size_t(x) * 4; };
-    const auto copy = [](uint8_t* to, const uint8_t* from) { std::copy_n(from, 4, to); };
+    const auto fill = [&](int left, int top, int fromX, int fromY, int stepX, int stepY, int count) {
+        size_t sum[3]{};
+        for (int i = 0; i < count; ++i)
+            for (size_t c = 0; c < 3; ++c)
+                sum[c] += at(fromX + i * stepX, fromY + i * stepY)[c];
+        for (int y = top; y < height; ++y)
+            for (int x = left; x < width; ++x) {
+                uint8_t* p = at(x, y);
+                for (size_t c = 0; c < 3; ++c)
+                    p[c] = uint8_t(sum[c] / size_t(count));
+                p[3] = 255;
+            }
+    };
     const int right = BareEdge(width, height, [&](int d, int a) { return at(width - 1 - d, a); });
-    if (right > 0)
-        for (int y = 0; y < height; ++y)
-            for (int x = width - right - 1; x < width; ++x)
-                copy(at(x, y), at(width - right - 3, y));
     const int below = BareEdge(height, width, [&](int d, int a) { return at(a, height - 1 - d); });
+    if (right > 0)
+        fill(width - right - 1, 0, width - right - 3, 0, 0, 1, height - below);
     if (below > 0)
-        for (int y = height - below - 1; y < height; ++y)
-            std::copy_n(at(0, height - below - 3), size_t(width) * 4, at(0, y));
+        fill(0, height - below - 1, 0, height - below - 3, 1, 0, width - right - 1);
     return right > 0 || below > 0;
 }
 

@@ -18,8 +18,7 @@ namespace wuyou {
 namespace {
 
 // DIP. A card: its title row, then the window's picture; cards side by side, inset from the glass.
-constexpr float kRadius = 18, kPad = 8, kGap = 6, kCardPad = 8, kTitleH = 28, kImageH = 124, kMinImageW = 150, kMaxImageW = 228;
-constexpr float kCardR = kRadius - kPad; // concentric with the glass
+constexpr float kPad = 8, kGap = 6, kCardPad = 8, kTitleH = 28, kImageH = 124, kMinImageW = 150, kMaxImageW = 228;
 constexpr UINT_PTR kLeaveTimer = 0x5B01, kFadeTimer = 0x5B02, kPeekTimer = 0x5B03;
 constexpr UINT kLeaveMs = 320, kFadeMs = 140, kPeekMs = 300; // the pointer rests a moment before a peek
 
@@ -88,7 +87,6 @@ WindowPreview::WindowPreview(HINSTANCE instance) : surface_(instance, L"WuYou Wi
         fadeStart_ = ClockMs();
         SetTimer(surface_.Hwnd(), kFadeTimer, 15, nullptr);
     };
-    surface_.SetRadius(kRadius);
 }
 
 WindowPreview::~WindowPreview()
@@ -308,7 +306,7 @@ void WindowPreview::Place()
     if (surface_.Visible())
         surface_.Move(r);
     else
-        surface_.Show(r, false, POINT{anchor_.x, anchor_.y});
+        surface_.SetRadius(Corner()), surface_.Show(r, false, POINT{anchor_.x, anchor_.y});
     surface_.Invalidate();
 }
 
@@ -377,7 +375,7 @@ void WindowPreview::Paint(Canvas& c)
     RECT rr = surface_.Rect();
     const float w = float(rr.right - rr.left) / c.scale, h = float(rr.bottom - rr.top) / c.scale;
     if (c.panel)
-        c.Fill(D2D1::RectF(0, 0, w, h), kRadius, t.panel);
+        c.Fill(D2D1::RectF(0, 0, w, h), Corner(), t.panel);
     auto& cache = PreviewCaches()[this];
     const int scalePct = int(std::lround(c.scale * 100.f));
     const std::wstring iconKey = L"preview|" + key_ + L"|" + std::to_wstring(scalePct) + L"|" + std::to_wstring(icon_.width) + L"x" +
@@ -393,9 +391,9 @@ void WindowPreview::Paint(Canvas& c)
         if (card.hover.moving)
             c.Continue();
         if (hv > 0.001f)
-            c.Fill(card.rect, kCardR, Alpha(t.hover, hv));
+            c.Fill(card.rect, InnerCorner(kPad), Alpha(t.hover, hv));
         if (int(i) == pressed_)
-            c.Fill(card.rect, kCardR, t.press);
+            c.Fill(card.rect, InnerCorner(kPad), t.press);
         // The title row: the app's icon, the window's title, the close button with the pointer on the card.
         float ty = card.rect.top + kCardPad, cy = ty + kTitleH / 2 - 2;
         float textLeft = card.rect.left + kCardPad + 2;
@@ -413,7 +411,7 @@ void WindowPreview::Paint(Canvas& c)
         }
         // Use the app's icon only when DWM could not provide a thumbnail.
         if (!card.thumb) {
-            c.Fill(card.image, kCardR - 4, t.card);
+            c.Fill(card.image, InnerCorner(kPad + kCardPad), t.card);
             float ic = std::min(48.f, (card.image.bottom - card.image.top) * 0.5f), mx = (card.image.left + card.image.right) / 2,
                   my = (card.image.top + card.image.bottom) / 2;
             if (!icon_.Empty())

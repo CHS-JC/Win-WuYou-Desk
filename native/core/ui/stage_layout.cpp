@@ -107,13 +107,9 @@ void StageManager::Warm(int entry)
 
 void StageManager::MakeLarge(Canvas& c, const Flight& f)
 {
-    if (!f.other || !f.large)
-        return;
-    const UINT32 rim = UINT32(std::ceil(f.other->corner)) + 1 + kPicturePad;
-    const UINT32 w = UINT32(f.other->image.width), h = UINT32(f.other->image.height);
-    if (2 * rim < std::min(w, h))
-        c.MakeDrawnOut(f.largeKey, f.key + L"|L", f.other->image, D2D1::RectU(rim, rim, w - rim, h - rim),
-                       D2D1::SizeU(UINT32(f.large->image.width), UINT32(f.large->image.height)), float(kPicturePad), f.large->corner);
+    if (f.other && f.large)
+        c.MakeGrown(f.largeKey, f.key + L"|L", f.other->image, PictureTone(*f.picture),
+                    D2D1::SizeU(UINT32(f.large->image.width), UINT32(f.large->image.height)), float(kPicturePad), f.large->corner);
 }
 
 void StageManager::Reveal()

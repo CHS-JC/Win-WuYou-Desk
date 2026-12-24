@@ -380,13 +380,20 @@ bool DesktopWidgets::Has(const Widget* w) const
     return std::ranges::any_of(widgets_, [&](const auto& p) { return p.get() == w; });
 }
 
+void DesktopWidgets::CornerChanged()
+{
+    for (const auto& w : widgets_)
+        if (w->surface)
+            w->surface->SetRadius(WidgetRadius()), w->surface->Invalidate();
+}
+
 void DesktopWidgets::BuildWidget(Widget& w)
 {
     if (w.surface || !w.displayActive)
         return;
     // All widget surfaces stay WS_EX_NOACTIVATE; inline editing routes keyboard/IME via editHost_.
     w.surface = std::make_unique<Surface>(instance_, L"WuYou Widget", false, 14.f, true);
-    w.surface->SetRadius(kWidgetRadius);
+    w.surface->SetRadius(WidgetRadius());
     w.surface->SetMaterial(MaterialSurface::Widgets);
     w.surface->SetGlassless(material_ == WidgetMaterial::Color); // its own face, no glass under it
     w.surface->paint = [this, &w](Canvas& c) { Paint(w, c); };
@@ -1065,7 +1072,7 @@ void DesktopWidgets::PaintShadow(Widget& w, Canvas& c, D2D1_RECT_F face)
         d2d->SetTransform(D2D1::Matrix3x2F::Identity());
         for (int i = 9; i >= 1; --i) {
             const D2D1_RECT_F px = c.Px(D2D1::RectF(face.left - float(i), face.top - float(i) + 2, face.right + float(i), face.bottom + float(i) + 2));
-            const float r = (kWidgetRadius + float(i)) * c.scale;
+            const float r = (WidgetRadius() + float(i)) * c.scale;
             d2d->FillRoundedRectangle(D2D1::RoundedRect(px, r, r), brush.get());
         }
         d2d->SetTarget(target.get());
@@ -1142,12 +1149,12 @@ void DesktopWidgets::Paint(Widget& w, Canvas& c)
     w.content.scroll = scrollTo;
     if ((w.hover || w.resizing) && !w.dragging && Resizable(w.kind)) {
         // Both corners use the same quiet arc; either can be dragged to resize.
-        const float r = kWidgetRadius, h = height;
+        const float r = WidgetRadius(), h = height;
         c.Arc(r, h - r, r - 6, 100.f, 170.f, c.theme.subtext, 3.5f);
         c.Arc(width - r, h - r, r - 6, 10.f, 80.f, c.theme.subtext, 3.5f);
     }
     c.Unclip();
-    c.MaskRounded(bounds, kWidgetRadius);
+    c.MaskRounded(bounds, WidgetRadius());
     if (material_ == WidgetMaterial::Color)
         PaintShadow(w, c, bounds);
     if (w.content.editing)

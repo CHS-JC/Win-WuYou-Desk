@@ -821,7 +821,7 @@ void Bar::ShowTooltip()
         left = std::max(minX, int(tip.x) - w - margin);
     const bool tail = edge_ == BarEdge::Bottom;
     const RECT rect{left, top, left + w, top + h + (tail ? Px(kTooltipTailH, scale_) : 0)};
-    const float radius = std::min(16.f, tooltipSize_.height / 2);
+    const float radius = Corner(tooltipSize_.height);
     tooltip_->SetRadius(radius);
     if (tail) {
         tooltipTailX_ = std::clamp(float(tip.x - left) / scale_, 0.f, tooltipSize_.width);

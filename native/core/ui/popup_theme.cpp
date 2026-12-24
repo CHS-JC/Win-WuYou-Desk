@@ -4,6 +4,7 @@
 #include "clock.h"
 #include "frame_thread.h"
 #include "log.h"
+#include "performance.h"
 #include "render/glass_panel.h"
 
 #include <dwmapi.h>
@@ -23,6 +24,7 @@ D2D1_COLOR_F Rgba(uint32_t rgb, float a) { return D2D1::ColorF(rgb, a); }
 
 uint32_t g_tint = 0xFFFFFF;
 double g_transparency = 0.95;
+float g_corner = 30;
 
 // Windows 11's compositor clock (dcomp.dll, build 22000 on), looked up at run time.
 HMODULE Dcomp()
@@ -45,7 +47,7 @@ WaitClockFn WaitClock()
 
 std::mutex g_boostMutex;
 int g_boostHolds = 0;
-bool g_boostLogged = false;
+bool g_boosted = false, g_boostLogged = false;
 
 // The boost is let go this long after the last frame wanted (a new animation soon after keeps it).
 constexpr auto kBoostLingerMs = std::chrono::milliseconds(400);
@@ -63,16 +65,21 @@ void HoldCompositorBoost(bool hold)
     if (!boost)
         return;
     std::lock_guard g(g_boostMutex);
-    const int was = g_boostHolds;
-    g_boostHolds = std::max(0, was + (hold ? 1 : -1));
-    if ((was > 0) == (g_boostHolds > 0))
+    g_boostHolds = std::max(0, g_boostHolds + (hold ? 1 : -1));
+    const bool on = g_boostHolds > 0 && (g_boosted || !Lean());
+    if (on == g_boosted)
         return;
-    const HRESULT hr = boost(g_boostHolds > 0 ? TRUE : FALSE);
+    g_boosted = on;
+    const HRESULT hr = boost(on ? TRUE : FALSE);
     if (!g_boostLogged || FAILED(hr)) {
         g_boostLogged = true;
-        Log(L"frames: compositor clock boost %s (0x%08X), compositor at %.0f Hz", g_boostHolds > 0 ? L"on" : L"off", unsigned(hr), CompositorRate());
+        Log(L"frames: compositor clock boost %s (0x%08X), compositor at %.0f Hz", on ? L"on" : L"off", unsigned(hr), CompositorRate());
     }
 }
+
+void SetCorner(float dip) { g_corner = dip; }
+float Corner(float height) { return std::min(g_corner, height / 2); }
+float InnerCorner(float pad, float height) { return std::clamp(g_corner - pad, 4.f, std::max(4.f, height / 2)); }
 
 double FrameTime(double nowMs)
 {
@@ -85,7 +92,29 @@ double FrameTime(double nowMs)
 double FrameStepCap()
 {
     const double period = g_periodMs.load(std::memory_order_relaxed);
-    return period >= 2 && period <= 60 ? std::max(2.5 * period, 20.0) : 50.0;
+    return period >= 2 && period <= 60 ? std::max(2.5 * period * FrameStep(1000 / period), 20.0) : 50.0;
+}
+
+bool WaitFrame()
+{
+    for (int left = FrameStep(CompositorRate()); left > 0; --left) {
+        const double before = ClockMs();
+        if (FAILED(DwmFlush()) || ClockMs() - before <= 0.5)
+            return false;
+    }
+    return true;
+}
+
+void NotePace(int frames, double ms)
+{
+    static FramePace pace; // the UI thread's
+    const double rate = CompositorRate();
+    const int was = pace.step;
+    pace.Ended(frames, ms, rate, FrameStep(rate), ClockMs());
+    if (pace.step == was)
+        return;
+    g_paceStep.store(pace.step, std::memory_order_relaxed);
+    Log(L"frames: every %d. of %.0f a second from now on, evenly", pace.step, rate);
 }
 
 double CompositorRate()
@@ -213,7 +242,7 @@ void FramePump::Run()
 {
     FrameThread();
     std::vector<HWND> due;
-    double periodAt = -kPeriodEveryMs;
+    double periodAt = -kPeriodEveryMs, toldAt = 0;
     const WaitClockFn waitClock = WaitClock();
     const auto wanted = [&] { return stop_ || !wanting_.empty(); };
     for (;;) {
@@ -245,6 +274,11 @@ void FramePump::Run()
                 periodAt = at;
             }
             g_tickMs.store(at, std::memory_order_relaxed);
+            // Not every frame of a fast screen on battery (performance.h): this one passes.
+            const double period = g_periodMs.load(std::memory_order_relaxed);
+            if (const int step = period > 0 ? FrameStep(1000 / period) : 1; step > 1 && at - toldAt < (step - 0.5) * period)
+                continue;
+            toldAt = at;
         }
         {
             std::unique_lock g(mutex_);

@@ -1,7 +1,7 @@
 // Windows on the stage going to another size there: their pictures slide, drawn by the graphics card, while the windows
 // themselves are unseen (shell/stage_veil.h), take their new size once and have the way's time to draw themselves in it.
-// The picture is not stretched: it keeps its size, cut where its place is smaller, its edges drawn out where it is
-// larger, and fades into the window as it lands.
+// The picture is not stretched: it keeps its size, cut where its place is smaller, plain in the window's own
+// background colour where it is larger. Once the window has drawn itself in its new size, that comes over it, still on the way.
 //
 // A window the user maximizes or restores (its button, a double click on its title bar), or that is fitted into another
 // work area, changes itself: its picture is over it first, then it is let do so, unseen, and the picture grows or shrinks
@@ -26,7 +26,11 @@ namespace {
 constexpr double kSlideMs = 400;             // at normal speed (stageInSpeed)
 constexpr LONG kSlidePx = 24;                // a smaller change of size is made by the window itself
 constexpr ULONGLONG kPictureWaitMs = 200;    // for the pictures of all that go together
-constexpr ULONGLONG kPictureSoonMs = 60;     // after that an earlier one does, about its size: standing still is seen, that is not
+constexpr ULONGLONG kPictureSoonMs = 90;     // after that an earlier one does, about its size: standing still is seen, that is not
+constexpr ULONGLONG kPictureNewMs = 250;     // one this new needs no other: what is in a window changes any moment (a chat, a page)
+constexpr ULONGLONG kPictureOldMs = 1500;    // and an older one than this shows what is no longer there
+constexpr double kLookMs = 70;               // a window in its new size this long is pictured, unseen (as good as drawn: kDrawnMs)
+constexpr double kAfterMs = 150;             // that picture coming over the old one
 constexpr double kVeilWaitMs = 120;          // the picture stands still over its window until that is unseen
 constexpr double kDrawnMs = 110;             // a window in its new size this long has drawn itself
 constexpr double kLateMs = 500;              // after landing: seen, drawn or not
@@ -78,7 +82,12 @@ bool StageManager::SlideTo(HWND h, const RECT& to, const StageGlide::End& end, d
     if (old) {
         LetChange(*old);
         s = std::move(*old);
-        s.itself = s.waits = false;
+        s.itself = s.waits = s.looked = false;
+        if (s.after) { // what is seen of it by now
+            s.large = std::exchange(s.after, nullptr);
+            s.largeKey = std::exchange(s.afterKey, {});
+            s.afterAt = -1;
+        }
     } else
         slides_.emplace_back(), old = &slides_.back();
     s.window = h;
@@ -95,7 +104,9 @@ bool StageManager::SlideTo(HWND h, const RECT& to, const StageGlide::End& end, d
         old->since = GetTickCount64();
         if (!SlidePicture(*old) && !old->asked) {
             old->asked = true;
-            pictures_[h].taken = old->since;
+            Picture& p = pictures_[h];
+            old->askedGen = p.gen;
+            p.taken = old->since;
             RequestPicture(h, true);
         }
         SetTimer(surface_.Hwnd(), kSlideTimer, USER_TIMER_MINIMUM, nullptr); // once all that go together are told
@@ -121,7 +132,7 @@ bool StageManager::SlideOver(HWND h, const RECT& to, bool waits, std::function<v
         return false;
     Slide s;
     s.window = h;
-    s.itself = s.asked = true; // any picture of its size does: there is no time for another
+    s.itself = s.asked = true; // there is no time for another picture
     if (!SeenFrame(h, s.from) || !SlidePicture(s))
         return false;
     s.to = to;
@@ -156,11 +167,14 @@ bool StageManager::SlidePicture(Slide& s, bool about)
         return true;
     const auto p = pictures_.find(s.window);
     if (p == pictures_.end() || !p->second.gen || !p->second.picture || !p->second.large || !Fits(*p->second.large, s.from, about) ||
-        (about && std::abs(p->second.full.cx - p->second.large->width) > 2) || // (kept smaller: it is not in the screen's px)
-        (!s.asked && GetTickCount64() - p->second.taken > kFreshMs))
+        (about && std::abs(p->second.full.cx - p->second.large->width) > 2)) // (kept smaller: it is not in the screen's px)
+        return false;
+    const bool came = s.asked && !s.itself && p->second.gen != s.askedGen;
+    if (!came && GetTickCount64() - p->second.seen > (s.itself ? kFreshMs : about ? kPictureOldMs : kPictureNewMs))
         return false;
     s.picture = p->second.picture;
     s.large = p->second.large;
+    s.tone = PictureTone(*s.picture);
     s.key = L"stage|w|" + std::to_wstring(reinterpret_cast<uintptr_t>(s.window)) + L"|" + std::to_wstring(p->second.gen);
     s.largeKey = s.key + L"|L";
     return true;
@@ -232,6 +246,24 @@ void StageManager::SlidesShown()
         }
 }
 
+void StageManager::PaintSlide(Canvas& c, const Slide& s, const D2D1_RECT_F& at, float opacity)
+{
+    if (opacity < 0.004f)
+        return;
+    const float in = s.after ? StageEase(float(std::clamp((c.now - s.afterAt) / kAfterMs, 0.0, 1.0))) : 0.f;
+    const bool whole = in >= 1 && float(s.after->width) + 1 >= (at.right - at.left) * c.scale && float(s.after->height) + 1 >= (at.bottom - at.top) * c.scale;
+    if (opacity < 1)
+        c.BeginLayer(opacity); // as one: the lower ones would show through the upper
+    if (!whole) {
+        c.Plain(at, s.large->corner, s.tone);
+        c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, s.large->corner);
+    }
+    if (in > 0)
+        c.ImageWithin(s.afterKey, s.after->image, float(kPicturePad), at, s.after->corner, in);
+    if (opacity < 1)
+        c.EndLayer();
+}
+
 void StageManager::PaintSlides(Canvas& c)
 {
     bool ended = false;
@@ -259,14 +291,22 @@ void StageManager::PaintSlides(Canvas& c)
             s.fadeAt = std::max(0.72 * s.ms, s.elapsed + StageGlide::kRevealMs);
             glide_.Reveal(s.window);
         }
+        if (sized >= kLookMs && !s.release && !std::exchange(s.looked, true)) {
+            const auto had = pictures_.find(s.window);
+            s.lookGen = had != pictures_.end() ? had->second.gen : 0;
+            RequestPicture(s.window, true, kUnseenLook);
+        }
+        if (s.looked && !s.after)
+            if (const auto p = pictures_.find(s.window);
+                p != pictures_.end() && p->second.gen != s.lookGen && p->second.large && Fits(*p->second.large, s.to, false)) {
+                s.after = p->second.large;
+                s.afterKey = L"stage|w|" + std::to_wstring(reinterpret_cast<uintptr_t>(s.window)) + L"|" + std::to_wstring(p->second.gen) + L"|L";
+                s.afterAt = c.now;
+            }
         const float opacity = s.fadeAt < 0 ? 1.f : 1 - float(std::clamp((s.elapsed - s.fadeAt) / kSlideFadeMs, 0.0, 1.0));
         const Pose pose = PlacePose(SlideRect(s));
         DrawPicture(c, *s.picture, s.key, pose, opacity, s.revealed < 0 ? 1.f : 0.f, false);
-        const UINT32 rim = UINT32(std::ceil(s.large->corner)) + 1 + kPicturePad;
-        const D2D1_RECT_U inner{rim, rim, UINT32(s.large->width) + 2 * kPicturePad - rim, UINT32(s.large->height) + 2 * kPicturePad - rim};
-        if (2 * rim < UINT32(std::min(s.large->width, s.large->height)))
-            c.ImageDrawnOut(s.largeKey, s.large->image, inner, D2D1::Point2F(float(kPicturePad), float(kPicturePad)), pose.rect, s.large->corner, opacity,
-                            1 - float(std::clamp(s.elapsed / (0.3 * s.ms), 0.0, 1.0)));
+        PaintSlide(c, s, pose.rect, opacity);
         if (opacity <= 0 || !IsWindow(s.window) || IsIconic(s.window) || !IsWindowVisible(s.window)) {
             LetChange(s);
             glide_.Reveal(s.window);

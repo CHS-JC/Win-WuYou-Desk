@@ -41,6 +41,7 @@ public:
     bool SetApps(std::vector<std::wstring> apps); // true: others than before (Update is to follow)
     void Update(const std::vector<TaskItem>& items);
     void SyncDisplays();
+    void Foreground(); // another window is in front: seen at once, not on the next watch
     // The bar's click on the one in front: it slides out first, and `release` minimizes it once nothing is seen of it (the
     // keys go to the next window then). False: not a docked window, or not in sight.
     bool Minimize(HWND window, std::function<void()> release);

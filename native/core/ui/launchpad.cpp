@@ -18,7 +18,7 @@ namespace launchpad {
 constexpr double kOpenMs = 300, kCloseMs = 200, kCatRevealMs = 200;
 constexpr double kLoadWaitMs = 4000; // the longest the spinner waits for the icons
 // The window: about two thirds of the work area, within these bounds (DIP), and 24 DIP clear of its edges.
-constexpr float kMinW = 680, kMaxW = 960, kMinH = 480, kMaxH = 660, kMinRadius = 26, kClear = 24;
+constexpr float kMinW = 680, kMaxW = 960, kMinH = 480, kMaxH = 660, kClear = 24;
 constexpr float kVeil = 0.45f; // launchpadMaterial tint: the black over the glass
 constexpr float kSearchW = 280, kSearchH = 34, kSearchTop = 34;
 constexpr float kLabel = 12.5f, kLabelH = 18, kLabelGap = 8;
@@ -478,7 +478,7 @@ D2D1_RECT_F Launchpad::Cell(int slot) const
 
 D2D1_RECT_F Launchpad::SearchRect() const { return D2D1::RectF(w_ / 2 - kSearchW / 2, kSearchTop, w_ / 2 + kSearchW / 2, kSearchTop + kSearchH); }
 
-float Launchpad::Radius() const { return full_ ? 0.f : std::max(radius_, kMinRadius); }
+float Launchpad::Radius() const { return full_ ? 0.f : radius_; }
 
 // The window's glass, fading with the opening and the closing.
 void Launchpad::PublishGlass(double now)

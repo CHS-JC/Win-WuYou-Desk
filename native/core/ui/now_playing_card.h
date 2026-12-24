@@ -62,17 +62,15 @@ public:
     void WakeBars();
     // The playing app's level and the motion setting, as the bar's entry reads them.
     void SetFeed(std::shared_ptr<const MusicFeed> feed) { feed_ = std::move(feed); }
-    // The bar's popup corner, made rounder (the Dynamic Island's): at least kMinRadius.
     void SetRadius(float dip)
     {
-        radius_ = std::max(dip, kMinRadius);
+        radius_ = dip;
         surface_.SetRadius(radius_);
     }
     std::function<void(MediaCommand, int64_t positionUs)> onCommand;
     std::function<void()> onClose;
 
 private:
-    static constexpr float kMinRadius = 34;
     enum class Part { None, Track, Previous, Play, Next, Session, Art, Like, Lyrics };
 
     void Place(bool show);

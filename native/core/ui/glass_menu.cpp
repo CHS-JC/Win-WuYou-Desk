@@ -12,7 +12,7 @@ namespace wuyou {
 namespace {
 
 // Rows inset from the glass by kPad; their plates concentric with its corners.
-constexpr float kRadius = 14, kPad = 6, kRowH = 32, kSepH = 11, kHeaderH = 28, kTextPx = 13.5f, kGutter = 24, kMinW = 200, kMaxW = 360;
+constexpr float kPad = 6, kRowH = 32, kSepH = 11, kHeaderH = 28, kTextPx = 13.5f, kGutter = 24, kMinW = 200, kMaxW = 360;
 
 D2D1_COLOR_F Alpha(D2D1_COLOR_F c, float a) { return D2D1::ColorF(c.r, c.g, c.b, c.a * a); }
 
@@ -25,7 +25,6 @@ GlassMenu::GlassMenu(HINSTANCE instance) : surface_(instance, L"WuYou Menu", tru
     surface_.paint = [this](Canvas& c) { Paint(c); };
     surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT& r) { return Message(m, w, l, r); };
     surface_.onDismiss = [this] { Close(); };
-    surface_.SetRadius(kRadius);
 }
 
 D2D1_SIZE_F GlassMenu::Size(float scale) const
@@ -125,6 +124,7 @@ void GlassMenu::Open(std::vector<MenuEntry> entries, POINT at, MenuPlace place, 
     const D2D1_SIZE_F size = Size(s);
     contentH_ = size.height;
     const RECT rect = ComputeRect(at, place, size, s);
+    surface_.SetRadius(Corner());
     surface_.Show(rect, true, at);
     Log(L"menu: opened (%zu rows)", entries_.size());
 }
@@ -194,9 +194,9 @@ void GlassMenu::Paint(Canvas& c)
     RECT rr = surface_.Rect();
     const float w = float(rr.right - rr.left) / c.scale, h = float(rr.bottom - rr.top) / c.scale;
     if (c.panel)
-        c.Fill(D2D1::RectF(0, 0, w, h), kRadius, t.panel);
+        c.Fill(D2D1::RectF(0, 0, w, h), Corner(h), t.panel);
     rows_.assign(entries_.size(), D2D1::RectF(0, 0, 0, 0));
-    const float plateR = kRadius - kPad;
+    const float plateR = InnerCorner(kPad, kRowH);
     viewH_ = h;
     scroll_ = std::clamp(scroll_, 0.f, std::max(0.f, contentH_ - h));
     c.Clip(D2D1::RectF(0, kPad / 2, w, h - kPad / 2));

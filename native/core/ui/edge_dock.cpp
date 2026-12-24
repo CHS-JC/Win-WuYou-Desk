@@ -1,6 +1,8 @@
 #include "ui/edge_dock.h"
 
 #include "log.h"
+#include "performance.h"
+#include "screen_state.h"
 #include "settings.h"
 #include "shell/displays.h"
 #include "shell/games.h"
@@ -29,7 +31,8 @@ constexpr const wchar_t* kMark = detail::kDockedMark; // on a docked window; kOn
 constexpr INT_PTR kIn = 1, kOnTop = 2;
 constexpr UINT WM_GLIDED = WM_APP + 1, WM_LEFT = WM_APP + 2, WM_DROPPED = WM_APP + 3;
 constexpr UINT_PTR kTimer = 1;
-constexpr UINT kIdleMs = 50, kBusyMs = 15;
+constexpr UINT kIdleMs = 50, kBusyMs = 15, kRestMs = 200, kAsleepMs = 1000;
+constexpr DWORD kRestAfterMs = 3000; // no one has touched anything for so long
 constexpr double kInMs = 340, kAwayMs = 260;
 // Resting on the edge; beside another screen; a little away from the edge; over a docked window.
 constexpr ULONGLONG kEdgeMs = 160, kSeamMs = 260, kBesideMs = 420, kOverMs = 700;
@@ -458,7 +461,7 @@ void EdgeDock::SyncDisplays()
 void EdgeDock::SyncTimer()
 {
     const bool busy = drag_.window || std::ranges::any_of(docked_, [](const auto& d) { return d->here && (d->out || d->way != Way::None); });
-    const UINT want = docked_.empty() && !drag_.window ? 0 : busy ? kBusyMs : kIdleMs;
+    const UINT want = docked_.empty() && !drag_.window ? 0 : busy ? kBusyMs : ScreenAsleep() ? kAsleepMs : InputRest() > kRestAfterMs ? kRestMs : kIdleMs;
     if (want == timerMs_)
         return;
     timerMs_ = want;
@@ -966,6 +969,12 @@ void EdgeDock::Step(Docked& d, bool called, ULONGLONG now)
         if (stays != d.out)
             Go(d, stays);
     }
+}
+
+void EdgeDock::Foreground()
+{
+    if (!docked_.empty() && !drag_.window)
+        Watch();
 }
 
 void EdgeDock::Watch()

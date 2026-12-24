@@ -29,6 +29,8 @@ internal static class SettingsSearch
         ["Pause WuYou during games"] = "gaming fullscreen spiele spielen vollbild 游戏",
         ["Hide system banners"] = "do not disturb toast nicht stören benachrichtigungen 勿扰",
         ["Remote control compatibility"] = "teamviewer anydesk screen sharing fernsteuerung fernwartung 远程",
+        ["Effects and power use"] = "performance battery gpu graphics cpu memory ram leistung akku strom sparsam grafikkarte speicher lüfter 性能 省电 显卡",
+        ["Corner radius"] = "rounded corners windows menus abrundung ecken rund fenster einheitlich 圆角",
         ["Visibility"] = "auto hide autohide ausblenden verstecken 自动隐藏",
         ["Dodge windows"] = "auto hide overlap ausweichen verstecken 避让",
         ["Position"] = "edge side place rand seite oben unten links rechts 位置",

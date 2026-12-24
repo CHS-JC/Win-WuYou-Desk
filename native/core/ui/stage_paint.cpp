@@ -2,6 +2,7 @@
 #include "ui/stage_manager.h"
 
 #include "clock.h"
+#include "performance.h"
 #include "ui/stage_fade.h"
 
 #include <dwmapi.h>
@@ -24,7 +25,7 @@ constexpr float kRestoreAt = 0.8f; // of its time: as good as there (StageEase)
 constexpr float kSeenAt = 0.62f;   // one that came up unseen is seen from here, if it has been up kDrawnMs
 constexpr double kDrawnMs = 150, kSeenLateMs = 200;
 constexpr float kFanOut = 0.6f;     // the windows behind on a card step out by this under the pointer
-constexpr UINT kFlightIdleMs = 60000, kFlightOffMs = 500;
+constexpr UINT kFlightIdleMs = 60000, kFlightLeanMs = 10000, kFlightOffMs = 500;
 // Into the strip: a window is minimized at the latest kDownWaitMs after its picture was first drawn,
 // and the picture waits for it at most kHoldMaxMs. Back: the picture fades kUpSettleMs after the
 // window is seen up under it, or kUpWaitMs after landing if it is not.
@@ -630,7 +631,7 @@ void StageManager::PaintFlights(Canvas& c)
             DeleteObject(none);
         flightUnseen_ = true;
         revealOnPresent_ = false;
-        SetTimer(flight_.Hwnd(), kFlightTimer, enabled_ ? kFlightIdleMs : kFlightOffMs, nullptr);
+        SetTimer(flight_.Hwnd(), kFlightTimer, !enabled_ ? kFlightOffMs : Lean() ? kFlightLeanMs : kFlightIdleMs, nullptr);
         if (primed_ && !unseen)
             c.Continue(); // drawn the next frame, once the empty region has hidden the layer
     }

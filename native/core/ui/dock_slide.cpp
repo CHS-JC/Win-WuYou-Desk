@@ -5,6 +5,7 @@
 #include "log.h"
 #include "ui/stage_arrange.h"
 #include "ui/stage_motion.h"
+#include "ui/popup_theme.h"
 #include "ui/window_place.h"
 
 #include <dwmapi.h>
@@ -202,8 +203,7 @@ void DockSlide::Run()
         });
         if (jobs_.empty())
             continue;
-        const double before = ClockMs();
-        if (FAILED(DwmFlush()) || ClockMs() - before < 0.5)
+        if (!WaitFrame())
             MsgWaitForMultipleObjects(1, &wake_, FALSE, kNoFrameMs, QS_ALLINPUT);
     }
     for (Job& job : jobs_) {

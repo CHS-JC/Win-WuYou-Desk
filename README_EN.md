@@ -155,6 +155,18 @@ If you do not need Launchpad: right-click its icon › **Hide Launchpad**. Setti
 
 The search stays on your PC; the file names never leave it.
 
+### Performance and battery
+
+WuYou draws with the graphics card your screen is connected to; on most laptops that is the frugal built-in one. Under **System** › **Effects and power use** you choose:
+
+| Level | What it does |
+| --- | --- |
+| **Economical** | The same animations at about 60 frames a second, fewer window pictures in memory. |
+| **Balanced** (chosen at first) | Full frame rate while plugged in, economical on battery and with the energy saver. |
+| **Best effects** | Always the full frame rate and full sharpness. |
+
+Next to it you see how much memory and processor WuYou takes right now.
+
 ### Less memory for Explorer
 
 Windows Explorer runs even when no folder is open, because it draws the desktop and Windows' notifications. Settings › Rust tools › Windows Explorer gives you three choices:
