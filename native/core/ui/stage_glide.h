@@ -73,12 +73,18 @@ public:
     // Its picture is over it: unseen (shell/stage_veil.h), at its new place at once, until Reveal().
     void Under(HWND window, const RECT& frame, const End& end);
     void Unfold(HWND window, const RECT& frame); // minimized: up again there, unseen, without the keys; as Under() from then on
+    void Hide(HWND window);           // unseen where it is: it is about to change its size itself (SizedFor: since it has)
     void WasVeiled(HWND window);      // unseen already, by another thread: looked after from here
     bool Veiled(HWND window) const;
     double SizedFor(HWND window) const; // ms it has had its new place; -1: not yet
     void Reveal(HWND window, bool atOnce = false);
     void RevealDown(HWND window);     // once it is minimized
     void RevealAll();
+
+    // One pixel less, and back: an app built on Chromium that came back empty from being minimized (a known fault of
+    // theirs) draws itself again only once its size changes. Done by itself for those coming back unseen.
+    void Nudge(HWND window);
+    static bool Chromium(HWND window);
 
     // While the user sizes links[k]: the others follow each frame (StageResize).
     void Link(std::vector<Linked> links, size_t k, const RECT& from, const RECT& area, LONG gap);
@@ -108,6 +114,8 @@ private:
         double since = 0, sized = -1, reveal = -1;
         RECT to{}; // empty: any
         bool on = false, down = false;
+        bool still = false; // Hide: `to` is where it was last
+        bool came = false;  // from being minimized
     };
     struct Order {
         HWND window = nullptr;
@@ -115,11 +123,17 @@ private:
         RECT to{};
         End end;
         bool unfold = false;
+        bool still = false; // no other place
+    };
+    struct Push { // Nudge
+        double at = -1;
+        RECT was{};
     };
     static bool Place(HWND window, const RECT& to, const End& end, bool unfold);
     void Cover(HWND window, const RECT& frame, const End& end, bool unfold);
     void ObeyNow(std::unique_lock<std::mutex>& lock);
     void StepVeils(double now);
+    void StepNudges(double now);
 
     void Run();
     void Tick(double now);
@@ -140,6 +154,7 @@ private:
     std::vector<HWND> ask_;
     std::unordered_map<HWND, Veil> veils_;
     std::vector<Order> orders_;
+    std::unordered_map<HWND, Push> nudges_;
     std::unordered_map<HWND, SIZE> least_;
     std::thread thread_;
 };

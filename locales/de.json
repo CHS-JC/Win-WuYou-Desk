@@ -1391,6 +1391,12 @@
   "It slides out of the way and comes back when you point at this edge.": "Es gleitet zur Seite und kommt zurück, wenn Sie auf diesen Rand zeigen.",
   "While Stage Manager is on, the taskbar stays in view and maximized windows end before it. The button at its right end hides it for a full-size window; the pointer at the edge brings it back. “Always hidden” still holds.": "Solange der Stage Manager an ist, bleibt die Taskleiste zu sehen, und maximierte Fenster enden davor. Die Taste an ihrem rechten Ende blendet sie für ein bildschirmfüllendes Fenster aus; der Mauszeiger am Rand holt sie zurück. „Immer ausgeblendet“ gilt weiterhin.",
   "Hide the taskbar for a full-size window": "Taskleiste für ein großes Fenster ausblenden",
-  "Keep the taskbar in view": "Taskleiste wieder stehen lassen"
+  "Keep the taskbar in view": "Taskleiste wieder stehen lassen",
+  "Let go to undock": "Loslassen, um abzudocken",
+  "Drag away to undock": "Wegziehen, um abzudocken",
+  "Hide Launchpad": "Launchpad ausblenden",
+  "Bring it back in Settings › Taskbar": "Wieder einblenden: Einstellungen › Taskleiste",
+  "Launchpad settings…": "Launchpad-Einstellungen…",
+  "All apps full screen, beside the Start button. Off: its icon and its shortcut are gone.": "Alle Apps im Vollbild, neben der Start-Taste. Aus: Das Symbol und die Tastenkombination sind weg."
  }
 }

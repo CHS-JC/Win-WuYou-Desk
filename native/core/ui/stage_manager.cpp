@@ -165,6 +165,8 @@ void StageManager::SetSuspended(bool suspended)
         home_.clear();
         primed_ = primedShown_ = nullptr;
         primedPicture_ = nullptr;
+        alone_ = {};
+        tall_.clear();
         surface_.Hide(false);
         UpdateReserve();
         suspendedState_ = std::move(saved);
@@ -495,10 +497,10 @@ void StageManager::Update(const std::vector<TaskItem>& items)
 // (StageOnePerApp); a card whose apps are all on the stage already joins it instead of taking it over,
 // a window coming taking the place of its app's window there, so that clicking the card again and again
 // goes round the app's windows and the stage's other apps stay.
-void StageManager::Pick(const Set& picked, bool add, HWND front, const std::unordered_map<HWND, Pose>* fly)
+void StageManager::Pick(const Set& picked, bool add, HWND front, const std::unordered_map<HWND, Pose>* fly, bool again)
 {
     Set keys = oneAtATime_ ? StageOnePerApp(picked, stage_) : picked;
-    const bool made = add && StageHasWindows(); // brought together with the windows there: laid out with them
+    const bool made = add && !again && StageHasWindows(); // brought together with the windows there: laid out with them
     const auto appOnStage = [&](const std::wstring& k) { return StageHasApp(stage_, AppKeyOf(k)); };
     if (oneAtATime_ && !add && !keys.empty() && std::ranges::all_of(keys, appOnStage))
         add = true;
@@ -534,7 +536,7 @@ void StageManager::Pick(const Set& picked, bool add, HWND front, const std::unor
             from[h] = edge;
         }
     pendingUntil_ += ULONGLONG(inMs_);
-    Stage(keys, add, front, true, &from, made);
+    Stage(keys, add, front, !again, &from, made);
     Rebuild();
 }
 

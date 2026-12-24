@@ -1389,6 +1389,12 @@
   "It slides out of the way and comes back when you point at this edge.": "Окно уходит в сторону и возвращается, когда вы наводите указатель на этот край.",
   "While Stage Manager is on, the taskbar stays in view and maximized windows end before it. The button at its right end hides it for a full-size window; the pointer at the edge brings it back. “Always hidden” still holds.": "Пока включён диспетчер сцены, панель задач остаётся на виду, а развёрнутые окна заканчиваются перед ней. Кнопка у её правого края скрывает её ради окна во весь экран; указатель у края возвращает её. «Всегда скрыта» действует по-прежнему.",
   "Hide the taskbar for a full-size window": "Скрыть панель задач ради окна во весь экран",
-  "Keep the taskbar in view": "Оставить панель задач на виду"
+  "Keep the taskbar in view": "Оставить панель задач на виду",
+  "Let go to undock": "Отпустите, чтобы открепить",
+  "Drag away to undock": "Потяните, чтобы открепить",
+  "Hide Launchpad": "Скрыть «Запуск»",
+  "Bring it back in Settings › Taskbar": "Вернуть: Параметры › Панель задач",
+  "Launchpad settings…": "Параметры «Запуска»…",
+  "All apps full screen, beside the Start button. Off: its icon and its shortcut are gone.": "Все приложения на весь экран, рядом с кнопкой «Пуск». Выкл.: значок и сочетание клавиш исчезают."
  }
 }

@@ -193,6 +193,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
         const std::vector<TaskItem> all = g_app.tasks->Snapshot(true);
         g_app.edgeDock->Update(all);
         g_app.stage->Update(all);
+        g_app.edgeDock->Grow();
     }
     if (const bool shortcut = s.stageShortcut && g_app.stage->Enabled(); shortcut != g_app.stageHotKey) {
         if (!shortcut)
@@ -554,8 +555,13 @@ void ToggleBarAside()
         CloseBarPopups();
         ForBars([](Bar& bar) { bar.PutAside(); });
     }
-    g_app.displaySettings = RuntimeSettings();
-    SyncDisplayBars(g_app.displaySettings, false);
+    // The maximized window goes along with the bar, not after it in one jump.
+    const auto sync = [] {
+        g_app.displaySettings = RuntimeSettings();
+        SyncDisplayBars(g_app.displaySettings, false);
+    };
+    if (!g_app.stage || !g_app.stage->CoverRefit(sync))
+        sync();
 }
 
 // Without Explorer the tray icons have no other place; one that comes back is to find the place free.
@@ -657,6 +663,8 @@ void ConfigureBar(Bar& bar)
     bar.onOverflow = ShowOverflow;
     bar.onStartClick = ToggleStart;
     bar.onStartMenu = ShowStartMenu;
+    bar.onLaunchpadMenu = ShowLaunchpadMenu;
+    bar.dockedFirst = [](HMONITOR monitor) { return g_app.stage && g_app.stage->StripOnRight(monitor); };
     bar.onNotifyClick = [](RECT) { g_app.notes->ToggleCenter(); };
     bar.onTrayClick = ToggleTray;
     bar.onDesktopClick = [] { SendWinShortcut('D'); }; // the system's Show Desktop: a second click brings the windows back
@@ -879,6 +887,9 @@ std::vector<TaskItem> BarItems(const std::vector<TaskItem>* allTasks)
 {
     const bool badgesOn = g_app.displaySettings.barBadges;
     std::vector<TaskItem> items = SelectBaseBarItems(allTasks, badgesOn);
+    if (g_app.stage && g_app.stage->Enabled())
+        for (TaskItem& item : items)
+            item.docked = StageAppExcluded(g_app.displaySettings.edgeDockApps, item.key);
     const std::vector<FlashingTrayIcon> flashing = g_app.tray ? g_app.tray->FlashingIcons() : std::vector<FlashingTrayIcon>{};
     const bool wechatLive = badgesOn && g_app.wechat && g_app.wechat->Reading();
     const int wechatUnread = wechatLive ? g_app.wechat->Unread() : 0;

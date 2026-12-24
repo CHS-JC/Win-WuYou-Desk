@@ -529,8 +529,13 @@ void Bar::SetItems(std::vector<TaskItem> items)
     if (filterTasks_)
         same = false; // monitor membership can change without the group's window count changing
     if (same) {
+        const bool first = !items_.empty() && items_.front().docked;
         items_ = allItems_;
-        UpdateTooltips();
+        GroupTaskItems(items_, dockedFirst && dockedFirst(hmonitor_));
+        if (!items_.empty() && items_.front().docked != first)
+            Relayout(); // the strip and the docked ones changed sides
+        else
+            UpdateTooltips();
     } else {
         Relayout();
     }

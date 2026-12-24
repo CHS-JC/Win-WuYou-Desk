@@ -35,6 +35,7 @@ struct TaskItem {
     uint64_t iconVersion = 0;  // changes when the icon should be fetched again
     bool multipleWindows = false;
     uint32_t pid = 0;
+    bool docked = false;       // its app is docked at the screen's edge: beside Stage Manager's apps on the bar (Bar::GroupItems)
 };
 
 bool AllowsMultipleWindows(const PinnedApp& app);
@@ -173,6 +174,8 @@ std::optional<LaunchPlan> BuildLaunchPlan(const PinnedApp* pin, const std::wstri
                                           const std::wstring& relaunchCommand = {});
 bool OpenFilesWithTaskApp(const std::wstring& desktopExe, const std::wstring& aumid, const std::vector<std::wstring>& files);
 bool SendTaskSysCommand(HWND h, WPARAM command);
+// On a window docked at the screen's edge (ui/edge_dock.h): it waits outside the screen by intention.
+inline constexpr wchar_t kDockedMark[] = L"WuYou.EdgeDock";
 void RaiseTaskWindow(HWND h, HWND ui, UINT restoreMsg, const std::function<void(HWND)>& deferActivate, const std::function<bool(HWND)>& isPending);
 
 // Window identity, scanning, and pin resolution helpers (task_model_windows.cpp).

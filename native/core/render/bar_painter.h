@@ -45,6 +45,7 @@ struct SceneItem {
     int badge = 0;             // > 0: count badge on the icon (unread notifications)
     double bounceMs = 0;       // ClockMs() when a launch bounce started; 0 = none
     int windows = 0;           // the app's open windows: from two, their layers stack up behind its icon (two at most)
+    bool docked = false;       // among the docked apps; as that changes it rises over the others on its way there
     double pourUntilMs = 0;    // ClockMs(): one of its windows pours into the icon or out of it until then, the icon raised a little
 };
 
@@ -66,6 +67,8 @@ struct BarScene {
     std::shared_ptr<const MusicFeed> music; // the now-playing bars' level (Bar::SetMusic); null without the entry
     double imeMs = 0;
     float separatorX = -1;     // < 0: none
+    float startSepX = -1;      // between the entries at the start and the apps
+    float splitSepX = -1;      // between Stage Manager's apps and the docked ones
     D2D1_RECT_F clock{};       // empty: no clock
     float timePx = 0, datePx = 0;
     float plateRadius = 0;     // concentric with the bar's corners
@@ -184,6 +187,8 @@ private:
         float dot = 0;       // 0..1, the running dot
         float alert = 0;     // 0..1, the app asks for attention (its plate lit, as the system taskbar's button)
         float stack = 0;     // 0..2, the layers behind the icon (SceneItem::windows - 1)
+        float cross = 0;     // 0..1, on its way to the other group, over the others
+        bool docked = false, crossing = false;
         float pour = 0;      // 0..1, raised while a window pours into the icon or out of it
         double alertSince = -1; // when it started asking (the first seconds pulse)
         bool darkDot = false;
@@ -239,6 +244,11 @@ private:
     float lastWindowW_ = 0, lastTop_ = 0, lastBottom_ = 0;
     // Displayed bar edges, separator and clock centre: they slide when the bar's width changes.
     float barL_ = 0, barR_ = 0, sepX_ = -1, clockX_ = 0;
+    struct Line { // one of the soft lines between the groups of apps: it glides as they do, and fades as it comes and goes
+        float x = -1, seen = 0;
+    };
+    Line startSep_, splitSep_;
+    bool StepLine(Line& line, float target, double dt, bool snap);
     std::map<std::wstring, SceneItem> lastApps_; // the apps of the previous frame (for their exit)
     HoverWave wave_;
     // The status ring: its fill springs to the battery, the volume or the

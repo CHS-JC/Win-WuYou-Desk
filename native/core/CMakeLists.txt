@@ -171,6 +171,7 @@ add_library(wuyou_core_lib STATIC
     ui/spotlight.cpp
     ui/dock_slide.cpp
     ui/edge_dock.cpp
+    ui/edge_dock_handle.cpp
     ui/edge_dock_hint.cpp
     ui/edge_dock_tabs.cpp
     ui/local_dates.cpp
@@ -183,6 +184,7 @@ add_library(wuyou_core_lib STATIC
     ui/stage_glide.cpp
     ui/stage_slide.cpp
     ui/stage_tiles.cpp
+    ui/stage_zoom.cpp
     shell/stage_order.cpp
     shell/stage_veil.cpp
     shell/window_snap.cpp

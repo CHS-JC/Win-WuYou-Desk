@@ -3,6 +3,10 @@
 // The picture is not stretched: it keeps its size, cut where its place is smaller, its edges drawn out where it is
 // larger, and fades into the window as it lands.
 //
+// A window the user maximizes or restores (its button, a double click on its title bar), or that is fitted into another
+// work area, changes itself: its picture is over it first, then it is let do so, unseen, and the picture grows or shrinks
+// to what it made of it (SlideOver).
+//
 // One that only moves goes itself (ui/stage_glide.h): nothing in it changes. So does one no picture is taken of in time.
 #include "ui/stage_manager.h"
 
@@ -26,6 +30,8 @@ constexpr double kVeilWaitMs = 120;          // the picture stands still over it
 constexpr double kDrawnMs = 110;             // a window in its new size this long has drawn itself
 constexpr double kLateMs = 500;              // after landing: seen, drawn or not
 constexpr double kSlideFadeMs = 140, kSlideStepMs = 34;
+constexpr double kLetMs = 60;                // the longest a window waits to be let change itself, its picture over it
+constexpr double kNewWayPart = 0.45;         // of the time, at least, for the way to where it really went
 
 LONG At(LONG a, LONG b, float t) { return a + LONG(std::lround(float(b - a) * t)); }
 
@@ -60,21 +66,18 @@ bool StageManager::SlideTo(HWND h, const RECT& to, const StageGlide::End& end, d
     RECT is{};
     if (old && old->going)
         is = SlideRect(*old);
-    else if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &is, sizeof(is))))
+    else if (!SeenFrame(h, is))
         return false;
-    if (IsZoomed(h)) // what is seen of it
-    {
-        const RECT screen = MonitorInfo().rcMonitor, whole = is;
-        IntersectRect(&is, &whole, &screen);
-    }
     const bool sizes = std::abs((is.right - is.left) - (to.right - to.left)) > kSlidePx || std::abs((is.bottom - is.top) - (to.bottom - to.top)) > kSlidePx;
     if (!old && !sizes && !end.maximize && !IsZoomed(h))
         return false;
     glide_.Stop(h);
     Slide s;
-    if (old)
+    if (old) {
+        LetChange(*old);
         s = std::move(*old);
-    else
+        s.itself = s.waits = false;
+    } else
         slides_.emplace_back(), old = &slides_.back();
     s.window = h;
     s.from = is;
@@ -96,6 +99,52 @@ bool StageManager::SlideTo(HWND h, const RECT& to, const StageGlide::End& end, d
         SetTimer(surface_.Hwnd(), kSlideTimer, USER_TIMER_MINIMUM, nullptr); // once all that go together are told
     }
     return true;
+}
+
+// What is seen of it: a maximized one can lie a little over the screen's edges.
+bool StageManager::SeenFrame(HWND h, RECT& frame) const
+{
+    if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame))))
+        return false;
+    if (IsZoomed(h)) {
+        const RECT screen = MonitorInfo().rcMonitor, whole = frame;
+        IntersectRect(&frame, &whole, &screen);
+    }
+    return !IsRectEmpty(&frame);
+}
+
+bool StageManager::SlideOver(HWND h, const RECT& to, bool waits, std::function<void()>& release)
+{
+    if (!Active() || carrying_ || dragWindow_ || linked_ || !InStage(h) || !TileUp(h) || Flying(h) || Moving(h) || glide_.Veiled(h) || IsHungAppWindow(h))
+        return false;
+    Slide s;
+    s.window = h;
+    s.itself = s.asked = true; // any picture of its size does: there is no time for another
+    if (!SeenFrame(h, s.from) || !SlidePicture(s))
+        return false;
+    s.to = to;
+    s.waits = waits;
+    s.ms = kSlideMs * (inMs_ / kStageInMs);
+    s.since = GetTickCount64();
+    s.going = true;
+    s.release = std::move(release);
+    SetTransitions(h, false);
+    if (primedShown_ == h)
+        primedShown_ = nullptr; // drawn ahead for a minimize: the same picture at the same place
+    primed_ = nullptr;
+    primedPicture_ = nullptr;
+    slides_.push_back(std::move(s));
+    Launch();
+    return true;
+}
+
+void StageManager::LetChange(Slide& s)
+{
+    if (!s.release)
+        return;
+    releases_.push_back(std::exchange(s.release, nullptr)); // off any pass over the slides
+    if (!PostMessageW(flight_.Hwnd(), kReleaseMessage, 0, 0))
+        RunReleases();
 }
 
 // Its picture as it is now, at its own size.
@@ -152,6 +201,8 @@ void StageManager::StartSlides()
 void StageManager::StopMove(HWND h)
 {
     glide_.Stop(h);
+    if (Slide* s = SlideOf(h))
+        LetChange(*s);
     if (std::erase_if(slides_, [h](const Slide& s) { return s.window == h; }) > 0 && flight_.Visible())
         flight_.Invalidate();
     glide_.Reveal(h, true);
@@ -159,6 +210,8 @@ void StageManager::StopMove(HWND h)
 
 void StageManager::StopSlides()
 {
+    for (Slide& s : slides_)
+        LetChange(s);
     slides_.clear();
     KillTimer(surface_.Hwnd(), kSlideTimer);
     glide_.RevealAll();
@@ -170,7 +223,9 @@ void StageManager::SlidesShown()
     for (Slide& s : slides_)
         if (s.going && s.drawn && !s.under && ++s.shown >= 2) {
             s.under = true;
-            glide_.Under(s.window, s.to, s.end);
+            s.itself ? glide_.Hide(s.window) : glide_.Under(s.window, s.to, s.end);
+        } else if (s.release && s.under && (glide_.Veiled(s.window) || s.held >= kLetMs)) {
+            LetChange(s);
         }
 }
 
@@ -184,7 +239,15 @@ void StageManager::PaintSlides(Canvas& c)
         s.last = c.now;
         s.drawn = true;
         const double sized = s.under ? glide_.SizedFor(s.window) : -1; // -1: not under it yet
-        if (s.moving || (s.under && glide_.Veiled(s.window)) || s.held >= kVeilWaitMs)
+        if (RECT is{}; s.itself && !s.release && sized >= 0 && s.revealed < 0 && SeenFrame(s.window, is) && !StageNearRect(is, s.to, 2)) {
+            s.from = SlideRect(s); // it went elsewhere: on to there
+            s.to = is;
+            s.ms = std::max(s.ms - s.elapsed, kNewWayPart * s.ms);
+            s.elapsed = 0;
+        }
+        if (s.release || (s.waits && sized < 0))
+            s.held += step;
+        else if (s.moving || (s.under && glide_.Veiled(s.window)) || s.held >= kVeilWaitMs)
             s.moving = true, s.elapsed += step;
         else
             s.held += step;
@@ -202,6 +265,7 @@ void StageManager::PaintSlides(Canvas& c)
             c.ImageDrawnOut(s.largeKey, s.large->image, inner, D2D1::Point2F(float(kPicturePad), float(kPicturePad)), pose.rect, s.large->corner, opacity,
                             1 - float(std::clamp(s.elapsed / (0.3 * s.ms), 0.0, 1.0)));
         if (opacity <= 0 || !IsWindow(s.window) || IsIconic(s.window) || !IsWindowVisible(s.window)) {
+            LetChange(s);
             glide_.Reveal(s.window);
             s.window = nullptr;
             ended = true;

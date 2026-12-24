@@ -241,6 +241,7 @@ void SetStageManager(bool on);
 AppMenuEnv MenuEnv();
 NoticeActionEnv NoticeEnv();
 void ShowMenu(POINT pt);
+void ShowLaunchpadMenu(POINT pt);
 void ShowStartMenu(POINT pt);
 void ShowItemMenu(const std::wstring& key, POINT pt);
 void ShowCatalogMenu(const CatalogApp& app, POINT pt, std::function<void(bool)> done, std::vector<AppMenuExtra> extras);

@@ -7,6 +7,8 @@
 #include <dwmapi.h>
 
 #include <cmath>
+#include <iterator>
+#include <string_view>
 #include <utility>
 
 namespace wuyou {
@@ -19,6 +21,7 @@ constexpr double kArriveMs = 400; // the last step: taken by then, or as good as
 constexpr auto kNoFrame = std::chrono::milliseconds(8); // DWM gives no frames (the screen is off), or does not wait for one
 constexpr UINT kAskMs = 100;
 constexpr double kVeilMostMs = 2000; // unseen this long: something went wrong, seen again
+constexpr double kNudgeMs = 120, kNudgeMostMs = 600; // a pixel less for so long; for an app that is slow to take it
 
 bool FrameOf(HWND h, RECT& frame)
 {
@@ -165,8 +168,44 @@ void StageGlide::Cover(HWND window, const RECT& frame, const End& end, bool unfo
         veil.since = ClockMs();
         veil.to = end.maximize ? RECT{} : frame;
         veil.on = on;
+        veil.came = unfold;
         veils_[window] = veil;
         orders_.push_back({window, true, frame, end, unfold});
+    }
+    wake_.notify_all();
+}
+
+void StageGlide::Hide(HWND window)
+{
+    RECT is{};
+    FrameOf(window, is);
+    {
+        std::lock_guard lock(lock_);
+        jobs_.erase(window);
+        Veil veil;
+        veil.since = ClockMs();
+        veil.to = is;
+        veil.still = true;
+        veils_[window] = veil;
+        Order order;
+        order.window = window;
+        order.under = order.still = true;
+        orders_.push_back(order);
+    }
+    wake_.notify_all();
+}
+
+bool StageGlide::Chromium(HWND window)
+{
+    wchar_t cls[32]{};
+    return GetClassNameW(window, cls, int(std::size(cls))) && std::wstring_view(cls).starts_with(L"Chrome_WidgetWin_");
+}
+
+void StageGlide::Nudge(HWND window)
+{
+    {
+        std::lock_guard lock(lock_);
+        nudges_.try_emplace(window);
     }
     wake_.notify_all();
 }
@@ -177,7 +216,7 @@ void StageGlide::WasVeiled(HWND window)
         std::lock_guard lock(lock_);
         Veil veil;
         veil.since = ClockMs();
-        veil.on = true;
+        veil.on = veil.came = true;
         veils_[window] = veil;
     }
     wake_.notify_all();
@@ -251,9 +290,9 @@ void StageGlide::ObeyNow(std::unique_lock<std::mutex>& lock)
     for (const Order& o : std::exchange(orders_, {})) {
         lock.unlock();
         const bool on = o.under && stage_veil::On(o.window);
-        if (o.under)
+        if (o.under && !o.still)
             Place(o.window, o.to, o.end, o.unfold); // seen or not: its picture is over it
-        else
+        else if (!o.under)
             stage_veil::Off(o.window);
         lock.lock();
         if (const auto veil = veils_.find(o.window); o.under && veil != veils_.end())
@@ -267,11 +306,19 @@ void StageGlide::StepVeils(double now)
         auto& [h, veil] = kv;
         if (!IsWindow(h))
             return true;
-        if (veil.sized < 0) {
+        if (veil.still) {
+            RECT is{};
+            if (FrameOf(h, is) && !EqualRect(&is, &veil.to))
+                veil.to = is, veil.sized = now;
+            else if (veil.sized < 0 && now - veil.since > kArriveMs)
+                veil.sized = now; // it stays as it is
+        } else if (veil.sized < 0) {
             RECT is{};
             const bool there = IsRectEmpty(&veil.to) ? !IsIconic(h) && IsWindowVisible(h) : FrameOf(h, is) && StageNearRect(is, veil.to, 2);
             if (there || (!IsRectEmpty(&veil.to) && now - veil.since > kArriveMs)) // or as good as it gets (a least size)
                 veil.sized = now;
+            if (veil.sized >= 0 && veil.came && Chromium(h))
+                nudges_.try_emplace(h);
         }
         if (veil.reveal < 0 && ((veil.down && IsIconic(h)) || now - veil.since > kVeilMostMs))
             veil.reveal = 0;
@@ -284,6 +331,32 @@ void StageGlide::StepVeils(double now)
             return false;
         }
         orders_.push_back({h, false, {}, {}, false});
+        return true;
+    });
+}
+
+void StageGlide::StepNudges(double now)
+{
+    std::erase_if(nudges_, [&](auto& kv) {
+        auto& [h, push] = kv;
+        RECT is{};
+        if (!IsWindow(h) || IsIconic(h) || !IsWindowVisible(h) || !(GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME) || !GetWindowRect(h, &is))
+            return true;
+        const auto size = [&](LONG w, LONG t) { SetWindowPos(h, nullptr, 0, 0, w, t, kMoveFlags | SWP_NOMOVE); };
+        if (push.at < 0) {
+            if (jobs_.contains(h) || !links_.empty())
+                return false; // it is being sized anyway: after that
+            push.at = now;
+            push.was = is;
+            size(is.right - is.left, is.bottom - is.top - 1);
+            return false;
+        }
+        const bool taken = !EqualRect(&is, &push.was);
+        if (now - push.at < (taken ? kNudgeMs : kNudgeMostMs))
+            return false;
+        if (is.right - is.left == push.was.right - push.was.left && is.bottom - is.top >= push.was.bottom - push.was.top - 1 &&
+            is.bottom - is.top <= push.was.bottom - push.was.top) // else sized by someone else meanwhile
+            size(push.was.right - push.was.left, push.was.bottom - push.was.top);
         return true;
     });
 }
@@ -321,7 +394,8 @@ void StageGlide::Run()
     std::call_once(swept, stage_veil::Sweep);
     std::unique_lock lock(lock_);
     for (;;) {
-        wake_.wait(lock, [this] { return stop_ || !jobs_.empty() || !links_.empty() || !ask_.empty() || !veils_.empty() || !orders_.empty(); });
+        wake_.wait(lock,
+                   [this] { return stop_ || !jobs_.empty() || !links_.empty() || !ask_.empty() || !veils_.empty() || !orders_.empty() || !nudges_.empty(); });
         if (stop_) {
             for (const auto& [h, veil] : veils_)
                 stage_veil::Off(h);
@@ -333,10 +407,11 @@ void StageGlide::Run()
         if (!ask_.empty())
             LearnNow(lock);
         const bool busy = !jobs_.empty();
-        if (!busy && links_.empty() && veils_.empty())
+        if (!busy && links_.empty() && veils_.empty() && nudges_.empty())
             continue;
         Tick(ClockMs());
         StepVeils(ClockMs());
+        StepNudges(ClockMs());
         if (busy && jobs_.empty() && links_.empty())
             PostMessageW(notify_, message_, 0, 0);
         const double before = ClockMs();

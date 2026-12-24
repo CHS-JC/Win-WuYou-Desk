@@ -1391,6 +1391,12 @@
   "It slides out of the way and comes back when you point at this edge.": "它会滑到一旁，指向这条边缘时再回来。",
   "While Stage Manager is on, the taskbar stays in view and maximized windows end before it. The button at its right end hides it for a full-size window; the pointer at the edge brings it back. “Always hidden” still holds.": "台前调度打开时，任务栏一直显示，最大化的窗口停在它前面。它右端的按钮可以为全尺寸窗口隐藏任务栏；指针移到屏幕边缘即可唤出。“始终隐藏”仍然有效。",
   "Hide the taskbar for a full-size window": "为全尺寸窗口隐藏任务栏",
-  "Keep the taskbar in view": "让任务栏保持显示"
+  "Keep the taskbar in view": "让任务栏保持显示",
+  "Let go to undock": "松开即可取消停靠",
+  "Drag away to undock": "拖离边缘可取消停靠",
+  "Hide Launchpad": "隐藏启动台",
+  "Bring it back in Settings › Taskbar": "可在“设置 › 任务栏”中恢复",
+  "Launchpad settings…": "启动台设置…",
+  "All apps full screen, beside the Start button. Off: its icon and its shortcut are gone.": "在“开始”按钮旁全屏显示所有应用。关闭后，图标和快捷键都会消失。"
  }
 }

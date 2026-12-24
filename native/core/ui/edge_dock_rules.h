@@ -29,11 +29,17 @@ inline EdgeDockSize EdgeDockFirstSize(const RECT& was, const RECT& free, float s
     return {std::clamp<LONG>(was.right - was.left, least, most), free.bottom - free.top - 2 * gap, gap};
 }
 
-// Its frame while it is seen: at that side of the free area, inside it whatever its size.
-inline RECT EdgeDockOut(const EdgeDockSize& size, const RECT& free, bool right, float scale)
+// Several docked at one edge: their icons beside the one that is out (ui/edge_dock_tabs.h), DIP: one each `kEdgeDockTab`,
+// from the top.
+inline constexpr float kEdgeDockTabs = 56, kEdgeDockTab = 48, kEdgeDockTabsPad = 6;
+
+// Its frame while it is seen: at that side of the free area, inside it whatever its size. tabs: the icons of several
+// have their place beside it, however wide it is.
+inline RECT EdgeDockOut(const EdgeDockSize& size, const RECT& free, bool right, float scale, bool tabs = false)
 {
-    const LONG gap = std::lround(kEdgeDockGap * scale);
-    const LONG width = std::min(size.width, free.right - free.left - 2 * gap), height = std::min(size.height, free.bottom - free.top - 2 * gap);
+    const LONG gap = std::lround(kEdgeDockGap * scale), beside = tabs ? std::lround(kEdgeDockTabs * scale) + gap : 0;
+    const LONG width = std::max<LONG>(1, std::min(size.width, free.right - free.left - 2 * gap - beside)),
+               height = std::min(size.height, free.bottom - free.top - 2 * gap);
     const LONG top = std::clamp(free.top + size.top, free.top + gap, free.bottom - gap - height);
     const LONG left = right ? free.right - gap - width : free.left + gap;
     return RECT{left, top, left + width, top + height};
@@ -105,7 +111,39 @@ inline RECT EdgeDockFreed(const RECT& is, SIZE was, const RECT& work)
 }
 
 // The pointer there calls a window docked at the edge. Not in the corner, where a maximized window has its close button.
-inline bool EdgeDockCalls(LONG y, const RECT& work, float scale) { return y >= work.top + std::lround(56 * scale) && y < work.bottom; }
+// Below the work area, down to the corner, it does as well, if no bar is under the pointer there (`bar`).
+inline bool EdgeDockCalls(LONG y, const RECT& work, float scale, bool bar = true)
+{
+    return y >= work.top + std::lround(56 * scale) && (y < work.bottom || !bar);
+}
+
+// The pointer rests at the edge (0), beside it (1: it counts too, after a longer rest), or not (-1). A maximized window has
+// its scroll bar there; whoever is on that moves or presses.
+inline constexpr float kEdgeDockBeside = 14; // DIP
+inline int EdgeDockRests(LONG x, const RECT& screen, bool right, bool seam, float scale)
+{
+    const LONG away = right ? screen.right - 1 - x : x - screen.left;
+    if (away < 0)
+        return -1;
+    if (away <= (seam ? std::max<LONG>(1, std::lround(3 * scale) - 1) : 1))
+        return 0;
+    return !seam && away < std::lround(kEdgeDockBeside * scale) ? 1 : -1;
+}
+
+// They glide along as the window beside them gets wider or narrower: a step of the way each time they are looked at. Never
+// over the window meanwhile: one that is wider already has them beside it at once.
+inline RECT EdgeDockTabsStep(const RECT& at, const RECT& to, const RECT& out)
+{
+    RECT hit{};
+    if (at.top != to.top || at.bottom != to.bottom || at.right - at.left != to.right - to.left || IntersectRect(&hit, &at, &out))
+        return to;
+    const LONG way = to.left - at.left, step = LONG(std::lround(float(way) * 0.3f));
+    if (std::abs(way) <= 2 || step == 0)
+        return to;
+    RECT next = at;
+    OffsetRect(&next, step, 0);
+    return next;
+}
 
 // Several are docked at one edge, and each has all of it: the pointer calls the one that is out, else the one used last.
 struct EdgeDockTurn {
@@ -121,17 +159,47 @@ inline int EdgeDockLatest(std::span<const EdgeDockTurn> there)
     return best;
 }
 
-// Their icons beside the one that is out (ui/edge_dock_tabs.h), DIP: one each `kEdgeDockTab`, from the top.
-inline constexpr float kEdgeDockTabs = 56, kEdgeDockTab = 48, kEdgeDockTabsPad = 6;
-
+// Where the icons are beside the frame of the one that is out. Empty: it leaves no room for them (an app that does not get
+// any narrower), and they are never over it.
 inline RECT EdgeDockTabsAt(const RECT& out, const RECT& free, int count, bool right, float scale)
 {
     const LONG gap = std::lround(kEdgeDockGap * scale), w = std::lround(kEdgeDockTabs * scale);
     const LONG h = std::min<LONG>(std::lround((kEdgeDockTab * float(count) + 2 * kEdgeDockTabsPad) * scale), free.bottom - free.top);
-    // No room beside a window that wide: over its border.
-    const LONG left = right ? std::max(out.left - gap - w, free.left + gap) : std::min(out.right + gap, free.right - gap - w);
+    const LONG left = right ? out.left - gap - w : out.right + gap;
+    if (left < free.left || left + w > free.right)
+        return RECT{};
     const LONG top = std::clamp((out.top + out.bottom - h) / 2, free.top, free.bottom - h);
     return RECT{left, top, left + w, top + h};
+}
+
+// Dragged by its title bar: how much of the way that undocks it is made, 1: let go now, it is undocked (`elsewhere`: on
+// another screen).
+inline constexpr float kEdgeDockLeave = 96; // DIP from the edge
+inline float EdgeDockLeaves(const RECT& is, const RECT& free, bool right, bool elsewhere, float scale)
+{
+    const float from = float(right ? free.right - is.right : is.left - free.left) / scale - kEdgeDockGap;
+    return elsewhere ? 1.f : std::clamp(from / (kEdgeDockLeave - kEdgeDockGap), 0.f, 1.f);
+}
+
+// Its title bar, where it is taken hold of; not the caption buttons at its end.
+inline bool EdgeDockTitle(POINT p, const RECT& frame, float scale)
+{
+    const LONG buttons = std::min<LONG>(std::lround(146 * scale), (frame.right - frame.left) / 2);
+    return p.y >= frame.top && p.y < frame.top + std::lround(38 * scale) && p.x >= frame.left && p.x < frame.right - buttons;
+}
+
+// What says so (ui/edge_dock_handle.h): beside the title bar, towards the middle of the screen, or on the other side where
+// there is no room. Empty: on neither.
+inline constexpr float kEdgeDockHandleWidth = 248, kEdgeDockHandleHeight = 34; // DIP; as wide as the longest text needs
+inline RECT EdgeDockHandleAt(const RECT& frame, const RECT& free, bool right, float scale)
+{
+    const LONG gap = std::lround(kEdgeDockGap * scale), w = std::lround(kEdgeDockHandleWidth * scale), h = std::lround(kEdgeDockHandleHeight * scale);
+    const LONG top = std::clamp<LONG>(frame.top + std::lround(4 * scale), free.top, std::max(free.top, free.bottom - h));
+    const LONG before = frame.left - gap - w, after = frame.right + gap;
+    for (const LONG left : {right ? before : after, right ? after : before})
+        if (left >= free.left && left + w <= free.right)
+            return RECT{left, top, left + w, top + h};
+    return RECT{};
 }
 
 inline int EdgeDockTabAt(LONG y, int count, float scale) // y: px from their top

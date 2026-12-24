@@ -364,6 +364,33 @@ bool StageHost::CoverMinimize(HWND window, std::function<void()> release)
     return owner >= 0 && stages_[static_cast<size_t>(owner)]->CoverMinimize(window, std::move(release));
 }
 
+bool StageHost::CoverZoom(HWND window, std::function<void()> release)
+{
+    const int owner = OwnerStageForMinimize(window, WindowDisplayMonitor(window));
+    return owner >= 0 && stages_[static_cast<size_t>(owner)]->CoverZoom(window, std::move(release));
+}
+
+bool StageHost::Grow(HWND window, const RECT& to)
+{
+    return std::ranges::any_of(stages_, [&](const auto& stage) { return stage->Grow(window, to); });
+}
+
+bool StageHost::CoverRefit(const std::function<void()>& release)
+{
+    if (!Active())
+        return false;
+    const auto waiting = std::make_shared<int>(0); // the last one covered lets the bars go
+    for (const auto& stage : stages_) {
+        ++*waiting;
+        if (!stage->CoverRefit([waiting, release] {
+                if (--*waiting == 0)
+                    release();
+            }))
+            --*waiting;
+    }
+    return *waiting > 0;
+}
+
 void StageHost::PrimeCover(HWND window)
 {
     if (!Active())

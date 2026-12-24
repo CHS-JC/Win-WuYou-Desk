@@ -9,6 +9,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <functional>
 #include <string>
 #include <vector>
@@ -24,12 +25,19 @@ public:
     };
 
     explicit EdgeDockTabs(HINSTANCE instance);
-    // out: the frame of the window that is out, in `free`; current: its tab.
-    void Show(const std::vector<Tab>& tabs, HWND current, const RECT& out, const RECT& free, bool right);
+    // out: the frame of the window that is out, in `free`; current: its tab. follow: the user sizes it just now, they stay
+    // at its border. Never over it: with no room beside it they go.
+    void Show(const std::vector<Tab>& tabs, HWND current, const RECT& out, const RECT& free, bool right, bool follow);
     void Hide();
     bool Shown() const { return shown_; }
     HWND At(POINT screen) const; // the tab there
     bool Over(POINT screen) const { return shown_ && PtInRect(&place_, screen); }
+    // On them, or on the way between them and the window's frame.
+    bool Near(POINT screen, const RECT& out) const
+    {
+        const RECT span{std::min(place_.left, out.left), place_.top, std::max(place_.right, out.right), place_.bottom};
+        return shown_ && PtInRect(&span, screen);
+    }
 
     std::function<IconImage(const std::wstring& key, int px)> icon;
     std::function<void(HWND)> pick;

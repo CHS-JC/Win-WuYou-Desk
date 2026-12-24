@@ -70,6 +70,7 @@ enum MenuCmd : UINT {
     CmdWidgetsModule,
     CmdStageAdd,
     CmdEdgeDock,
+    CmdHideLaunchpad,
     CmdRunAs,
     CmdProperties,
     CmdResumeGamePause,
@@ -533,6 +534,20 @@ void ShowBarContextMenu(const AppMenuEnv& env, POINT pt)
     });
 }
 
+void ShowLaunchpadContextMenu(const AppMenuEnv& env, POINT pt)
+{
+    std::vector<MenuEntry> entries{{Tr(L"Hide Launchpad"), CmdHideLaunchpad},
+                                   {.text = Tr(L"Bring it back in Settings › Taskbar"), .disabled = true},
+                                   {},
+                                   {Tr(L"Launchpad settings…"), CmdSettings}};
+    env.menu->Open(std::move(entries), pt, BarMenuPlace(env.activeBar(), false), [env](int cmd) {
+        if (cmd == CmdSettings)
+            env.openSettings(L"launchpad");
+        else if (cmd == CmdHideLaunchpad && env.server)
+            env.server->Modify([](Settings& s) { s.showLaunchpad = false; });
+    });
+}
+
 void ShowStartContextMenu(const AppMenuEnv& env, POINT pt)
 {
     std::vector<MenuEntry> entries;
@@ -656,17 +671,24 @@ void ReorderBarTask(const AppMenuEnv& env, const std::wstring& key, int to)
         return;
     const bool wasPinned = it->pinned;
     const int oldPinIndex = it->pinIndex;
+    const bool docked = it->docked;
     items.erase(it);
     to = std::clamp(to, 0, int(items.size()));
+    // Its neighbour of the same kind: before that one, or after the one before.
+    const auto alike = [&](int i) { return i >= 0 && i < int(items.size()) && items[size_t(i)].pinned == wasPinned && items[size_t(i)].docked == docked; };
+    const bool before = alike(to);
+    if (!before && !alike(to - 1))
+        return;
+    const TaskItem& neighbour = items[size_t(before ? to : to - 1)];
     const int pinnedLeft = int(std::count_if(items.begin(), items.end(), [](const TaskItem& t) { return t.pinned; }));
     const int runningBeforeCount = [&] {
-        const int clampedTo = std::max(to, pinnedLeft);
-        const std::wstring before = clampedTo < int(items.size()) ? items[size_t(clampedTo)].key : L"";
         int running = 0;
         if (env.tasks) {
             for (const TaskItem& item : env.tasks->Snapshot()) {
-                if (item.key == before)
+                if (item.key == neighbour.key) {
+                    running += !before;
                     break;
+                }
                 if (!item.pinned && item.key != key)
                     ++running;
             }
@@ -680,7 +702,7 @@ void ReorderBarTask(const AppMenuEnv& env, const std::wstring& key, int to)
         Log(L"bar: %s moved to running slot %d", key.c_str(), plan.toIndex);
         return;
     }
-    const int at = plan.toIndex < pinnedLeft ? items[size_t(plan.toIndex)].pinIndex : pinnedLeft ? items[size_t(pinnedLeft - 1)].pinIndex + 1 : 0;
+    const int at = neighbour.pinIndex + int(!before);
     ModifyPins(env.server, [&](std::vector<PinnedApp>& pins) {
         if (oldPinIndex < 0 || oldPinIndex >= int(pins.size()))
             return false;

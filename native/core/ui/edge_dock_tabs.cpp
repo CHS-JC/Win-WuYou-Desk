@@ -23,13 +23,22 @@ EdgeDockTabs::EdgeDockTabs(HINSTANCE instance) : surface_(instance, L"WuYou Edge
     surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT& r) { return Message(m, w, l, r); };
 }
 
-void EdgeDockTabs::Show(const std::vector<Tab>& tabs, HWND current, const RECT& out, const RECT& free, bool right)
+void EdgeDockTabs::Show(const std::vector<Tab>& tabs, HWND current, const RECT& out, const RECT& free, bool right, bool follow)
 {
     RECT place = EdgeDockTabsAt(out, free, int(tabs.size()), right, PopupScale(free));
+    if (IsRectEmpty(&place)) {
+        Hide();
+        return;
+    }
     const bool same = tabs == tabs_;
-    // The pointer is on them: they stay under it, whatever the width of the one that comes.
-    if (POINT p{}; shown_ && same && GetCursorPos(&p) && PtInRect(&place_, p))
-        place = place_;
+    if (shown_ && same && !follow) {
+        // The pointer is on them: they stay under it as a narrower one comes, but make way for a wider one.
+        RECT hit{};
+        if (POINT p{}; GetCursorPos(&p) && PtInRect(&place_, p) && !IntersectRect(&hit, &place_, &out))
+            place = place_;
+        else
+            place = EdgeDockTabsStep(place_, place, out);
+    }
     if (shown_ && same && current == current_ && EqualRect(&place, &place_))
         return;
     if (!same) {

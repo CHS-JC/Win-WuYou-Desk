@@ -46,6 +46,8 @@
 #include <winrt/base.h>
 
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -129,6 +131,16 @@ public:
     // The pointer is at `window`'s minimize button (null: at none): its cover is drawn ahead on the flight layer,
     // unseen, so a minimize shows it at once instead of after the layer's next frame (or its slow first).
     void PrimeCover(HWND window);
+    // The user maximizes a window of the stage, or makes it an ordinary one again (its button, a double click on its title
+    // bar): its picture covers it, `release` lets the click go, and the picture grows or shrinks with what it does. False:
+    // no picture of it as it is, or not one of the stage's: Windows animates it.
+    bool CoverZoom(HWND window, std::function<void()> release);
+    // The bars are about to leave another work area (`release` lets them): the maximized window in front grows or shrinks
+    // into it as smoothly. False: there is none.
+    bool CoverRefit(std::function<void()> release);
+    // A window docked at the edge until now, on the stage already: its picture grows to `to` while it draws itself in that size
+    // under it. False: not one of the stage's, or only moved.
+    bool Grow(HWND window, const RECT& to);
     void Reveal(); // the flight layer seen (its region the whole layer again)
     // The picture kept of `window` (put away, or on the stage), the large one if there is one; none if none.
     std::shared_ptr<const WindowPicture> KeptPicture(HWND window) const
@@ -258,6 +270,9 @@ private:
         ULONGLONG since = 0; // told to go: it waits for its picture
         int shown = 0;
         bool asked = false, going = false, drawn = false, under = false, moving = false;
+        // SlideOver: the window changes itself, once `release` lets it. waits: where to is not known before.
+        bool itself = false, waits = false;
+        std::function<void()> release;
     };
     using Set = std::vector<std::wstring>; // windows (WindowKey) that come and go together
     struct Entry {
@@ -333,6 +348,20 @@ private:
     static bool Sizable(HWND h);
     RECT ArrangeArea() const;
     RECT PlaceOf(HWND h) const;          // where a window is, or comes back to, px
+    static RECT NormalOf(HWND h, const WINDOWPLACEMENT& wp);
+    // One window of a set on the stage maximized (ui/stage_zoom.cpp): the others wait in the strip, on a card, and come back
+    // to their places as it is an ordinary window again.
+    struct Alone {
+        HWND window = nullptr;
+        Set others; // sorted
+        std::optional<Tile> tile;
+        std::optional<Own> own;
+    };
+    void TendAlone();
+    void LeaveAlone(HWND h);
+    void BackTogether(const Alone& was);
+    void LookAgain(ULONGLONG now); // looks_
+    bool Empty(const WindowSnapshots::Result& r); // a picture of a window with nothing in it: nudged, the picture not kept
     std::vector<HWND> WindowsOf(const Set& keys) const; // those to lay out, the front one first
     std::wstring KeyOf(HWND h) const;
     // Where the windows would lie; `held`: a card carried, its windows wanted at `at`.
@@ -348,6 +377,9 @@ private:
     void GlideDone();                    // kGlidedMessage
     bool SlideTo(HWND h, const RECT& to, const StageGlide::End& end, double part);
     bool SlidePicture(Slide& s);
+    bool SeenFrame(HWND h, RECT& frame) const; // of a window up, px
+    bool SlideOver(HWND h, const RECT& to, bool waits, std::function<void()>& release);
+    void LetChange(Slide& s);
     void StartSlides();                  // kSlideTimer
     void SlidesShown();
     void PaintSlides(Canvas& c);
@@ -412,7 +444,8 @@ private:
     void RemoveKeysFromRecent(const Set& keys);
     void Park(HWND window, const std::wstring& key);
     void Unpark(const Set& keys, HWND front, bool activate, const std::unordered_map<HWND, Pose>* fly = nullptr, bool moveBeside = true);
-    void Pick(const Set& keys, bool add, HWND front = nullptr, const std::unordered_map<HWND, Pose>* fly = nullptr);
+    // again: they come back beside those on the stage, as they lay there, the keys left where they are.
+    void Pick(const Set& keys, bool add, HWND front = nullptr, const std::unordered_map<HWND, Pose>* fly = nullptr, bool again = false);
     void PictureTaken();       // WM_STAGE_PICTURE
     void ApplyShrinkResult(const WindowSnapshots::Result& r);
     void ScheduleOldLargeShrinks();
@@ -595,6 +628,11 @@ private:
     RECT linkFrame_{};                     // where it was then
     HWND linkOver_ = nullptr;              // whose place it is held over
     ULONGLONG linkOverSince_ = 0;
+    Alone alone_;
+    std::unordered_map<HWND, bool> tall_;  // the stage's windows up: maximized at the last look
+    std::unordered_map<HWND, ULONGLONG> looks_; // back from the strip: looked at then, whether there is anything in them
+    std::unordered_map<HWND, int> empty_;  // so often in a row there was nothing
+    static constexpr ULONGLONG kLookMs = 350;
     HWND lastFront_ = nullptr;             // Watch: the window of the stage in front last
     std::unordered_set<HWND> asked_;       // told twice to come up (PruneRestoring)
     std::vector<Set> asIs_;                // sorted: a window opened itself beside these; they lie as the user has them

@@ -1,16 +1,19 @@
 #include "clock.h"
+#include "ui/stage_empty.h"
 #include "ui/stage_glide.h"
 #include "shell/stage_veil.h"
 
 #include <dwmapi.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <memory>
 #include <string>
 #include <thread>
 #include <vector>
+#include <cstdint>
 
 using namespace wuyou;
 
@@ -200,6 +203,49 @@ TEST(StageGlideTest, LearnsTheLeastSize)
     EXPECT_NEAR(glide.Least(apps.windows[0]).cx, 640, 20);
 }
 
+TEST(StageGlideTest, NudgedAWindowKeepsItsSize)
+{
+    for (const DWORD slowMs : {0, 200}) {
+        Apps apps({{100, 100, 900, 700}}, slowMs);
+        StageGlide glide(nullptr, 0);
+        const RECT before = apps.Frame(0);
+        const int sizes = apps.seen[0]->sizes;
+        glide.Nudge(apps.windows[0]);
+        glide.Nudge(apps.windows[0]);
+        EXPECT_TRUE(Until([&] { return apps.Frame(0).bottom == before.bottom - 1; }, 500));
+        EXPECT_TRUE(Until([&] { return apps.seen[0]->sizes == sizes + 2; }, 1500)) << "a pixel less, and back";
+        const RECT after = apps.Frame(0);
+        EXPECT_TRUE(EqualRect(&before, &after));
+    }
+}
+
+TEST(StageGlideTest, NudgedAsTheUserSizesIt)
+{
+    Apps apps({{100, 100, 900, 700}});
+    StageGlide glide(nullptr, 0);
+    glide.Nudge(apps.windows[0]);
+    ASSERT_TRUE(Until([&] { return apps.seen[0]->sizes > 1; }, 500));
+    SetWindowPos(apps.windows[0], nullptr, 0, 0, 400, 300, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    Pause(300);
+    const RECT is = apps.Frame(0);
+    EXPECT_LT(is.right - is.left, 420) << "the user's size stays";
+}
+
+TEST(StageEmptyTest, APictureWithNothingInItIsTold)
+{
+    constexpr int kW = 1200, kH = 800;
+    std::vector<uint8_t> px(size_t(kW) * kH * 4, 0x26);
+    const auto fill = [&](int left, int top, int right, int bottom, uint8_t v) {
+        for (int y = top; y < bottom; ++y)
+            std::fill_n(px.begin() + (ptrdiff_t(y) * kW + left) * 4, ptrdiff_t(right - left) * 4, v);
+    };
+    fill(1060, 12, 1180, 28, 0x90); // caption buttons
+    EXPECT_TRUE(StageEmptyPicture(px.data(), kW, kH, kW * 4));
+    fill(100, 300, 700, 320, 0xE0); // a line of text
+    EXPECT_FALSE(StageEmptyPicture(px.data(), kW, kH, kW * 4));
+    EXPECT_FALSE(StageEmptyPicture(nullptr, kW, kH, kW * 4));
+}
+
 // A window of another process: this program again, with this test only.
 TEST(StageVeilTest, DISABLED_App)
 {
@@ -275,6 +321,27 @@ TEST(StageVeilTest, SizedUnseenAndGivenBack)
         ASSERT_TRUE(Until([&] { return app.Alpha() == 0; }, 1000));
     }
     EXPECT_FALSE(app.Layered()) << "WuYou ends: given back at once";
+}
+
+TEST(StageVeilTest, HiddenItChangesItsSizeItself)
+{
+    OtherApp app;
+    ASSERT_TRUE(app.window);
+    StageGlide glide(nullptr, 0);
+    glide.Hide(app.window);
+    ASSERT_TRUE(Until([&] { return glide.Veiled(app.window); }, 1000));
+    EXPECT_EQ(app.Alpha(), 0);
+    EXPECT_LT(glide.SizedFor(app.window), 0) << "it has not yet";
+    ShowWindowAsync(app.window, SW_SHOWMAXIMIZED);
+    EXPECT_TRUE(Until([&] { return glide.SizedFor(app.window) >= 0; }, 300));
+    EXPECT_TRUE(IsZoomed(app.window));
+    glide.Reveal(app.window);
+    EXPECT_TRUE(Until([&] { return !app.Layered(); }, 1000));
+    // One that stays as it is does not keep anyone waiting.
+    glide.Hide(app.window);
+    EXPECT_TRUE(Until([&] { return glide.SizedFor(app.window) >= 0; }, 1500));
+    glide.Reveal(app.window, true);
+    EXPECT_TRUE(Until([&] { return !app.Layered(); }, 1000));
 }
 
 TEST(StageVeilTest, LeftUnseenIsFoundAgain)

@@ -93,6 +93,9 @@ struct Bar::LayoutMetrics {
     int rightCount = 0;
     int groupGap = 0;
     int sepGap = 0;
+    int startGap = 0; // more room for the line between the entries at the start and the apps; 0: none
+    int split = 0;    // the first app of the second group (TaskItemsSplit); 0: one group
+    int splitGap = 0; // the room for the line before it
 
     int inset = 0;
     int barH = 0;
@@ -153,6 +156,7 @@ bool Bar::ResolveLayoutTarget(RelayoutTarget& out)
     filterTasks_ = FilterTasksOnDisplay(settings_.taskbarApps, out.primary);
     items_ = TaskItemsForDisplay(allItems_, settings_.taskbarApps, out.primary, out.mon, GetAncestor(GetForegroundWindow(), GA_ROOTOWNER),
                                  [](HWND window) { return MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST); });
+    GroupTaskItems(items_, dockedFirst && dockedFirst(out.mon));
     UINT dpiX = 96, dpiY = 96;
     GetDpiForMonitor(out.mon, MDT_EFFECTIVE_DPI, &dpiX, &dpiY);
     out.scale = float(dpiX) / 96.f;
@@ -186,12 +190,16 @@ void Bar::FitAppStrip(LayoutMetrics& m, float scale, int screenW, int maxW, int 
     int n = total;
     bool more = false;
     auto padFor = [&](int p) { return (m.barH - p) / 2 + Px(4, scale); }; // ends: plate gap plus a little air
+    const int split = TaskItemsSplit(items_);
+    const auto startGap = [&](int g) { return settings_.stageManager ? std::max(0, 2 * m.sepGap - g) : 0; };
     auto contentWidth = [&](int count, int p, int g, bool overflow) {
         int slots = count + (overflow ? 1 : 0);
         const int leftCount = int(st.showStart) + int(st.showLaunchpad) + int(st.spotlight);
         const int prefix = leftCount > 0 ? leftCount * p + (leftCount + 1) * g : 0;
         int w = 2 * padFor(p) + prefix;                                    // logo / Launchpad and the air after
         w += slots ? slots * p + (slots - 1) * g : 0;                      // apps
+        w += leftCount > 0 && slots ? startGap(g) : 0;                     // and the lines between their groups
+        w += split > 0 && split < slots ? 2 * m.sepGap : 0;
         if (m.rightCount)
             w += 2 * m.sepGap + p * rightPlates + (m.showStatus ? statusSlots * (p + g) : 0) + m.clockW + m.deskW + (m.rightCount - 1) * g;
         return std::max(w, m.barH * 2);
@@ -213,6 +221,10 @@ void Bar::FitAppStrip(LayoutMetrics& m, float scale, int screenW, int maxW, int 
 
     m.shownApps = n;
     m.overflow = more;
+    const int slots = n + int(more);
+    m.split = split > 0 && split < slots ? split : 0;
+    m.splitGap = m.split ? 2 * m.sepGap : 0;
+    m.startGap = slots && (st.showStart || st.showLaunchpad || st.spotlight) ? startGap(m.gap) : 0;
     // Never narrower than what is always there (logo, overflow, tray, status, clock, bell).
     m.barW = std::max(st.autoWidth ? std::min(contentWidth(n, m.plate, m.gap, more), maxW) : maxW, std::min(contentWidth(0, m.plate, m.gap, more), screenW));
     m.pad = padFor(m.plate);
@@ -447,9 +459,11 @@ void Bar::BuildLayoutScene(const RelayoutTarget& target, const LayoutMetrics& m)
         e.left = rightSlot(e.width, e.shown);
     const int rightLeft = m.rightCount ? cursor + m.gap : m.insetX + m.barW - m.pad;
     const int leftCount = int(settings_.showStart) + int(settings_.showLaunchpad) + int(settings_.spotlight);
-    const int appsMin = leftCount > 0 ? startLeft + leftCount * m.plate + (leftCount + 1) * m.gap : startLeft;
+    const int leftEnd = leftCount > 0 ? startLeft + leftCount * m.plate + (leftCount + 1) * m.gap : startLeft;
+    const int appsMin = leftEnd + m.startGap;
     const int slots = m.shownApps + (m.overflow ? 1 : 0);
-    const int appsW = slots ? slots * m.plate + (slots - 1) * m.gap : 0;
+    const int appsW = slots ? slots * m.plate + (slots - 1) * m.gap + m.splitGap : 0;
+    const auto slotLeft = [&](int appsLeft, int k) { return appsLeft + k * m.pitch + (m.split && k >= m.split ? m.splitGap : 0); };
     // Apps are centred in the space between the logo and the separator (matters when autoWidth is off).
     const int appsLeft = appsMin + std::max(0, (rightLeft - 2 * m.groupGap - appsMin - appsW) / 2);
     int leftIdx = 0;
@@ -460,7 +474,7 @@ void Bar::BuildLayoutScene(const RelayoutTarget& target, const LayoutMetrics& m)
         const int left = startLeft + leftIdx * (m.plate + m.gap);
         scene.extras.push_back(entry(key, left, L""));
         const int hitL = leftIdx == 0 ? m.insetX : left - m.gap / 2;
-        const int hitR = (leftIdx + 1 == leftCount) ? appsMin - m.gap / 2 : left + m.plate + m.gap - m.gap / 2;
+        const int hitR = (leftIdx + 1 == leftCount) ? leftEnd - m.gap / 2 : left + m.plate + m.gap - m.gap / 2;
         hits_.push_back({key, RECT{hitL, hitTop, hitR, hitBottom}});
         ++leftIdx;
     }
@@ -472,13 +486,14 @@ void Bar::BuildLayoutScene(const RelayoutTarget& target, const LayoutMetrics& m)
         const TaskItem& t = items_[size_t(i)];
         SceneItem it;
         it.key = t.key;
-        float left = float(appsLeft + k * m.pitch);
+        float left = float(slotLeft(appsLeft, k));
         if (i == dragIndex) // follows the pointer, kept within the app strip
-            left = std::clamp(float(dragX_ - grabDx_) - float(m.plate) / 2, float(appsLeft - m.gap), float(appsLeft + m.shownApps * m.pitch - m.plate));
+            left = std::clamp(float(dragX_ - grabDx_) - float(m.plate) / 2, float(appsLeft - m.gap), float(slotLeft(appsLeft, m.shownApps - 1) + m.gap));
         it.plate = D2D1::RectF(left, plateTop, left + float(m.plate), plateTop + float(m.plate));
         float iconLeft = left + float(m.plate - m.icon) / 2;
         it.icon = D2D1::RectF(iconLeft, iconTop, iconLeft + float(m.icon), iconTop + float(m.icon));
         it.running = !t.windows.empty();
+        it.docked = t.docked;
         it.active = t.active;
         it.attention = t.attention;
         it.badge = settings_.barBadges ? t.badge : 0;
@@ -489,12 +504,12 @@ void Bar::BuildLayoutScene(const RelayoutTarget& target, const LayoutMetrics& m)
         it.windows = int(std::ranges::count_if(t.windows, [](HWND w) { return IsWindowVisible(w) != FALSE; }));
         ResolveTaskIcon(t, iconPx, keep, it);
         scene.items.push_back(std::move(it));
-        int hl = appsLeft + k * m.pitch - m.gap / 2;
-        int hr = appsLeft + k * m.pitch + m.plate + (m.gap - m.gap / 2);
+        int hl = slotLeft(appsLeft, k) - m.gap / 2 - (m.split && k == m.split ? m.splitGap / 2 : 0);
+        int hr = slotLeft(appsLeft, k) + m.plate + (m.gap - m.gap / 2) + (m.split && k + 1 == m.split ? m.splitGap / 2 : 0);
         hits_.push_back({t.key, RECT{hl, hitTop, hr, hitBottom}});
     }
     if (m.overflow) {
-        int left = appsLeft + m.shownApps * m.pitch;
+        int left = slotLeft(appsLeft, m.shownApps);
         scene.extras.push_back(entry(kMoreKey, left, L"\uE712"));
         hits_.push_back({kMoreKey, RECT{left - m.gap / 2, hitTop, left + m.plate + m.gap / 2, hitBottom}});
     }
@@ -503,6 +518,12 @@ void Bar::BuildLayoutScene(const RelayoutTarget& target, const LayoutMetrics& m)
     pitch_ = m.pitch;
     plate_ = m.plate;
     shown_ = m.shownApps;
+    split_ = m.split;
+    splitGap_ = m.splitGap;
+    if (m.startGap && leftCount > 0)
+        scene.startSepX = float(startLeft + leftCount * m.pitch - m.gap + appsMin) / 2;
+    if (m.split)
+        scene.splitSepX = float(slotLeft(appsLeft, m.split)) - float(m.gap + m.splitGap) / 2;
     scene.separatorX = m.rightCount ? float(rightLeft - m.sepGap) : -1;
     scene.status = status_;
     scene.statusIcons = settings_.statusStyle == L"icons";

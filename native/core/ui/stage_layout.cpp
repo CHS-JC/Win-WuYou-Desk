@@ -35,7 +35,7 @@ constexpr ULONGLONG kDesktopMs = 250; // the desktop in front this long: it was 
 // The pointer at the screen's edge for kEdgeMs brings the strip out; away from it for kPeekLeaveMs
 // sends it back. Whether a window covers the strip's place is looked at every kCoverMs.
 constexpr ULONGLONG kEdgeMs = 25, kPeekLeaveMs = 350, kCoverMs = 150;
-constexpr float kNearEdge = 6; // DIP from the edge: resting there counts too
+constexpr float kNearEdge = 10; // DIP from the edge: resting there counts too
 constexpr ULONGLONG kStaleMs = 400; // no button held for so long: nothing is dragged
 constexpr double kRevealInMs = 380, kRevealOutMs = 210, kRevealStagger = 32;
 constexpr motion::Spring kGlide{0.42f, 0.86f};
@@ -543,7 +543,7 @@ bool StageManager::WatchActive(ULONGLONG now) const
         return true;
     if (!pending_.empty() || !restoring_.empty() || TilesOpen() || NeedsAdopt(now))
         return true;
-    if (now < downSoon_ || heldMinimize_.window)
+    if (now < downSoon_ || heldMinimize_.window || !looks_.empty())
         return true;
     if (outCue_.moving || std::ranges::any_of(entries_, [](const Entry& e) { return e.hover.moving || e.dim.moving || e.drop.moving || e.press.moving; }))
         return true;
@@ -573,9 +573,17 @@ void StageManager::SyncWatchTimer(ULONGLONG now)
 StageEdgeResult StageManager::EdgeAt(POINT p, bool dragging) const
 {
     const MONITORINFO mi = MonitorInfo();
+    // Below the work area it counts as well, down to the corner, unless a bar is under the pointer there.
+    RECT work = mi.rcWork;
+    if (HWND at = p.y >= work.bottom && !dragging ? WindowFromPoint(p) : nullptr; at) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(at, &pid);
+        if (pid != GetCurrentProcessId())
+            work.bottom = mi.rcMonitor.bottom;
+    }
     const bool adjacentAtPointerY = MonitorFromPoint(POINT{onRight_ ? mi.rcMonitor.right : mi.rcMonitor.left - 1, p.y}, MONITOR_DEFAULTTONULL) != nullptr;
-    return EvaluateStageEdge(mi.rcMonitor, mi.rcWork, p, onRight_, adjacentAtPointerY, PopupScale(mi.rcWork), dragging, dragWindow_ != nullptr, kEdgeMs, 100,
-                             14, kNearEdge);
+    return EvaluateStageEdge(mi.rcMonitor, work, p, onRight_, adjacentAtPointerY, PopupScale(mi.rcWork), dragging, dragWindow_ != nullptr, kEdgeMs, 100, 14,
+                             kNearEdge);
 }
 
 void StageManager::UpdateAutoHidePeek(POINT p, bool dragging, ULONGLONG now)
@@ -632,6 +640,9 @@ void StageManager::Watch()
     for (Flight& f : flights_)
         if (auto p = parked_.find(f.window); f.down && (f.cover ? now - f.since > kDownLateMs : p == parked_.end() || now - p->second.since > kDownLateMs))
             GoDown(f);
+    for (Slide& s : slides_)
+        if (s.release && now - s.since > kDownLateMs)
+            LetChange(s);
     // No one sees the screen: nothing to follow or picture until input comes (screen_state.h).
     if (ScreenAsleep()) {
         if (Active() && watchMs_ != kWatchIdleMs)
@@ -693,6 +704,8 @@ void StageManager::Watch()
         }
         KeepPicture();
         PictureStage();
+        LookAgain(now);
+        TendAlone();
         StepLink(p);
         TendTiles();
         PartWindows();

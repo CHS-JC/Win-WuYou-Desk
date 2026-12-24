@@ -11,6 +11,7 @@
 
 #include "shell/task_model.h"
 #include "ui/dock_slide.h"
+#include "ui/edge_dock_handle.h"
 #include "ui/edge_dock_hint.h"
 #include "ui/edge_dock_rules.h"
 #include "ui/edge_dock_tabs.h"
@@ -43,6 +44,11 @@ public:
     // The bar's click on the one in front: it slides out first, and `release` minimizes it once nothing is seen of it (the
     // keys go to the next window then). False: not a docked window, or not in sight.
     bool Minimize(HWND window, std::function<void()> release);
+    // The bar's click on one that is away: it slides in from its edge, in the place of the one that is out there, and `raise`
+    // gives it the keys. False: not a docked window.
+    bool Call(HWND window, const std::function<void()>& raise);
+    // Those the user dragged away from the edge get as large as they were, once Stage Manager knows of them (its Update).
+    void Grow();
     // The user takes hold of an ordinary window (start) and lets go of it. True: let go at the edge, it is docked now.
     bool Drag(HWND window, bool start);
     bool Taking(HWND window) const { return drag_.window == window && drag_.pull == EdgeDockPull::In; } // were it let go now
@@ -55,6 +61,7 @@ public:
     std::function<IconImage(const std::wstring& key, int px)> icon; // an app's
     std::function<void(HWND)> focus;             // gives a window of an app the keys
     std::function<void(const std::wstring&)> undocked; // the user dragged this app's window away from the edge
+    std::function<bool(HWND, const RECT&)> grow; // Stage Manager lets it grow to that frame; false: it is none of its windows
     std::function<void(const std::wstring&)> dock;     // or one to it: its app is to be remembered, and Update to follow
 
 private:
@@ -69,6 +76,7 @@ private:
         bool out = false, here = false; // here: among the windows of the last Update
         bool fitted = false, held = false, wasTop = false, leave = false;
         bool sent = false; // away by the user's will though it still has the keys, until another window has them
+        bool keys = false; // it is to have them once it is up again
         Way way = Way::None;
         RECT rest{};       // its frame once it had arrived
         RECT asked{};      // where it was sent, seen
@@ -104,6 +112,12 @@ private:
     bool OwnPopup(const Docked& d, HWND root) const;
     void Switch(HWND to);
     void SyncTabs(POINT p, ULONGLONG now);
+    void LetGo();
+    void SyncHandle(POINT p, ULONGLONG now);
+    float Leaves(const Docked& d, const RECT& is) const; // EdgeDockLeaves
+    bool Shares(const Docked& d) const; // another one is docked at the same edge: their icons are beside it
+    RECT Seen(const Docked& d) const;   // its frame as it is on the screen, or will be once it has arrived
+    bool Lost(const Docked& d, ULONGLONG now) const; // out, but not to be seen
     int Called(HMONITOR monitor, POINT p, std::vector<Docked*>& there, ULONGLONG now);
     RECT Out(const Docked& d) const;
     EdgeDockAway Away(const Docked& d) const;
@@ -119,6 +133,14 @@ private:
     std::unique_ptr<DockSlide> slide_;
     std::unique_ptr<EdgeDockHint> hint_;
     std::unique_ptr<EdgeDockTabs> tabs_;
+    std::unique_ptr<EdgeDockHandle> handle_;
+    ULONGLONG titleSince_ = 0, titleSeen_ = 0; // the pointer on the title bar of the one that is out
+    bool pulledFar_ = false, slot_ = false; // of the one being dragged: it was undocked, had it been let go; its place is shown
+    struct Freed {
+        HWND window = nullptr;
+        RECT to{};
+    };
+    std::vector<Freed> freed_;
     HWND tabHeld_ = nullptr; // something is dragged onto this tab
     ULONGLONG tabSince_ = 0;
     Dragged drag_, wanted_; // wanted_: let go at the edge, docked with the next Update
@@ -128,6 +150,8 @@ private:
     std::unordered_set<HWND> refused_; // ordinary windows of docked apps
     std::map<std::wstring, EdgeDockSize> sizes_;
     EdgeDockCall call_;
+    ULONGLONG restSince_ = 0; // the pointer at the edge, and none came: why not is said once (core.log)
+    bool restNoted_ = false;
     HWND front_ = nullptr;
     bool passed_ = false; // Windows gave it the keys, as the window in front went
     UINT timerMs_ = 0;

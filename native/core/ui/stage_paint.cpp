@@ -559,8 +559,11 @@ void StageManager::PaintFlights(Canvas& c)
                 GetWindowRect(it->window, &r);
             up_[it->window] = r;
         }
-        if (!it->toStrip && IsWindow(it->window) && !IsIconic(it->window))
+        if (!it->toStrip && IsWindow(it->window) && !IsIconic(it->window)) {
             SetTransitions(it->window, true);
+            if (StageGlide::Chromium(it->window))
+                looks_[it->window] = GetTickCount64() + kLookMs; // is there anything in it?
+        }
         it = flights_.erase(it);
         ended = true;
         surface_.Invalidate(); // the card shows its picture now

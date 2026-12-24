@@ -624,6 +624,8 @@ NoticeActionEnv NoticeEnv()
 
 void ShowMenu(POINT pt) { ShowBarContextMenu(MenuEnv(), pt); }
 
+void ShowLaunchpadMenu(POINT pt) { ShowLaunchpadContextMenu(MenuEnv(), pt); }
+
 void ShowStartMenu(POINT pt) { ShowStartContextMenu(MenuEnv(), pt); }
 
 void ShowItemMenu(const std::wstring& key, POINT pt) { ShowTaskItemMenu(MenuEnv(), key, pt); }
@@ -714,6 +716,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.edgeDock->staged = [] { return g_app.stage->Enabled(); };
     g_app.edgeDock->icon = [](const std::wstring& key, int px) { return g_app.tasks ? g_app.tasks->Icon(key, px) : IconImage{}; };
     g_app.edgeDock->focus = [](HWND window) { SetForegroundWindow(window); };
+    g_app.edgeDock->grow = [](HWND window, const RECT& to) { return g_app.stage->Grow(window, to); };
     g_app.edgeDock->undocked = [](const std::wstring& key) { DockAtEdge(key, false); };
     g_app.edgeDock->dock = [](const std::wstring& key) {
         if (!StageAppExcluded(g_app.userSettings.edgeDockApps, key)) {
@@ -733,6 +736,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
                                 if (g_app.stage)
                                     g_app.stage->PrimeCover(window);
                             });
+    g_app.genie->SetZoom([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverZoom(window, std::move(release)); });
     g_app.genie->SetRise(RiseForGenie);
     g_app.genie->SetHardwareHost(g_app.bar.get());
     g_app.genie->SetLand([](HWND window) {
@@ -771,11 +775,15 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
             return g_app.genie && g_app.genie->Minimize(w, std::move(step));
         },
         [](HWND w, std::function<void()> step) {
+            if (g_app.edgeDock && g_app.edgeDock->Call(w, step))
+                return true;
             if (g_app.stage && g_app.stage->BringBack(w))
                 return true;
             return g_app.genie && g_app.genie->Restore(w, std::move(step));
         },
-        [](HWND w, std::function<void()> step) { return g_app.genie && g_app.genie->Forward(w, std::move(step)); });
+        [](HWND w, std::function<void()> step) {
+            return (g_app.edgeDock && g_app.edgeDock->Call(w, step)) || (g_app.genie && g_app.genie->Forward(w, std::move(step)));
+        });
     g_app.status = std::make_unique<SystemStatusReader>(g_app.host, WM_STATUS, WM_VOLUME);
     g_app.usb = std::make_unique<UsbVolumeMonitor>([host = g_app.host] { PostMessageW(host, WM_USB, 0, 0); });
     BindNoteAndWidgetCallbacks();

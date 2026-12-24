@@ -98,7 +98,13 @@ RECT StageManager::PlaceOf(HWND h) const
         return r;
     if (wp.flags & WPF_RESTORETOMAXIMIZED)
         return WorkArea();
-    r = wp.rcNormalPosition;
+    return NormalOf(h, wp);
+}
+
+// Its frame as an ordinary window: neither maximized nor minimized.
+RECT StageManager::NormalOf(HWND h, const WINDOWPLACEMENT& wp)
+{
+    RECT r = wp.rcNormalPosition;
     const POINT off = PlacementOffset(h, r);
     OffsetRect(&r, off.x, off.y);
     const LONG b = Border(h);

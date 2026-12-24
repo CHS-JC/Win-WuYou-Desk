@@ -79,7 +79,7 @@
                         HorizontalAlignment="Stretch" Margin="0,0,0,10"
                         Style="{StaticResource PrimaryButtonStyle}" Click="OnOpenUpdate"
                         AutomationProperties.Name="Update available; view update" />
-                <Grid ColumnSpacing="8">
+                <Grid x:Name="StatusRow" ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
@@ -600,6 +600,9 @@
                             </StackPanel>
                             <StackPanel x:Name="DockContent">
                                 <TextBlock Text="Show on the bar" Style="{StaticResource SectionStyle}" />
+                                <local:ToggleTile x:Name="BarLaunchpadSwitch" Title="Launchpad" SwitchName="Show Launchpad on the taskbar"
+                                                  Toggled="OnBarLaunchpadToggled" Flat="True"
+                                                  Note="All apps full screen, beside the Start button. Off: its icon and its shortcut are gone." />
                                 <local:ToggleTile x:Name="RunningSwitch" Title="Running apps" SwitchName="Show running apps" Toggled="OnRunningToggled"
                                                   Flat="True" Note="After pinned apps, other running apps appear with a small dot below." />
                                 <local:ToggleTile x:Name="TaskbarAppVolumeSwitch" Title="Per-app volume on the taskbar"

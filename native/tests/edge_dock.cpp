@@ -71,12 +71,59 @@ TEST(EdgeDock, TheirIconsLieBesideTheOneThatIsOut)
     EXPECT_TRUE(tabs.right == 3124 && tabs.left == 3068 && tabs.bottom - tabs.top == 156);
     EXPECT_EQ((tabs.top + tabs.bottom) / 2, 1030);
     EXPECT_EQ(EdgeDockTabsAt(RECT{8, 8, 708, 2052}, kFree, 3, false, 1.f).left, 716) << "docked at the left";
-    EXPECT_EQ(EdgeDockTabsAt(RECT{8, 8, 3832, 2052}, kFree, 3, true, 1.f).left, 8) << "on the screen beside the widest window, too";
+    const RECT none = EdgeDockTabsAt(RECT{8, 8, 3832, 2052}, kFree, 3, true, 1.f);
+    EXPECT_TRUE(IsRectEmpty(&none)) << "never over the window: with no room beside it there are none";
     EXPECT_EQ(EdgeDockTabAt(3, 3, 1.f), -1);
     EXPECT_EQ(EdgeDockTabAt(30, 3, 1.f), 0);
     EXPECT_EQ(EdgeDockTabAt(140, 3, 1.f), 2);
     EXPECT_EQ(EdgeDockTabAt(151, 3, 1.f), -1);
     EXPECT_EQ(EdgeDockTabAt(210, 3, 1.5f), 2);
+}
+
+TEST(EdgeDock, TheirIconsAreNeverOverTheWindow)
+{
+    for (const float scale : {1.f, 1.5f, 2.f})
+        for (const bool right : {true, false})
+            for (const LONG width : {360, 1200, 3000, 9000}) {
+                const RECT out = EdgeDockOut({width, 2000, 8}, kFree, right, scale, true), tabs = EdgeDockTabsAt(out, kFree, 4, right, scale);
+                RECT hit{};
+                EXPECT_FALSE(IsRectEmpty(&tabs)) << "a window has the room left beside them";
+                EXPECT_FALSE(IntersectRect(&hit, &out, &tabs));
+                EXPECT_TRUE(UnionRect(&hit, &tabs, &kFree) && EqualRect(&hit, &kFree));
+            }
+    EXPECT_EQ(EdgeDockOut({9000, 2000, 8}, kFree, true, 1.f).left, 8) << "alone it may have all of it";
+}
+
+TEST(EdgeDock, TheirIconsGoAlongWithItsWidth)
+{
+    const RECT narrow{3132, 8, 3832, 2052}, wide{2632, 8, 3832, 2052};
+    const RECT there = EdgeDockTabsAt(narrow, kFree, 2, true, 1.f), before = EdgeDockTabsAt(wide, kFree, 2, true, 1.f);
+    const RECT atOnce = EdgeDockTabsStep(there, before, wide);
+    EXPECT_TRUE(EqualRect(&atOnce, &before)) << "the window lies where they were";
+    RECT at = before;
+    int steps = 0;
+    for (; !EqualRect(&at, &there) && steps < 60; ++steps) {
+        const RECT next = EdgeDockTabsStep(at, there, narrow);
+        EXPECT_GT(next.left, at.left);
+        at = next;
+    }
+    EXPECT_TRUE(EqualRect(&at, &there) && steps > 4 && steps < 25);
+}
+
+TEST(EdgeDock, BesideTheEdgeAndInTheCornerCountsToo)
+{
+    const RECT screen{0, 0, 3840, 2160}, work{0, 0, 3840, 2060};
+    EXPECT_EQ(EdgeDockRests(3839, screen, true, false, 1.5f), 0);
+    EXPECT_EQ(EdgeDockRests(3820, screen, true, false, 1.5f), 1);
+    EXPECT_EQ(EdgeDockRests(3800, screen, true, false, 1.5f), -1);
+    EXPECT_EQ(EdgeDockRests(3830, screen, true, true, 1.5f), -1) << "another screen lies beside it";
+    EXPECT_EQ(EdgeDockRests(3836, screen, true, true, 1.5f), 0);
+    EXPECT_EQ(EdgeDockRests(0, screen, false, false, 1.5f), 0);
+    EXPECT_EQ(EdgeDockRests(15, screen, false, false, 1.5f), 1);
+    EXPECT_EQ(EdgeDockRests(3840, screen, true, false, 1.5f), -1);
+    EXPECT_FALSE(EdgeDockCalls(40, work, 1.5f)) << "the close button of a maximized window";
+    EXPECT_TRUE(EdgeDockCalls(2159, work, 1.5f, false)) << "the corner, no bar there";
+    EXPECT_FALSE(EdgeDockCalls(2159, work, 1.5f, true));
 }
 
 TEST(EdgeDock, ThePointerHasToRestOnTheEdge)
@@ -150,6 +197,37 @@ TEST(EdgeDock, OnlyAWindowMovedIsDocked)
     EXPECT_TRUE(EdgeDockSized(was, RECT{100, 100, 3800, 700})) << "its right border was dragged to the edge";
     EXPECT_TRUE(EdgeDockSized(was, RECT{50, 100, 900, 720}));
     EXPECT_FALSE(EdgeDockSized(RECT{0, 0, 3840, 2060}, RECT{1200, 40, 2400, 900})) << "let out of being maximized";
+}
+
+TEST(EdgeDock, PulledAwayFarEnoughItIsFreed)
+{
+    const RECT free{0, 0, 2000, 1200};
+    EXPECT_FLOAT_EQ(EdgeDockLeaves({1392, 8, 1992, 1192}, free, true, false, 1), 0.f) << "where it rests";
+    const float half = EdgeDockLeaves({1348, 8, 1948, 1192}, free, true, false, 1);
+    EXPECT_GT(half, 0.4f);
+    EXPECT_LT(half, 0.6f);
+    EXPECT_FLOAT_EQ(EdgeDockLeaves({1300, 8, 1900, 1192}, free, true, false, 1), 1.f);
+    EXPECT_FLOAT_EQ(EdgeDockLeaves({1348, 8, 1948, 1192}, free, true, false, 1), EdgeDockLeaves({52, 8, 652, 1192}, free, false, false, 1));
+    EXPECT_FLOAT_EQ(EdgeDockLeaves({1392, 8, 1992, 1192}, free, true, true, 1), 1.f) << "on another screen";
+}
+
+TEST(EdgeDock, HowItIsUndockedIsSaidBesideItsTitle)
+{
+    const RECT free{0, 0, 2000, 1200}, frame{1392, 8, 1992, 1192};
+    EXPECT_TRUE(EdgeDockTitle({1500, 20}, frame, 1));
+    EXPECT_FALSE(EdgeDockTitle({1500, 60}, frame, 1)) << "below it";
+    EXPECT_FALSE(EdgeDockTitle({1970, 20}, frame, 1)) << "its close button";
+    for (const RECT at : {frame, RECT{100, 8, 700, 1192}, RECT{8, 8, 608, 1192}})
+        for (const bool right : {true, false}) {
+            const RECT r = EdgeDockHandleAt(at, free, right, 1);
+            RECT hit{};
+            ASSERT_FALSE(IsRectEmpty(&r));
+            EXPECT_FALSE(IntersectRect(&hit, &r, &at)) << "never over the window";
+            EXPECT_TRUE(r.left >= free.left && r.right <= free.right && r.top >= free.top);
+        }
+    const RECT wide{100, 8, 1900, 1192};
+    const RECT none = EdgeDockHandleAt(wide, free, true, 1);
+    EXPECT_TRUE(IsRectEmpty(&none)) << "no room on either side";
 }
 
 TEST(EdgeDock, FreedItIsAsLargeAsItWas)

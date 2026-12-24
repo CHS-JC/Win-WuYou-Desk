@@ -60,6 +60,7 @@ bool AddUniquePin(std::vector<PinnedApp>& pins, const PinnedApp& pin);
 bool UnpinMatchingPin(std::vector<PinnedApp>& pins, int pinIndex, const std::optional<PinnedApp>& target);
 
 void ShowBarContextMenu(const AppMenuEnv& env, POINT pt);
+void ShowLaunchpadContextMenu(const AppMenuEnv& env, POINT pt);
 void ShowStartContextMenu(const AppMenuEnv& env, POINT pt);
 void ShowAppMenu(const AppMenuEnv& env, const AppMenuTarget& target, POINT pt, MenuPlace place, std::function<void(bool)> done = nullptr,
                  std::vector<AppMenuExtra> extras = {});

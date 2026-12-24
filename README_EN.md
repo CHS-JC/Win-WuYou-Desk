@@ -137,11 +137,15 @@ For narrow windows such as WeChat or WhatsApp: drag the window with the mouse to
 - **Bring it in:** let the pointer rest on that edge for a moment, or click the app on the bar. You can also drag a file to the edge and drop it on the chat.
 - **Away:** it stays while you use it and goes when you work elsewhere.
 - **Resize:** drag its frame; WuYou remembers the size.
-- **Undock:** drag the window away from the edge; it is then as large as before.
+- **Undock:** drag the window away from the edge by its title bar. Point at the title bar and a note beside it says so; while you drag, it shows from where on letting go is enough. The window then grows to its old size.
 - **Switch between several:** beside the window are the icons of all docked apps. Click one, or turn the wheel over them.
 - **Without dragging:** right-click the app on the bar › **Dock at the Screen's Edge**. Click it again to undock.
 
 With several docked apps, the one used last comes at the edge. WuYou remembers docked apps: started anew, an app is docked again. There is nothing to set up.
+
+On the taskbar, docked apps have a place of their own: Start and Launchpad, then Stage Manager's apps, then the docked ones, then the rest, with a soft line between them. When Stage Manager changes sides, the two groups swap places.
+
+If you do not need Launchpad: right-click its icon › **Hide Launchpad**. Settings › Taskbar brings it back.
 
 ### Find and open files
 

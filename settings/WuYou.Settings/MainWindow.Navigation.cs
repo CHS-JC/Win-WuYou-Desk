@@ -216,6 +216,7 @@ public sealed partial class MainWindow
             ToolTipService.SetToolTip(item, rail ? label.Text : null);
         }
         SidebarFooter.Margin = rail ? new Thickness(0, 0, 12, 18) : new Thickness(10, 0, 18, 18);
+        StatusRow.ColumnSpacing = rail ? 0 : 8; // the switch alone: beside empty columns the rail would cut it off
         CoreSwitch.HorizontalAlignment = rail ? HorizontalAlignment.Center : HorizontalAlignment.Right;
         UpdateAvailableButton.Padding = rail ? new Thickness(0, 6, 0, 7) : new Thickness(16, 6, 16, 7);
         UpdateAvailableButton.Content = rail ? new FontIcon { Glyph = "\uE896", FontSize = 14 } : Loc.T("Update available");

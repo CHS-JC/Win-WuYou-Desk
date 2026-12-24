@@ -1188,6 +1188,7 @@ void StageManager::RestoreAll(bool fly)
     tiles_.clear();
     own_.clear();
     asIs_.clear();
+    alone_ = {};
     for (const auto& [h, own] : homes) {
         if (parked_.contains(h))
             fly ? PlaceParked(h, own.frame, &own) : void();
@@ -1350,6 +1351,8 @@ void StageManager::PictureTaken()
             continue;
         if (heldMinimize_.window == r.window && !r.picture.ok)
             LetMinimize();
+        if (Empty(r))
+            continue;
         if (parked_.contains(r.window))
             Log(L"stage: picture of %p %s", r.window,
                 r.picture.ok ? (std::to_wstring(r.picture.width) + L"x" + std::to_wstring(r.picture.height)).c_str() : L"(none)");
