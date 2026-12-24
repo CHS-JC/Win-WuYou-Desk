@@ -220,6 +220,9 @@ public:
     // Plays the closing animation, then hides the window. Visible() is false at once.
     void Hide(bool animate = true);
     bool Visible() const { return visible_; }
+    // Frames handed to Windows so far, and how many of them the graphics card has finished: only those can be on the screen.
+    unsigned Presents() const { return presents_; }
+    unsigned Done();
     // Input and content changes paint immediately; continuing animation frames use the frame pump.
     void Invalidate();
     HWND Hwnd() const { return hwnd_; }
@@ -264,6 +267,7 @@ private:
     bool PrepareSwapTarget(int w, int h);
     void SetupCanvasInk(Canvas& c);
     void Present();
+    void AskDone();
     bool EnsureDevice();
     void ResetDevice();
     void RecoverDevice();
@@ -306,6 +310,8 @@ private:
     bool releaseResize_ = false;
     unsigned presentGen_ = 0;
     double paintMs_ = 0;
+    unsigned presents_ = 0, done_ = 0, asked_ = 0; // asked_: the frame doneQuery_ waits for (0: none)
+    winrt::com_ptr<ID3D11Query> doneQuery_;
     double lastNow_ = 0; // the last frame's Canvas::now
     TouchPanTracker touchPan_;
     // An animation's frames, logged when it ends (smoothness checks).

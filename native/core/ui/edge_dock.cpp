@@ -631,6 +631,8 @@ void EdgeDock::Arrive(Docked& d, ULONGLONG now)
     if (d.out) {
         if (std::exchange(d.keys, false) && focus)
             focus(h);
+        if (arrived)
+            arrived(h);
         // An app that takes another size than asked: that one, at the edge all the same.
         if (const EdgeDockSize is{d.rest.right - d.rest.left, d.rest.bottom - d.rest.top, d.size.top};
             !IsZoomed(h) && !std::exchange(d.fitted, true) &&

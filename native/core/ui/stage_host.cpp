@@ -364,13 +364,13 @@ bool StageHost::CoverMinimize(HWND window, std::function<void()> release)
     return owner >= 0 && stages_[static_cast<size_t>(owner)]->CoverMinimize(window, std::move(release));
 }
 
-bool StageHost::CoverZoom(HWND window, std::function<void()> release)
+bool StageHost::CoverZoom(HWND window, std::function<void()> release, bool guess)
 {
     if (GetPropW(window, detail::kDockedMark)) {
         StageManager* stage = StageAt(window);
-        return stage && stage->CoverZoom(window, std::move(release));
+        return stage && stage->CoverZoom(window, std::move(release), guess);
     }
-    const int owner = OwnerStageForMinimize(window, WindowDisplayMonitor(window));
+    const int owner = guess ? -1 : OwnerStageForMinimize(window, WindowDisplayMonitor(window));
     return owner >= 0 && stages_[static_cast<size_t>(owner)]->CoverZoom(window, std::move(release));
 }
 

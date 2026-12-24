@@ -29,19 +29,24 @@ constexpr int kEmptyMost = 3; // an app with nothing to show is left alone after
 
 } // namespace
 
-bool StageManager::CoverZoom(HWND window, std::function<void()> release)
+bool StageManager::CoverZoom(HWND window, std::function<void()> release, bool guess)
 {
     WINDOWPLACEMENT wp{sizeof(wp)};
     if (!release || !Active() || !IsWindow(window) || !(GetWindowLongPtrW(window, GWL_STYLE) & WS_MAXIMIZEBOX) || !GetWindowPlacement(window, &wp))
         return false;
     const bool zoomed = IsZoomed(window) != FALSE;
-    const RECT to = zoomed ? NormalOf(window, wp) : WorkArea();
+    RECT to = zoomed ? NormalOf(window, wp) : WorkArea();
+    if (guess && !SeenFrame(window, to))
+        return false;
     // One docked at the screen's edge is none of the stage's, and changes its size as those do.
-    if (SlideOver(window, to, false, release, GetPropW(window, detail::kDockedMark) != nullptr)) {
-        Log(L"stage: %p %s under its picture", window, zoomed ? L"restored" : L"maximized");
+    const bool docked = GetPropW(window, detail::kDockedMark) != nullptr;
+    if (SlideOver(window, to, guess, release, docked)) {
+        SlideOf(window)->guess = guess;
+        if (!guess)
+            Log(L"stage: %p %s under its picture%s", window, zoomed ? L"restored" : L"maximized", docked ? L", docked" : L"");
         return true;
     }
-    if (InStage(window) && !Flying(window) && !Moving(window)) {
+    if (!guess && (docked || InStage(window)) && !Flying(window) && !Moving(window)) {
         Log(L"stage: %p %s with no picture of it as it is", window, zoomed ? L"restored" : L"maximized");
         SetTransitions(window, true); // Windows' own animation; off again with its next picture
     }

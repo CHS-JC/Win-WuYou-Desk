@@ -70,6 +70,8 @@ void NotePace(int frames, double ms);
 // How far one frame may move an animation on (ms). A frame later than that (the UI thread held up) moves it only
 // that far: the motion waits rather than jumps.
 double FrameStepCap();
+// The same for a window's picture on its way: late, it goes on from where it was, a step no longer than usual.
+inline double StageStepCap() { return std::min(34.0, FrameStepCap()); }
 
 // Frames for the popups' animations, in step with the compositor: a thread
 // waits for each tick of its clock (DCompositionWaitForCompositorClock; before

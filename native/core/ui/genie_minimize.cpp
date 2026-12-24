@@ -5,6 +5,7 @@
 #include "screen_state.h"
 #include "shell/process_integrity.h"
 #include "shell/keyboard_hook.h"
+#include "shell/task_model.h"
 #include "ui/genie_windows.h"
 
 #include <windowsx.h>
@@ -21,6 +22,8 @@ namespace wuyou {
 using namespace genie;
 
 namespace {
+
+bool Docked(HWND window) { return GetPropW(window, detail::kDockedMark) != nullptr; } // at the edge of the screen (ui/edge_dock.h)
 
 constexpr UINT WM_GENIE_PICTURE = WM_APP + 0x5E;
 constexpr UINT WM_GENIE_PRESS = WM_APP + 0x62, WM_GENIE_RELEASE = WM_APP + 0x63; // from the left-button gate (hook thread)
@@ -625,9 +628,10 @@ void GenieMinimize::HandOffGate(HWND window, PictureMeta& meta, bool settled, UL
     const bool nearButtons = PtInRect(&band, pt) != FALSE;
     if ((settled || nearButtons) && (!SameSize(meta.probed, r) || (!meta.hitButtons && nearButtons && now - meta.probedAt >= kReprobeMs)))
         ProbeButtons(window, meta);
-    SetGate(meta.hitButtons ? window : nullptr, buttons);
+    // A docked one always: many chat apps draw their buttons themselves and say nothing of them (OnRelease).
+    SetGate(meta.hitButtons || Docked(window) ? window : nullptr, buttons);
     // Its cover drawn ahead while the pointer is near its buttons: on the release only shown.
-    PrimeHanded(nearButtons && meta.hitButtons ? window : nullptr);
+    PrimeHanded(nearButtons && (meta.hitButtons || Docked(window)) ? window : nullptr);
     Pace(nearButtons);
 }
 
@@ -876,6 +880,13 @@ bool GenieMinimize::ReleasedOnMin(HWND window, POINT pt)
     return OnMinButton(window, pt, CaptionHit(window, pt));
 }
 
+bool GenieMinimize::AmongOwnButtons(HWND window, POINT pt)
+{
+    const RECT r = Frame(window);
+    const float s = float(GetDpiForWindow(window)) / 96.f;
+    return pt.y >= r.top && pt.y < r.top + LONG(36 * s) && pt.x < r.right && pt.x >= r.right - LONG(150 * s);
+}
+
 void GenieMinimize::SetSharp(bool sharp)
 {
     if (sharp == sharp_)
@@ -935,7 +946,11 @@ void GenieMinimize::OnRelease(uint32_t seq, POINT pt, bool late)
                       OnMinButton(window, pt, hit)        ? HTMINBUTTON :
                                                             HTNOWHERE;
         if (enabled_ && pressed == HTMAXBUTTON && hit == HTMAXBUTTON && zoom_ && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) &&
-            zoom_(window, [this, seq] { OpenGate(seq); }))
+            zoom_(window, [this, seq] { OpenGate(seq); }, false))
+            return;
+        // Among the buttons a docked window draws itself: it may be the one that maximizes it.
+        if (enabled_ && !late && pressed == HTCLIENT && zoom_ && Docked(window) && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) &&
+            AmongOwnButtons(window, pt) && !ReleasedOnMin(window, pt) && zoom_(window, [this, seq] { OpenGate(seq); }, true))
             return;
         if (enabled_ && pressed == HTMINBUTTON && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) && ReleasedOnMin(window, pt) &&
             handOff_(window, [this, seq] { OpenGate(seq); }))
@@ -988,7 +1003,7 @@ void GenieMinimize::OnTitleClick(uint32_t seq, POINT pt)
 {
     const HWND window = gateWindow_;
     if (enabled_ && zoom_ && HandedOff(window) && IsWindow(window) && !IsIconic(window) && PressedOn(window, pt) && CaptionHit(window, pt) == HTCAPTION &&
-        zoom_(window, [this, seq] { OpenGate(seq); }))
+        zoom_(window, [this, seq] { OpenGate(seq); }, false))
         return;
     OpenGate(seq);
 }

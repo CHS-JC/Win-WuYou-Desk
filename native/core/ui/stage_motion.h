@@ -23,6 +23,15 @@ inline float StageEase(float t)
     return at(t) / at(1.f);
 }
 
+// A window on the stage going to another size there. Its new look comes over the old one on the way: that takes a way that is
+// still seen by then (StageEase is as good as there before half of the time).
+inline float StageSlideEase(float t)
+{
+    t = std::clamp(t, 0.f, 1.f);
+    const float left = (1 - t) * (1 - t);
+    return 1 - left * left * (1 + 4 * t);
+}
+
 struct StageStep {
     float x = 0, y = 0, size = 0, turn = 0; // how far each is, 0..1
     float lean = 0;                         // 0 at both ends: the picture leans into its way in between
@@ -54,7 +63,7 @@ inline float StageLength(float a, float b, float s)
 // letting: the window has not been let change yet. waits: where to is known only once it has changed (`sized`, ms since; < 0:
 // not yet, or no longer known, as it is seen again). unseen: the window beneath. Once on its way it always goes on: one that
 // stood still then stayed over its window for good, and hid it.
-inline constexpr double kStageVeilWaitMs = 120;
+inline constexpr double kStageVeilWaitMs = 240;
 inline bool StageSlideGoes(bool moving, bool letting, bool waits, double sized, bool unseen, double heldMs)
 {
     if (letting)

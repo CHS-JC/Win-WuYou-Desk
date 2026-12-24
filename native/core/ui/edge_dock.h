@@ -67,6 +67,7 @@ public:
     // From maximized Stage Manager draws its way: as narrow as it is docked (`docked`), then over the edge to `away`. The
     // window goes there unseen; or minimizes itself, once `release` lets it. False: it cannot (StageManager::SlideAway).
     std::function<bool(HWND, const RECT& docked, const RECT& away, std::function<void()>& release)> slideAway;
+    std::function<void(HWND)> arrived;           // it is out and stands
     std::function<bool(HWND)> sliding;           // its picture is on its way there, or over it as it changes its size
     std::function<RECT(HWND)> stopAway;          // it is called back: where it is seen, or empty
     std::function<void(const std::wstring&)> undocked; // the user dragged this app's window away from the edge

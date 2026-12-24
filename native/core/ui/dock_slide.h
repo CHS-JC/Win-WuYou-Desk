@@ -18,7 +18,8 @@ float DockSlideEase(float t, bool in);
 RECT DockSlideAt(const RECT& from, const RECT& to, float t, bool in);
 // Away from another size than it has at the edge (`from`): in byMs as large as it is there (`by`), and a little before that
 // is done it sets off to `to`, there at `ms`. The two run into each other, as one movement.
-inline constexpr double kDockLeaveFrom = 0.8; // of byMs
+inline constexpr double kDockLeaveFrom = 0.38; // of byMs
+float DockLeaveEase(float t); // sets off at once, so that nothing stands still in between
 RECT DockLeaveAt(const RECT& from, const RECT& by, const RECT& to, double elapsed, double byMs, double ms);
 
 class DockSlide {

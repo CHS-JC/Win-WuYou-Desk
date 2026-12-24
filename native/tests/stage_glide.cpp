@@ -75,7 +75,9 @@ struct Apps {
                                          wc.hInstance, nullptr);
                 ShowWindow(h, SW_SHOWNOACTIVATE);
                 seen.push_back(std::make_unique<Seen>());
-                seen.back()->last = r.right - r.left;
+                RECT inside{}; // as WM_SIZE says it
+                GetClientRect(h, &inside);
+                seen.back()->last = inside.right;
                 seen.back()->slowMs = slowMs;
                 seen.back()->least = least;
                 SetWindowLongPtrW(h, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(seen.back().get()));

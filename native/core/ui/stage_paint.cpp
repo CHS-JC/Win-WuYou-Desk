@@ -20,7 +20,7 @@ constexpr float kDimFade = 0.22f, kDimDark = 0.34f; // the cards the pointer is 
 constexpr float kHoverTilt = 0.7f, kDepth = 340, kComeTilt = 34, kKeystone = 0.45f;
 constexpr float kStackDx = 9, kStackDy = 8, kStackZ = 26;
 constexpr float kShadowDrop = 6, kShadowAlpha = 0.5f;
-constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150, kFlightStepMs = 34;
+constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150;
 constexpr float kRestoreAt = 0.8f; // of its time: as good as there (StageEase)
 constexpr float kSeenAt = 0.62f;   // one that came up unseen is seen from here, if it has been up kDrawnMs
 constexpr double kDrawnMs = 150, kSeenLateMs = 200;
@@ -314,12 +314,12 @@ void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fad
         c.EndLayer();
 }
 
-// A flight's time on, one frame. Frame by frame, at most kFlightStepMs a frame: while windows go down
+// A flight's time on, one frame. Frame by frame, at most StageStepCap a frame: while windows go down
 // or come up the screen may not be composed for a moment; the picture waits rather than jumps. False:
 // it ends now, undrawn.
 bool StageManager::AdvanceFlight(double now, Flight& f)
 {
-    const double step = f.last > 0 ? std::clamp(now - f.last, 0.0, kFlightStepMs) : 0.0;
+    const double step = f.last > 0 ? std::clamp(now - f.last, 0.0, StageStepCap()) : 0.0;
     f.last = now;
     if (f.hold) {
         // On the window's place until the window is down under it (FlightShown minimizes it, or lets the
@@ -340,7 +340,8 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
     } else {
         f.elapsed += step;
     }
-    f.drawn = true;
+    if (!std::exchange(f.drawn, true))
+        f.shown = flight_.Presents() + 1; // this frame, and one after it
     if (f.toStrip)
         return true;
     if (f.unseen && f.up < 0 && IsWindow(f.window) && !IsIconic(f.window) && IsWindowVisible(f.window))

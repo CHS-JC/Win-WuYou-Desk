@@ -134,7 +134,8 @@ public:
     // The user maximizes a window of the stage, or makes it an ordinary one again (its button, a double click on its title
     // bar): its picture covers it, `release` lets the click go, and the picture grows or shrinks with what it does. False:
     // no picture of it as it is, or not one of the stage's: Windows animates it.
-    bool CoverZoom(HWND window, std::function<void()> release);
+    // guess: a click among the buttons a docked window draws itself; it may as well change nothing.
+    bool CoverZoom(HWND window, std::function<void()> release, bool guess = false);
     // The bars are about to leave another work area (`release` lets them): the maximized window in front grows or shrinks
     // into it as smoothly. False: there is none.
     bool CoverRefit(std::function<void()> release);
@@ -252,7 +253,7 @@ private:
         // Into the strip: the picture waits on the window's place until the window is down under it, so
         // that no frame shows neither (down: it is minimized once a frame with the picture is shown).
         bool hold = false, down = false, drawn = false;
-        int shown = 0;   // frames presented since it was first drawn (FlightShown): down after the second
+        unsigned shown = 0; // the frame it was first drawn in (Surface::Presents); down once the one after it is done (FlightShown)
         double held = 0; // ms waited so
         double up = -1;  // back: the flight's elapsed when the window was first seen up under it
         // The user's minimize (CoverMinimize): it waits on the window's place until the window is down
@@ -280,7 +281,7 @@ private:
         StageGlide::End end;
         double ms = 1, elapsed = 0, last = 0, held = 0, revealed = -1, fadeAt = -1;
         ULONGLONG since = 0; // told to go: it waits for its picture
-        int shown = 0;
+        unsigned shown = 0; // as a flight's
         bool asked = false, going = false, drawn = false, under = false, moving = false;
         unsigned askedGen = 0;   // the picture there was as another was asked for
         // The window in its new size, pictured unseen once it has drawn itself: it comes over the old picture on the way.
@@ -290,7 +291,10 @@ private:
         bool looked = false;
         unsigned lookGen = 0;
         // SlideOver: the window changes itself, once `release` lets it. waits: where to is not known before.
-        bool itself = false, waits = false;
+        bool itself = false, waits = false, docked = false;
+        bool guess = false; // whether it changes at all is not known: seen again soon if not
+        double gone = -1;   // Canvas::now as it was hidden: some apps hide while they change
+        int frames = 0;     // drawn
         std::optional<RECT> by; // SlideAway: as large as that first, by byMs
         double byMs = 0;
         std::function<void()> release;
@@ -314,7 +318,7 @@ private:
                               kHeldTimer = 0x5C07;
     static constexpr UINT kGlidedMessage = WM_APP + 0x5D; // windows gliding or sliding on the stage are there
     static constexpr UINT kWatchActiveMs = 30, kWatchHandMs = 33, kWatchIdleMs = 250, kDownMs = 700, kRaiseMs = 220, kHeldMs = 160;
-    static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kSettleMs = 2000, kDownLateMs = 400;
+    static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kFreshDockedMs = 20'000, kSettleMs = 2000, kDownLateMs = 400;
     double inMs_ = kStageInMs, outMs_ = kStageOutMs; // a flight onto the stage, into the strip
     double FlightMs(const Flight& f) const { return f.toStrip ? outMs_ : inMs_; }
     static constexpr float kBoxW = 172, kBoxH = 112, kTilt = 22, kPictureScale = 1.25f, kPictureRadius = 8, kIcon = 34;
@@ -681,7 +685,7 @@ private:
     };
     Tiles carryPlan_;
     std::unordered_map<HWND, Preview> preview_;
-    motion::Follow previewShown_;
+    double previewShown_ = 0; // 0..1
     D2D1_RECT_F previewBoard_{}; // round all the places, flight DIP
     double previewLast_ = 0;
     std::unordered_map<HWND, RECT> home_; // windows dragged to the strip: their places to come back to, px

@@ -33,6 +33,7 @@ constexpr ULONGLONG kSwapMs = 140;           // held over another window's place
 constexpr float kCarriedPart = 0.5f;         // a card carried over the stage, against the place it would get
 constexpr float kPlaceIcon = 64;             // DIP, in the middle of each place shown while a card is carried
 constexpr motion::Spring kPreviewGlide{0.32f, 0.9f};
+constexpr double kPreviewInMs = 150, kPreviewOutMs = 240;
 
 bool RestoresMaximized(HWND h, const WINDOWPLACEMENT& wp) { return IsZoomed(h) || (IsIconic(h) && (wp.flags & WPF_RESTORETOMAXIMIZED)); }
 
@@ -659,15 +660,18 @@ void StageManager::PaintPlaceIcon(Canvas& c, HWND window, const D2D1_RECT_F& pla
 void StageManager::PaintPreview(Canvas& c)
 {
     const bool on = !carryPlan_.empty();
-    const float shown = previewShown_.Step(on, c.now);
+    // Let go, the places stay a moment and go softly, however long the windows' setting off kept this thread.
+    const double step = previewLast_ > 0 ? std::clamp(c.now - previewLast_, 0.0, StageStepCap()) : 0.0;
+    previewShown_ = std::clamp(previewShown_ + (on ? step / kPreviewInMs : -step / kPreviewOutMs), 0.0, 1.0);
+    const float shown = float(previewShown_ * previewShown_ * (3 - 2 * previewShown_));
     const float dt = previewLast_ > 0 ? float(std::clamp((c.now - previewLast_) / 1000.0, 0.0, 0.05)) : 0.f;
     previewLast_ = c.now;
-    if (!on && shown <= 0.01f) {
+    if (!on && previewShown_ <= 0) {
         preview_.clear();
         previewLast_ = 0;
         return;
     }
-    bool moving = previewShown_.moving;
+    bool moving = !on || previewShown_ < 1;
     std::erase_if(preview_, [&](const auto& kv) { return on && !carryPlan_.contains(kv.first); });
     for (const auto& [h, spot] : carryPlan_) {
         const D2D1_RECT_F goal = PlacePose(spot.to).rect;

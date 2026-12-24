@@ -25,6 +25,8 @@
 
 有两种方式。[Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases) 页面里有 ZIP 文件就用方式 A；页面是空的就用方式 B。
 
+如果那里只有 `WuYou-Einrichtung-<版本>.zip`，它会替你完成方式 B：下载、**全部解压缩**，再双击 **`START.cmd`**。它会安装缺少的开发工具，编译并启动 WuYou（提示文字是德语）。
+
 ### 方式 A：现成的 ZIP 文件
 
 不需要再安装别的东西，所需的都在 ZIP 里。

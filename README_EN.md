@@ -25,6 +25,8 @@ The program is called **WuYou**, its files and folders too. Up to version 3.2 th
 
 There are two ways. Take way A if there is a ZIP file under [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases). If that page is empty, take way B.
 
+If there is only `WuYou-Einrichtung-<version>.zip`, that file does way B for you: download it, **Extract all…**, then double-click **`START.cmd`**. It installs the missing developer tools, builds WuYou and starts it (its messages are in German).
+
 ### Way A: the ready-made ZIP file
 
 There is nothing else to install; everything needed is in the ZIP file.

@@ -41,7 +41,7 @@ public:
     // The pointer near `window`'s minimize button (null: near none): its cover drawn ahead (PrimeCover).
     void PrimeCover(HWND window);
     // The user maximizes a window of a stage or restores it (StageManager::CoverZoom). False: it does so at once.
-    bool CoverZoom(HWND window, std::function<void()> release);
+    bool CoverZoom(HWND window, std::function<void()> release, bool guess = false);
     // The bars are about to leave another work area (StageManager::CoverRefit), on every screen: `release` runs once.
     bool CoverRefit(const std::function<void()>& release);
     void Refit(); // they left it: the windows of the stages go along (StageManager::Refit)

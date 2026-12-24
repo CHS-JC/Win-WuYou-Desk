@@ -658,10 +658,10 @@ void StageManager::FlightShown()
         return;
     }
     // Down once a second frame with its picture has been handed over: Present() returning is not yet the
-    // picture on the screen (a large layer's first frame can take the GPU a while), and a window gone at the
+    // picture on the screen (a large layer's first frame can take the GPU a while: Done), and a window gone at the
     // first one showed the desktop where it was for a moment.
     for (Flight& f : flights_)
-        if (f.down && f.drawn && ++f.shown >= 2)
+        if (f.down && f.drawn && flight_.Done() > f.shown)
             GoDown(f);
     SlidesShown();
 }
@@ -973,8 +973,9 @@ void StageManager::Prune(const std::wstring& keep)
             if (HasKey(stage_, t.key))
                 staged.insert(t.windows.begin(), t.windows.end());
     std::erase_if(pictures_, [&](const auto& kv) {
-        if (parked_.contains(kv.first) || (IsWindow(kv.first) && now - kv.second.taken < kFreshMs) || up_.contains(kv.first) || Flying(kv.first) ||
-            (staged.contains(kv.first) && IsWindow(kv.first)))
+        if (parked_.contains(kv.first) ||
+            (IsWindow(kv.first) && now - kv.second.taken < (GetPropW(kv.first, detail::kDockedMark) ? kFreshDockedMs : kFreshMs)) || up_.contains(kv.first) ||
+            Flying(kv.first) || (staged.contains(kv.first) && IsWindow(kv.first)))
             return false;
         ForgetImages(L"stage|w|" + std::to_wstring(reinterpret_cast<uintptr_t>(kv.first)) + L"|" + std::to_wstring(kv.second.gen), true);
         return true;

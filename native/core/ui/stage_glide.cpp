@@ -22,6 +22,7 @@ constexpr double kOpenMs = 300;   // a maximized window gets this long to become
 constexpr double kArriveMs = 400; // the last step: taken by then, or as good as it gets
 constexpr auto kNoFrame = std::chrono::milliseconds(8); // DWM gives no frames (the screen is off), or does not wait for one
 constexpr UINT kAskMs = 100;
+constexpr double kVeilTryMs = 200;   // an app that is busy is asked again for so long; then it changes, seen or not
 constexpr double kVeilMostMs = 2000; // unseen this long: something went wrong, seen again
 constexpr double kNudgeMs = 120, kNudgeMostMs = 600; // a pixel less for so long; for an app that is slow to take it
 
@@ -40,8 +41,6 @@ RECT BorderOf(HWND h)
 }
 
 RECT Plus(const RECT& a, const RECT& b) { return RECT{a.left + b.left, a.top + b.top, a.right + b.right, a.bottom + b.bottom}; }
-
-LONG Between(LONG a, LONG b, float t) { return a + LONG(std::lround(float(b - a) * t)); }
 
 } // namespace
 
@@ -231,6 +230,13 @@ bool StageGlide::Veiled(HWND window) const
     return veil != veils_.end() && veil->second.on;
 }
 
+bool StageGlide::Unveilable(HWND window) const
+{
+    std::lock_guard lock(lock_);
+    const auto veil = veils_.find(window);
+    return veil != veils_.end() && veil->second.never;
+}
+
 double StageGlide::SizedFor(HWND window) const
 {
     std::lock_guard lock(lock_);
@@ -290,15 +296,24 @@ bool StageGlide::Place(HWND h, const RECT& to, const End& end, bool unfold)
 void StageGlide::ObeyNow(std::unique_lock<std::mutex>& lock)
 {
     for (const Order& o : std::exchange(orders_, {})) {
+        const auto wanted = veils_.find(o.window);
+        const bool more = wanted != veils_.end() && ClockMs() - wanted->second.since < kVeilTryMs;
         lock.unlock();
-        const bool on = o.under && stage_veil::On(o.window);
+        const stage_veil::Said said = o.under ? stage_veil::Try(o.window) : stage_veil::Said::Never;
+        const bool on = said == stage_veil::Said::On;
+        if (said == stage_veil::Said::Busy && more) {
+            lock.lock();
+            if (std::ranges::none_of(orders_, [&](const Order& next) { return next.window == o.window; }))
+                orders_.push_back(o); // changed before it is unseen, it would show beside its picture
+            continue;
+        }
         if (o.under && !o.still)
             Place(o.window, o.to, o.end, o.unfold); // seen or not: its picture is over it
         else if (!o.under)
             stage_veil::Off(o.window);
         lock.lock();
         if (const auto veil = veils_.find(o.window); o.under && veil != veils_.end())
-            veil->second.on = on;
+            veil->second.on = on, veil->second.never = !on;
     }
 }
 
@@ -521,11 +536,8 @@ bool StageGlide::Step(HWND h, Job& job, double now)
     if (!job.pace.Ready(is, now))
         return true;
     const float t = job.follow || job.ms <= 0 ? 1.f : float(std::clamp((now - job.start) / job.ms, 0.0, 1.0));
-    const float e = StageEase(t);
-    const RECT to = t >= 1 ? goal :
-                             Plus(RECT{Between(job.from.left, job.to.left, e), Between(job.from.top, job.to.top, e), Between(job.from.right, job.to.right, e),
-                                       Between(job.from.bottom, job.to.bottom, e)},
-                                  job.border);
+    const float e = StageSlideEase(t);
+    const RECT to = t >= 1 ? goal : Plus(StageRectAt(job.from, job.to, e), job.border);
     if (t >= 1)
         job.last = true, job.lastAt = now;
     if (EqualRect(&to, &is))

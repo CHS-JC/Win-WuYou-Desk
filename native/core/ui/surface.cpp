@@ -721,6 +721,9 @@ void Surface::ResetDevice()
     visual_ = nullptr;
     target_ = nullptr;
     backTarget_ = nullptr;
+    doneQuery_ = nullptr;
+    done_ = presents_;
+    asked_ = 0;
     swap_ = nullptr;
     brush_ = nullptr;
     calloutMask_ = nullptr;
@@ -920,6 +923,33 @@ void Surface::PaintFrame()
     }
 }
 
+unsigned Surface::Done()
+{
+    if (asked_ && doneQuery_ && shared_) {
+        winrt::com_ptr<ID3D11DeviceContext> context;
+        shared_->d3d->GetImmediateContext(context.put());
+        if (const HRESULT hr = context->GetData(doneQuery_.get(), nullptr, 0, 0); hr != S_FALSE)
+            done_ = std::exchange(asked_, 0u); // (an error: the device is gone, nobody need wait for it)
+    }
+    return done_;
+}
+
+void Surface::AskDone()
+{
+    Done();
+    if (asked_)
+        return; // one question at a time: the frames after it are asked for next
+    const D3D11_QUERY_DESC desc{D3D11_QUERY_EVENT, 0};
+    if (!doneQuery_ && FAILED(shared_->d3d->CreateQuery(&desc, doneQuery_.put()))) {
+        done_ = presents_;
+        return;
+    }
+    winrt::com_ptr<ID3D11DeviceContext> context;
+    shared_->d3d->GetImmediateContext(context.put());
+    context->End(doneQuery_.get());
+    asked_ = presents_;
+}
+
 void Surface::Present()
 {
     if (hwnd_)
@@ -945,6 +975,8 @@ void Surface::Present()
         return;
     }
     failedFrames_ = 0;
+    ++presents_;
+    AskDone();
     const double ms = paintMs_;
     // Frame statistics of an animation (a run of frames that asked for more).
     double end = ClockMs();

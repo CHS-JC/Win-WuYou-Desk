@@ -76,6 +76,7 @@ public:
     void Hide(HWND window);           // unseen where it is: it is about to change its size itself (SizedFor: since it has)
     void WasVeiled(HWND window);      // unseen already, by another thread: looked after from here
     bool Veiled(HWND window) const;
+    bool Unveilable(HWND window) const; // it was to be unseen and cannot be: no use waiting for it
     double SizedFor(HWND window) const; // ms it has had its new place; -1: not yet
     void Reveal(HWND window, bool atOnce = false);
     void RevealDown(HWND window);     // once it is minimized
@@ -113,7 +114,7 @@ private:
     struct Veil {
         double since = 0, sized = -1, reveal = -1;
         RECT to{}; // empty: any
-        bool on = false, down = false;
+        bool on = false, down = false, never = false;
         bool still = false; // Hide: `to` is where it was last
         bool came = false;  // from being minimized
     };

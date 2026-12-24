@@ -89,13 +89,18 @@ RECT DockSlideAt(const RECT& from, const RECT& to, float t, bool in)
     return RECT{left, top, left + at(from.right - from.left, to.right - to.left), top + at(from.bottom - from.top, to.bottom - to.top)};
 }
 
+float DockLeaveEase(float t)
+{
+    t = std::clamp(t, 0.f, 1.f);
+    return t * t * (2 - t); // from rest, and still moving as it is over the edge
+}
+
 RECT DockLeaveAt(const RECT& from, const RECT& by, const RECT& to, double elapsed, double byMs, double ms)
 {
     const float in = byMs > 0 ? StageEase(float(std::clamp(elapsed / byMs, 0.0, 1.0))) : 1.f;
     const double start = byMs * kDockLeaveFrom;
-    const float out = DockSlideEase(ms > start ? float((elapsed - start) / (ms - start)) : 1.f, false);
-    const auto at = [in](LONG a, LONG b) { return a + LONG(std::lround(float(b - a) * in)); };
-    RECT r{at(from.left, by.left), at(from.top, by.top), at(from.right, by.right), at(from.bottom, by.bottom)};
+    const float out = DockLeaveEase(ms > start ? float((elapsed - start) / (ms - start)) : 1.f);
+    RECT r = StageRectAt(from, by, in);
     OffsetRect(&r, LONG(std::lround(float(to.left - by.left) * out)), LONG(std::lround(float(to.top - by.top) * out)));
     return r;
 }

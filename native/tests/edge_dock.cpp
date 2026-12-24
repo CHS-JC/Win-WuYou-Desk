@@ -268,6 +268,8 @@ TEST(DockSlide, FromMaximizedFirstNarrowThenAway)
         if (ms <= kBy * kDockLeaveFrom)
             EXPECT_LE(at.right, 3840) << "narrow first";
         widest = std::max(widest, at.left - was.left);
+        if (ms > 24 && ms < kAll - 8)
+            EXPECT_FALSE(EqualRect(&at, &was)) << "nor does it stand still in between, at " << ms;
         was = at;
     }
     EXPECT_LT(widest, 180) << "and no jump on the way";
@@ -281,7 +283,7 @@ TEST(StageSlide, APictureOnItsWayNeverStandsStillAgain)
     EXPECT_FALSE(StageSlideGoes(false, false, true, -1, true, 500)) << "nobody knows where to";
     EXPECT_TRUE(StageSlideGoes(false, false, true, 0, true, 0));
     EXPECT_FALSE(StageSlideGoes(false, false, false, -1, false, 60)) << "the window beneath is still seen";
-    EXPECT_TRUE(StageSlideGoes(false, false, false, -1, false, 130));
+    EXPECT_TRUE(StageSlideGoes(false, false, false, -1, false, 250));
     EXPECT_TRUE(StageSlideGoes(true, false, true, -1, false, 0)) << "the window is seen again: the picture still has to fade";
     // From the hand-over to the end, as the taskbar goes: 4 ms a frame.
     bool moving = false;

@@ -741,6 +741,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.edgeDock->onRight = [](HMONITOR monitor) { return !g_app.stage->StripOnRight(monitor); };
     g_app.edgeDock->taken = [](HWND window) { g_app.stage->Release(window); };
     g_app.edgeDock->staged = [] { return g_app.stage->Enabled(); };
+    g_app.edgeDock->arrived = [](HWND window) { g_app.stage->PictureDocked(window); };
     g_app.edgeDock->icon = [](const std::wstring& key, int px) { return g_app.tasks ? g_app.tasks->Icon(key, px) : IconImage{}; };
     g_app.edgeDock->focus = [](HWND window) { SetForegroundWindow(window); };
     g_app.edgeDock->grow = [](HWND window, const RECT& to) { return g_app.stage->Grow(window, to); };
@@ -777,7 +778,8 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
                 g_app.stage->PictureDocked(window);
             g_app.stage->PrimeCover(docked ? nullptr : window);
         });
-    g_app.genie->SetZoom([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverZoom(window, std::move(release)); });
+    g_app.genie->SetZoom(
+        [](HWND window, std::function<void()> release, bool guess) { return g_app.stage && g_app.stage->CoverZoom(window, std::move(release), guess); });
     g_app.genie->SetRise(RiseForGenie);
     g_app.genie->SetHardwareHost(g_app.bar.get());
     g_app.genie->SetLand([](HWND window) {

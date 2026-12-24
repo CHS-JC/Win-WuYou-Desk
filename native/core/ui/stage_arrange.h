@@ -385,6 +385,14 @@ inline bool StageOverlap(std::span<const RECT> frames)
     return false;
 }
 
+// On its way, `e` of it done. Its size goes on its own: each edge rounded by itself, it would be a pixel smaller now and then.
+inline RECT StageRectAt(const RECT& a, const RECT& b, float e)
+{
+    const auto at = [e](LONG from, LONG to) { return from + LONG(std::lround(float(to - from) * e)); };
+    const LONG left = at(a.left, b.left), top = at(a.top, b.top);
+    return RECT{left, top, left + at(a.right - a.left, b.right - b.left), top + at(a.bottom - a.top, b.bottom - b.top)};
+}
+
 inline bool StageNearRect(const RECT& a, const RECT& b, LONG by)
 {
     return std::abs(a.left - b.left) <= by && std::abs(a.top - b.top) <= by && std::abs(a.right - b.right) <= by && std::abs(a.bottom - b.bottom) <= by;

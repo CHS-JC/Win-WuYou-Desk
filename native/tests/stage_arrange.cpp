@@ -231,6 +231,20 @@ TEST(StageArrangeTest, OverlapIsSeen)
 
 TEST(StageMotionTest, EaseLandsSoftlyAndNeverPasses)
 {
+    const RECT small{100, 100, 500, 400}, large{200, 80, 1000, 700};
+    LONG was = 400;
+    for (int i = 0; i <= 500; ++i) {
+        const RECT at = StageRectAt(small, large, float(i) / 500);
+        EXPECT_GE(at.right - at.left, was) << "never a pixel back";
+        was = at.right - at.left;
+    }
+    EXPECT_EQ(was, 800);
+    EXPECT_FLOAT_EQ(StageSlideEase(0), 0);
+    EXPECT_FLOAT_EQ(StageSlideEase(1), 1);
+    for (int i = 1; i <= 100; ++i)
+        EXPECT_GE(StageSlideEase(float(i) / 100), StageSlideEase(float(i - 1) / 100));
+    EXPECT_LT(StageSlideEase(0.4f), 0.72f) << "the new look comes over it while it still moves";
+    EXPECT_GT(StageSlideEase(0.72f), 0.97f) << "as good as there as the window is seen again";
     EXPECT_FLOAT_EQ(StageEase(0), 0);
     EXPECT_FLOAT_EQ(StageEase(1), 1);
     float last = 0;
