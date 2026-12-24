@@ -43,13 +43,40 @@ TEST(EdgeDock, AwayIsOutsideEveryScreen)
     }
 }
 
-TEST(EdgeDock, EachWindowHasItsPartOfTheEdge)
+TEST(EdgeDock, SeveralTakeTurnsAtTheWholeEdge)
 {
-    EXPECT_EQ(EdgeDockPart(20, kFree, 2, 1.f), -1) << "the corner is for the close button of a maximized window";
-    EXPECT_EQ(EdgeDockPart(60, kFree, 2, 1.f), 0);
-    EXPECT_EQ(EdgeDockPart(2059, kFree, 2, 1.f), 1);
-    EXPECT_EQ(EdgeDockPart(2060, kFree, 2, 1.f), -1);
-    EXPECT_EQ(EdgeDockPart(900, kFree, 0, 1.f), -1);
+    EXPECT_FALSE(EdgeDockCalls(20, kFree, 1.f)) << "the corner is for the close button of a maximized window";
+    EXPECT_TRUE(EdgeDockCalls(60, kFree, 1.f));
+    EXPECT_TRUE(EdgeDockCalls(2059, kFree, 1.f));
+    EXPECT_FALSE(EdgeDockCalls(2060, kFree, 1.f));
+
+    EXPECT_EQ(EdgeDockLatest({}), -1);
+    const EdgeDockTurn fresh[] = {{false, 0}, {false, 0}};
+    EXPECT_EQ(EdgeDockLatest(fresh), 0);
+    const EdgeDockTurn used[] = {{false, 100}, {false, 300}, {false, 200}};
+    EXPECT_EQ(EdgeDockLatest(used), 1) << "the one used last";
+    const EdgeDockTurn out[] = {{true, 100}, {false, 300}};
+    EXPECT_EQ(EdgeDockLatest(out), 0) << "the one that is out stays the one called";
+
+    EXPECT_EQ(EdgeDockNext(0, 3, true), 1);
+    EXPECT_EQ(EdgeDockNext(2, 3, true), 0);
+    EXPECT_EQ(EdgeDockNext(0, 3, false), 2);
+    EXPECT_EQ(EdgeDockNext(0, 0, true), -1);
+}
+
+TEST(EdgeDock, TheirIconsLieBesideTheOneThatIsOut)
+{
+    const RECT out{3132, 8, 3832, 2052};
+    const RECT tabs = EdgeDockTabsAt(out, kFree, 3, true, 1.f);
+    EXPECT_TRUE(tabs.right == 3124 && tabs.left == 3068 && tabs.bottom - tabs.top == 156);
+    EXPECT_EQ((tabs.top + tabs.bottom) / 2, 1030);
+    EXPECT_EQ(EdgeDockTabsAt(RECT{8, 8, 708, 2052}, kFree, 3, false, 1.f).left, 716) << "docked at the left";
+    EXPECT_EQ(EdgeDockTabsAt(RECT{8, 8, 3832, 2052}, kFree, 3, true, 1.f).left, 8) << "on the screen beside the widest window, too";
+    EXPECT_EQ(EdgeDockTabAt(3, 3, 1.f), -1);
+    EXPECT_EQ(EdgeDockTabAt(30, 3, 1.f), 0);
+    EXPECT_EQ(EdgeDockTabAt(140, 3, 1.f), 2);
+    EXPECT_EQ(EdgeDockTabAt(151, 3, 1.f), -1);
+    EXPECT_EQ(EdgeDockTabAt(210, 3, 1.5f), 2);
 }
 
 TEST(EdgeDock, ThePointerHasToRestOnTheEdge)
@@ -107,8 +134,9 @@ TEST(EdgeDock, DraggedToItsEdgeAWindowIsOfferedThePlace)
     EXPECT_EQ(at(3620, 900, frame), EdgeDockPull::Near) << "the hint looks out as the pointer comes near";
     EXPECT_EQ(at(3800, 900, frame), EdgeDockPull::In);
     EXPECT_EQ(at(3839, 900, frame), EdgeDockPull::In) << "at the very edge, too";
-    EXPECT_EQ(at(3839, 20, frame), EdgeDockPull::None) << "the corners are Windows' (a quarter of the screen)";
-    EXPECT_EQ(at(3839, 2030, frame), EdgeDockPull::None);
+    EXPECT_EQ(at(3839, 20, frame), EdgeDockPull::In) << "all of it: Windows does not split the screen meanwhile";
+    EXPECT_EQ(at(3839, 2030, frame), EdgeDockPull::In);
+    EXPECT_EQ(at(3839, 2100, frame), EdgeDockPull::None) << "not on the bar";
     EXPECT_EQ(at(3400, 900, over), EdgeDockPull::Near) << "part of the window is past the edge";
     EXPECT_EQ(at(3500, 900, RECT{3400, 300, 4400, 1200}), EdgeDockPull::In) << "most of it is";
     EXPECT_EQ(at(3400, 900, over, true), EdgeDockPull::None) << "or is on its way to the screen beside";

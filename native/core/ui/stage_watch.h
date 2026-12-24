@@ -15,7 +15,8 @@ struct StageEdgeResult {
 };
 
 inline StageEdgeResult EvaluateStageEdge(RECT monitorRect, RECT workRect, POINT cursor, bool onRight, bool adjacentAtPointerY, float scale, bool dragging,
-                                         bool hasDragWindow, ULONGLONG outerDwellMs = 40, ULONGLONG seamDwellMs = 100, float seamDip = 14.0f)
+                                         bool hasDragWindow, ULONGLONG outerDwellMs = 40, ULONGLONG seamDwellMs = 100, float seamDip = 14.0f, float nearDip = 0,
+                                         ULONGLONG nearDwellMs = 220)
 {
     if ((dragging && !hasDragWindow) || !PtInRect(&monitorRect, cursor) || cursor.y >= workRect.bottom)
         return {false, outerDwellMs};
@@ -25,7 +26,12 @@ inline StageEdgeResult EvaluateStageEdge(RECT monitorRect, RECT workRect, POINT 
         return {hit, seamDwellMs};
     }
     const bool hit = onRight ? (cursor.x >= monitorRect.right - 2) : (cursor.x <= monitorRect.left + 1);
-    return {hit, outerDwellMs};
+    if (hit || nearDip <= 0)
+        return {hit, outerDwellMs};
+    // Resting close to the edge counts too; a window dragged there is on its way to the strip.
+    const int nearPx = int(std::lround((hasDragWindow ? 4 * nearDip : nearDip) * scale));
+    const bool close = onRight ? cursor.x >= monitorRect.right - nearPx : cursor.x < monitorRect.left + nearPx;
+    return {close, hasDragWindow ? outerDwellMs : nearDwellMs};
 }
 
 struct StageDesktopStowState {

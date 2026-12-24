@@ -36,6 +36,7 @@
 #include "ui/stage_motion.h"
 #include "ui/stage_scroll.h"
 #include "ui/stage_open.h"
+#include "ui/stage_peek.h"
 #include "ui/stage_watch.h"
 #include "stage_excluded.h"
 #include "ui/surface.h"
@@ -263,6 +264,7 @@ private:
         Set keys;
         std::vector<HWND> windows; // front first, at most kStack
         motion::Follow hover, drop, press;
+        motion::Follow dim; // another card has the light: this one a little darker and fainter
         motion::Follow icons; // its icons come up once its pictures have landed
         // Cards glide to their place (a spring) and come and go with a fade and a little scale.
         float y = 0, vy = 0, targetY = 0;
@@ -272,15 +274,16 @@ private:
         motion::Follow pluck; // one of them under the pointer
     };
 
-    static constexpr UINT_PTR kWatchTimer = 0x5C01, kDownTimer = 0x5C02, kRaiseTimer = 0x5C03, kHideTimer = 0x5C04, kFlightTimer = 0x5C05, kSlideTimer = 0x5C06;
+    static constexpr UINT_PTR kWatchTimer = 0x5C01, kDownTimer = 0x5C02, kRaiseTimer = 0x5C03, kHideTimer = 0x5C04, kFlightTimer = 0x5C05, kSlideTimer = 0x5C06,
+                              kHeldTimer = 0x5C07;
     static constexpr UINT kGlidedMessage = WM_APP + 0x5D; // windows gliding or sliding on the stage are there
-    static constexpr UINT kWatchActiveMs = 30, kWatchIdleMs = 250, kDownMs = 700, kRaiseMs = 220;
+    static constexpr UINT kWatchActiveMs = 30, kWatchHandMs = 33, kWatchIdleMs = 250, kDownMs = 700, kRaiseMs = 220, kHeldMs = 160;
     static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kSettleMs = 2000, kDownLateMs = 400;
     double inMs_ = kStageInMs, outMs_ = kStageOutMs; // a flight onto the stage, into the strip
     double FlightMs(const Flight& f) const { return f.toStrip ? outMs_ : inMs_; }
     static constexpr float kBoxW = 172, kBoxH = 112, kTilt = 22, kPictureScale = 1.25f, kPictureRadius = 8, kIcon = 34;
     static constexpr int kLargeOld = 1440, kLargeMax = 4096;
-    static constexpr size_t kLargeKept = 4, kStack = 3;
+    static constexpr size_t kLargeKept = 4, kStack = 4;
     static constexpr size_t kAsIsMost = 32; // sets remembered as the user has them
 
     static bool Transient(HWND h);
@@ -361,8 +364,7 @@ private:
     void BeginLink(HWND window);
     void StepLink(POINT p);
     void EndLink(bool keep);
-    // `whole` cannot stand beside each other, for the least sizes they take: the one to do without (none: they can).
-    HWND Crowded(const std::vector<HWND>& windows, const Tiles& tiles, HWND keep) const;
+    bool Crowded(const Tiles& tiles) const; // they cannot stand beside each other, for the least sizes they take
     void LayBeside(const std::vector<HWND>& windows, const Set& up, PCWSTR why);
     void PartWindows();                  // stageAdjust: none lies over another, whatever put it there
     void TendTiles();                    // a set that lost a window closes up; what the windows made of their places
@@ -372,6 +374,7 @@ private:
     SIZE CarriedSize(HWND h, float aspect) const;
     bool Settling() const;               // windows are on their way: the desktop in front means nothing
     void PaintPreview(Canvas& c);        // a card carried over the stage: where its windows would go
+    void RaiseSet(HWND front);
     HWND FrontOf(const Set& keys, HWND skip) const; // the highest of their windows up on the screen
     // A card carried out of the strip with the pointer: let go over the stage, its windows join it there;
     // over another card, the two become one set; anywhere else on the strip (or Esc), it falls back.
@@ -434,6 +437,9 @@ private:
     void SetLarge(Flight& f, const RECT& frame);
     bool PictureFits(HWND window, const RECT& frame) const; // taken at that size
     void GoDown(Flight& f);    // a held flight's window is minimized (or its own minimize let go), under its picture
+    bool Cover(HWND window, std::function<void()>& release); // with the picture there is; false: none of it as it is
+    void LetMinimize();        // heldMinimize_: under its picture if there is one now, else as it is
+    void PictureStage();       // a window of the stage with no picture of it as it is gets one, one at a time
     // The window's picture as it is, to cover it at `frame` (its frame now): none if there is none of its size.
     std::shared_ptr<const WindowPicture> CoverPicture(HWND window, RECT& frame, std::wstring& cacheKey);
     // Flights ended early (`which`): a minimize held for its cover goes on (GoDown).
@@ -486,6 +492,7 @@ private:
     void Hide();
     void Paint(Canvas& c);
     void PaintEntry(Canvas& c, Entry& e, int index, bool live, int fade = 0); // fade: 1 away down, -1 away up (stage_fade.h)
+    static void PaintShade(Canvas& c, const Pose& pose, float dark);
     bool Message(UINT m, WPARAM w, LPARAM l, LRESULT& result);
     bool OnTimerMessage(WPARAM w);
     void ProcessOpenIntent();
@@ -496,6 +503,8 @@ private:
     void UpdateRegion(bool moving);              // clicks around the cards reach what is under them
     void Watch();                                // the strip's timer: is it covered, does the pointer ask for it
     void UpdateAutoHidePeek(POINT p, bool dragging, ULONGLONG now);
+    StageEdgeResult EdgeAt(POINT p, bool dragging) const;
+    void LetGoStale(POINT p, bool dragging, ULONGLONG now); // what a message that never came left behind
     bool WatchActive(ULONGLONG now) const;
     void SyncWatchTimer(ULONGLONG now);
     bool Covered();                              // a window on the stage is where the strip goes
@@ -514,6 +523,11 @@ private:
     bool StripPose(HWND window, Pose& pose, bool now = false); // in the strip, flight DIP: where its card is going, or is now
     Pose PlacePose(const RECT& frame) const;  // a window's place on the screen, flight DIP
     D2D1_POINT_2F StripOffset() const;        // strip DIP to flight DIP
+    // Come back and up, its picture only fading any more: a minimize may take it.
+    bool Landed(HWND window) const
+    {
+        return std::ranges::any_of(flights_, [window](const Flight& f) { return f.window == window && !f.toStrip && f.restored; });
+    }
     bool Flying(HWND window) const
     {
         return std::ranges::any_of(flights_, [window](const Flight& f) { return f.window == window; });
@@ -648,6 +662,11 @@ private:
     // flights' own frame (revealOnPresent_).
     bool flightUnseen_ = false, revealOnPresent_ = false, flightsPainted_ = false;
     HWND primedShown_ = nullptr;
+    struct Held { // the user's minimize, waiting a moment for a picture of the window
+        HWND window = nullptr;
+        std::function<void()> release;
+    } heldMinimize_;
+    ULONGLONG downSoon_ = 0, picturedAt_ = 0; // Minimized: looked at often until then; PictureStage: last
     std::vector<std::function<void()>> releases_; // GoDown: minimizes to let go (RunReleases)
     Set pending_;                      // picked in the strip, not in front yet
     ULONGLONG pendingUntil_ = 0;
@@ -672,12 +691,13 @@ private:
     bool shown_ = false;
     float revealFrom_ = 0;
     double revealStart_ = 0;
-    bool peek_ = false;                // shown over the stage because the pointer asked
-    ULONGLONG edgeSince_ = 0, leftAt_ = 0;
+    StagePeek peek_;                   // shown over the stage because the pointer asked
+    ULONGLONG watchedAt_ = 0, buttonAt_ = 0; // Watch: last, and with a button down last
     StageDesktopStowState desktopStow_{};
     bool pressSeen_ = false, pressOnDesktop_ = false; // Watch: a mouse button held, and pressed on the desktop
     bool covered_ = false;
     ULONGLONG coveredAt_ = 0;
+    ULONGLONG sunkAt_ = 0, snapAt_ = 0; // Watch: stage_order::SinkDesktop, window_snap::Look
     std::mutex actionLock_;
     std::condition_variable actionCv_;
     std::deque<Action> actions_;

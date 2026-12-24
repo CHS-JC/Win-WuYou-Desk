@@ -69,16 +69,15 @@ inline EdgeDockAway EdgeDockOutside(const RECT& out, const RECT& screen, std::sp
 }
 
 // A window dragged towards the edge it can be docked at. Near: the hint looks out of the edge; In: let go there, it is
-// docked. The pointer decides, or the window itself, once most of it is past the edge. Not at the ends of the edge, where
-// Windows puts a window into a quarter of the screen.
+// docked. The pointer decides, or the window itself, once most of it is past the edge. (Windows' own splitting of the
+// screen, the same gesture, is off meanwhile: shell/window_snap.h.)
 enum class EdgeDockPull { None, Near, In };
 
 inline constexpr float kEdgeDockIn = 64, kEdgeDockNear = 280; // DIP from the edge
 
 inline EdgeDockPull EdgeDockDragged(POINT p, const RECT& frame, const RECT& screen, const RECT& free, bool right, bool seam, float scale)
 {
-    const LONG end = std::lround(56 * scale);
-    if (!PtInRect(&screen, p) || p.y < free.top + end || p.y >= free.bottom - end)
+    if (!PtInRect(&screen, p) || p.y < free.top || p.y >= free.bottom)
         return EdgeDockPull::None;
     const LONG away = right ? free.right - p.x : p.x - free.left;
     // Another screen beside it: the window is as likely on its way there, only the pointer counts.
@@ -105,15 +104,43 @@ inline RECT EdgeDockFreed(const RECT& is, SIZE was, const RECT& work)
     return RECT{left, top, left + w, top + h};
 }
 
-// Which of `count` windows docked at one edge the pointer calls: each has its part of it, from the top. -1: none
-// (the corner, where a maximized window has its close button).
-inline int EdgeDockPart(LONG y, const RECT& work, int count, float scale)
+// The pointer there calls a window docked at the edge. Not in the corner, where a maximized window has its close button.
+inline bool EdgeDockCalls(LONG y, const RECT& work, float scale) { return y >= work.top + std::lround(56 * scale) && y < work.bottom; }
+
+// Several are docked at one edge, and each has all of it: the pointer calls the one that is out, else the one used last.
+struct EdgeDockTurn {
+    bool out = false;
+    ULONGLONG usedAt = 0;
+};
+inline int EdgeDockLatest(std::span<const EdgeDockTurn> there)
 {
-    const LONG top = work.top + std::lround(56 * scale);
-    if (count <= 0 || y < top || y >= work.bottom || top >= work.bottom)
-        return -1;
-    return std::min<int>(count - 1, int((y - top) * count / (work.bottom - top)));
+    int best = -1;
+    for (size_t i = 0; i < there.size(); ++i)
+        if (best < 0 || std::pair(there[i].out, there[i].usedAt) > std::pair(there[size_t(best)].out, there[size_t(best)].usedAt))
+            best = int(i);
+    return best;
 }
+
+// Their icons beside the one that is out (ui/edge_dock_tabs.h), DIP: one each `kEdgeDockTab`, from the top.
+inline constexpr float kEdgeDockTabs = 56, kEdgeDockTab = 48, kEdgeDockTabsPad = 6;
+
+inline RECT EdgeDockTabsAt(const RECT& out, const RECT& free, int count, bool right, float scale)
+{
+    const LONG gap = std::lround(kEdgeDockGap * scale), w = std::lround(kEdgeDockTabs * scale);
+    const LONG h = std::min<LONG>(std::lround((kEdgeDockTab * float(count) + 2 * kEdgeDockTabsPad) * scale), free.bottom - free.top);
+    // No room beside a window that wide: over its border.
+    const LONG left = right ? std::max(out.left - gap - w, free.left + gap) : std::min(out.right + gap, free.right - gap - w);
+    const LONG top = std::clamp((out.top + out.bottom - h) / 2, free.top, free.bottom - h);
+    return RECT{left, top, left + w, top + h};
+}
+
+inline int EdgeDockTabAt(LONG y, int count, float scale) // y: px from their top
+{
+    const float at = (float(y) / scale - kEdgeDockTabsPad) / kEdgeDockTab;
+    return at < 0 || at >= float(count) ? -1 : int(at);
+}
+
+inline int EdgeDockNext(int current, int count, bool down) { return count <= 0 ? -1 : (current + (down ? 1 : count - 1)) % count; }
 
 // The pointer resting on the edge calls the window. A button pressed there is for what lies there (a scroll bar): none
 // is called until the pointer has left it. One pressed elsewhere brings something along, to be dropped on the window:
@@ -125,7 +152,7 @@ struct EdgeDockCall {
     int part = -1;
     bool pressed = false, blocked = false;
 
-    bool Step(int at, bool button, ULONGLONG dwell, ULONGLONG now) // at: EdgeDockPart, or -1 away from the edge
+    bool Step(int at, bool button, ULONGLONG dwell, ULONGLONG now) // at: which one it calls, or -1 away from the edge
     {
         const bool press = button && !pressed;
         pressed = button;

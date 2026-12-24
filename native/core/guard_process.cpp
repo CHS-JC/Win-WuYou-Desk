@@ -10,6 +10,7 @@
 #include "shell/shell_handover.h"
 #include "shell/shell_taskbar.h"
 #include "shell/system_chrome.h"
+#include "shell/window_snap.h"
 
 #include <objbase.h>
 
@@ -339,6 +340,7 @@ int RunGuard(DWORD pid, const wchar_t* hostClass, uint64_t generation)
     // A clean exit put everything back (system.json is gone); anything else is put back here.
     SetFolderVerb(false);
     SetFileDialogs(false);
+    window_snap::UndoLeftover();
     StartExplorerIfLeftOut();
     if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
         if (SystemChrome::UndoLeftover())

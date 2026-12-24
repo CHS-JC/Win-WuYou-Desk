@@ -1388,6 +1388,6 @@
   "Only this window's language. The taskbar, its menus, the file manager and the task manager speak the language of Windows.": "仅设置此窗口的语言。任务栏及其菜单、文件管理器和任务管理器使用 Windows 的语言。",
   "On: folders and drives on the desktop and in other programs open there as well, also a browser's “Show in folder”.": "开启：桌面和其他程序中的文件夹和驱动器也在其中打开，浏览器的“在文件夹中显示”也是如此。",
   "Let go to dock it here": "松开即可停靠在这里",
-  "It slides out of the way and comes back when you point at this edge. Hold Ctrl to let it lie as it is.": "它会滑到一旁，指向这条边缘时再回来。按住 Ctrl 则不停靠。"
+  "It slides out of the way and comes back when you point at this edge.": "它会滑到一旁，指向这条边缘时再回来。"
  }
 }

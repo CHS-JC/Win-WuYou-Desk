@@ -4,7 +4,8 @@
 //
 // A window is docked by dragging it to that edge (a hint shows as it comes near, ui/edge_dock_hint.h), or in its app's
 // menu on the bar. Its app is remembered (edgeDockApps): started anew, it is docked again. Each app has one window docked,
-// its others stay ordinary ones. Stage Manager leaves a docked window out (EdgeDocked). It carries a mark, so that one left
+// its others stay ordinary ones. Several docked at one edge take turns there: the one used last comes, and the icons of
+// all of them beside it bring another one (ui/edge_dock_tabs.h). Stage Manager leaves a docked window out (EdgeDocked). It carries a mark, so that one left
 // outside by a WuYou that ended just then is brought back at the next start.
 #pragma once
 
@@ -12,6 +13,7 @@
 #include "ui/dock_slide.h"
 #include "ui/edge_dock_hint.h"
 #include "ui/edge_dock_rules.h"
+#include "ui/edge_dock_tabs.h"
 #include "ui/stage_glide.h"
 
 #include <windows.h>
@@ -50,6 +52,8 @@ public:
     std::function<RECT(HMONITOR)> freeArea;      // what the bars leave of a screen
     std::function<void(HWND)> taken;             // docked from now on: Stage Manager lets go of it
     std::function<bool()> staged;                // Stage Manager finds a place for one no longer docked
+    std::function<IconImage(const std::wstring& key, int px)> icon; // an app's
+    std::function<void(HWND)> focus;             // gives a window of an app the keys
     std::function<void(const std::wstring&)> undocked; // the user dragged this app's window away from the edge
     std::function<void(const std::wstring&)> dock;     // or one to it: its app is to be remembered, and Update to follow
 
@@ -69,6 +73,7 @@ private:
         RECT rest{};       // its frame once it had arrived
         RECT asked{};      // where it was sent, seen
         ULONGLONG since = 0;              // of its way
+        ULONGLONG usedAt = 0;             // it came
         ULONGLONG showUntil = 0, frontAt = 0, tuckAt = 0;
         EdgeDockStay stay;
         std::function<void()> release;
@@ -97,6 +102,8 @@ private:
     bool InUse(const Docked& d) const;
     bool PointerOn(const Docked& d, POINT p) const;
     bool OwnPopup(const Docked& d, HWND root) const;
+    void Switch(HWND to);
+    void SyncTabs(POINT p, ULONGLONG now);
     int Called(HMONITOR monitor, POINT p, std::vector<Docked*>& there, ULONGLONG now);
     RECT Out(const Docked& d) const;
     EdgeDockAway Away(const Docked& d) const;
@@ -111,6 +118,9 @@ private:
     std::unique_ptr<StageGlide> glide_;
     std::unique_ptr<DockSlide> slide_;
     std::unique_ptr<EdgeDockHint> hint_;
+    std::unique_ptr<EdgeDockTabs> tabs_;
+    HWND tabHeld_ = nullptr; // something is dragged onto this tab
+    ULONGLONG tabSince_ = 0;
     Dragged drag_, wanted_; // wanted_: let go at the edge, docked with the next Update
     std::vector<std::wstring> apps_;
     std::vector<std::unique_ptr<Docked>> docked_;

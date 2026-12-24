@@ -22,6 +22,8 @@ namespace wuyou {
 
 namespace {
 
+constexpr ULONGLONG kPictureEachMs = 350; // PictureStage: from one window to the next
+
 void PruneStringSet(std::unordered_set<std::wstring>& issued, const std::unordered_set<std::wstring>& live,
                     const std::function<void(const std::wstring&)>& forget)
 {
@@ -245,12 +247,9 @@ StageManager::Set StageManager::SetOf(const std::wstring& key) const
 std::unordered_map<HWND, StageManager::Pose> StageManager::CardPoses(const Set& keys, HWND skip)
 {
     std::unordered_map<HWND, Pose> poses;
-    for (const Entry& e : entries_)
-        for (HWND h : e.windows) {
-            const auto parked = parked_.find(h);
-            if (Pose pose; h != skip && parked != parked_.end() && HasKey(keys, parked->second.key) && StripPose(h, pose, true))
-                poses[h] = pose;
-        }
+    for (const auto& [h, p] : parked_)
+        if (Pose pose; h != skip && HasKey(keys, p.key) && StripPose(h, pose, true))
+            poses[h] = pose;
     return poses;
 }
 
@@ -321,26 +320,14 @@ void StageManager::ParkReplacedWindows(const Set& keys, Set& left, Set& others)
 // their own.
 void StageManager::Stage(const Set& keys, bool add, HWND front, bool activate, const std::unordered_map<HWND, Pose>* fly, bool made)
 {
+    if (!add)
+        AdoptMinimized(); // one the user has just minimized waits on a card of its own, not lost with the set it was in
     // Where the windows go that are on the stage together now: those waiting come back there at once.
     Set whole = add ? stage_ : Set{};
     for (const std::wstring& k : keys)
         if (!HasKey(whole, k))
             whole.push_back(k);
     const Tiles tiles = LayOut(whole, made);
-    if (HWND out = Crowded(WindowsOf(whole), tiles, front)) {
-        const std::wstring gone = KeyOf(out);
-        Set fewer;
-        for (const std::wstring& k : whole)
-            if (k != gone)
-                fewer.push_back(k);
-        if (!gone.empty() && !fewer.empty()) {
-            Log(L"stage: no room beside the others for %s, it waits in the strip", gone.c_str());
-            pending_ = fewer;
-            pendingUntil_ = GetTickCount64() + kPendingMs;
-            Stage(fewer, false, front ? front : FrontOf(fewer, out), activate, fly, made);
-            return;
-        }
-    }
     KeepTiles(tiles);
     const auto waits = [this](HWND h) { // for its picture, to go down: it never went, and moves as one on the stage
         const auto p = parked_.find(h);
@@ -509,11 +496,38 @@ void StageManager::GoDown(Flight& f)
         ShowWindowAsync(f.window, SW_SHOWMINNOACTIVE);
 }
 
+// No picture of it as it is (just sized, just come, minimized from the keyboard): one is taken first, it goes a moment later.
 bool StageManager::CoverMinimize(HWND window, std::function<void()> release)
 {
     if (!minimizeToStrip_ || !Active() || !release || !IsWindow(window) || IsIconic(window) || !IsWindowVisible(window) ||
-        !(up_.contains(window) || InStage(window)) || parked_.contains(window) || Flying(window))
+        !(up_.contains(window) || InStage(window)) || parked_.contains(window) || (Flying(window) && !Landed(window)))
         return false;
+    if (heldMinimize_.window == window)
+        return true; // clicked again
+    LetMinimize();
+    if (Cover(window, release))
+        return true;
+    if (glide_.Veiled(window) || IsHungAppWindow(window))
+        return false;
+    heldMinimize_ = {window, std::move(release)};
+    RequestPicture(window, true);
+    SetTimer(surface_.Hwnd(), kHeldTimer, kHeldMs, nullptr);
+    return true;
+}
+
+void StageManager::LetMinimize()
+{
+    Held held = std::exchange(heldMinimize_, {});
+    KillTimer(surface_.Hwnd(), kHeldTimer);
+    if (!held.window || !IsWindow(held.window) || IsIconic(held.window) || (Active() && Cover(held.window, held.release)))
+        return;
+    downSoon_ = GetTickCount64() + kSettleMs;
+    SyncWatchTimer(GetTickCount64());
+    held.release();
+}
+
+bool StageManager::Cover(HWND window, std::function<void()>& release)
+{
     RECT frame{};
     std::wstring cacheKey;
     auto picture = CoverPicture(window, frame, cacheKey);
@@ -521,6 +535,7 @@ bool StageManager::CoverMinimize(HWND window, std::function<void()> release)
         Log(L"stage: %p minimized with no picture of it as it is", window);
         return false;
     }
+    DropFlights([window](const Flight& f) { return f.window == window; }); // come back a moment ago, its picture still fading
     // Drawn ahead (PrimeCover) where it is: the layer shows it as it comes up, no frame to wait for.
     const bool primed = primed_ == window && primedPicture_ == picture && EqualRect(&primedFrame_, &frame);
     if (primedShown_ == window)
@@ -678,10 +693,8 @@ void StageManager::FlyAdopted(const std::vector<HWND>& flyIn)
         }
         std::wstring key;
         auto picture = PictureOf(h, parked_[h].key, key);
-        if (!picture || !picture->ok || !key.starts_with(L"stage|w|"))
-            continue; // no picture yet: the card just comes
-        if (!PictureFits(h, parked_[h].frame))
-            continue; // of another size: it would not look like the window that just went
+        if (!picture || !picture->ok || picture->width <= 0)
+            continue;
         DropFlights([&](const Flight& f) { return f.window == h; });
         Flight f;
         f.window = h;
@@ -689,7 +702,12 @@ void StageManager::FlyAdopted(const std::vector<HWND>& flyIn)
         f.key = key;
         f.toStrip = true;
         f.place = PlacePose(parked_[h].frame);
-        SetLarge(f, parked_[h].frame);
+        if (key.starts_with(L"stage|w|")) {
+            SetLarge(f, parked_[h].frame);
+        } else { // no picture of it at all: its app's card, out of the middle of where the window was
+            const float s = PopupScale(WorkArea()), w = float(picture->width) / s * 0.8f, tall = float(picture->height) / s * 0.8f;
+            f.place.rect = D2D1::RectF(f.place.cx - w, f.place.cy - tall, f.place.cx + w, f.place.cy + tall);
+        }
         flights_.push_back(std::move(f));
     }
 }
@@ -720,8 +738,8 @@ bool StageManager::CollectAdoptedForTask(const TaskItem& t, ULONGLONG now, std::
         Parked p{t.key, ++seq_, now, true, {}};
         if (auto seen = up_.find(h); seen != up_.end())
             p.frame = seen->second;
-        else if (WINDOWPLACEMENT wp{sizeof(wp)}; GetWindowPlacement(h, &wp))
-            p.frame = wp.rcNormalPosition;
+        else
+            p.frame = PlaceOf(h);
         parked_[h] = p;
         SetTransitions(h, !HasPicture(h)); // picked in the strip, its picture flies back: no zoom of its own
         flyIn.push_back(h);
@@ -765,6 +783,27 @@ bool StageManager::AdoptMinimized()
     Log(L"stage: %s minimized to the strip (%s)", gone.front().c_str(), hasPicture ? L"picture" : L"placeholder");
     NotifyStateChanged();
     return true;
+}
+
+// A window that has come, or was sized, has its picture before anyone minimizes it: without one it only vanished.
+void StageManager::PictureStage()
+{
+    const ULONGLONG now = GetTickCount64();
+    if (!minimizeToStrip_ || now - picturedAt_ < kPictureEachMs || !flights_.empty() || !slides_.empty() || carrying_ || dragWindow_ || linked_)
+        return;
+    for (const auto& [h, frame] : up_) {
+        if (parked_.contains(h) || !IsWindowVisible(h) || IsIconic(h) || Moving(h) || IsHungAppWindow(h) || glide_.Veiled(h))
+            continue;
+        const auto it = pictures_.find(h);
+        const bool has = it != pictures_.end() && it->second.picture && it->second.picture->ok;
+        if (has && PictureFits(h, PlaceOf(h)))
+            continue;
+        if (it != pictures_.end() && now - it->second.taken < std::max<ULONGLONG>(kPictureEachMs, has ? 0 : StagePictureRetryMs(it->second.misses)))
+            continue;
+        pictures_[h].taken = picturedAt_ = now;
+        RequestPicture(h);
+        return;
+    }
 }
 
 // The window in front, if on the stage: its picture kept fresh (every few seconds, and as the pointer
@@ -1119,6 +1158,7 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
 
 void StageManager::RestoreAll(bool fly)
 {
+    LetMinimize();
     // Where the windows put away are seen, before the model goes: their pictures fly back from there,
     // from their cards, or from the screen's edge while the strip is in.
     std::unordered_map<HWND, Pose> from;
@@ -1308,6 +1348,8 @@ void StageManager::PictureTaken()
         }
         if (!Active() || !IsWindow(r.window))
             continue;
+        if (heldMinimize_.window == r.window && !r.picture.ok)
+            LetMinimize();
         if (parked_.contains(r.window))
             Log(L"stage: picture of %p %s", r.window,
                 r.picture.ok ? (std::to_wstring(r.picture.width) + L"x" + std::to_wstring(r.picture.height)).c_str() : L"(none)");
@@ -1337,6 +1379,8 @@ void StageManager::PictureTaken()
             SetTransitions(r.window, false);
         ScheduleOldLargeShrinks();
         PutDown(r.window, true);
+        if (heldMinimize_.window == r.window)
+            LetMinimize();
     }
     surface_.Invalidate();
 }

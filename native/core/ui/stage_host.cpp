@@ -1,6 +1,7 @@
 #include "ui/stage_host.h"
 
 #include "log.h"
+#include "shell/window_snap.h"
 
 #include <algorithm>
 #include <utility>
@@ -39,6 +40,7 @@ void CALLBACK OnDeferredSyncTimer(HWND, UINT, UINT_PTR id, DWORD)
 StageHost::StageHost(HINSTANCE instance, TaskModel& tasks) : instance_(instance), tasks_(tasks)
 {
     g_stageHost = this;
+    window_snap::UndoLeftover();
     LoadFromDisk();
 }
 
@@ -83,6 +85,7 @@ void StageHost::OnMoveSize(HWND window, bool start)
 {
     if (!Active())
         return;
+    window_snap::Drag(window, start);
     const StageManager::BusyScope busy;
     if (dragged && dragged(window, start)) { // docked at the edge: no stage's any more
         for (const auto& stage : stages_)
@@ -246,6 +249,7 @@ void StageHost::ApplySettings(const Settings& s, const std::vector<DisplayInfo>&
     enabled_ = s.stageManager;
     suspended_ = suspended;
     SyncHooks();
+    window_snap::Hold(Active());
     if (suspended_) {
         const StageManager::BusyScope busy;
         for (const auto& stage : stages_) {
@@ -454,6 +458,7 @@ bool StageHost::StripOnRight(HMONITOR monitor) const
 
 void StageHost::RestoreAll()
 {
+    window_snap::Hold(false);
     const StageManager::BusyScope busy;
     suppressSave_ = true;
     for (const auto& stage : stages_)

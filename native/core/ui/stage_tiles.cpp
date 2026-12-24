@@ -51,12 +51,6 @@ POINT PlacementOffset(HWND h, const RECT& place)
     return POINT{mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top};
 }
 
-HWND ForegroundRoot()
-{
-    HWND fg = GetForegroundWindow();
-    return fg ? GetAncestor(fg, GA_ROOTOWNER) : nullptr;
-}
-
 } // namespace
 
 bool StageManager::Sizable(HWND h) { return (GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME) != 0; }
@@ -341,11 +335,10 @@ bool StageManager::TilesOpen() const
     return linked_ || std::ranges::any_of(tiles_, [this](const auto& t) { return !t.second.settled && !t.second.free && TileUp(t.first); });
 }
 
-// Who goes: the one longest not used of those on the stage; one that comes, or is in front, is wanted there.
-HWND StageManager::Crowded(const std::vector<HWND>& windows, const Tiles& tiles, HWND keep) const
+// Windows brought together stay together: with too little room for all of them they lie over each other a little, none is
+// sent away (one that went by itself was a window lost).
+bool StageManager::Crowded(const Tiles& tiles) const
 {
-    if (windows.size() < 2 || tiles.empty())
-        return nullptr;
     std::vector<StageTile> wants;
     std::vector<RECT> slots;
     for (const auto& [h, spot] : tiles) {
@@ -357,25 +350,7 @@ HWND StageManager::Crowded(const std::vector<HWND>& windows, const Tiles& tiles,
         wants.push_back(t);
         slots.push_back(spot.slot);
     }
-    if (!StageCrowded(wants, slots))
-        return nullptr;
-    std::unordered_map<HWND, int> depth;
-    int n = 0;
-    for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT))
-        depth[h] = n++;
-    HWND out = nullptr;
-    for (const bool up : {true, false}) { // on the stage first, then those that would come out of the strip
-        for (HWND h : windows) {
-            if (!tiles.contains(h) || h == keep || std::ranges::find(dropped_, h) != dropped_.end() || parked_.contains(h) == up)
-                continue;
-            const auto later = [&](HWND a, HWND b) { return up ? depth[a] > depth[b] : parked_.at(a).seq < parked_.at(b).seq; };
-            if (!out || later(h, out))
-                out = h;
-        }
-        if (out)
-            return out;
-    }
-    return nullptr;
+    return wants.size() > 1 && StageCrowded(wants, slots);
 }
 
 void StageManager::TendTiles()
@@ -455,25 +430,12 @@ void StageManager::TendTiles()
     LayBeside(mine, up, again ? L" (one takes more room)" : L"");
 }
 
-// The windows go beside each other where they are up; one there is no room for waits in the strip.
+// The windows go beside each other where they are up.
 void StageManager::LayBeside(const std::vector<HWND>& windows, const Set& up, PCWSTR why)
 {
     const Tiles tiles = PlanTiles(windows);
-    if (HWND out = Crowded(windows, tiles, ForegroundRoot())) {
-        const std::wstring gone = KeyOf(out);
-        Set rest;
-        for (const std::wstring& k : stage_)
-            if (k != gone)
-                rest.push_back(k);
-        if (!gone.empty() && !rest.empty()) {
-            Log(L"stage: no room beside the others for %s, to the strip", gone.c_str());
-            pending_ = rest;
-            pendingUntil_ = GetTickCount64() + kPendingMs;
-            Stage(rest, false, FrontOf(rest, out), false, nullptr, true);
-            Rebuild();
-            return;
-        }
-    }
+    if (Crowded(tiles))
+        parted_ = kPartMost; // over each other however they lie: not again and again
     KeepTiles(tiles);
     for (HWND h : windows)
         tiles_[h].group = Sorted(up);
@@ -702,18 +664,18 @@ void StageManager::PaintPreview(Canvas& c)
                 moving = true;
         }
     }
-    const D2D1_COLOR_F& a = c.theme.accent;
+    // Light, not lines: the place of the one carried lies bright, those of the others in the shade.
     for (const bool carried : {false, true})
         for (const auto& [h, p] : preview_) {
             if (p.carried != carried)
                 continue;
             const D2D1_RECT_F r = D2D1::RectF(p.v[0], p.v[1], p.v[2], p.v[3]);
             if (carried) {
-                c.Fill(r, 12, D2D1::ColorF(a.r, a.g, a.b, 0.20f * shown));
-                c.Stroke(r, 12, D2D1::ColorF(a.r, a.g, a.b, 0.90f * shown), 2.5f);
+                for (const float by : {10.f, 5.f}) // it glows a little past its corners
+                    c.Fill(D2D1::RectF(r.left - by, r.top - by, r.right + by, r.bottom + by), 12 + by, D2D1::ColorF(1, 1, 1, 0.06f * shown));
+                c.Gradient(r, 12, D2D1::ColorF(1, 1, 1, 0.30f * shown), D2D1::ColorF(1, 1, 1, 0.18f * shown));
             } else {
-                c.Fill(r, 12, D2D1::ColorF(0, 0, 0, 0.16f * shown));
-                c.Stroke(r, 12, D2D1::ColorF(1, 1, 1, 0.45f * shown), 1.5f);
+                c.Fill(r, 12, D2D1::ColorF(0.02f, 0.02f, 0.04f, 0.30f * shown));
             }
         }
     if (moving)

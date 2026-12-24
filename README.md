@@ -117,12 +117,14 @@ WuYou gibt es auf Deutsch, Englisch, Chinesisch, Russisch und Türkisch. Tasklei
 Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als kleine Karten am Rand.
 
 - **Wechseln:** Klick auf eine Karte.
-- **Gruppe bilden:** Ziehe eine Karte in die Mitte oder ein Fenster auf eine Karte. Umschalt+Klick auf eine Karte geht auch. Die Fenster ordnen sich nebeneinander an und liegen nie übereinander; beim Ziehen zeigt ein Umriss, wohin jedes kommt.
+- **Gruppe bilden:** Ziehe eine Karte in die Mitte oder ein Fenster auf eine Karte. Umschalt+Klick auf eine Karte geht auch. Die Fenster ordnen sich nebeneinander an; übereinander liegen sie nur, wenn der Platz für alle nicht reicht. Beim Ziehen leuchtet der Platz auf, den das Fenster bekommt. Eine Karte zeigt bis zu vier ihrer Fenster; geholt werden immer alle.
 - **Einzelnes Fenster umhängen:** Unter einer Karte mit mehreren Fenstern hat jedes sein Symbol. Zieh das Symbol auf eine andere Karte, und das Fenster gehört zu dieser Gruppe; in die Mitte, und es kommt zu den Fenstern dort; auf eine freie Stelle neben den Karten, und es bekommt eine eigene.
 - **Größe ändern:** Mach ein Fenster der Gruppe größer oder kleiner, die anderen passen sich sofort an. Schließt du eines, füllen die übrigen den Platz.
 - **Tempo einstellen:** Unter Einstellungen › Stage Manager gibt es je ein Tempo für Fenster, die kommen, und für Fenster, die an den Rand gehen.
 - **Gruppe kurz auflösen:** **Strg+Alt+G**. Noch einmal gedrückt, kommt sie zurück.
 - **Fenster einer Karte schließen:** Zeige auf die Karte und klicke auf das Kreuz.
+
+Solange der Stage Manager an ist, teilt Windows den Bildschirm nicht selbst auf: Die Leiste am oberen Rand und das Einrasten an den Seiten (auch mit Win+Pfeiltaste) sind aus, damit sie dir beim Ziehen nicht in die Quere kommen. Schaltest du den Stage Manager aus oder beendest WuYou, gilt wieder, was in Windows eingestellt ist. Ausnahme: Solange ein maximiertes Fenster zu sehen ist, reagiert Windows auf Win+Pfeiltaste, weil du das Fenster sonst nicht am Titel herunterziehen könntest.
 
 Schaltest du den Stage Manager aus oder beendest WuYou, stehen alle Fenster wieder dort, wo sie waren.
 
@@ -134,10 +136,10 @@ Für schmale Fenster wie WeChat oder WhatsApp: Zieh das Fenster mit der Maus an 
 - **Weg:** Es bleibt, solange du es benutzt, und verschwindet, wenn du woanders weiterarbeitest.
 - **Größe ändern:** Zieh an seinem Rahmen; WuYou merkt sich die Größe.
 - **Lösen:** Zieh das Fenster vom Rand weg; es ist dann wieder so groß wie vorher.
-- **Nicht andocken:** Halte beim Loslassen Strg gedrückt, oder lass das Fenster in einer Ecke los. Dann gilt, was Windows dort sonst tut.
+- **Zwischen mehreren wechseln:** Neben dem Fenster stehen die Symbole aller angedockten Programme. Klick auf eines, oder dreh das Mausrad darüber.
 - **Ohne Ziehen:** Rechtsklick auf das Programm in der Leiste › **Am Bildschirmrand andocken**. Noch einmal geklickt, löst es sich.
 
-Bei mehreren angedockten Programmen hat jedes seinen Teil des Randes, von oben nach unten. WuYou merkt sich angedockte Programme: Startest du eines neu, ist es wieder angedockt. Einzustellen gibt es dafür nichts.
+Bei mehreren angedockten Programmen kommt am Rand das zuletzt benutzte. WuYou merkt sich angedockte Programme: Startest du eines neu, ist es wieder angedockt. Einzustellen gibt es dafür nichts.
 
 ### Dateien finden und öffnen
 

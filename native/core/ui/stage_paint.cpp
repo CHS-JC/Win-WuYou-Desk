@@ -7,13 +7,15 @@
 #include <dwmapi.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace wuyou {
 
 namespace {
 
-constexpr float kHoverGrow = 0.06f, kPressShrink = 0.04f;
+constexpr float kHoverGrow = 0.08f, kIntoGrow = 0.07f, kPressShrink = 0.04f;
+constexpr float kDimFade = 0.22f, kDimDark = 0.34f; // the cards the pointer is not on, while it is on one
 constexpr float kHoverTilt = 0.7f, kDepth = 340, kComeTilt = 34, kKeystone = 0.45f;
 constexpr float kStackDx = 9, kStackDy = 8, kStackZ = 26;
 constexpr float kShadowDrop = 6, kShadowAlpha = 0.5f;
@@ -99,10 +101,11 @@ bool StageManager::StripPose(HWND window, Pose& pose, bool now)
     if (!shown_)
         return false;
     for (const Entry& e : entries_) {
-        auto at = std::ranges::find(e.windows, window);
-        if (at == e.windows.end())
-            continue;
         auto parked = parked_.find(window);
+        // More windows than a card shows: the rest lie behind its last picture, and come out from there.
+        const size_t at = size_t(std::ranges::find(e.windows, window) - e.windows.begin());
+        if (e.windows.empty() || (at == e.windows.size() && (parked == parked_.end() || !HasKey(e.keys, parked->second.key))))
+            continue;
         std::wstring key;
         auto p = PictureOf(window, parked != parked_.end() ? parked->second.key : e.keys.front(), key);
         if (!p || !p->ok)
@@ -111,7 +114,7 @@ bool StageManager::StripPose(HWND window, Pose& pose, bool now)
         if (!now)
             rest.y = rest.targetY; // the card under the pointer is a little larger: it lands so
         const float hv = rest.hover.value, k = (1 + kHoverGrow * hv) * (1 - kPressShrink * rest.press.value);
-        pose = PoseOf(rest, size_t(at - e.windows.begin()), *p, (onRight_ ? -1.f : 1.f) * kTilt * (1 - kHoverTilt * hv));
+        pose = PoseOf(rest, std::min(at, e.windows.size() - 1), *p, (onRight_ ? -1.f : 1.f) * kTilt * (1 - kHoverTilt * hv));
         pose.rect = D2D1::RectF(pose.cx + (pose.rect.left - pose.cx) * k, pose.cy + (pose.rect.top - pose.cy) * k, pose.cx + (pose.rect.right - pose.cx) * k,
                                 pose.cy + (pose.rect.bottom - pose.cy) * k);
         const D2D1_POINT_2F o = StripOffset();
@@ -234,16 +237,37 @@ void StageManager::PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_
     PaintClose(c, e, index, at, D2D1::Point2F(cx + (at.x - cx) * k + slide, cy + (at.y - cy) * k), live ? hv : 0.f);
 }
 
+// A picture darkened where it lies: its outline as the perspective shows it.
+void StageManager::PaintShade(Canvas& c, const Pose& pose, float dark)
+{
+    if (dark < 0.004f)
+        return;
+    const float s = c.scale, r = 3;
+    const D2D1::Matrix4x4F m = Tilt(pose.cx * s, pose.cy * s, pose.ox * s, pose.oy * s, pose.angle, kDepth * s, pose.z * s);
+    const D2D1_RECT_F& b = pose.rect;
+    const D2D1_POINT_2F centres[4] = {{b.left + r, b.top + r}, {b.right - r, b.top + r}, {b.right - r, b.bottom - r}, {b.left + r, b.bottom - r}};
+    std::array<D2D1_POINT_2F, 16> points{};
+    for (size_t i = 0; i < points.size(); ++i) {
+        const float turn = 3.14159265f * (1 + (float(i / 4) + float(i % 4) / 3) / 2); // from the left, clockwise
+        const D2D1_POINT_2F p = Project(m, (centres[i / 4].x + r * std::cos(turn)) * s, (centres[i / 4].y + r * std::sin(turn)) * s);
+        points[i] = D2D1::Point2F(p.x / s, p.y / s);
+    }
+    c.Polygon(points, D2D1::ColorF(0.02f, 0.02f, 0.04f, dark));
+}
+
 void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fade)
 {
     const float dir = onRight_ ? -1.f : 1.f;
     const float hv = e.hover.Step(live && (index == hover_ || index == dragHover_), c.now);
     const float into = e.drop.Step(live && index == dragHover_, c.now);
     const float down = e.press.Step(live && index == pressed_, c.now);
-    if (e.hover.moving || e.drop.moving || e.press.moving)
+    // The light is on the card the pointer is on, and on the one it carries: the others step back.
+    const int lit = dragHover_ >= 0 ? dragHover_ : hover_;
+    const float dim = e.dim.Step(live && index != lit && (lit >= 0 || carrying_), c.now);
+    if (e.hover.moving || e.dim.moving || e.drop.moving || e.press.moving)
         c.Continue();
     const float rv = Reveal(std::max(index, 0), c.now);
-    const float opacity = e.appear * std::clamp(rv * 1.6f, 0.f, 1.f);
+    const float opacity = e.appear * std::clamp(rv * 1.6f, 0.f, 1.f) * (1 - kDimFade * dim);
     // A card whose pictures are all on their way in (or out, or carried) shows once they are there.
     const auto away = [&](HWND h) { return Flying(h) || Carried(h); };
     if (std::ranges::all_of(e.windows, away)) {
@@ -254,16 +278,15 @@ void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fad
         return;
     const D2D1_RECT_F box = Box(e);
     const float cx = (box.left + box.right) / 2, cy = (box.top + box.bottom) / 2;
-    const float k = (0.9f + 0.1f * e.appear) * (1 + kHoverGrow * hv + 0.04f * into) * (1 - kPressShrink * down);
+    const float k = (0.9f + 0.1f * e.appear) * (1 + kHoverGrow * hv + kIntoGrow * into) * (1 - kPressShrink * down);
     // Out of the screen's edge, turning to the eye as it comes.
     const float slide = onRight_ ? (size_.width - box.left + 24) * (1 - rv) : -(box.right + 24) * (1 - rv);
     const float angle = dir * (kTilt * (1 - kHoverTilt * hv) + kComeTilt * (1 - rv));
-    c.BeginGroup(opacity, k, cx, cy, slide, 0);
-    if (into > 0.004f) {
-        const D2D1_RECT_F ring = D2D1::RectF(box.left - 10, box.top - 10, box.right + 10, box.bottom + 10);
-        c.Fill(ring, 14, D2D1::ColorF(c.theme.accent.r, c.theme.accent.g, c.theme.accent.b, 0.14f * into));
-        c.Stroke(ring, 14, D2D1::ColorF(c.theme.accent.r, c.theme.accent.g, c.theme.accent.b, 0.85f * into), 2.f);
-    }
+    // Several pictures fainter as one: each on its own, those behind would show through the front one.
+    const bool layered = dim > 0.004f && e.windows.size() > 1;
+    if (layered)
+        c.BeginLayer(opacity);
+    c.BeginGroup(layered ? 1.f : opacity, k, cx, cy, slide, 0);
     // Back to front: the windows behind the most recent one a step inwards, up and away.
     Pose front{};
     bool hasFront = false;
@@ -277,13 +300,17 @@ void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fad
         if (!p || !p->ok || p->width <= 0 || p->height <= 0)
             continue;
         const Pose pose = PoseOf(e, j, *p, angle);
-        DrawPicture(c, *p, key, pose, 1, 1, true, fade);
+        DrawPicture(c, *p, key, pose, 1, 1 + 0.5f * hv, true, fade);
+        if (fade == 0) // an end card fades away: a shade would show where it is gone
+            PaintShade(c, pose, kDimDark * dim);
         if (!hasFront || j == 0)
             front = pose, hasFront = true;
     }
     if (hasFront)
         PaintEntryIcons(c, e, front, box, slide, k, hv, index, live, fade <= 0); // the last card's would sit in its fade
     c.EndGroup();
+    if (layered)
+        c.EndLayer();
 }
 
 // A flight's time on, one frame. Frame by frame, at most kFlightStepMs a frame: while windows go down
@@ -584,9 +611,8 @@ void StageManager::Paint(Canvas& c)
     if (out > 0.004f && !entries_.empty()) {
         const D2D1_RECT_F first = Box(entries_.front()), last = Box(entries_.back());
         const D2D1_RECT_F column = D2D1::RectF(first.left - 14, std::min(first.top, last.top) - 14, first.right + 14, std::max(first.bottom, last.bottom) + 28);
-        const D2D1_COLOR_F& a = c.theme.accent;
-        c.Fill(column, 18, D2D1::ColorF(a.r, a.g, a.b, 0.10f * out));
-        c.Stroke(column, 18, D2D1::ColorF(a.r, a.g, a.b, 0.75f * out), 2.f);
+        const D2D1_COLOR_F edge = D2D1::ColorF(1, 1, 1, 0.22f * out), in = D2D1::ColorF(1, 1, 1, 0.06f * out); // light from the screen's edge
+        c.Gradient(column, 18, onRight_ ? in : edge, onRight_ ? edge : in, false);
     }
     for (Entry& e : leaving_)
         PaintEntry(c, e, -1, false);
