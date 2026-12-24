@@ -1,6 +1,7 @@
 // The media session's player as an app: its window brought forward, its name as the shell shows it.
 #include "shell/media_app.h"
 
+#include "shell/let_forward.h"
 #include "shell/shell_launch.h"
 #include "shell/task_rules.h"
 #include "win32_path.h"
@@ -123,7 +124,7 @@ void ActivatePlayerApp(const std::wstring& appId)
         if (IsIconic(hwnd))
             ShowWindowAsync(hwnd, SW_RESTORE);
         if (pid != 0)
-            AllowSetForegroundWindow(pid);
+            LetForward(pid);
         SetForegroundWindow(hwnd);
         if (GetForegroundWindow() != hwnd)
             SwitchToThisWindow(hwnd, TRUE);

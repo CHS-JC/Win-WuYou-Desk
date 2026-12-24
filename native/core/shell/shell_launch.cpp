@@ -1,6 +1,7 @@
 // Dedicated STA shell-launch worker, Explorer COM de-elevation, and bounded synchronous dispatch.
 #include "shell/shell_launch.h"
 
+#include "shell/let_forward.h"
 #include "log.h"
 #include "posted.h"
 #include "shell/process_integrity.h"
@@ -130,7 +131,7 @@ std::wstring NormalizeAppsFolderTarget(const LaunchRequest& request)
 void GrantLaunchForegroundPermission(const LaunchRequest& request)
 {
     if (ShouldGrantLaunchForeground(request.show))
-        AllowSetForegroundWindow(ASFW_ANY);
+        LetForward(ASFW_ANY);
 }
 
 LaunchResult ExecuteDirect(const LaunchRequest& request, bool forceRunAs)

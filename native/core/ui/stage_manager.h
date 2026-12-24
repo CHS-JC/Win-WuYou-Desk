@@ -144,6 +144,11 @@ public:
     // A window docked at the edge until now, on the stage already: its picture grows to `to` while it draws itself in that size
     // under it. False: not one of the stage's, or only moved.
     bool Grow(HWND window, const RECT& to);
+    // One docked at the screen's edge (ui/stage_slide.cpp). SlideAway: false, no picture of it; Sliding until it is there.
+    bool SlideAway(HWND h, const RECT& docked, const RECT& away, std::function<void()>& release);
+    RECT StopAway(HWND h); // called back meanwhile: where it is seen. Empty: it had not set off
+    bool Sliding(HWND h) const { return Moving(h); }
+    void PictureDocked(HWND window);
     void Reveal(); // the flight layer seen (its region the whole layer again)
     // The picture kept of `window` (put away, or on the stage), the large one if there is one; none if none.
     std::shared_ptr<const WindowPicture> KeptPicture(HWND window) const
@@ -286,6 +291,8 @@ private:
         unsigned lookGen = 0;
         // SlideOver: the window changes itself, once `release` lets it. waits: where to is not known before.
         bool itself = false, waits = false;
+        std::optional<RECT> by; // SlideAway: as large as that first, by byMs
+        double byMs = 0;
         std::function<void()> release;
     };
     using Set = std::vector<std::wstring>; // windows (WindowKey) that come and go together
@@ -393,7 +400,12 @@ private:
     bool SlideTo(HWND h, const RECT& to, const StageGlide::End& end, double part);
     bool SlidePicture(Slide& s, bool about = false);
     bool SeenFrame(HWND h, RECT& frame) const; // of a window up, px
-    bool SlideOver(HWND h, const RECT& to, bool waits, std::function<void()>& release);
+    bool SlideOver(HWND h, const RECT& to, bool waits, std::function<void()>& release, bool docked = false);
+    bool SlideAgain(Slide& s, std::function<void()>& release);
+    bool SlideLate(const Slide& s, ULONGLONG now) const;
+    void TendSlides(ULONGLONG now);
+    void FitAgain(ULONGLONG now);
+    ULONGLONG fitAt_ = 0;
     void LetChange(Slide& s);
     void StartSlides();                  // kSlideTimer
     void SlidesShown();

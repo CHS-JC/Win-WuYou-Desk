@@ -1,5 +1,6 @@
 #include "ui/dock_slide.h"
 #include "ui/edge_dock_rules.h"
+#include "ui/stage_motion.h"
 
 #include <gtest/gtest.h>
 
@@ -237,6 +238,62 @@ TEST(EdgeDock, FreedItIsAsLargeAsItWas)
     EXPECT_TRUE(free.left == 1750 && free.top == 300 && free.right == 2950 && free.bottom == 1100);
     const RECT low = EdgeDockFreed(RECT{3700, 1900, 4400, 3900}, SIZE{1200, 800}, kFree);
     EXPECT_TRUE(low.right == 3840 && low.bottom == 2060) << "on the screen";
+}
+
+TEST(EdgeDock, KeysPassedOnToItDoNotCallIt)
+{
+    EXPECT_FALSE(EdgeDockPassed({})) << "its app wants to be seen, the window before is still there";
+    EXPECT_TRUE(EdgeDockPassed({.gone = true})) << "the last window was minimized or closed";
+    EXPECT_TRUE(EdgeDockPassed({.wentNow = true})) << "and the desktop had the keys in between";
+    EXPECT_FALSE(EdgeDockPassed({.gone = true, .ownDialog = true})) << "its own dialog was closed";
+    EXPECT_FALSE(EdgeDockPassed({.gone = true, .wentNow = true, .switcher = true})) << "picked with Windows' Alt+Tab";
+    EXPECT_TRUE(EdgeDockPassed({.gone = true, .ours = true})) << "the start menu closed over the bare desktop";
+    EXPECT_FALSE(EdgeDockPassed({.gone = true, .ours = true, .let = true})) << "its icon was clicked there";
+    EXPECT_FALSE(EdgeDockPassed({.gone = true, .ours = true, .others = true})) << "Windows would have given them to the other one";
+    EXPECT_TRUE(EdgeDockPassed({.gone = true, .let = true})) << "a click in the tray before does not count for a window that goes";
+}
+
+TEST(DockSlide, FromMaximizedFirstNarrowThenAway)
+{
+    const RECT whole{0, 0, 3840, 2060}, docked{3000, 8, 3832, 2052}, away{3880, 8, 4712, 2052};
+    constexpr double kBy = 320, kAll = kBy * kDockLeaveFrom + 280;
+    const RECT first = DockLeaveAt(whole, docked, away, 0, kBy, kAll), last = DockLeaveAt(whole, docked, away, kAll, kBy, kAll);
+    EXPECT_TRUE(EqualRect(&first, &whole) && EqualRect(&last, &away));
+    RECT was = first;
+    LONG widest = 0;
+    for (double ms = 4; ms <= kAll; ms += 4) {
+        const RECT at = DockLeaveAt(whole, docked, away, ms, kBy, kAll);
+        EXPECT_GE(at.left, was.left) << "never back";
+        EXPECT_LE(at.right - at.left, was.right - was.left) << "never wider again";
+        if (ms <= kBy * kDockLeaveFrom)
+            EXPECT_LE(at.right, 3840) << "narrow first";
+        widest = std::max(widest, at.left - was.left);
+        was = at;
+    }
+    EXPECT_LT(widest, 180) << "and no jump on the way";
+    const RECT small = DockLeaveAt(docked, docked, away, 0, 0, 280);
+    EXPECT_TRUE(EqualRect(&small, &docked)) << "as narrow already: it only goes away";
+}
+
+TEST(StageSlide, APictureOnItsWayNeverStandsStillAgain)
+{
+    EXPECT_FALSE(StageSlideGoes(false, true, false, -1, true, 500)) << "the window has not been let change yet";
+    EXPECT_FALSE(StageSlideGoes(false, false, true, -1, true, 500)) << "nobody knows where to";
+    EXPECT_TRUE(StageSlideGoes(false, false, true, 0, true, 0));
+    EXPECT_FALSE(StageSlideGoes(false, false, false, -1, false, 60)) << "the window beneath is still seen";
+    EXPECT_TRUE(StageSlideGoes(false, false, false, -1, false, 130));
+    EXPECT_TRUE(StageSlideGoes(true, false, true, -1, false, 0)) << "the window is seen again: the picture still has to fade";
+    // From the hand-over to the end, as the taskbar goes: 4 ms a frame.
+    bool moving = false;
+    double held = 0, elapsed = 0, seen = -1;
+    for (int frame = 0; frame < 400 && elapsed < 600; ++frame) {
+        const double sized = frame < 10 || (seen >= 0 && elapsed > seen + 60) ? -1 : (frame - 10) * 4.0; // forgotten once it is seen
+        moving = StageSlideGoes(moving, frame < 5, true, sized, sized >= 0, held);
+        (moving ? elapsed : held) += 4;
+        if (seen < 0 && elapsed >= 240)
+            seen = elapsed;
+    }
+    EXPECT_GE(elapsed, 600);
 }
 
 TEST(DockSlide, SettlesInAndSetsOffSoftly)

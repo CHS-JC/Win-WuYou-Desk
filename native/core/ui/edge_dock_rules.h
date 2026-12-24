@@ -235,6 +235,27 @@ struct EdgeDockCall {
     }
 };
 
+// One that is away got the keys. Called for: its app wants to be seen, or Alt+Tab picked it. Or only passed on to it: the
+// window that had them went (closed, minimized, on its way into the strip), and Windows gave them to the next one, seen or
+// not. Such a one stays where it is.
+struct EdgeDockKeys {
+    bool gone = false;     // the window that had the keys before is not there any more
+    bool wentNow = false;  // or one that had them a moment ago
+    bool ownDialog = false; // it was a dialog or a menu of the same app
+    bool ours = false;     // it was a popup of WuYou's: a menu, the start menu
+    bool others = false;   // an ordinary window is there still: Windows would have given them to that
+    bool let = false;      // a click in the tray, on a notice or an app's icon let it come forward
+    bool switcher = false; // it was Windows' own Alt+Tab
+};
+inline bool EdgeDockPassed(const EdgeDockKeys& k)
+{
+    if (k.ownDialog || k.switcher)
+        return false;
+    if (k.ours)
+        return !k.others && !k.let;
+    return k.gone || k.wentNow;
+}
+
 // Whether it stays: while it is in use, or the pointer is on it, and a moment longer than that.
 struct EdgeDockStay {
     static constexpr ULONGLONG kLeaveMs = 350;

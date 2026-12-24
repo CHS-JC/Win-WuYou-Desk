@@ -21,7 +21,7 @@ namespace {
 constexpr wchar_t kClass[] = L"WuYou.DockSlide";
 constexpr UINT kMoveFlags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
 constexpr int kSeenFrames = 2;     // after so many frames a change is on the screen
-constexpr double kPartMs = 250;    // the window goes aside under its picture; longer, and the picture sets off all the same
+constexpr double kPartMs = 120;    // the window goes aside under its picture; longer, and the picture sets off all the same
 constexpr double kLandMs = 400;    // and it comes back under it
 constexpr double kStepMs = 34;     // a frame that took longer: the picture goes on from there rather than jumps
 constexpr DWORD kNoFrameMs = 8;    // DWM gives no frames (the screen is off)
@@ -60,6 +60,13 @@ void Unzoom(HWND h, const RECT& seen, SIZE size)
     SetWindowPlacement(h, &wp);
 }
 
+unsigned long long ScreenFrames()
+{
+    DWM_TIMING_INFO info{};
+    info.cbSize = sizeof(info);
+    return SUCCEEDED(DwmGetCompositionTimingInfo(nullptr, &info)) ? info.cFrame : 0;
+}
+
 bool SamePlace(const RECT& a, const RECT& b) { return std::abs(a.left - b.left) <= 2 && std::abs(a.top - b.top) <= 2; }
 
 } // namespace
@@ -82,6 +89,17 @@ RECT DockSlideAt(const RECT& from, const RECT& to, float t, bool in)
     return RECT{left, top, left + at(from.right - from.left, to.right - to.left), top + at(from.bottom - from.top, to.bottom - to.top)};
 }
 
+RECT DockLeaveAt(const RECT& from, const RECT& by, const RECT& to, double elapsed, double byMs, double ms)
+{
+    const float in = byMs > 0 ? StageEase(float(std::clamp(elapsed / byMs, 0.0, 1.0))) : 1.f;
+    const double start = byMs * kDockLeaveFrom;
+    const float out = DockSlideEase(ms > start ? float((elapsed - start) / (ms - start)) : 1.f, false);
+    const auto at = [in](LONG a, LONG b) { return a + LONG(std::lround(float(b - a) * in)); };
+    RECT r{at(from.left, by.left), at(from.top, by.top), at(from.right, by.right), at(from.bottom, by.bottom)};
+    OffsetRect(&r, LONG(std::lround(float(to.left - by.left) * out)), LONG(std::lround(float(to.top - by.top) * out)));
+    return r;
+}
+
 struct DockSlide::Job {
     Way way;
     HWND frame = nullptr;
@@ -91,6 +109,9 @@ struct DockSlide::Job {
     double since = 0, last = 0, gone = 0;
     int frames = 0;
     bool sent = false, unzoomed = false;
+    double began = 0, longest = 0; // told to go; the longest between two steps of its slide
+    int steps = 0;
+    unsigned long long screen = 0; // frames of the screen Windows had made as it set off
 
     void Close()
     {
@@ -179,7 +200,13 @@ void DockSlide::Run()
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     RegisterClassExW(&wc);
     FrameThread();
+    bool boosted = false;
+    const auto boost = [&](bool on) {
+        if (std::exchange(boosted, on) != on)
+            HoldCompositorBoost(on);
+    };
     for (;;) {
+        boost(!jobs_.empty());
         if (jobs_.empty())
             MsgWaitForMultipleObjects(1, &wake_, FALSE, kIdleMs, QS_ALLINPUT);
         MSG msg;
@@ -206,6 +233,7 @@ void DockSlide::Run()
         if (!WaitFrame())
             MsgWaitForMultipleObjects(1, &wake_, FALSE, kNoFrameMs, QS_ALLINPUT);
     }
+    boost(false);
     for (Job& job : jobs_) {
         if (IsWindow(job.way.window) && !IsIconic(job.way.window) && !IsZoomed(job.way.window))
             Put(job.way.window, job.way.to);
@@ -249,12 +277,13 @@ void DockSlide::Obey()
         }
         Job job;
         const bool aside = there && !MonitorFromRect(&is, MONITOR_DEFAULTTONULL);
-        if (IsRectEmpty(&way.from) || aside)
+        const bool seen = !IsRectEmpty(&way.from); // else where it is
+        if (!seen)
             way.from = is;
         if (aside) {
             job.phase = Phase::Slide;
             if (!StageNearRect(is, way.aside, 2)) // its size, or its place there, is another now
-                Put(way.window, way.aside), way.from = way.aside;
+                Put(way.window, way.aside), way.from = seen ? way.from : way.aside;
         }
         job.way = way;
         if (!there || !Open(job)) {
@@ -284,7 +313,7 @@ bool DockSlide::Open(Job& job)
         Log(L"dock slide: no picture of %p (0x%08lX)", job.way.window, static_cast<unsigned long>(hr));
         return false;
     }
-    job.since = job.last = ClockMs();
+    job.since = job.last = job.began = ClockMs();
     Show(job, at);
     SetWindowPos(job.frame, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     return true;
@@ -296,6 +325,9 @@ void DockSlide::Show(Job& job, const RECT& at)
     RECT source = job.source;
     if (SUCCEEDED(DwmQueryThumbnailSourceSize(job.picture, &size)) && size.cx > 0 && size.cy > 0)
         source = SourceOf(job.way.window, size);
+    // Still larger than its place (it was maximized): cut, not squeezed.
+    source.right = std::min(source.right, source.left + std::max<LONG>(1, at.right - at.left));
+    source.bottom = std::min(source.bottom, source.top + std::max<LONG>(1, at.bottom - at.top));
     const bool sized = at.right - at.left != job.at.right - job.at.left || at.bottom - at.top != job.at.bottom - job.at.top;
     if (sized || !EqualRect(&source, &job.source)) {
         DWM_THUMBNAIL_PROPERTIES p{};
@@ -345,6 +377,11 @@ bool DockSlide::Step(Job& job, double now)
         job.last = now;
     }
     if (job.phase == Phase::Slide) {
+        if (job.steps++ == 0) {
+            job.last = now; // the way begins with the first step seen
+            job.screen = ScreenFrames();
+        }
+        job.longest = std::max(job.longest, now - job.last);
         job.gone += std::clamp(now - job.last, 0.0, kStepMs);
         job.last = now;
         const float t = job.way.ms > 0 ? float(job.gone / job.way.ms) : 1.f;
@@ -352,6 +389,8 @@ bool DockSlide::Step(Job& job, double now)
         Show(job, at);
         if (!EqualRect(&at, &job.way.to))
             return true;
+        Log(L"dock slide: %p %s in %.0f ms, %d steps, the longest %.1f ms, %llu frames of the screen", h, job.way.in ? L"in" : L"out", now - job.began,
+            job.steps, job.longest, ScreenFrames() - job.screen);
         if (!job.way.in)
             return false; // outside, where its window is
         Put(h, job.way.to);

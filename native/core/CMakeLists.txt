@@ -172,6 +172,7 @@ add_library(wuyou_core_lib STATIC
     ui/launchpad_drag.cpp
     ui/now_playing_card.cpp
     ui/spotlight.cpp
+    ui/dock_pace.cpp
     ui/dock_slide.cpp
     ui/edge_dock.cpp
     ui/edge_dock_handle.cpp

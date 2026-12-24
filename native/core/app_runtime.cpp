@@ -744,6 +744,11 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.edgeDock->icon = [](const std::wstring& key, int px) { return g_app.tasks ? g_app.tasks->Icon(key, px) : IconImage{}; };
     g_app.edgeDock->focus = [](HWND window) { SetForegroundWindow(window); };
     g_app.edgeDock->grow = [](HWND window, const RECT& to) { return g_app.stage->Grow(window, to); };
+    g_app.edgeDock->slideAway = [](HWND window, const RECT& docked, const RECT& away, std::function<void()>& release) {
+        return g_app.stage->SlideAway(window, docked, away, release);
+    };
+    g_app.edgeDock->sliding = [](HWND window) { return g_app.stage->Sliding(window); };
+    g_app.edgeDock->stopAway = [](HWND window) { return g_app.stage->StopAway(window); };
     g_app.edgeDock->undocked = [](const std::wstring& key) { DockAtEdge(key, false); };
     g_app.edgeDock->dock = [](const std::wstring& key) {
         if (!StageAppExcluded(g_app.userSettings.edgeDockApps, key)) {
@@ -758,11 +763,20 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.stage->docking = [](HWND window) { return g_app.edgeDock && g_app.edgeDock->Taking(window); };
     g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget,
                                                   [](HWND window) { return EdgeDocked(window) || (g_app.stage && g_app.stage->OwnsMinimize(window)); });
-    g_app.genie->SetHandOff([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverMinimize(window, std::move(release)); },
-                            [](HWND window) {
-                                if (g_app.stage)
-                                    g_app.stage->PrimeCover(window);
-                            });
+    g_app.genie->SetHandOff(
+        [](HWND window, std::function<void()> release) {
+            if (EdgeDocked(window))
+                return g_app.edgeDock && g_app.edgeDock->CoverMinimize(window, std::move(release));
+            return g_app.stage && g_app.stage->CoverMinimize(window, std::move(release));
+        },
+        [](HWND window) {
+            if (!g_app.stage)
+                return;
+            const bool docked = window && EdgeDocked(window);
+            if (docked)
+                g_app.stage->PictureDocked(window);
+            g_app.stage->PrimeCover(docked ? nullptr : window);
+        });
     g_app.genie->SetZoom([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverZoom(window, std::move(release)); });
     g_app.genie->SetRise(RiseForGenie);
     g_app.genie->SetHardwareHost(g_app.bar.get());

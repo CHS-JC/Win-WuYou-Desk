@@ -1,5 +1,6 @@
 #include "shell/tray_host.h"
 
+#include "shell/let_forward.h"
 #include "log.h"
 #include "shell/shell_icon.h"
 #include "shell/shell_taskbar.h"
@@ -865,7 +866,7 @@ HostSendStatus TrayHost::Send(const std::wstring& key, tray::HostAction action, 
         return HostSendStatus::NotSent;
     // WuYou has the foreground (its panel): the app may take it for its window or menu.
     if (click)
-        AllowSetForegroundWindow(pid);
+        LetForward(pid);
     const std::vector<UINT> seq = tray::CallbackSequence(action, version);
     if (seq.empty())
         return HostSendStatus::NotSent;

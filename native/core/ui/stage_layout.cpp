@@ -730,6 +730,8 @@ void StageManager::Watch()
                 Rebuild();
             }
         }
+        TendSlides(now);
+        FitAgain(now);
         Refit(false);
         KeepPicture();
         PictureStage();

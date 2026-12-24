@@ -47,6 +47,11 @@ public:
     void Refit(); // they left it: the windows of the stages go along (StageManager::Refit)
     // A window of a stage, just undocked, gets as large as that under its picture (StageManager::Grow). False: not one.
     bool Grow(HWND window, const RECT& to);
+    // A window docked at the screen's edge (StageManager::SlideAway, StopAway, Sliding, PictureDocked).
+    bool SlideAway(HWND window, const RECT& docked, const RECT& away, std::function<void()>& release);
+    RECT StopAway(HWND window);
+    bool Sliding(HWND window) const;
+    void PictureDocked(HWND window);
     // The bar's click on a window waiting in a strip: its set comes back, flying out of its card. False: not one.
     bool BringBack(HWND window);
     // The picture a stage keeps of `window`, if any (StageManager::KeptPicture).
@@ -81,6 +86,7 @@ private:
     void SaveToDisk();
     void ConfigureStage(StageManager& stage, const StageDisplayTarget& target, HMONITOR legacyMonitor);
     void ApplyParamsToStage(StageManager& stage, bool onRight) const;
+    StageManager* StageAt(HWND window) const; // of the screen it is on
     void RetireStages(std::vector<std::unique_ptr<StageManager>>& retired);
 
     HINSTANCE instance_ = nullptr;
