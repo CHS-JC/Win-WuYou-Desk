@@ -239,6 +239,7 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             Changed();
             if (refreshPreview && _page == 5) ShowStagePreview(true);
+            UpdateStageBarNote();
         });
         SideWidgets.Bind(
             () => CurrentSettings,
@@ -441,6 +442,7 @@ public sealed partial class MainWindow : Window, IDisposable
         UpdateBarModule();
         SideWidgets.Load(CurrentSettings);
         SideStage.Load(CurrentSettings);
+        UpdateStageBarNote();
         RebuildExcluded();
         MainSystem.Load(CurrentSettings);
         MainTools.Load(CurrentSettings);
@@ -589,6 +591,10 @@ public sealed partial class MainWindow : Window, IDisposable
             part.IsHitTestVisible = CurrentSettings.Bar;
         }
     }
+
+    // Stage Manager's own way with the taskbar (native/core/shell/stage_bar.h): said where the taskbar's is chosen.
+    private void UpdateStageBarNote() =>
+        StageBarNote.Visibility = CurrentSettings.StageManager ? Visibility.Visible : Visibility.Collapsed;
 
     private void OnAutoHideChecked(object sender, RoutedEventArgs e)
     {

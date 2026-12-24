@@ -1388,6 +1388,9 @@
   "Only this window's language. The taskbar, its menus, the file manager and the task manager speak the language of Windows.": "Nur die Sprache dieses Fensters. Taskleiste, Menüs, Dateimanager und Task-Manager richten sich nach der Sprache von Windows.",
   "On: folders and drives on the desktop and in other programs open there as well, also a browser's “Show in folder”.": "Ein: Ordner und Laufwerke auf dem Desktop und in anderen Programmen öffnen sich ebenfalls dort, auch „In Ordner anzeigen“ im Browser.",
   "Let go to dock it here": "Loslassen, um es hier anzudocken",
-  "It slides out of the way and comes back when you point at this edge.": "Es gleitet zur Seite und kommt zurück, wenn Sie auf diesen Rand zeigen."
+  "It slides out of the way and comes back when you point at this edge.": "Es gleitet zur Seite und kommt zurück, wenn Sie auf diesen Rand zeigen.",
+  "While Stage Manager is on, the taskbar stays in view and maximized windows end before it. The button at its right end hides it for a full-size window; the pointer at the edge brings it back. “Always hidden” still holds.": "Solange der Stage Manager an ist, bleibt die Taskleiste zu sehen, und maximierte Fenster enden davor. Die Taste an ihrem rechten Ende blendet sie für ein bildschirmfüllendes Fenster aus; der Mauszeiger am Rand holt sie zurück. „Immer ausgeblendet“ gilt weiterhin.",
+  "Hide the taskbar for a full-size window": "Taskleiste für ein großes Fenster ausblenden",
+  "Keep the taskbar in view": "Taskleiste wieder stehen lassen"
  }
 }

@@ -45,6 +45,9 @@ inline constexpr size_t kMaterialSurfaces = 6;
 inline constexpr const wchar_t* kMaterialKeys[kMaterialSurfaces] = {
     nullptr, L"materialTaskbar", L"materialStart", L"materialLaunchpad", L"materialSpotlight", L"materialWidgets"};
 
+// What Stage Manager makes of the taskbar (shell/stage_bar.h).
+enum class StageBar : uint8_t { Free, Stays, Aside };
+
 struct Settings {
     // 2: Windows notifications on by default; 3: notifications at the top right, the system's banners as
     // cards there (files before are migrated)
@@ -124,6 +127,7 @@ struct Settings {
     std::wstring autoHide = L"fullscreen";
     bool barDodge = false;           // always or fullscreen: also hide whenever any window overlaps the bar
     bool barReserve = true;          // always shown: the bar keeps its strip of the screen, maximized windows end before it (#40, #129)
+    StageBar stageBar = StageBar::Free; // at run time only, never in the file: with Stage Manager the bar stays, or is put aside
     bool barFullscreenHide = true;   // always shown: a full-screen app in front (a video, F11) has the screen, the bar goes (#134)
     bool desktopIconsAvoid = false;  // desktop icons where the bar may be move to the next free places (shell/desktop_icons.h)
     std::wstring barEdge = L"bottom"; // bottom | top | left | right

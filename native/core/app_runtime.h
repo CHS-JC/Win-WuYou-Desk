@@ -186,6 +186,7 @@ struct AppState {
     Settings userSettings;
     Settings displaySettings;
     GamePauseState gamePause;
+    bool barAside = false; // with Stage Manager on: the user has put the taskbar aside (shell/stage_bar.h)
     bool gamePauseUpdating = false;
     bool displayChangedWhilePaused = false;
     std::uint32_t gameWatchPid = 0;
@@ -249,6 +250,7 @@ void Reorder(const std::wstring& key, int to);
 void ApplySettings(const Settings& s);
 void SyncGamePause(bool manualResume = false, bool fromTimer = false, const std::vector<TaskItem>* allTasks = nullptr);
 void ResumeFromGamePause();
+void ToggleBarAside(); // with Stage Manager on: the taskbar goes for one window, or stays again
 void ClearGamePauseWatch();
 // The tray host and the system taskbar's chrome, which wait for Explorer (g_app.shellReady).
 void ApplyShellSettings(const Settings& s);

@@ -603,6 +603,8 @@ AppMenuEnv MenuEnv()
         ResumeFromGamePause,
         [](const std::wstring& key) { return StageAppExcluded(g_app.userSettings.edgeDockApps, key); },
         DockAtEdge,
+        [] { return g_app.displaySettings.stageBar; },
+        ToggleBarAside,
     };
 }
 

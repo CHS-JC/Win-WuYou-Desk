@@ -226,7 +226,7 @@ void Bar::ClickEntry(const std::wstring& key)
     for (auto [k, f] : {std::pair{kStartKey, &onStartClick}, {kNotifyKey, &onNotifyClick}, {kTrayKey, &onTrayClick}, {kStatusKey, &onStatusClick}})
         if (key == k && *f)
             (*f)(anchor);
-    for (auto [k, f] : {std::pair{kClockKey, &onClockClick}, {kDesktopKey, &onDesktopClick}, {kImeKey, &onImeClick}})
+    for (auto [k, f] : {std::pair{kClockKey, &onClockClick}, {kDesktopKey, &onDesktopClick}, {kAsideKey, &onAsideClick}, {kImeKey, &onImeClick}})
         if (key == k && *f)
             (*f)();
     if ((key == kLaunchpadKey || key == kSpotlightKey || key == kMusicKey || key == kStacksKey) && onExtraClick)
@@ -737,6 +737,8 @@ std::wstring Bar::TooltipText(const std::wstring& key) const
         return Tr(L"Input method");
     if (key == kDesktopKey)
         return Tr(L"Show Desktop");
+    if (key == kAsideKey)
+        return settings_.stageBar == StageBar::Aside ? Tr(L"Keep the taskbar in view") : Tr(L"Hide the taskbar for a full-size window");
     if (key == kStatusKey) {
         const SystemStatus& st = status_;
         std::wstring net = FormatNetworkTooltip(st);

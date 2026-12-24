@@ -10,6 +10,7 @@
 #include "shell/windows_settings.h"
 
 #include <psapi.h>
+#include <shobjidl.h>
 #include <winrt/base.h>
 
 #include <utility>
@@ -19,6 +20,7 @@ namespace wuyou {
 namespace {
 
 constexpr DWORD kExitMs = 15000; // for Explorer to be back while WuYou quits; the guard sees to the rest
+constexpr DWORD kFullScreenMs = 1500; // the taskbar is told of a full-screen window for this long
 constexpr ULONGLONG kFolderStartMs = 60000; // between a start of Explorer and the folder it was started for
 
 // Where the icons are, for our desktop. On a thread of its own: Explorer is asked, and it may take its time.
@@ -73,6 +75,30 @@ void WaitAnswering(HANDLE thread, DWORD ms)
         MSG m;
         PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
     }
+}
+
+// A taskbar that comes up while a game already fills the screen does not know of it, and would lie over the game until
+// the next change of windows. Told for a moment, Explorer then goes by its own look again.
+void TellOfFullScreen(HANDLE stop)
+{
+    const HWND front = GetForegroundWindow();
+    RECT r{};
+    MONITORINFO mi{sizeof(mi)};
+    if (!front || front == GetShellWindow() || !GetWindowRect(front, &r) || !GetMonitorInfoW(MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST), &mi))
+        return;
+    if (r.left > mi.rcMonitor.left || r.top > mi.rcMonitor.top || r.right < mi.rcMonitor.right || r.bottom < mi.rcMonitor.bottom)
+        return;
+    const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    winrt::com_ptr<ITaskbarList2> taskbar;
+    if (SUCCEEDED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(taskbar.put()))) && SUCCEEDED(taskbar->HrInit()) &&
+        SUCCEEDED(taskbar->MarkFullscreenWindow(front, TRUE))) {
+        WaitForSingleObject(stop, kFullScreenMs);
+        taskbar->MarkFullscreenWindow(front, FALSE);
+        Log(L"explorer: its taskbar knows of the full-screen window in front");
+    }
+    taskbar = nullptr;
+    if (SUCCEEDED(co))
+        CoUninitialize();
 }
 
 } // namespace
@@ -134,6 +160,26 @@ void ExplorerRest::LendExplorer()
     Return(L"Windows' Settings do not show without it");
     Waiting(ExplorerWait::Settings);
     told_ |= 1u << unsigned(ExplorerWait::InUse); // the user knows
+}
+
+void ExplorerRest::LendToGame()
+{
+    lent_ = true;
+    Return(L"a game has the screen, WuYou is paused");
+}
+
+void ExplorerRest::SetGame(bool on)
+{
+    if (std::exchange(game_, on) == on || !on)
+        return; // after the game it goes as one that was lent (Tick)
+    switch (ExplorerForGame(state_)) {
+    case GameStep::StayIn:
+        tried_ = false; // after the game
+        GiveUp(L"a game has the screen");
+        break;
+    case GameStep::BringBack: LendToGame(); break;
+    case GameStep::Nothing: break;
+    }
 }
 
 void ExplorerRest::Run(std::function<ExplorerNews()> work)
@@ -305,7 +351,13 @@ void ExplorerRest::Return(const wchar_t* why)
     standIn_.Stop();
     if (onReturning)
         onReturning();
-    Run([stop = stop_] { return ReturnExplorer(stop) ? ExplorerNews::Back : ExplorerNews::NotBack; });
+    Run([stop = stop_, game = game_] {
+        if (!ReturnExplorer(stop))
+            return ExplorerNews::NotBack;
+        if (game)
+            TellOfFullScreen(stop);
+        return ExplorerNews::Back;
+    });
 }
 
 bool ExplorerRest::OnNews(ExplorerNews news, LPARAM l)
@@ -329,6 +381,10 @@ bool ExplorerRest::OnNews(ExplorerNews news, LPARAM l)
         To(ExplorerState::Out);
         borrowed_ = false;
         lookedAt_ = GetTickCount64();
+        if (game_) { // it began in this very moment
+            LendToGame();
+            return true;
+        }
         standIn_.TakeOver(notify_);
         Log(L"explorer: closed; WuYou brings it back when it quits");
         if (!ExplorerQuestionAnswered())

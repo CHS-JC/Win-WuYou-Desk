@@ -117,12 +117,14 @@ WuYou speaks English, German, Chinese, Russian and Turkish. The taskbar, the men
 The window you work with is in the middle. All others wait as small cards at the edge.
 
 - **Switch:** click a card.
-- **Make a group:** drag a card to the middle, or a window onto a card. Shift-clicking a card works too. The windows line up side by side; they overlap only where there is no room for all. While you drag, the place the window will get lights up. A card shows up to four of its windows; all of them come.
+- **Make a group:** drag a card to the middle, or a window onto a card. Shift-clicking a card works too. The windows line up side by side; they overlap only where there is no room for all. While you drag, the rest steps back: the place the window will get has a blue border, and an icon in each of the other places shows which app moves there. A card shows up to four of its windows; all of them come.
 - **Move one window:** under a card with several windows, each has its icon. Drag the icon onto another card, and the window belongs to that group; to the middle, and it joins the windows there; to a free spot beside the cards, and it gets a card of its own.
 - **Resize:** make one window of the group larger or smaller and the others adapt at once. Close one and the rest fill the space.
 - **Set the pace:** Settings › Stage Manager has one speed for windows coming in and one for windows going to the side.
 - **Break the group up for a moment:** **Ctrl+Alt+G**. Pressed again, it comes back.
 - **Close a card's windows:** point at the card and click the cross.
+
+The taskbar stays where it is, as on the Mac: maximized windows end before it. When you want the whole screen for one window, click the button with the two arrows at the right of the bar (or right-click the bar › **Hide the taskbar for a full-size window**). Point at the edge of the screen and the bar comes back; a second click on the button keeps it there. Videos and other full-screen apps (F11) get the screen without a click.
 
 While Stage Manager is on, Windows does not split the screen itself: the bar at the top edge and snapping at the sides (with Win+arrow keys, too) are off, so that they do not get in your way while you drag. When you turn Stage Manager off or quit WuYou, whatever is set in Windows holds again. One exception: while a maximized window is in sight, Windows does react to Win+arrow keys, as you could not drag that window down by its title otherwise.
 
@@ -159,7 +161,7 @@ Windows Explorer runs even when no folder is open, because it draws the desktop 
 | **Saves memory** (chosen at first) | It keeps running but gives back the memory it does not need each time you pause. Everything works as before. |
 | **Closed** (experimental) | WuYou ends it and does its work: the desktop with its icons and wallpaper, Store apps, screenshots and its shortcuts. Meanwhile there are no Windows notifications, no volume and network flyouts, no clipboard history (Win+V) and no Snap layouts. |
 
-With **Closed**, WuYou asks the first time and after each Windows update whether everything works. If you do not answer, Explorer is back after 30 seconds. It also comes back when you choose another option and when WuYou quits, crashes or hangs, at the latest when you next sign in.
+With **Closed**, WuYou asks the first time and after each Windows update whether everything works. If you do not answer, Explorer is back after 30 seconds. It also comes back when you choose another option and when WuYou quits, crashes or hangs, at the latest when you next sign in. With "Pause WuYou during games" on (Settings › System) it is also back for as long as a game runs, with Windows' own taskbar.
 
 ### Taskbar and desktop
 

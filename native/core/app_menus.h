@@ -37,6 +37,8 @@ struct AppMenuEnv {
     std::function<void()> resumeFromGamePause;
     std::function<bool(const std::wstring& key)> edgeDocked;
     std::function<void(const std::wstring& key, bool on)> edgeDock; // its window docked at the screen's edge
+    std::function<StageBar()> stageBar;
+    std::function<void()> toggleBarAside;
 };
 
 struct AppMenuTarget {

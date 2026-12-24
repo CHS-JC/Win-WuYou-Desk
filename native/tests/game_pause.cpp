@@ -1,4 +1,5 @@
 #include "shell/game_pause.h"
+#include "shell/stage_bar.h"
 #include "shell/games.h"
 
 #include <gtest/gtest.h>
@@ -151,6 +152,34 @@ TEST(GamePauseTest, EffectiveSettingsSuspendsOverlaysAndHooksWithoutMutatingUser
     EXPECT_TRUE(user.bar);
     EXPECT_TRUE(user.trayHost);
     EXPECT_TRUE(user.showNowPlaying);
+}
+
+TEST(StageBarTest, StaysOnlyWithStageManager)
+{
+    Settings user;
+    user.barDodge = true;
+    user.barReserve = false;
+    EXPECT_EQ(WithStageBar(user, true).autoHide, L"fullscreen") << "Stage Manager is off: the user's own";
+    EXPECT_EQ(WithStageBar(user, true).stageBar, StageBar::Free);
+    EXPECT_FALSE(WithStageBar(user, false).barReserve);
+
+    user.stageManager = true;
+    const Settings stays = WithStageBar(user, false);
+    EXPECT_EQ(stays.stageBar, StageBar::Stays);
+    EXPECT_EQ(stays.autoHide, L"never");
+    EXPECT_TRUE(stays.barReserve) << "maximized windows end before it";
+    EXPECT_FALSE(stays.barDodge);
+    EXPECT_TRUE(stays.barFullscreenHide) << "a video still gets the whole screen";
+    const Settings aside = WithStageBar(user, true);
+    EXPECT_EQ(aside.stageBar, StageBar::Aside);
+    EXPECT_EQ(aside.autoHide, L"always") << "until the pointer is at the edge";
+
+    GamePauseState game;
+    game.paused = true;
+    EXPECT_EQ(WithStageBar(EffectiveSettingsForRuntime(user, game), false).stageBar, StageBar::Free);
+    user.autoHide = L"always";
+    EXPECT_EQ(WithStageBar(user, false).stageBar, StageBar::Free) << "chosen by the user";
+    EXPECT_EQ(WithStageBar(user, false).autoHide, L"always");
 }
 
 TEST(GamePauseTest, ShellTrayHostOrderStopsBeforeChromeAndStartsAfterChrome)

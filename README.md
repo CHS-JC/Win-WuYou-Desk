@@ -117,12 +117,14 @@ WuYou gibt es auf Deutsch, Englisch, Chinesisch, Russisch und Türkisch. Tasklei
 Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als kleine Karten am Rand.
 
 - **Wechseln:** Klick auf eine Karte.
-- **Gruppe bilden:** Ziehe eine Karte in die Mitte oder ein Fenster auf eine Karte. Umschalt+Klick auf eine Karte geht auch. Die Fenster ordnen sich nebeneinander an; übereinander liegen sie nur, wenn der Platz für alle nicht reicht. Beim Ziehen leuchtet der Platz auf, den das Fenster bekommt. Eine Karte zeigt bis zu vier ihrer Fenster; geholt werden immer alle.
+- **Gruppe bilden:** Ziehe eine Karte in die Mitte oder ein Fenster auf eine Karte. Umschalt+Klick auf eine Karte geht auch. Die Fenster ordnen sich nebeneinander an; übereinander liegen sie nur, wenn der Platz für alle nicht reicht. Beim Ziehen tritt der Rest in den Hintergrund: Blau umrandet ist der Platz, den das Fenster bekommt, und an den anderen Plätzen zeigt ein Symbol, welches Programm dorthin rückt. Eine Karte zeigt bis zu vier ihrer Fenster; geholt werden immer alle.
 - **Einzelnes Fenster umhängen:** Unter einer Karte mit mehreren Fenstern hat jedes sein Symbol. Zieh das Symbol auf eine andere Karte, und das Fenster gehört zu dieser Gruppe; in die Mitte, und es kommt zu den Fenstern dort; auf eine freie Stelle neben den Karten, und es bekommt eine eigene.
 - **Größe ändern:** Mach ein Fenster der Gruppe größer oder kleiner, die anderen passen sich sofort an. Schließt du eines, füllen die übrigen den Platz.
 - **Tempo einstellen:** Unter Einstellungen › Stage Manager gibt es je ein Tempo für Fenster, die kommen, und für Fenster, die an den Rand gehen.
 - **Gruppe kurz auflösen:** **Strg+Alt+G**. Noch einmal gedrückt, kommt sie zurück.
 - **Fenster einer Karte schließen:** Zeige auf die Karte und klicke auf das Kreuz.
+
+Die Taskleiste bleibt dabei stehen, wie auf dem Mac: Maximierte Fenster enden davor. Brauchst du für ein Fenster den ganzen Bildschirm, klicke auf die Taste mit den zwei Pfeilen rechts in der Leiste (oder Rechtsklick auf die Leiste › **Taskleiste für ein großes Fenster ausblenden**). Zeigst du auf den Bildschirmrand, kommt die Leiste wieder; ein zweiter Klick auf die Taste lässt sie dort stehen. Videos und andere Programme im Vollbild (F11) bekommen den Bildschirm auch ohne Klick.
 
 Solange der Stage Manager an ist, teilt Windows den Bildschirm nicht selbst auf: Die Leiste am oberen Rand und das Einrasten an den Seiten (auch mit Win+Pfeiltaste) sind aus, damit sie dir beim Ziehen nicht in die Quere kommen. Schaltest du den Stage Manager aus oder beendest WuYou, gilt wieder, was in Windows eingestellt ist. Ausnahme: Solange ein maximiertes Fenster zu sehen ist, reagiert Windows auf Win+Pfeiltaste, weil du das Fenster sonst nicht am Titel herunterziehen könntest.
 
@@ -159,7 +161,7 @@ Der Windows-Explorer läuft auch ohne offenen Ordner, denn er zeichnet den Deskt
 | **Spart Speicher** (anfangs gewählt) | Er läuft weiter, gibt aber in jeder Pause den Speicher ab, den er gerade nicht braucht. Alles funktioniert wie gewohnt. |
 | **Beendet** (experimentell) | WuYou beendet ihn und übernimmt seine Arbeit: Desktop mit Symbolen und Hintergrundbild, Store-Apps, Screenshots und seine Tastenkürzel. Solange fehlen Windows-Benachrichtigungen, die Fenster für Lautstärke und Netzwerk, der Verlauf der Zwischenablage (Win+V) und die Snap-Layouts. |
 
-Bei **Beendet** fragt WuYou beim ersten Mal und nach jedem Windows-Update, ob alles funktioniert. Antwortest du nicht, ist der Explorer nach 30 Sekunden wieder da. Er kommt auch zurück, wenn du eine andere Möglichkeit wählst oder WuYou beendest, abstürzt oder hängt, spätestens beim nächsten Anmelden.
+Bei **Beendet** fragt WuYou beim ersten Mal und nach jedem Windows-Update, ob alles funktioniert. Antwortest du nicht, ist der Explorer nach 30 Sekunden wieder da. Er kommt auch zurück, wenn du eine andere Möglichkeit wählst oder WuYou beendest, abstürzt oder hängt, spätestens beim nächsten Anmelden. Hast du „WuYou bei Spielen anhalten“ eingeschaltet (Einstellungen › System), ist er auch für die Dauer eines Spiels zurück, mit der normalen Windows-Taskleiste.
 
 ### Taskleiste und Desktop
 

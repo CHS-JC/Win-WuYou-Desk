@@ -39,6 +39,11 @@ private:
 void HoldAppBars(HWND host);
 // Explorer's again. `whole`: it is not there yet, and the displays are whole until it says otherwise.
 void ReleaseAppBars(bool whole);
+// A maximized window whose visible frame is not the work area it lies on. `shrink`: also one that reaches past it.
+bool MisfitsWorkArea(const RECT& frame, const RECT& work, const RECT& bounds, bool shrink);
+// Windows maximized before the work area changed keep their old size: not every app lays itself out again. Each is laid
+// over its work area, its invisible borders outside it as Windows places a maximized window.
+void RefitMaximized(bool shrink);
 // The work areas once more, should Windows have set its own (a display came or changed).
 void RenewWorkAreas();
 // ABM_NEW, ABM_REMOVE, ABM_QUERYPOS and ABM_SETPOS while HoldAppBars is on. False: not one of these.

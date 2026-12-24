@@ -61,6 +61,7 @@ enum MenuCmd : UINT {
     CmdClose,
     CmdOpenLocation,
     CmdDesktop,
+    CmdAside, // the taskbar put aside while Stage Manager is on, or back
     CmdTaskManager,
     CmdTerminate,
     CmdTerminateConfirm,
@@ -499,6 +500,9 @@ void ShowBarContextMenu(const AppMenuEnv& env, POINT pt)
     }
     entries.push_back({Tr(L"Appearance Settings…"), CmdSettings});
     entries.push_back({});
+    const StageBar stageBar = env.stageBar ? env.stageBar() : StageBar::Free;
+    if (stageBar != StageBar::Free)
+        entries.push_back({stageBar == StageBar::Aside ? Tr(L"Keep the taskbar in view") : Tr(L"Hide the taskbar for a full-size window"), CmdAside});
     entries.push_back({Tr(L"Show Desktop"), CmdDesktop});
     entries.push_back({Tr(L"Task Manager"), CmdTaskManager});
     if (widgetsOn)
@@ -519,6 +523,7 @@ void ShowBarContextMenu(const AppMenuEnv& env, POINT pt)
         case CmdWidgets: env.openSettings(L"widgets"); break;
         case CmdToggle: env.setBar(!env.barOn()); break;
         case CmdWidgetsModule: env.setWidgets(!env.widgetsOn()); break;
+        case CmdAside: env.toggleBarAside(); break;
         case CmdDesktop: SendWinShortcut('D'); break;
         case CmdStage: env.setStage(!(env.stageOn ? env.stageOn() : (env.stage && env.stage->Enabled()))); break;
         case CmdTaskManager: OpenTaskManager(); break;

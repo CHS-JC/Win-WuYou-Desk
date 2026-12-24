@@ -361,6 +361,13 @@ void Bar::UpdateCover()
     UpdateAutoHide();
 }
 
+void Bar::PutAside()
+{
+    revealed_ = revealedOverGame_ = heldUp_ = false;
+    summonGraceUntil_ = 0;
+    giveWayUntil_ = GetTickCount64() + 1200;
+}
+
 void Bar::Raise()
 {
     SetWindowPos(visual_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);

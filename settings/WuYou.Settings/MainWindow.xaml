@@ -664,6 +664,8 @@
                                         <RadioButton x:Name="HideAlways" GroupName="autohide" Content="Always hidden" Tag="always"
                                                      Style="{StaticResource SegmentStyle}" Checked="OnAutoHideChecked" />
                                     </local:SegmentTrack>
+                                    <TextBlock x:Name="StageBarNote" Style="{StaticResource RowNoteStyle}"
+                                               Text="While Stage Manager is on, the taskbar stays in view and maximized windows end before it. The button at its right end hides it for a full-size window; the pointer at the edge brings it back. “Always hidden” still holds." />
                                 </StackPanel>
                                 <local:ToggleTile x:Name="BarDodgeSwitch" Title="Dodge windows" SwitchName="Dodge windows"
                                                   Toggled="OnBarDodgeToggled" Flat="True"

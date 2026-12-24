@@ -80,7 +80,7 @@ inline bool AreBarItemListsVisuallyEqual(const std::vector<TaskItem>& a, const s
 
 inline constexpr wchar_t kClockKey[] = L"#clock", kStartKey[] = L"#start", kNotifyKey[] = L"#notify", kTrayKey[] = L"#tray", kImeKey[] = L"#ime",
                          kStatusKey[] = L"#status", kMoreKey[] = L"#more", kDesktopKey[] = L"#desktop", kLaunchpadKey[] = L"#launchpad",
-                         kSpotlightKey[] = L"#spotlight", kMusicKey[] = L"#music", kStacksKey[] = L"#stacks";
+                         kSpotlightKey[] = L"#spotlight", kMusicKey[] = L"#music", kStacksKey[] = L"#stacks", kAsideKey[] = L"#aside";
 
 // Bar entries and the clock start with '#'; app keys are AUMIDs or paths.
 inline bool IsEntry(const std::wstring& key) { return !key.empty() && key[0] == L'#'; }
@@ -140,6 +140,8 @@ public:
     // An auto-hidden bar comes up (the Windows key's start menu, startWithBar); it goes again as
     // when the pointer brought it, once nothing keeps it shown.
     void Reveal();
+    // About to wait at the edge (StageBar::Aside): it goes at once, the pointer still on it from the click.
+    void PutAside();
     // A window pours into its icon or out of it (the genie): an auto-hidden bar comes up for it and stays
     // until it has landed, as macOS's Dock rises for a minimize. For `ms` (again: longer), then as usual.
     void HoldUp(UINT ms);
@@ -198,6 +200,7 @@ public:
     std::function<void(POINT)> onStartMenu;         // right click on the WuYou logo
     std::function<void(RECT anchor)> onNotifyClick; // the notification bell
     std::function<void(RECT anchor)> onTrayClick;   // the tray entry (WuYou's tray panel)
+    std::function<void()> onAsideClick;             // with Stage Manager: the bar put aside for one window, or back to stay
     std::function<void()> onDesktopClick;           // the Show Desktop slot at the bar's right end
     std::function<void(RECT anchor)> onStatusClick; // the status icon (Wi-Fi, battery: the control centre)
     std::function<void()> onImeClick;               // the input method entry: Chinese/English, or the next language
@@ -346,7 +349,7 @@ private:
         int plate, gap, icon, hitTop, hitBottom, barEnd;
         float plateTop, iconTop;
     };
-    void PlaceRight(BarScene& scene, const std::array<RightEntry, 8>& right, const EntryMetrics& m, float timePx, float datePx);
+    void PlaceRight(BarScene& scene, const std::array<RightEntry, 9>& right, const EntryMetrics& m, float timePx, float datePx);
     void BeginDrag(POINT pt);
     void UpdateDrag(POINT pt);
     void EndDrag(bool commit);

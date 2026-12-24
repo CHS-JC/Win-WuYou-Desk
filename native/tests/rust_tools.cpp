@@ -69,6 +69,15 @@ TEST(ExplorerRestTest, AsksOnlyWhenChosenAndOnce)
     EXPECT_FALSE(MayCloseExplorer(ExplorerMode::Normal, ExplorerState::In, false, good));
 }
 
+TEST(ExplorerRestTest, ComesBackForAGame)
+{
+    EXPECT_EQ(ExplorerForGame(ExplorerState::Out), GameStep::BringBack);
+    EXPECT_EQ(ExplorerForGame(ExplorerState::Preparing), GameStep::StayIn) << "not closed any more";
+    EXPECT_EQ(ExplorerForGame(ExplorerState::Leaving), GameStep::Nothing) << "it cannot be stopped; back once it is gone";
+    EXPECT_EQ(ExplorerForGame(ExplorerState::Returning), GameStep::Nothing);
+    EXPECT_EQ(ExplorerForGame(ExplorerState::In), GameStep::Nothing);
+}
+
 TEST(FolderTakeover, WaitsForExplorerThenForAMark)
 {
     using enum FolderVerdict;

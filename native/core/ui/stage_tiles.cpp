@@ -30,6 +30,7 @@ constexpr double kGlideMs = 340;             // to another place on the stage, a
 constexpr double kSettleGlide = 0.6;         // of that: back into its place after the user let go of it
 constexpr ULONGLONG kSwapMs = 140;           // held over another window's place: the two change places
 constexpr float kCarriedPart = 0.5f;         // a card carried over the stage, against the place it would get
+constexpr float kPlaceIcon = 64;             // DIP, in the middle of each place shown while a card is carried
 constexpr motion::Spring kPreviewGlide{0.32f, 0.9f};
 
 bool RestoresMaximized(HWND h, const WINDOWPLACEMENT& wp) { return IsZoomed(h) || (IsIconic(h) && (wp.flags & WPF_RESTORETOMAXIMIZED)); }
@@ -630,6 +631,21 @@ SIZE StageManager::CarriedSize(HWND h, float aspect) const
     return SIZE{std::max<LONG>(1, LONG(std::lround(w))), std::max<LONG>(1, LONG(std::lround(tall)))};
 }
 
+// Whose place it is: the app's icon in its middle, smaller in a narrow place.
+void StageManager::PaintPlaceIcon(Canvas& c, HWND window, const D2D1_RECT_F& place, float opacity)
+{
+    const float side = std::min(kPlaceIcon, std::min(place.right - place.left, place.bottom - place.top) * 0.5f);
+    const std::wstring app = AppKeyOf(KeyOf(window));
+    if (app.empty() || side < 12)
+        return;
+    const int px = int(std::lround(kPlaceIcon * c.scale));
+    const IconImage icon = tasks_.Icon(app, px);
+    if (icon.Empty())
+        return;
+    const float x = (place.left + place.right) / 2, y = (place.top + place.bottom) / 2;
+    c.Image(L"place|" + app + L"|" + std::to_wstring(px), icon, D2D1::RectF(x - side / 2, y - side / 2, x + side / 2, y + side / 2), opacity);
+}
+
 void StageManager::PaintPreview(Canvas& c)
 {
     const bool on = !carryPlan_.empty();
@@ -664,19 +680,35 @@ void StageManager::PaintPreview(Canvas& c)
                 moving = true;
         }
     }
-    // Light, not lines: the place of the one carried lies bright, those of the others in the shade.
+    // The stage as it would be: what lies there now steps back into the dark, and every window's place stands on it as a
+    // plate with the icon of its app. The one carried has the accent's colour and border, so that its place is seen at once.
+    if (on) {
+        previewBoard_ = D2D1::RectF(1e9f, 1e9f, -1e9f, -1e9f);
+        for (const auto& [h, spot] : carryPlan_) {
+            const D2D1_RECT_F to = PlacePose(spot.to).rect;
+            previewBoard_ = D2D1::RectF(std::min(previewBoard_.left, to.left), std::min(previewBoard_.top, to.top), std::max(previewBoard_.right, to.right),
+                                        std::max(previewBoard_.bottom, to.bottom));
+        }
+    }
+    const D2D1_RECT_F& b = previewBoard_;
+    c.Fill(D2D1::RectF(b.left - kTileGap, b.top - kTileGap, b.right + kTileGap, b.bottom + kTileGap), 12 + kTileGap,
+           D2D1::ColorF(0.02f, 0.02f, 0.04f, 0.46f * shown));
+    const auto with = [&](D2D1_COLOR_F ink, float a) { return D2D1::ColorF(ink.r, ink.g, ink.b, a * shown); };
+    const D2D1_COLOR_F accent = c.theme.accent, white = D2D1::ColorF(1, 1, 1);
     for (const bool carried : {false, true})
         for (const auto& [h, p] : preview_) {
             if (p.carried != carried)
                 continue;
             const D2D1_RECT_F r = D2D1::RectF(p.v[0], p.v[1], p.v[2], p.v[3]);
             if (carried) {
-                for (const float by : {10.f, 5.f}) // it glows a little past its corners
-                    c.Fill(D2D1::RectF(r.left - by, r.top - by, r.right + by, r.bottom + by), 12 + by, D2D1::ColorF(1, 1, 1, 0.06f * shown));
-                c.Gradient(r, 12, D2D1::ColorF(1, 1, 1, 0.30f * shown), D2D1::ColorF(1, 1, 1, 0.18f * shown));
+                c.Fill(D2D1::RectF(r.left - 5, r.top - 5, r.right + 5, r.bottom + 5), 17, with(accent, 0.18f)); // a glow round it
+                c.Gradient(r, 12, with(accent, 0.42f), with(accent, 0.28f));
+                c.Stroke(r, 12, with(accent, 1), 3);
             } else {
-                c.Fill(r, 12, D2D1::ColorF(0.02f, 0.02f, 0.04f, 0.30f * shown));
+                c.Gradient(r, 12, with(white, 0.20f), with(white, 0.13f));
+                c.Stroke(r, 12, with(white, 0.34f), 1);
             }
+            PaintPlaceIcon(c, h, r, shown);
         }
     if (moving)
         c.Continue();

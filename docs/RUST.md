@@ -92,8 +92,12 @@ While it is closed, `native/core/shell/shell_stand_in.h` stands in its place:
   no Store app is open. Whatever WuYou starts of Settings is then looked for on the screen. If it does not come up within some seconds,
   Explorer is brought back for it, with a card that says so, and closes again by itself, within some two seconds of
   Settings being closed. For the rest of WuYou's run it comes back at once for them then. `core.log` has a line `settings:` for each time.
+- **Games**: WuYou pausing for one (`pauseDuringGames`) brings Explorer back, for otherwise there would be no taskbar at all. A
+  taskbar that comes up while the game already fills the screen is told so (`ITaskbarList2`), else it would lie over the game. After
+  the game it goes again as after Settings.
 - **The edges of the screen**: Explorer keeps them free for bars otherwise. `native/core/shell/own_app_bars.h` answers WuYou's own
   bars and sets the work area, which Windows does not keep beyond the session. Bars of other programs get no place meanwhile.
+  Maximized windows are laid over the new work area, as Explorer does it.
 - **Windows, shortcuts and media keys** (`native/core/shell/shell_duties.h`): minimized windows go out of sight, dialogs come up on
   the screen, and Win+D, M, R, I, P, E, Win+arrows and the media keys work. A shortcut that another program has stays its own.
 - **Screenshots**: Windows' own capture does not come up without Explorer. `WuYouFiles.exe --snip region|screen|window` puts a PNG into

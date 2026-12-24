@@ -25,6 +25,7 @@
 #include "shell/messengers.h"
 #include "shell/notification_listener.h"
 #include "shell/shell_launch.h"
+#include "shell/stage_bar.h"
 #include "shell/system_chrome.h"
 #include "shell/task_model.h"
 #include "shell/tasks_program.h"
@@ -280,6 +281,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     if (!g_app.touchpad)
         TakeWindowsSwipes(false);
     ApplyShellSettings(s);
+    g_app.explorer->SetGame(g_app.gamePause.paused); // Windows' taskbar as the user has it by now (ApplyShellSettings)
     if (s.remoteVisible != RemoteVisible()) {
         SetRemoteVisible(s.remoteVisible);
         RefreshCaptureExclusion();
@@ -377,6 +379,9 @@ GamePauseStep StepAndWatchGamePause(bool manualResume, bool fromTimer, const std
         ClearGamePauseWatch();
     return step;
 }
+
+// What applies now: the user's settings, a game's pause and Stage Manager's taskbar.
+Settings RuntimeSettings() { return WithStageBar(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), g_app.barAside); }
 
 void PrepareForGamePauseTransition()
 {
@@ -526,18 +531,32 @@ void SyncGamePause(bool manualResume, bool fromTimer, const std::vector<TaskItem
     if (step.action == GamePauseAction::EnterPause) {
         Log(L"game-pause: pausing WuYou for game pid %lu", static_cast<unsigned long>(g_app.gamePause.gamePid));
         PrepareForGamePauseTransition();
-        ApplyEffectiveSettings(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), false);
+        ApplyEffectiveSettings(RuntimeSettings(), false);
     } else {
         const bool refresh = g_app.displayChangedWhilePaused;
         g_app.displayChangedWhilePaused = false;
         Log(L"game-pause: resuming WuYou%s", manualResume ? L" (manual)" : L" (game exited)");
-        ApplyEffectiveSettings(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), refresh);
+        ApplyEffectiveSettings(RuntimeSettings(), refresh);
         FinishGamePauseResume();
     }
     SyncDesktopBackdropPause();
 }
 
 void ResumeFromGamePause() { SyncGamePause(true); }
+
+void ToggleBarAside()
+{
+    if (g_app.displaySettings.stageBar == StageBar::Free)
+        return;
+    g_app.barAside = !g_app.barAside;
+    Log(L"bar: %s", g_app.barAside ? L"put aside for one window" : L"in view again, Stage Manager is on");
+    if (g_app.barAside) {
+        CloseBarPopups();
+        ForBars([](Bar& bar) { bar.PutAside(); });
+    }
+    g_app.displaySettings = RuntimeSettings();
+    SyncDisplayBars(g_app.displaySettings, false);
+}
 
 // Without Explorer the tray icons have no other place; one that comes back is to find the place free.
 bool WantTrayHost(const Settings& s)
@@ -578,6 +597,7 @@ void ApplySettings(const Settings& s)
 {
     ScopedFlag updating(g_app.gamePauseUpdating);
     g_app.userSettings = s;
+    g_app.barAside = g_app.barAside && s.stageManager; // Stage Manager turned on anew begins with the bar in view
     SetUserGames(s.stageExcluded);
     const GamePauseStep step = StepAndWatchGamePause(false, false);
     if (step.action == GamePauseAction::EnterPause) {
@@ -589,7 +609,7 @@ void ApplySettings(const Settings& s)
     const bool refresh = !g_app.gamePause.paused && g_app.displayChangedWhilePaused;
     if (!g_app.gamePause.paused)
         g_app.displayChangedWhilePaused = false;
-    ApplyEffectiveSettings(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), refresh);
+    ApplyEffectiveSettings(RuntimeSettings(), refresh);
     if (step.action == GamePauseAction::ExitPause)
         FinishGamePauseResume();
 }
@@ -640,6 +660,7 @@ void ConfigureBar(Bar& bar)
     bar.onNotifyClick = [](RECT) { g_app.notes->ToggleCenter(); };
     bar.onTrayClick = ToggleTray;
     bar.onDesktopClick = [] { SendWinShortcut('D'); }; // the system's Show Desktop: a second click brings the windows back
+    bar.onAsideClick = ToggleBarAside;
     bar.onStatusClick = ToggleControl;
     g_app.extras->ConfigureBar(bar);
     bar.onImeClick = ToggleIme;

@@ -372,6 +372,7 @@ private:
     bool TilesOpen() const;              // some not looked at since they came up
     void PlanCarry();                    // where a card carried would go (carryPlan_)
     SIZE CarriedSize(HWND h, float aspect) const;
+    void PaintPlaceIcon(Canvas& c, HWND window, const D2D1_RECT_F& place, float opacity);
     bool Settling() const;               // windows are on their way: the desktop in front means nothing
     void PaintPreview(Canvas& c);        // a card carried over the stage: where its windows would go
     void RaiseSet(HWND front);
@@ -606,6 +607,7 @@ private:
     Tiles carryPlan_;
     std::unordered_map<HWND, Preview> preview_;
     motion::Follow previewShown_;
+    D2D1_RECT_F previewBoard_{}; // round all the places, flight DIP
     double previewLast_ = 0;
     std::unordered_map<HWND, RECT> home_; // windows dragged to the strip: their places to come back to, px
     bool carrying_ = false;               // a card carried out of the strip
