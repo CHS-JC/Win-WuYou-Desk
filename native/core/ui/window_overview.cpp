@@ -187,7 +187,7 @@ void WindowOverview::Show()
         return;
     // The whole screen, to its last row: a pixel short, that row showed the screen under the layer, a line along
     // its edge. Windows takes it for a full-screen app the while (it holds its notifications back): it is up for
-    // moments only, not as Stage Manager's layer is (stage_layout.cpp); WuYou's bars do not count their own.
+    // moments only, not as Work&Flow's layer is (stage_layout.cpp); WuYou's bars do not count their own.
     screen_ = mi.rcMonitor;
     const HWND fg = GetForegroundWindow();
     front_ = fg ? GetAncestor(fg, GA_ROOTOWNER) : nullptr;

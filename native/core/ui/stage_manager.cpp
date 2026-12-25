@@ -32,7 +32,7 @@ bool KeyMatchesWindow(const std::wstring& key, const std::wstring& suffix) { ret
 
 StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring displayId)
     : tasks_(tasks),
-      surface_(instance, L"WuYou Stage Manager", false),
+      surface_(instance, L"WuYou Work&Flow", false),
       flight_(instance, L"WuYou Stage Flight", false, 0, false, true),
       snapshots_(surface_.Hwnd(), WM_STAGE_PICTURE, &DrawDevice::Put),
       moreSnapshots_(surface_.Hwnd(), WM_STAGE_PICTURE, &DrawDevice::Put),
@@ -70,7 +70,7 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
             flight_.Hide(false); // idle for a while: its buffers go
             flight_.ForgetImages();
             if (!enabled_)
-                ForgetPictures(false); // the last pictures flown back as Stage Manager was turned off
+                ForgetPictures(false); // the last pictures flown back as Work&Flow was turned off
             PruneSurfaceCaches();
         }
         SyncWatchTimer(GetTickCount64());
@@ -657,7 +657,7 @@ void StageManager::ToggleGroup(HWND window)
         if (HasKey(stage_, t.key) && std::ranges::find(t.windows, window) != t.windows.end())
             key = t.key;
     if (key.empty())
-        return; // the desktop, a bar, an app Stage Manager leaves alone
+        return; // the desktop, a bar, an app Work&Flow leaves alone
     if (stage_.size() > 1) {
         Log(L"stage: %s alone on the stage (shortcut)", key.c_str());
         Pick(Set{key}, false, window);

@@ -16,7 +16,7 @@ internal static class SettingsSearch
     // window has.
     internal static readonly Dictionary<string, string> Synonyms = new(StringComparer.Ordinal)
     {
-        ["Excluded from Stage Manager"] = "exception ignore games blacklist ausnahme ausschließen spiele 排除 例外 游戏",
+        ["Excluded from Work&Flow"] = "exception ignore games blacklist ausnahme ausschließen spiele 排除 例外 游戏",
         ["Start with Windows"] = "autostart startup boot login sign in systemstart anmelden hochfahren starten 开机 启动 自启",
         ["Startup method"] = "autostart scheduled task registry systemstart aufgabe registrierung 开机 计划任务",
         ["Interface language"] = "language translation sprache übersetzung deutsch english 语言 翻译",
@@ -51,7 +51,7 @@ internal static class SettingsSearch
         ["Taskbar"] = "dock bar pinned apps leiste angeheftet 任务栏 程序坞",
         ["Notifications"] = "toast banner message popup meldung nachricht 通知 消息",
         ["Widgets"] = "weather clock calendar photo wetter uhr kalender 小组件 天气",
-        ["Stage Manager"] = "window group arrange tile side by side fenster gruppe anordnen nebeneinander 台前调度 窗口",
+        ["Work&Flow"] = "stage manager workflow window group arrange tile side by side fenster gruppe anordnen nebeneinander 台前调度 工作流 窗口",
         ["Displays"] = "monitor screen resolution bildschirm anzeige 显示器 屏幕",
         ["System"] = "windows general startup allgemein 系统",
         ["About"] = "version update license aktualisierung lizenz 关于 更新",

@@ -364,7 +364,7 @@ void WindowSwitcher::ShowGlass()
 
 // Each window live, as Windows' own switcher shows it: a DWM thumbnail registered on the glass once it is on
 // the screen (asked for again as the glass refreshes, a few times, if DWM said no). With none, the picture the
-// genie or Stage Manager last kept of the window (as it looked in front), else its app's icon.
+// genie or Work&Flow last kept of the window (as it looked in front), else its app's icon.
 void WindowSwitcher::AttachPictures()
 {
     for (Card& c : cards_) {

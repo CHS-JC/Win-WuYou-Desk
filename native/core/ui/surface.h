@@ -285,7 +285,7 @@ public:
     RECT Rect() const { return rect_; } // the content, screen px
     // Corner radius of the glass shape (DIP), matching the bar's.
     void SetRadius(float dip);
-    // No glass at all: the content alone, transparent where nothing is drawn (Stage Manager's
+    // No glass at all: the content alone, transparent where nothing is drawn (Work&Flow's
     // strip, a widget with its own opaque face). May change while shown: the glass layer goes or comes.
     void SetGlassless(bool on);
     // Whose material its glass takes (the start menu's, the widgets', ...); the global one unless set.

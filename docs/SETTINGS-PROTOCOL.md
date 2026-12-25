@@ -48,14 +48,14 @@
 | `barReserve` | bool | | true | 仅常驻（`autoHide` 为 `never`）时：为窗口留出位置，栏占住屏幕边缘的一条（应用栏），最大化的窗口停在它前面；关闭时最大化窗口铺满全屏，栏浮在窗口上方 |
 | `barFullscreenHide` | bool | | true | 仅常驻时：全屏应用（全屏视频、F11）在前时栏让开，退出全屏后回来；最大化的窗口不算全屏。全屏游戏无论如何都会让开 |
 | `desktopIconsAvoid` | bool | | false | 桌面图标避让任务栏：位于任务栏可能占到的范围（离屏幕边缘 `margin` + `height` + `margin`；`autoWidth` 开着时为整条边，关着时为居中的固定宽度）里的桌面图标，连同桌面顺序（逐列、从上到下）在它之后的图标，依次移到之后最近的空格子，仍对齐桌面网格；之前的图标和后面不受影响的图标不动。没有图标在这个范围里就什么也不做。桌面新增文件时和每隔几秒检查一次；栏所在的显示器按 `dockDisplayMode` 定（`all` 与 `follow` 为全部显示器）。桌面开着“自动排列图标”时，WuYou 关掉桌面的自动排列、代为排列：按桌面的排序逐列紧排，跳过这个范围（桌面新增或删除文件、设置变化时先让桌面排序一次再排）；关闭此项或 WuYou 退出时把自动排列还给桌面（数据目录里的 `desktop-icons-arranging` 标记保证异常退出后下次启动也会还回）。没开自动排列时关闭此项后图标留在原处 |
-| `autoHide` | string | `never` / `fullscreen` / `always` | `fullscreen` | 栏的显示方式：常驻、全屏时隐藏（有最大化、全屏或分屏铺满屏幕的窗口时滑出屏幕，前面再开小窗口也不出来）、一直隐藏。隐藏时，指针移到栏下方的屏幕底边栏就出现，离开后收回。`stageManager` 打开时（`always` 除外），运行时按 `never` 加 `barReserve`、不让开窗口处理，文件里的值不变；用户可以用栏右端的按钮或右键菜单临时收起，收起期间按 `always` 处理（`shell/stage_bar.h`），重启或关闭台前调度后恢复 |
+| `autoHide` | string | `never` / `fullscreen` / `always` | `fullscreen` | 栏的显示方式：常驻、全屏时隐藏（有最大化、全屏或分屏铺满屏幕的窗口时滑出屏幕，前面再开小窗口也不出来）、一直隐藏。隐藏时，指针移到栏下方的屏幕底边栏就出现，离开后收回。`stageManager` 打开时（`always` 除外），运行时按 `never` 加 `barReserve`、不让开窗口处理，文件里的值不变；用户可以用栏右端的按钮或右键菜单临时收起，收起期间按 `always` 处理（`shell/stage_bar.h`），重启或关闭工作流后恢复 |
 | `barEdge` | string | `bottom` / `top` / `left` / `right` | `bottom` | 栏停靠的屏幕边缘：底部、顶部、左侧或右侧；其他值视为 `bottom` |
 | `statusStyle` | string | `ring` / `icons` | `ring` | 状态栏的样子：Wi-Fi 外面一圈电量或音量的圆环；或者像 Windows 任务栏那样并排的网络、音量、电池三个图标（自绘，跟随字色）。点按都打开控制中心 |
 | `menuBar` | bool | | false | 主显示器顶部的菜单栏（仿 macOS）：左侧是 WuYou，点击打开设置中心（对应 macOS 的苹果菜单位置）；右侧是 `menuBarItems` 选中的项目，图标统一用菜单栏的单色。占住屏幕顶部一条，最大化的窗口停在它下面；全屏应用在前时让开 |
 | `menuBarApps` | object[] | 与 `pins` 的项相同 | `[]` | 固定在菜单栏上的应用，排在右侧项目的左边，点击打开（已在运行就切到它的窗口）；在设置中心用启动台挑选；最多 16 个，没有 `path` 和 `aumid` 的项丢弃 |
 | `menuBarStyle` | string | `light` / `dark` / `transparent` / `system` | `light` | 菜单栏的样子：浅色、深色（系统亚克力模糊加对应底色）、透明（无底色，白字带光晕）、跟随系统（按 Windows 的深浅色模式在浅色和深色之间切换，系统切换时随之变化）；文字和图标都用该样式的单色。其他值视为 `light` |
 | `menuBarItems` | string[] | `wuyou` / `settings` / `files` / `tray` / `ime` / `weather` / `bluetooth` / `battery` / `network` / `spotlight` / `control` / `nowplaying` / `clock` | 全部 | 菜单栏显示的项目：左侧的 WuYou（点击打开设置中心）、设置（Windows 设置）、文件（文件资源管理器），右侧的托盘（点击打开与任务栏相同的托盘面板）、输入法、天气（图标和气温，点击打开 Windows 天气）、蓝牙、电池（只显示，不响应点击）、网络、聚焦搜索（放大镜，点击打开聚焦搜索）、控制中心、正在播放（与任务栏相同的五条律动条，只在有播放会话时出现，遵循 `nowPlayingShowPaused` 等筛选；点击打开正在播放卡片）、日期时间；按这里列出的固定顺序排列（与任务栏上对应入口的先后一致），未知项和重复项丢弃。天气、蓝牙、电池、网络始终在列（读入时补上），设置中心不再提供它们的开关；其余右侧项目的开关在各自功能页的“在菜单栏显示”。电池只在有电池时显示（菜单栏在图标左边带百分比），蓝牙只在有蓝牙适配器时显示 |
-| `controlRows` | string[] | 每行 `格局:模块,模块,…`；格局 `wide`（一块整行宽磁贴）/ `pair`（两块磁贴）/ `left`（磁贴在左、两个圆形按钮）/ `right`（两个圆形按钮、磁贴在右）/ `four`（四个圆形按钮）；模块 `stage` / `energysaver` / `darkmode` / `hotspot` / `dnd` / `airplane` / `hideicons` / `screenshot` / `record` / `calculator` / `settings`，空着的格子写空 | `["wide:stage"]` | 控制中心的可选模块，排在投屏下面、亮度上面，一行四格，最多 8 行。放在圆形格子里的模块显示为只有图标的圆形按钮，放在磁贴格子里的显示为磁贴（图标、名称和状态）。台前调度、节电模式、深色模式、移动热点、勿扰模式、飞行模式、隐藏桌面图标是开关；截屏、录屏（截图工具）、计算器、设置（Windows 设置）是按下即打开的动作。格子没填满的行绘制时收拢：剩一个是整行宽磁贴，两个是两块磁贴，三个是一块磁贴加两个圆形按钮，全空的行不画。未知格局的行丢弃，多出的格子截掉、缺的补空；未知模块和已出现过的模块（每个模块只能出现一次）置空；旧的 `nightlight` 读作 `darkmode`。没有此键但有旧的 `controlModules`（模块列表）时，按两个一行读成 `pair`，单出来的一个读成 `wide`。Wi-Fi、蓝牙、电池、投屏、亮度和声音固定显示，不在此列 |
+| `controlRows` | string[] | 每行 `格局:模块,模块,…`；格局 `wide`（一块整行宽磁贴）/ `pair`（两块磁贴）/ `left`（磁贴在左、两个圆形按钮）/ `right`（两个圆形按钮、磁贴在右）/ `four`（四个圆形按钮）；模块 `stage` / `energysaver` / `darkmode` / `hotspot` / `dnd` / `airplane` / `hideicons` / `screenshot` / `record` / `calculator` / `settings`，空着的格子写空 | `["wide:stage"]` | 控制中心的可选模块，排在投屏下面、亮度上面，一行四格，最多 8 行。放在圆形格子里的模块显示为只有图标的圆形按钮，放在磁贴格子里的显示为磁贴（图标、名称和状态）。工作流、节电模式、深色模式、移动热点、勿扰模式、飞行模式、隐藏桌面图标是开关；截屏、录屏（截图工具）、计算器、设置（Windows 设置）是按下即打开的动作。格子没填满的行绘制时收拢：剩一个是整行宽磁贴，两个是两块磁贴，三个是一块磁贴加两个圆形按钮，全空的行不画。未知格局的行丢弃，多出的格子截掉、缺的补空；未知模块和已出现过的模块（每个模块只能出现一次）置空；旧的 `nightlight` 读作 `darkmode`。没有此键但有旧的 `controlModules`（模块列表）时，按两个一行读成 `pair`，单出来的一个读成 `wide`。Wi-Fi、蓝牙、电池、投屏、亮度和声音固定显示，不在此列 |
 | `controlButtonSize` | number | 56–70 | 60 | 控制中心圆形按钮的直径（DIP，整数，超出范围截断）；所在的行高 70，圆形按钮在格子里水平、垂直都居中 |
 | `iconSize` | number | 16–64 DIP | 30 | 任务栏图标边长 |
 | `iconSpacing` | number | 2–40 DIP | 5 | 相邻图标底板之间的间距，应用图标与右侧的托盘、状态、时钟、通知等入口一同排布；图标太多、栏放不下时仍会先收紧这个间距，再收窄底板，最后才收进溢出入口 |
@@ -88,7 +88,7 @@
 | `dockDisplayMode` | string | `primary` / `follow` / `fixed` / `all` | `follow` | 单个 Dock 在其他屏幕底边停留后唤出（默认，只有接了两块以上屏幕时才查看指针）；仅主屏；固定屏幕；或每个扩展显示器常驻一条任务栏 |
 | `dockDisplayDelay` | number | 100–2000 ms | 450 | 跨屏唤出的连续停留时间；拖动图标、文件或使用弹出面板时不切屏 |
 | `dockDisplay` | string | 显示器设备接口 ID，或空字符串 | `""` | `fixed` 模式的目标；空值跟随系统主屏；断开后临时使用主屏，保留 ID 供重连恢复 |
-| `desktopDisplay` | string | 显示器设备接口 ID，或空字符串 | `""` | `widgetDisplayMode` 为 `desktop` 时小组件以及 `stageDisplayMode` 为 `desktop` 时台前调度使用的屏幕，独立于 Dock；空值跟随系统主屏；切换前恢复原屏幕中台前调度收起的窗口 |
+| `desktopDisplay` | string | 显示器设备接口 ID，或空字符串 | `""` | `widgetDisplayMode` 为 `desktop` 时小组件以及 `stageDisplayMode` 为 `desktop` 时工作流使用的屏幕，独立于 Dock；空值跟随系统主屏；切换前恢复原屏幕中工作流收起的窗口 |
 | `taskbarApps` | string | `all` / `primaryAndWindow` / `window` | `all` | 运行中的应用分别显示在所有任务栏、系统主屏和窗口所在屏、或仅窗口所在屏；固定应用保留，运行标记和预览只使用符合规则的窗口 |
 | `taskbarRightPrimaryOnly` | bool | | false | 仅在系统主屏显示任务栏右侧元素；副屏隐藏托盘、状态圆环、时钟日期、通知入口及分隔线，不保留占位；各元素原有的显示开关保持不变，也适用于跨屏唤出和固定显示器模式 |
 | `windowsContextMenu` | bool | | true | 图标右键菜单显示 Windows 风格的内容：程序自己的跳转列表（已固定、常用、最近使用的文件夹和工作区、任务），以及“以管理员身份运行”“属性”；关闭后恢复 WuYou 原来的菜单。旧配置没有这一项时为开启 |
@@ -124,12 +124,12 @@
 | `widgetLocationCity` | string | | `""` | 手动选择或输入的城市名 |
 | `widgetLocationCoords` | string | | `""` | 手动选择位置的经纬度 `"lat,lon"`（手动输入未预设坐标的城市时可为空，核心按城市名地理编码查询天气与时区偏移） |
 | `widgetLocationTimezone` | string | | `""` | 手动选择位置的 Windows 时区键名（如 `"China Standard Time"`、`"Tokyo Standard Time"`）；自定义输入城市可为空，核心优先按天气预报返回的 `utc_offset_seconds` 计算当地时间 |
-| `stageManager` | bool | | false | 台前调度：前台应用留在屏幕中间，其他应用的窗口先在后台拍下画面，再最小化（不激活），画面斜立在屏幕一侧；桌面小组件的网格在侧边那一侧让出侧边的宽度（常驻与悬停弹出都让），`widgetsOnRight` 保持用户的选择；关闭时收起的窗口画面从卡片飞回原位、窗口随之恢复，Core 退出时立即全部恢复。Core 把收起的窗口按显示器记在 `%LOCALAPPDATA%\WuYou\stage.json`（窗口句柄、应用键与分组），异常退出后再次启动时接回仍处于最小化的窗口 |
-| `stageDisplayMode` | string | `all` / `desktop` | `desktop` | 台前调度的多显示器模式：`all`（每个已连接显示器各自独立运行台前调度，副屏断开时隐藏并还原该屏收起的窗口、重连后自动恢复独立台前调度）；`desktop`（默认，仅在 `desktopDisplay` 指定的桌面显示器上运行） |
-| `stageOnRight` | bool | | false | 台前调度的窗口放在屏幕右侧；默认左侧 |
-| `stageOuterEdge` | bool | | false | 多显示器横向拼接时，自动将每块台前调度屏幕的侧边放在不邻接其他屏幕的外侧边缘；单屏、三屏中间屏或上下布局仍遵循 `stageOnRight` |
-| `stageAutoHide` | bool | | false | 悬停弹出：台前调度平时隐藏，指针碰到那一侧的屏幕边缘时才滑出；默认常驻：压在侧边位置上的普通窗口来到前台时挪到旁边；窗口最大化、被拖到上面或应用铺满整个屏幕时让开（指针碰到屏幕边缘时滑出） |
-| `stageMinimize` | bool | | false | 窗口最小化到台前调度：前面的窗口最小化后，它的画面直接飞进一侧的卡片（不播放系统的最小化动画），点卡片换回前面；默认关闭（最小化的窗口不进台前调度） |
+| `stageManager` | bool | | false | 工作流：前台应用留在屏幕中间，其他应用的窗口先在后台拍下画面，再最小化（不激活），画面斜立在屏幕一侧；桌面小组件的网格在侧边那一侧让出侧边的宽度（常驻与悬停弹出都让），`widgetsOnRight` 保持用户的选择；关闭时收起的窗口画面从卡片飞回原位、窗口随之恢复，Core 退出时立即全部恢复。Core 把收起的窗口按显示器记在 `%LOCALAPPDATA%\WuYou\stage.json`（窗口句柄、应用键与分组），异常退出后再次启动时接回仍处于最小化的窗口 |
+| `stageDisplayMode` | string | `all` / `desktop` | `desktop` | 工作流的多显示器模式：`all`（每个已连接显示器各自独立运行工作流，副屏断开时隐藏并还原该屏收起的窗口、重连后自动恢复独立工作流）；`desktop`（默认，仅在 `desktopDisplay` 指定的桌面显示器上运行） |
+| `stageOnRight` | bool | | false | 工作流的窗口放在屏幕右侧；默认左侧 |
+| `stageOuterEdge` | bool | | false | 多显示器横向拼接时，自动将每块工作流屏幕的侧边放在不邻接其他屏幕的外侧边缘；单屏、三屏中间屏或上下布局仍遵循 `stageOnRight` |
+| `stageAutoHide` | bool | | false | 悬停弹出：工作流平时隐藏，指针碰到那一侧的屏幕边缘时才滑出；默认常驻：压在侧边位置上的普通窗口来到前台时挪到旁边；窗口最大化、被拖到上面或应用铺满整个屏幕时让开（指针碰到屏幕边缘时滑出） |
+| `stageMinimize` | bool | | false | 窗口最小化到工作流：前面的窗口最小化后，它的画面直接飞进一侧的卡片（不播放系统的最小化动画），点卡片换回前面；默认关闭（最小化的窗口不进工作流） |
 | `stageDragMerge` | bool | | true | 拖动窗口到侧边：按住标题栏拖动窗口并在侧边卡片上松开时，它加入那张卡片的一组，画面飞进卡片，前台的其他窗口不动；它是前台唯一的窗口时，卡片上的窗口和它一起放到前台；拖过分组时略微放大并显示强调色圆环。在侧边卡片旁边的空处松开时（整列卡片亮起强调色边框），它离开前台的这一组，单独成为一张卡片（`stageOneAtATime` 时叠到自己应用的卡片上），其余窗口留在前台；以后点它的卡片，它回到拖动前的位置。`stageExcluded` 中的窗口不参与；默认开启 |
 | `stageOneAtATime` | bool | | false | 同一应用的窗口一次一个（macOS 的“一次一个”）：前台每个应用只显示一个窗口，其余窗口叠在这个应用的卡片上；再次点按这张卡片，依次换成它的下一个窗口，前台的其他应用不动。默认关闭（macOS 默认的“一次全部”）：组由用户自由组成（Shift + 点按、把窗口拖到卡片上、把卡片拖到另一张卡片或前台），同一应用的窗口可以分在不同的组；前台某个应用的新窗口加入前台这一组 |
 | `stageArrange` | bool | | true | 自动排列组合的窗口：用户把窗口放到一起（Shift + 点按、把卡片拖到台上、把窗口拖到卡片上、Ctrl+Alt+G）时，台上的窗口并排放置，互不遮挡：按窗口的形状、大小、所需的最小尺寸和原来的位置选出分栏或分行；拖动卡片时用明暗显示每个窗口将放到哪里。其中一个离开后，其余的重新排满；只剩一个时恢复它原来的位置和大小（包括最大化）。应用自己打开的新窗口也留在它打开的位置。关闭后窗口都留在原处 |
@@ -137,14 +137,14 @@
 | `stageLive` | bool | | true | 窗口改变大小时实时显示其内容（最大化、还原、换位置、合并、随栏调整）：窗口短暂移到屏幕旁边（留 2 px 在屏幕内），由显卡把它此刻画出的画面按动画中的轮廓剪裁显示，落地时与窗口逐像素重合；关闭后改用静止画面。HDR 显示器、节能模式或“省电”性能档、四周都有其他屏幕、应用禁止截取时自动使用静止画面 |
 | `stageInSpeed` | string | `fastest` / `fast` / `normal` / `slow` | `normal` | 窗口从侧边来到台上（以及在台上换位置）的速度：正常 480 ms 的 0.5 / 0.72 / 1 / 1.4 倍 |
 | `stageOutSpeed` | string | `fastest` / `fast` / `normal` / `slow` | `normal` | 窗口收到侧边的速度：正常 440 ms 的 0.5 / 0.72 / 1 / 1.4 倍 |
-| `stageAvoid` | bool | | true | 窗口避开台前调度：常驻显示时，到前面的窗口若挡住侧边卡片的位置，就水平移到卡片旁边（最大化的窗口不动）；关闭后窗口位置不变，卡片在被挡住时自动收起，指针移到屏幕边缘再滑出 |
-| `stageReserve` | bool | | true | 卡片保留屏幕边缘：常驻显示时，侧边卡片像任务栏一样占用自己那一侧的工作区，最大化的窗口停在卡片旁边，卡片始终可见；悬停弹出、关闭台前调度或退出时归还；关闭后最大化的窗口盖住卡片 |
-| `stageShortcut` | bool | | true | Ctrl+Alt+G：前台窗口独自留在台前，其余的收到一张卡片；只有它一个时，把最近收起的那一组带回它旁边。仅台前调度打开时注册，已被别的程序占用时不生效 |
-| `stageCloseButton` | bool | | true | 台前调度卡片的关闭按钮：指针停在侧边的一组卡片上时，右上角出现一个叉号，点它关闭这一组的所有窗口（向窗口发送关闭命令，应用自己的保存提示照常出现）；默认开启 |
-| `stageScrollWrap` | bool | | true | 台前调度卡片循环滚动：滚动侧边卡片列表到最后一张时，继续回到第一张（向上滚动到第一张之前时回到最后一张）；关闭后在列表两端停住；默认开启 |
-| `stageNotFullscreen` | bool | | true | 台前调度动画层不被当成全屏程序：切换窗口组时的动画层（一个透明、置顶、穿透点击的窗口，动画结束后还会保留约一分钟）比屏幕底边短 1 像素，Windows 与其他应用就不会把它当成全屏程序（否则这段时间里 `SHQueryUserNotificationState` 报告忙碌，通知横幅被压住，Pulse 的 Ctrl+Ctrl 这类全屏时保持安静的快捷键不响应）；关闭后动画层铺满整个屏幕；默认开启 |
-| `stageExcluded` | string[] | | Windows 截图工具 | 不参与台前调度的应用名单：这些应用的窗口永远不会被台前调度收起，任务栏菜单也不提供“添加到当前组”；每项可以是可执行文件名（如 `wechat.exe`，匹配任意安装路径）、完整应用键，或包名前缀（如 `microsoft.screensketch_`，按 AUMID 前缀匹配），以反斜杠结尾的文件夹路径匹配其中所有程序（设置中心“查找游戏”加入的 Steam、Epic 游戏即按安装文件夹；Xbox Game Bar 识别过的游戏按程序完整路径），不区分大小写。核心发现正在运行的游戏（游戏商店库目录里的程序、Game Bar 识别过的游戏；Wallpaper Engine 不算游戏）不在名单里时，会按同样的格式自动加入并保存；用户删掉的条目在该游戏下次运行时会再加回来。另外，占满整个屏幕的窗口（全屏游戏、全屏视频）无论是否在名单里都不会被收起。默认只包含 Windows 截图工具（SnippingTool / ScreenClippingHost / ScreenSketch 包），其他截图工具可在设置中心自行添加；清空名单即全部参与台前调度 |
-| `edgeDockApps` | string[] | 最多 16 项 | 空 | 停靠在屏幕边缘的应用（写法同 `stageExcluded`）：每个应用有一个窗口停在屏幕之外、台前调度侧边的对侧，不占桌面空间，也不参与台前调度；指针停在那一侧边缘时滑入，使用期间保持显示，之后滑出。多个应用轮流使用整条边：唤出最近用过的一个，旁边的图标或滚轮换成另一个。设置中心没有这一项：台前调度开着时把窗口拖到那条边缘松开即停靠，任务栏图标的菜单也可以停靠和取消，把窗口从边缘拖开也会取消，用 X 关闭窗口（包括藏进托盘）同样取消，下次打开是普通窗口。窗口大小（停靠时的和停靠前的）记在数据目录的 `edge-dock.txt`。以管理员身份运行的窗口不能停靠；全屏应用在前时指针不会唤出 |
+| `stageAvoid` | bool | | true | 窗口避开工作流：常驻显示时，到前面的窗口若挡住侧边卡片的位置，就水平移到卡片旁边（最大化的窗口不动）；关闭后窗口位置不变，卡片在被挡住时自动收起，指针移到屏幕边缘再滑出 |
+| `stageReserve` | bool | | true | 卡片保留屏幕边缘：常驻显示时，侧边卡片像任务栏一样占用自己那一侧的工作区，最大化的窗口停在卡片旁边，卡片始终可见；悬停弹出、关闭工作流或退出时归还；关闭后最大化的窗口盖住卡片 |
+| `stageShortcut` | bool | | true | Ctrl+Alt+G：前台窗口独自留在台前，其余的收到一张卡片；只有它一个时，把最近收起的那一组带回它旁边。仅工作流打开时注册，已被别的程序占用时不生效 |
+| `stageCloseButton` | bool | | true | 工作流卡片的关闭按钮：指针停在侧边的一组卡片上时，右上角出现一个叉号，点它关闭这一组的所有窗口（向窗口发送关闭命令，应用自己的保存提示照常出现）；默认开启 |
+| `stageScrollWrap` | bool | | true | 工作流卡片循环滚动：滚动侧边卡片列表到最后一张时，继续回到第一张（向上滚动到第一张之前时回到最后一张）；关闭后在列表两端停住；默认开启 |
+| `stageNotFullscreen` | bool | | true | 工作流动画层不被当成全屏程序：切换窗口组时的动画层（一个透明、置顶、穿透点击的窗口，动画结束后还会保留约一分钟）比屏幕底边短 1 像素，Windows 与其他应用就不会把它当成全屏程序（否则这段时间里 `SHQueryUserNotificationState` 报告忙碌，通知横幅被压住，Pulse 的 Ctrl+Ctrl 这类全屏时保持安静的快捷键不响应）；关闭后动画层铺满整个屏幕；默认开启 |
+| `stageExcluded` | string[] | | Windows 截图工具 | 不参与工作流的应用名单：这些应用的窗口永远不会被工作流收起，任务栏菜单也不提供“添加到当前组”；每项可以是可执行文件名（如 `wechat.exe`，匹配任意安装路径）、完整应用键，或包名前缀（如 `microsoft.screensketch_`，按 AUMID 前缀匹配），以反斜杠结尾的文件夹路径匹配其中所有程序（设置中心“查找游戏”加入的 Steam、Epic 游戏即按安装文件夹；Xbox Game Bar 识别过的游戏按程序完整路径），不区分大小写。核心发现正在运行的游戏（游戏商店库目录里的程序、Game Bar 识别过的游戏；Wallpaper Engine 不算游戏）不在名单里时，会按同样的格式自动加入并保存；用户删掉的条目在该游戏下次运行时会再加回来。另外，占满整个屏幕的窗口（全屏游戏、全屏视频）无论是否在名单里都不会被收起。默认只包含 Windows 截图工具（SnippingTool / ScreenClippingHost / ScreenSketch 包），其他截图工具可在设置中心自行添加；清空名单即全部参与工作流 |
+| `edgeDockApps` | string[] | 最多 16 项 | 空 | 停靠在屏幕边缘的应用（写法同 `stageExcluded`）：每个应用有一个窗口停在屏幕之外、工作流侧边的对侧，不占桌面空间，也不参与工作流；指针停在那一侧边缘时滑入，使用期间保持显示，之后滑出。多个应用轮流使用整条边：唤出最近用过的一个，旁边的图标或滚轮换成另一个。设置中心没有这一项：工作流开着时把窗口拖到那条边缘松开即停靠，任务栏图标的菜单也可以停靠和取消，把窗口从边缘拖开也会取消，用 X 关闭窗口（包括藏进托盘）同样取消，下次打开是普通窗口。窗口大小（停靠时的和停靠前的）记在数据目录的 `edge-dock.txt`。以管理员身份运行的窗口不能停靠；全屏应用在前时指针不会唤出 |
 | `imeBubble` | bool | | true | 输入法泡泡：`imeStatus` 开启时，任务栏收起期间切换输入语言，新状态显示在文字光标下方的一个小玻璃圆泡里：它从光标处弹出（与弹出面板同一条 kPop），再次切换只在原处交叉淡变字形，最后一次切换 1 秒后收回光标；读不到系统光标的应用改为显示在屏幕底部居中、从屏幕底边弹出。全屏窗口在前时不弹；关闭时已在屏幕上的泡泡立即收起 |
 | `imeStatus` | bool | | true | 任务栏在托盘与状态之间显示前台窗口的输入：中/あ/가（拉丁输入为 a/A，A 表示 CapsLock）。点击时，开着的输入法在中文和英文之间切换，否则切到下一种输入语言。探测由事件驱动（前台切换、输入法窗口的显示/隐藏、Shift/CapsLock/Win+Space/Ctrl+Space 按键），只在事件后读取一次，不轮询 |
 | `hideTaskbar` | bool | | true | WuYou 运行时隐藏系统任务栏（并设为自动隐藏）；新安装默认开启，没有这一项的旧设置文件按关闭读取，关闭或退出时恢复（D37）。隐藏期间另有一个看护进程（`WuYou.exe --guard <pid>`）：WuYou 无论怎样结束（崩溃、被结束进程），它都立刻还原任务栏、自动隐藏设置和请勿打扰；WuYou 约 15 秒无响应时先显示任务栏 |
@@ -155,7 +155,7 @@
 | `switcherSpeed` | string | `fastest` / `fast` / `normal` / `slow` | `normal` | Alt+Tab 切换器的动画速度档位，和 `genieSpeed` 一样：卡片滑动、选择框移动、画面出现和选中的窗口飞回原位所用的时间分别为正常的 0.5 倍（`fastest`）、0.72 倍（`fast`）、1 倍（`normal`，默认）、1.4 倍（`slow`）；在“系统”设置页开启 `altTabSwitcher` 后可调节 |
 | `overviewSpeed` | string | `fastest` / `fast` / `normal` / `slow` | `normal` | Win+Tab 总览的动画速度档位，倍数同 `switcherSpeed`：窗口散开、回到原位，关闭窗口后其余窗口靠拢和淡出所用的时间；触控板手指拖动时窗口仍然跟手，松手后的部分按此速度；在“系统”设置页开启 `winTabOverview` 后可调节 |
 | `touchpadGestures` | bool | | true | 精确式触控板的三指、四指滑动像 macOS 一样跟手（`shell/touchpad_input.h`、`ui/desktop_gestures.h`）：三指（或四指）上滑，窗口随手指从原位铺开（Win+Tab 的总览；关闭了总览时松手打开 Windows 的任务视图）；总览打开时下滑，窗口随手指回到原位；其余时候下滑是“显示桌面”：每个窗口从屏幕中央向外滑出屏幕，松手后发送 Win+D，之后再上滑窗口滑回来。四指左右滑动，Windows 的虚拟桌面并排跟着手指移动，最左、最右一个之后有橡皮筋回弹，松手过半（或快速一划）就在图层下面发送 Ctrl+Win+方向键，Windows 切换完成后图层离开。三指左右滑动打开 Alt+Tab 切换器，手指每移动一段选中下一个窗口，抬起即切换。抬起时按位置和速度（投影到停止点）决定继续还是退回。开启期间 Windows 自己的三指、四指滑动（`HKCU\Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad` 的 `ThreeFingerSlideEnabled`、`FourFingerSlideEnabled`）设为 0，原值保存在 `HKCU\Software\WuYou\TouchpadSwipes`，关闭此项或退出时恢复（期间被用户改过的值不动）；若 Windows 要重新登录才读这两个值，在那之前它自己的滑动也会出现。前台是全屏游戏或以管理员身份运行的应用时不显示图层，抬起过半时直接执行 Windows 的对应操作 |
-| `genieMinimize` | bool | | false | 最小化的神奇效果：窗口最小化时像 macOS 一样“倒进”它在任务栏上的图标（两侧向图标弯曲、画面滑入）；开启时最前面的窗口不播放系统自己的最小化动画，恢复窗口仍是系统动画；台前调度接管的窗口不受影响 |
+| `genieMinimize` | bool | | false | 最小化的神奇效果：窗口最小化时像 macOS 一样“倒进”它在任务栏上的图标（两侧向图标弯曲、画面滑入）；开启时最前面的窗口不播放系统自己的最小化动画，恢复窗口仍是系统动画；工作流接管的窗口不受影响 |
 | `genieSpeed` | string | `fastest` / `fast` / `normal` / `slow` | `normal` | 最小化神奇效果速度档位：`fastest`（280 ms）、`fast`（400 ms）、`normal`（560 ms，默认）、`slow`（760 ms）；在“任务栏”设置页开启 `genieMinimize` 后可调节 |
 | `performance` | string | `sparing` / `balanced` / `effects` | `balanced` | 效果与耗电：`sparing` 约每秒 60 帧、内存中保留更少的窗口画面；`balanced` 接电源时完整帧率，用电池或 Windows 节能模式时等同 `sparing`；`effects` 始终完整帧率与清晰度。`genieQuality` 为 `auto` 时跟随它 |
 | `genieQuality` | string | `auto` / `efficient` / `sharp` | `auto` | 神奇效果的窗口画面清晰度：`efficient`（笔记本）后台窗口（包括已最小化的窗口）的画面缩小到最长边 2560 px 保存，画面缓存上限 128 MB；`sharp`（台式机）按屏幕原始分辨率保存（最高 8K），缓存上限 384 MB，4K 屏幕上从图标恢复窗口时不再发虚，没有画面时的替身也更清晰；`auto`（默认）在没有电池的电脑上按 `sharp`，有电池时按 `efficient`。在“任务栏”设置页开启 `genieMinimize` 后可调节 |
@@ -200,8 +200,8 @@
 | `{"op":"commit","instanceId":"…","expectedRevision":1,"settings":{…}}` | `{"op":"ok","instanceId":"…","revision":2,"warning":…}`（`warning` 可省）、`{"op":"conflict","instanceId":"…","revision":2,"saved":{…},"current":{…},"message":"settings changed since last read"}` 或 `{"op":"error","message":…}` | 仅当请求中的 `instanceId` 与 `expectedRevision`（若有）均与当前服务端一致时才写盘并递增 `revision`；否则拒绝覆盖并返回 `conflict` 与最新快照（旧客户端不带这两个字段时保持兼容）。文件已保存但自启修改失败时仍返回 `ok` 与 `warning`，界面接受保存快照并显示警告 |
 | `{"op":"cancel"}` | `{"op":"ok"}` | 恢复到已保存值 |
 | `{"op":"add-widget","kind":"clock","size":"small"}` | `{"op":"ok"}` 或 `{"op":"error","message":…}` | 添加小组件并保存布局；不改变设置预览租约 |
-| `{"op":"pick-apps","for":"menubar"}` | `{"op":"ok","id":1}` 或 `{"op":"error","message":…}` | 在启动台里挑选应用（`for`：`menubar` 菜单栏上的应用，`stage` 台前调度不管理的应用，`dock` 任务栏上的应用），复用给分区添加应用的选择界面；立即返回挑选的 `id`，结果用 `pick-result` 取 |
-| `{"op":"pick-result","id":1}` | `{"op":"pending"}`、`{"op":"ok","apps":[{"name","path","args","aumid","exe","stageEntry"}…]}`、`{"op":"cancelled","apps":[]}` 或 `{"op":"error","message":"unknown pick"}` | 挑选的结果：还在挑选时为 `pending`；点“完成”后返回所选应用（原本已选的在前，其余按勾选顺序），每项含固定用的字段、程序路径 `exe`，以及台前调度排除列表使用的 `stageEntry`（程序文件名，打包应用为包名前缀）；取消、按 Esc 或关闭启动台为 `cancelled`。结果只能取一次 |
+| `{"op":"pick-apps","for":"menubar"}` | `{"op":"ok","id":1}` 或 `{"op":"error","message":…}` | 在启动台里挑选应用（`for`：`menubar` 菜单栏上的应用，`stage` 工作流不管理的应用，`dock` 任务栏上的应用），复用给分区添加应用的选择界面；立即返回挑选的 `id`，结果用 `pick-result` 取 |
+| `{"op":"pick-result","id":1}` | `{"op":"pending"}`、`{"op":"ok","apps":[{"name","path","args","aumid","exe","stageEntry"}…]}`、`{"op":"cancelled","apps":[]}` 或 `{"op":"error","message":"unknown pick"}` | 挑选的结果：还在挑选时为 `pending`；点“完成”后返回所选应用（原本已选的在前，其余按勾选顺序），每项含固定用的字段、程序路径 `exe`，以及工作流排除列表使用的 `stageEntry`（程序文件名，打包应用为包名前缀）；取消、按 Esc 或关闭启动台为 `cancelled`。结果只能取一次 |
 
 客户端断开时若当前值与已保存值不同，Core 自动撤销预览（预览租约）。Settings 端拖动滑块时同一时间只有一个预览请求在途，返回后再发送最新状态，不积压。
 
@@ -209,7 +209,7 @@
 
 向 UI 发送 add-widget 内部消息前，把名称解析成 WidgetKind / WidgetSize 两个值类型；SendMessageTimeout 超时后不留下局部字符串指针。
 
-Core 自己也会改设置（栏的右键菜单、控制中心里的开关，例如台前调度），改后同样写入设置文件。Settings 监视这个文件，变化后用 `get` 重新读取：已保存值里变了的键同步到界面，用户在 Settings 里尚未保存的其他修改保留，并重新发送预览。
+Core 自己也会改设置（栏的右键菜单、控制中心里的开关，例如工作流），改后同样写入设置文件。Settings 监视这个文件，变化后用 `get` 重新读取：已保存值里变了的键同步到界面，用户在 Settings 里尚未保存的其他修改保留，并重新发送预览。
 
 Core 未运行时，Settings 直接读写设置文件，Core 下次启动生效。
 

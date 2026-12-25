@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A faster and better-looking Windows desktop.</b><br>
-  Stage Manager as on the Mac, files found as you type, a fast file manager and a taskbar made of glass.
+  Work&Flow (windows in groups, neatly side by side), files found as you type, a fast file manager and a taskbar made of glass.
 </p>
 
 <p align="center">
@@ -65,7 +65,7 @@ winget install Ninja-build.Ninja
 
 | Tool | What for |
 | --- | --- |
-| Visual Studio Build Tools with C++ and the Windows SDK | taskbar, Stage Manager and animations |
+| Visual Studio Build Tools with C++ and the Windows SDK | taskbar, Work&Flow and animations |
 | .NET SDK 10.0.4xx, 10.0.403 or later | settings |
 | Rust | file manager, file search and task manager |
 | CMake and Ninja | run the build |
@@ -92,7 +92,7 @@ Open the settings with a **double-click on WuYou's icon** in the notification ar
 
 | What you want | Where to turn it on | At first |
 | --- | --- | --- |
-| **Stage Manager** | Right-click an empty spot of the bar › Stage Manager | off |
+| **Work&Flow** | Right-click an empty spot of the bar › Work&Flow | off |
 | **Genie effect** when minimizing | Settings › Taskbar › Genie effect | off |
 | **Windows key** opens WuYou's Start menu | Settings › System › Win key opens Start menu | off |
 | **Menu bar** at the top of the screen | Settings › Menu bar | off |
@@ -110,7 +110,7 @@ WuYou speaks English, German, Chinese, Russian and Turkish. The taskbar, the men
 
 ## How to use it
 
-### Stage Manager
+### Work&Flow
 
 <p align="center">
   <img src="docs/images/readme/stage.jpg" alt="One window in the middle, the others as tilted cards at the left edge" width="100%">
@@ -122,20 +122,20 @@ The window you work with is in the middle. All others wait as small cards at the
 - **Make a group:** drag a card to the middle, or a window onto a card. Shift-clicking a card works too. The windows line up side by side; they overlap only where there is no room for all. While you drag, the rest steps back: the place the window will get has a blue border, and an icon in each of the other places shows which app moves there. A card shows up to four of its windows; all of them come.
 - **Move one window:** under a card with several windows, each has its icon. Drag the icon onto another card, and the window belongs to that group; to the middle, and it joins the windows there; to a free spot beside the cards, and it gets a card of its own.
 - **Resize:** make one window of the group larger or smaller and the others adapt at once. If that leaves room beside a window, it grows into it by itself as you let go. Close one and the rest fill the space.
-- **Set the pace:** Settings › Stage Manager has one speed for windows coming in and one for windows going to the side.
-- **Content in real time:** As a window grows or shrinks, its content is laid out for the new size while it is still on its way, not only at the end. If it also comes to another place, it moves there first and then opens up. This needs Windows 11. You can turn it off under Settings › Stage Manager.
+- **Set the pace:** Settings › Work&Flow has one speed for windows coming in and one for windows going to the side.
+- **Content in real time:** As a window grows or shrinks, its content is laid out for the new size while it is still on its way, not only at the end. If it also comes to another place, it moves there first and then opens up. This needs Windows 11. You can turn it off under Settings › Work&Flow.
 - **Break the group up for a moment:** **Ctrl+Alt+G**. Pressed again, it comes back.
 - **Close a card's windows:** point at the card and click the cross.
 
 The taskbar stays where it is, as on the Mac: maximized windows end before it and keep a little distance from the left, right and top edges, too, so that they seem to float. When you want the whole screen for one window, click the button with the two arrows at the right of the bar (or right-click the bar › **Hide the taskbar for a full-size window**). Everything then reaches to the edges, and the windows of a group grow along. Point at the edge of the screen and the bar comes back; a second click on the button keeps it there, and the windows make room for it again. Videos and other full-screen apps (F11) get the screen without a click.
 
-While Stage Manager is on, Windows does not split the screen itself: the bar at the top edge and snapping at the sides (with Win+arrow keys, too) are off, so that they do not get in your way while you drag. When you turn Stage Manager off or quit WuYou, whatever is set in Windows holds again. One exception: while a maximized window is in sight, Windows does react to Win+arrow keys, as you could not drag that window down by its title otherwise.
+While Work&Flow is on, Windows does not split the screen itself: the bar at the top edge and snapping at the sides (with Win+arrow keys, too) are off, so that they do not get in your way while you drag. When you turn Work&Flow off or quit WuYou, whatever is set in Windows holds again. One exception: while a maximized window is in sight, Windows does react to Win+arrow keys, as you could not drag that window down by its title otherwise.
 
-When you turn Stage Manager off or quit WuYou, all windows are back where they were.
+When you turn Work&Flow off or quit WuYou, all windows are back where they were.
 
 ### Chats at the screen's edge
 
-For narrow windows such as WeChat or WhatsApp: drag the window with the mouse to the edge across from Stage Manager's cards. As you come near, WuYou shows you the place; let go, and the window is docked. It then waits outside the screen and takes no room.
+For narrow windows such as WeChat or WhatsApp: drag the window with the mouse to the edge across from Work&Flow's cards. As you come near, WuYou shows you the place; let go, and the window is docked. It then waits outside the screen and takes no room.
 
 - **Bring it in:** let the pointer rest on that edge for a moment, or click the app on the bar. You can also drag a file to the edge and drop it on the chat.
 - **Away:** it stays while you use it and goes when you work elsewhere. When you attach a file, it also stays as long as the file dialog is open.
@@ -144,11 +144,11 @@ For narrow windows such as WeChat or WhatsApp: drag the window with the mouse to
 - **Switch between several:** beside the window are the icons of all docked apps. Click one, or turn the wheel over them.
 - **Without dragging:** right-click the app on the bar › **Dock at the Screen's Edge**. Click it again to undock.
 
-With several docked apps, the one used last comes at the edge. Close a docked app with **X** and it is no longer docked, even if the app keeps running in the background: opened again, it is an ordinary window of its own size. The same goes for sets in Stage Manager. There is nothing to set up.
+With several docked apps, the one used last comes at the edge. Close a docked app with **X** and it is no longer docked, even if the app keeps running in the background: opened again, it is an ordinary window of its own size. The same goes for sets in Work&Flow. There is nothing to set up.
 
-Docking is part of Stage Manager: turn it off, and docked windows become ordinary windows at their old place. Turn it on again, and those still open are docked again.
+Docking is part of Work&Flow: turn it off, and docked windows become ordinary windows at their old place. Turn it on again, and those still open are docked again.
 
-On the taskbar, docked apps have a place of their own: Start and Launchpad, then Stage Manager's apps, then the docked ones, then the rest, with a soft line between them. When Stage Manager changes sides, the two groups swap places.
+On the taskbar, docked apps have a place of their own: Start and Launchpad, then Work&Flow's apps, then the docked ones, then the rest, with a soft line between them. When Work&Flow changes sides, the two groups swap places.
 
 If you do not need Launchpad: right-click its icon › **Hide Launchpad**. Settings › Taskbar brings it back.
 
@@ -265,6 +265,6 @@ Licence: [MIT](LICENSE).
 
 - It is based on [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop) (MIT), as of 3.3.0.
 - The file manager and the task manager come from [WinRust](https://github.com/HuhDept/WinRust) (MIT / Apache-2.0). What was taken over and changed is in [rust/NOTICE.md](rust/NOTICE.md).
-- [CueStage](https://github.com/XXLDinosaur/CueStage-releases) was an inspiration for Stage Manager. None of its code is included.
+- [CueStage](https://github.com/XXLDinosaur/CueStage-releases) was an inspiration for Work&Flow. None of its code is included.
 
 WuYou is not affiliated with Apple or Microsoft. <sub>The pictures are rendered at WuYou's real sizes and materials; icons and contents are made up.</sub>

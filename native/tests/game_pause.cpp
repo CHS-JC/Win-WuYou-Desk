@@ -159,7 +159,7 @@ TEST(StageBarTest, StaysOnlyWithStageManager)
     Settings user;
     user.barDodge = true;
     user.barReserve = false;
-    EXPECT_EQ(WithStageBar(user, true).autoHide, L"fullscreen") << "Stage Manager is off: the user's own";
+    EXPECT_EQ(WithStageBar(user, true).autoHide, L"fullscreen") << "Work&Flow is off: the user's own";
     EXPECT_EQ(WithStageBar(user, true).stageBar, StageBar::Free);
     EXPECT_FALSE(WithStageBar(user, false).barReserve);
 

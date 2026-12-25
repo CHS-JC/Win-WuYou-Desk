@@ -27,7 +27,7 @@ public sealed partial class MainWindow
     [DllImport("comctl32.dll")] private static extern IntPtr DefSubclassProc(IntPtr hwnd, uint message, UIntPtr wparam, IntPtr lparam);
     private readonly SubclassProc? _updateMessage;
 
-    // Half a screen, or a third of a large one (Stage Manager lays windows beside each other): the close button is
+    // Half a screen, or a third of a large one (Work&Flow lays windows beside each other): the close button is
     // always in reach.
     private const double MinWidthDip = 520, MinHeightDip = 440;
 

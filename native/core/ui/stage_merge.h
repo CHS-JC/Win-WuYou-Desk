@@ -1,4 +1,4 @@
-// Stage Manager's strip geometry, hit-testing, and group merge rules.
+// Work&Flow's strip geometry, hit-testing, and group merge rules.
 #pragma once
 
 #include "stage_excluded.h"

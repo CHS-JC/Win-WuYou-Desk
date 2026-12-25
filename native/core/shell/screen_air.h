@@ -1,6 +1,6 @@
 // The margin the taskbar keeps free round the windows while it stays in view (bar_air.h): they float, with the same
 // room on every side. It is part of the work area, so that maximized windows keep to it; what belongs to the screen's
-// edge itself (Stage Manager's strip, a docked window, the widgets) leaves it out of account.
+// edge itself (Work&Flow's strip, a docked window, the widgets) leaves it out of account.
 #pragma once
 
 #include <windows.h>

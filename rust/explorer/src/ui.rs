@@ -219,7 +219,7 @@ pub unsafe fn paint_whole(h: HWND, draw: impl FnOnce(HDC, RECT)) {
 }
 
 /// The window in its new size, drawn at once: what that left out of date, or all of it where part of the window lies beside the
-/// screens (Stage Manager sizes it there and shows what it draws). Windows keeps what is on a screen only, and tells nobody that
+/// screens (Work&Flow sizes it there and shows what it draws). Windows keeps what is on a screen only, and tells nobody that
 /// the rest is gone: tabs, address and files whose own size stays were missing until it was back.
 pub unsafe fn draw_sized(h: HWND) {
     let mut r: RECT = std::mem::zeroed();

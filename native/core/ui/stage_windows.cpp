@@ -1,4 +1,4 @@
-// Stage Manager window lifecycle: staging, minimizing/adopting, picture capture, cache pruning, and beside-strip placement.
+// Work&Flow window lifecycle: staging, minimizing/adopting, picture capture, cache pruning, and beside-strip placement.
 #include "ui/stage_manager.h"
 #include "shell/stage_veil.h"
 #include "ui/stage_empty.h"
@@ -697,7 +697,7 @@ void StageManager::FlightShown()
     SlidesShown();
 }
 
-// The stage's windows get their own minimize animation back (the option off, Stage Manager off, exit):
+// The stage's windows get their own minimize animation back (the option off, Work&Flow off, exit):
 // also those just back from the strip and not looked at yet.
 void StageManager::ReleaseUp()
 {

@@ -63,7 +63,7 @@ TEST(BarAirTest, TheSameRoomOnEverySide)
     EXPECT_TRUE(Same(at(BarEdge::Right), {-12, 12, 0, 980}));
     const RECT insets = BarAirInsets(want), work{-1908, 12, -12, 980};
     EXPECT_TRUE(Same(screen_air::Outer(work, insets, kScreen), {-1920, 0, 0, 992})) << "the bar's strip alone";
-    want.left = false; // Stage Manager's strip stands there
+    want.left = false; // Work&Flow's strip stands there
     EXPECT_TRUE(Same(at(BarEdge::Left), {}));
     EXPECT_EQ(BarAirInsets(want).left, 0);
     want.air = 0;

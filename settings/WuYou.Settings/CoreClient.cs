@@ -31,7 +31,7 @@ internal sealed record CommitResult(
     public bool IsConflict => Status == CommitStatus.Conflict;
 }
 
-// An app Launchpad chose (CoreClient.PickAppsAsync): as a pin, its program, and what Stage Manager's list keeps for it.
+// An app Launchpad chose (CoreClient.PickAppsAsync): as a pin, its program, and what Work&Flow's list keeps for it.
 internal sealed record PickedApp(string Name, string Path, string Args, string Aumid, string Exe, string StageEntry)
 {
     public PinnedApp Pin => new(Name, Path, Args, Aumid);
@@ -432,7 +432,7 @@ internal sealed partial class CoreClient : IDisposable
 
     internal static AdminCardState GetAdminCardState(bool connected, CorePrivilegeInfo privilege, bool hasCoreExe, bool coreChanging)
     {
-        string defaultNote = Loc.T("Manage elevated apps in Stage Manager, previews and tray. Prompts UAC; Explorer cannot drag onto an elevated taskbar.");
+        string defaultNote = Loc.T("Manage elevated apps in Work&Flow, previews and tray. Prompts UAC; Explorer cannot drag onto an elevated taskbar.");
         bool enabled = hasCoreExe && !coreChanging;
         if (!connected)
             return new(Loc.T("WuYou is not running"), defaultNote, Loc.T("Start as administrator"), AdminCardAction.StartAsAdmin, true, enabled);

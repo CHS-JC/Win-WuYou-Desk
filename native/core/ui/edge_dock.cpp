@@ -541,7 +541,7 @@ void EdgeDock::Update(const std::vector<TaskItem>& items)
     SyncTimer();
 }
 
-// No window is open once Stage Manager is off: one in sight goes into the taskbar, one that is away has nothing to show.
+// No window is open once Work&Flow is off: one in sight goes into the taskbar, one that is away has nothing to show.
 void EdgeDock::SendDown(Docked& d)
 {
     const HWND h = d.window;
@@ -568,7 +568,7 @@ void EdgeDock::SendDown(Docked& d)
     glide_->Reveal(h, true);
     if (!d.wasTop)
         SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, kPutFlags);
-    Log(L"edge dock: %s undocked, minimized as long as Stage Manager is off", d.key.c_str());
+    Log(L"edge dock: %s undocked, minimized as long as Work&Flow is off", d.key.c_str());
 }
 
 bool EdgeDock::Pause(bool on)
@@ -666,7 +666,7 @@ void EdgeDock::Undock(Docked& d, bool leave, bool pause)
         stopAway(h);
     if (!pause)
         refused_.insert(h);
-    Log(L"edge dock: %s undocked%s", d.key.c_str(), pause ? L" as long as Stage Manager is off" : L"");
+    Log(L"edge dock: %s undocked%s", d.key.c_str(), pause ? L" as long as Work&Flow is off" : L"");
     const HWND after = d.wasTop ? HWND_TOPMOST : HWND_NOTOPMOST;
     if (d.closed) { // as it was, for the next time its app shows it
         SetWindowPos(h, after, 0, 0, 0, 0, kPutFlags);

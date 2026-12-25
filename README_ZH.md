@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>更快、更好看的 Windows 桌面。</b><br>
-  像 Mac 一样的台前调度、边输入边找文件、快速的文件管理器，还有玻璃质感的任务栏。
+  工作流（窗口成组、整齐并排）、边输入边找文件、快速的文件管理器，还有玻璃质感的任务栏。
 </p>
 
 <p align="center">
@@ -65,7 +65,7 @@ winget install Ninja-build.Ninja
 
 | 工具 | 用途 |
 | --- | --- |
-| Visual Studio 生成工具（含 C++ 和 Windows SDK） | 任务栏、台前调度和动画 |
+| Visual Studio 生成工具（含 C++ 和 Windows SDK） | 任务栏、工作流和动画 |
 | .NET SDK 10.0.4xx（10.0.403 或更新） | 设置 |
 | Rust | 文件管理器、文件搜索和任务管理器 |
 | CMake 和 Ninja | 执行构建 |
@@ -92,7 +92,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 
 | 想要的功能 | 在哪里打开 | 默认 |
 | --- | --- | --- |
-| **台前调度** | 右键点击任务栏空白处 › 台前调度 | 关 |
+| **工作流** | 右键点击任务栏空白处 › 工作流 | 关 |
 | 最小化时的**神奇效果** | 设置 › 任务栏 › 神奇效果 | 关 |
 | 用 **Win 键**打开 WuYou 开始菜单 | 设置 › 系统 › Win 键打开 WuYou 开始菜单 | 关 |
 | 屏幕顶部的**菜单栏** | 设置 › 菜单栏 | 关 |
@@ -107,7 +107,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 
 ## 使用方法
 
-### 台前调度
+### 工作流
 
 <p align="center">
   <img src="docs/images/readme/stage.jpg" alt="一个窗口在中间，其他窗口是左侧的倾斜卡片" width="100%">
@@ -118,12 +118,12 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 - **切换：** 点击卡片。
 - **组成一组：** 把卡片拖到中间，或把窗口拖到卡片上。按住 Shift 点击卡片也可以。窗口会自动并排放好，不会互相叠住；拖动时，轮廓显示每个窗口将放到哪里。
 - **改变大小：** 放大或缩小组里的一个窗口，其他窗口立即跟着调整；关闭一个，其余的填满空出的地方。
-- **调节快慢：** 设置 › 台前调度里，窗口上台和收到侧边的速度可以分别选择。
-- **内容实时变化：** 窗口放大或缩小时，里面的内容一路跟着重新排版，而不是到最后才变。需要 Windows 11，可在 设置 › 台前调度 里关闭。
+- **调节快慢：** 设置 › 工作流里，窗口上台和收到侧边的速度可以分别选择。
+- **内容实时变化：** 窗口放大或缩小时，里面的内容一路跟着重新排版，而不是到最后才变。需要 Windows 11，可在 设置 › 工作流 里关闭。
 - **临时拆开一组：** **Ctrl+Alt+G**，再按一次就恢复。
 - **关闭卡片里的窗口：** 指向卡片，点击叉号。
 
-关闭台前调度或退出 WuYou 后，所有窗口都会回到原来的位置。
+关闭工作流或退出 WuYou 后，所有窗口都会回到原来的位置。
 
 ### 查找和打开文件
 
@@ -226,6 +226,6 @@ WuYou 没有数字签名，所以 Windows 不认识这些文件。请只运行�
 
 - 基于 [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop)（MIT），版本 3.3.0。
 - 文件管理器和任务管理器来自 [WinRust](https://github.com/HuhDept/WinRust)（MIT / Apache-2.0），采用和修改的内容见 [rust/NOTICE.md](rust/NOTICE.md)。
-- 台前调度参考了 [CueStage](https://github.com/XXLDinosaur/CueStage-releases) 的思路，不包含它的代码。
+- 工作流参考了 [CueStage](https://github.com/XXLDinosaur/CueStage-releases) 的思路，不包含它的代码。
 
 WuYou 与 Apple、Microsoft 无关。<sub>图片按 WuYou 的真实尺寸和材质渲染，图标和内容均为虚构。</sub>

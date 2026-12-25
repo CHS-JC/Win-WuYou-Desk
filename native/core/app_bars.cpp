@@ -190,7 +190,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     SetUserGames(s.stageExcluded);
     Settings stageSettings = s;
     stageSettings.stageManager = g_app.userSettings.stageManager;
-    // Docking is part of Stage Manager. Those docked once more are so before that looks at the windows: it leaves them out.
+    // Docking is part of Work&Flow. Those docked once more are so before that looks at the windows: it leaves them out.
     if (stageSettings.stageManager && g_app.edgeDock->Pause(false))
         g_app.edgeDock->Update(g_app.tasks->Snapshot(true));
     g_app.stage->ApplySettings(stageSettings, displays, g_app.gamePause.paused);
@@ -386,7 +386,7 @@ GamePauseStep StepAndWatchGamePause(bool manualResume, bool fromTimer, const std
     return step;
 }
 
-// What applies now: the user's settings, a game's pause and Stage Manager's taskbar.
+// What applies now: the user's settings, a game's pause and Work&Flow's taskbar.
 Settings RuntimeSettings() { return WithStageBar(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), g_app.barAside); }
 
 void PrepareForGamePauseTransition()
@@ -560,7 +560,7 @@ void ToggleBarAside()
     if (g_app.displaySettings.stageBar == StageBar::Free)
         return;
     g_app.barAside = !g_app.barAside;
-    Log(L"bar: %s", g_app.barAside ? L"put aside for one window" : L"in view again, Stage Manager is on");
+    Log(L"bar: %s", g_app.barAside ? L"put aside for one window" : L"in view again, Work&Flow is on");
     if (g_app.barAside) {
         CloseBarPopups();
         ForBars([](Bar& bar) { bar.PutAside(); });
@@ -642,7 +642,7 @@ void ApplySettings(const Settings& s)
 {
     ScopedFlag updating(g_app.gamePauseUpdating);
     g_app.userSettings = s;
-    g_app.barAside = g_app.barAside && s.stageManager; // Stage Manager turned on anew begins with the bar in view
+    g_app.barAside = g_app.barAside && s.stageManager; // Work&Flow turned on anew begins with the bar in view
     SetUserGames(s.stageExcluded);
     const GamePauseStep step = StepAndWatchGamePause(false, false);
     if (step.action == GamePauseAction::EnterPause) {

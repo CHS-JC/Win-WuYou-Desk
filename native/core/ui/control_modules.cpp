@@ -1,7 +1,7 @@
 // The control centre's optional modules (controlRows, control_rows.h): under the connections, in rows
 // of four cells, each module a round button (its symbol; its name and state over it while the pointer
 // is), a tile (a round switch with its name and state, as macOS's tiles) or a wide tile across the row.
-// Stage Manager's goes to the core; the system's switches (shell/quick_toggles) are read when the
+// Work&Flow's goes to the core; the system's switches (shell/quick_toggles) are read when the
 // centre opens and flipped on the slow worker, shown flipped at once; the actions (a screenshot, a
 // recording, the calculator, Windows' Settings) close the centre and start.
 #include "ui/control_center.h"
@@ -35,7 +35,7 @@ struct ModuleSpec {
     uint32_t tint = 0;               // its colour when on, as iOS's (airplane mode orange, Do Not Disturb indigo); 0: the accent
 };
 constexpr ModuleSpec kSpecs[] = {
-    {L"stage", L"\uE7C4", L"Stage Manager"},
+    {L"stage", L"\uE7C4", L"Work&Flow"},
     {L"energysaver", L"\uEC0A", L"Energy saver"},
     {L"darkmode", L"\uE708", L"Dark mode"},
     {L"hotspot", L"\uE88A", L"Mobile hotspot"},

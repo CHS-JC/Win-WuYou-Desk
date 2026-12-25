@@ -1,10 +1,10 @@
 # Alltagsfälle: Was mit Fenstern passiert, und wie es geprüft ist
 
-Diese Liste geht die Situationen durch, die mit Stage Manager und angedockten Fenstern im Alltag vorkommen. Für jede steht hier, was der Benutzer sehen soll und wie der Fall geprüft ist.
+Diese Liste geht die Situationen durch, die mit Work&Flow und angedockten Fenstern im Alltag vorkommen. Für jede steht hier, was der Benutzer sehen soll und wie der Fall geprüft ist.
 
 Wie geprüft wurde:
 
-- **S** – in einer Simulation: der echte Stage Manager mit echten Fenstern eines anderen Programms unter Wine. Alle paar Millisekunden wird festgehalten, was der Benutzer von jedem Fenster sähe. Ein Fall besteht, wenn nie nichts zu sehen ist, das Fenster nicht springt und am Ende am richtigen Platz steht. Grafikkarte, Bildschirmaufnahme und die Vorschaubilder sind dabei nachgestellt.
+- **S** – in einer Simulation: der echte Work&Flow mit echten Fenstern eines anderen Programms unter Wine. Alle paar Millisekunden wird festgehalten, was der Benutzer von jedem Fenster sähe. Ein Fall besteht, wenn nie nichts zu sehen ist, das Fenster nicht springt und am Ende am richtigen Platz steht. Grafikkarte, Bildschirmaufnahme und die Vorschaubilder sind dabei nachgestellt.
 - **T** – ein Test in `native/tests`.
 - **C** – am Code durchgegangen, nicht ausgeführt.
 
@@ -56,9 +56,9 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Das Programm öffnet sein Fenster wieder so schmal und hoch, wie es angedockt war | Es bekommt sofort seine eigene Größe zurück | S, T |
 | Das Programm versteckt sein Fenster nur für einen Augenblick (unter 0,4 Sekunden) | Es bleibt angedockt | S |
 | WuYou selbst startet neu, das Fenster ist noch offen | Es bleibt angedockt | S |
-| Stage Manager ausschalten | Nichts ist mehr angedockt: Das Fenster gleitet an seinen alten Platz, in seiner alten Größe. Läge es dort über dem Fenster, mit dem du arbeitest, kommt es dahinter | S |
-| Stage Manager wieder einschalten, auch sofort | Was noch offen ist, ist wieder angedockt; was inzwischen geschlossen wurde, nicht. Ein Fenster, das du inzwischen verschoben hast, merkt sich den neuen Platz | S |
-| Stage Manager ausschalten, während das angedockte Fenster minimiert oder maximiert ist | Es bleibt minimiert oder maximiert und kommt beim Wiederherstellen an seinen alten Platz | S |
+| Work&Flow ausschalten | Nichts ist mehr angedockt: Das Fenster gleitet an seinen alten Platz, in seiner alten Größe. Läge es dort über dem Fenster, mit dem du arbeitest, kommt es dahinter | S |
+| Work&Flow wieder einschalten, auch sofort | Was noch offen ist, ist wieder angedockt; was inzwischen geschlossen wurde, nicht. Ein Fenster, das du inzwischen verschoben hast, merkt sich den neuen Platz | S |
+| Work&Flow ausschalten, während das angedockte Fenster minimiert oder maximiert ist | Es bleibt minimiert oder maximiert und kommt beim Wiederherstellen an seinen alten Platz | S |
 | Eine Datei anhängen: Das Programm öffnet ein Auswahlfenster | Das angedockte Fenster bleibt stehen, solange das Auswahlfenster offen ist, auch wenn du zwischendurch ein anderes Fenster anklickst. Das Auswahlfenster liegt immer davor | S |
 | Datei gewählt oder abgebrochen | Es bleibt noch anderthalb Sekunden, damit das Programm wieder nach vorn kommen kann; arbeitest du woanders weiter, geht es dann | S |
 
@@ -97,7 +97,7 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Dasselbe mit Programmen, die sich selbst in den neuen Platz setzen (Chrome, Claude, VS Code) | Kein Sprung und kein Fenster, das kurz am falschen Platz auftaucht: WuYou erkennt den eigenen Griff des Programms und setzt es zurück an seinen Platz | S, T |
 | Karten werden gewechselt oder dazugeholt, während die Taskleiste noch aus- oder einblendet | Alle Fenster stehen danach im neuen Platz, keines ragt über den Bildschirm hinaus | S |
 | Die Grafikkarte war im Ruhezustand (erstes Bild nach 170 ms) | Das Fenster bleibt so lange stehen, wie es ist; nichts verschwindet | S |
-| Stage Manager wird unterwegs ausgeschaltet, ein Spiel startet, der Bildschirm ändert sich | Die Bewegung wird abgebrochen, alle Fenster sind sofort an ihrem Platz | S |
+| Work&Flow wird unterwegs ausgeschaltet, ein Spiel startet, der Bildschirm ändert sich | Die Bewegung wird abgebrochen, alle Fenster sind sofort an ihrem Platz | S |
 | Ein Fenster ist trotz allem neben den Bildschirmen liegen geblieben | WuYou erkennt das bei jedem Blick auf die Fenster (mehrmals in der Sekunde) und holt es zurück | S, T |
 | Der Desktop von WuYou (Explorer beendet) liegt vor einem Fenster, das gerade zurückkommt | WuYou schiebt ihn sofort wieder nach hinten, solange sich etwas bewegt alle 30 Millisekunden | S |
 | WuYou stürzt unterwegs ab | Der Wächterprozess holt jedes Fenster sofort zurück, spätestens der nächste Start | T, C |

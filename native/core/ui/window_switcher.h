@@ -1,6 +1,6 @@
 // Alt+Tab, WuYou's (SwitchKey, altTabSwitcher). The open windows, most recently used first, in a piece of
 // glass in the middle of the screen: each one as it looks (a DWM thumbnail; minimized, as it last looked;
-// with none from DWM, the picture the genie or Stage Manager kept of it) under its app's icon and title. The
+// with none from DWM, the picture the genie or Work&Flow kept of it) under its app's icon and title. The
 // choice is a plate that glides from card to card; resting on one shows nothing (no peek): only letting Alt
 // go switches. Then the chosen window's picture grows from its card to the window's place, the window comes
 // to the front under it and the picture goes; a minimized one too (it comes up under its picture, Windows'
@@ -52,7 +52,7 @@ public:
     // The windows as Alt+Tab lists them, the one in front first, then those most recently in front (Win+Tab's
     // overview shows them in this order); `name` is each one's title.
     std::vector<SwitchWindow> Ordered();
-    // A window's picture as it last looked, kept by the genie or Stage Manager: shown on its card when DWM
+    // A window's picture as it last looked, kept by the genie or Work&Flow: shown on its card when DWM
     // gives no live one (and flown from it). None: its app's icon.
     void SetPictures(std::function<std::shared_ptr<const WindowPicture>(HWND)> pictures) { pictures_ = std::move(pictures); }
     // `quiet(window, true)`: Windows' own animations off for a window this brings back from minimized (its picture

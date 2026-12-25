@@ -1,4 +1,4 @@
-// Stage Manager, after macOS's: the app in front stays on the stage, the others wait in a strip at
+// Work&Flow, after macOS's: the app in front stays on the stage, the others wait in a strip at
 // the side of the screen, an app's windows stacked on one card, standing at an angle in perspective,
 // with their shadows and the app's icon, nothing behind them. All at Once (macOS's default), an app's
 // windows come and go together; One at a Time (stageOneAtATime), the stage shows one window of each
@@ -14,7 +14,7 @@
 // (ui/window_snapshot.h). The window then goes at once (its own minimize animation turned off) and
 // its picture flies from where it was into its place in the strip; picked there, the picture flies
 // back and the window comes up under it as it lands. Which windows WuYou put away is kept in %LOCALAPPDATA%\WuYou\stage.json,
-// so that a restart picks them up again; turning Stage Manager off or quitting WuYou brings them
+// so that a restart picks them up again; turning Work&Flow off or quitting WuYou brings them
 // all back.
 //
 // Windows brought together (Shift and a click, a card or a window dragged) are laid out beside each other
@@ -109,7 +109,7 @@ public:
     bool Enabled() const { return Active(); }
     void SetSuspended(bool suspended);
     bool Suspended() const { return suspended_; }
-    // Apps Stage Manager leaves alone (screenshot tools and anything the user lists).
+    // Apps Work&Flow leaves alone (screenshot tools and anything the user lists).
     void SetExcluded(std::vector<std::wstring> apps);
     bool Excluded(const std::wstring& app) const { return StageAppExcluded(excluded_, app); }
     // launch: how to start it when none of its windows is up (else the task model starts it by its key).
@@ -215,7 +215,7 @@ public:
     void SetMonitor(HMONITOR monitor, bool refresh = false);
     // The task model changed (every group, also those the bar does not show).
     void Update(const std::vector<TaskItem>& items);
-    // Everything put away comes back: at once (on exit), or with `fly` (Stage Manager turned off) their
+    // Everything put away comes back: at once (on exit), or with `fly` (Work&Flow turned off) their
     // pictures flying from the cards to the windows' places, as when a card is picked.
     void RestoreAll(bool down = false); // down: none comes up, all go to the taskbar (SetEnabled)
     void SignalSnapshotStop() { snapshots_.SignalStop(), moreSnapshots_.SignalStop(); }

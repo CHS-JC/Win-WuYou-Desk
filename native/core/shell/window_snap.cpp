@@ -108,7 +108,7 @@ void Hold(bool off)
     for (const Part& part : kAtEdges)
         Set(part, false);
     Look();
-    Log(L"window snap: off while Stage Manager is on");
+    Log(L"window snap: off while Work&Flow is on");
 }
 
 void Look()

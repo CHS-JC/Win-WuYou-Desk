@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace WuYou.Settings;
 
-// One picture behind every preview: the bar's, the notifications', the widget map's and gallery's, Stage Manager's,
+// One picture behind every preview: the bar's, the notifications', the widget map's and gallery's, Work&Flow's,
 // the design page's. Picking another crossfades each visible preview: a snapshot of how it looked
 // stays on top until the new picture is in (decoded, or the glass rendered over it), then fades out.
 public sealed partial class MainWindow

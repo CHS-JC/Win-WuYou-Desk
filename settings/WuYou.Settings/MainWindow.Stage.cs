@@ -14,7 +14,7 @@ using Windows.UI;
 
 namespace WuYou.Settings;
 
-// Stage Manager's page: the desktop over the shared picture, the app in front in the middle and the
+// Work&Flow's page: the desktop over the shared picture, the app in front in the middle and the
 // others waiting at the side, their windows standing at an angle with their shadows and their apps'
 // icons, as on the desktop (ui/stage_manager.cpp). A click on a card swaps it with the stage, Shift
 // and a click adds it to the stage; the cards glide on the same spring (0.42 s, damping 0.86). Auto-
@@ -132,7 +132,7 @@ public sealed partial class MainWindow
         string format = CurrentSettings.StageAutoHide
             ? "Rest the pointer at the preview's {0} edge to slide the cards out; click to bring one forward, Shift-click to add it to this group"
             : "Click a card on the {0} to bring it forward; Shift-click to bring it beside the window in front";
-        StageCaption.Text = !on ? Loc.T("Stage Manager is off: windows stack on the desktop as usual") : Loc.F(format, side);
+        StageCaption.Text = !on ? Loc.T("Work&Flow is off: windows stack on the desktop as usual") : Loc.F(format, side);
         StageReplay.IsEnabled = on;
 
         StageCanvas.Children.Clear();
@@ -457,7 +457,7 @@ public sealed partial class MainWindow
         return grid;
     }
 
-    // Stage Manager off: every app's window in a loose cascade.
+    // Work&Flow off: every app's window in a loose cascade.
     private Grid StageCascade(double width, double height)
     {
         var room = new Rect(40, 22, Math.Max(40, width - 80), Math.Max(40, height - StageBarRoom - 34));

@@ -1,4 +1,4 @@
-// Stage Manager's sets laid out: windows brought together stand beside each other (ui/stage_arrange.h), glide to
+// Work&Flow's sets laid out: windows brought together stand beside each other (ui/stage_arrange.h), glide to
 // their places (the windows themselves: ui/stage_glide.h), close up as one leaves, and go back to the place they
 // had once alone again.
 //

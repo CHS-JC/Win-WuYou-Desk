@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Ein schnellerer und schönerer Windows-Desktop.</b><br>
-  Stage Manager wie auf dem Mac, Dateisuche beim Tippen, ein schneller Dateimanager und eine Taskleiste aus Glas.
+  Work&Flow (Fenster in Gruppen, ordentlich nebeneinander), Dateisuche beim Tippen, ein schneller Dateimanager und eine Taskleiste aus Glas.
 </p>
 
 <p align="center">
@@ -65,7 +65,7 @@ winget install Ninja-build.Ninja
 
 | Programm | Wofür |
 | --- | --- |
-| Visual Studio Build Tools mit C++ und Windows SDK | Taskleiste, Stage Manager und Animationen |
+| Visual Studio Build Tools mit C++ und Windows SDK | Taskleiste, Work&Flow und Animationen |
 | .NET SDK 10.0.4xx, ab 10.0.403 | Einstellungen |
 | Rust | Dateimanager, Dateisuche und Task-Manager |
 | CMake und Ninja | steuern den Bau |
@@ -92,7 +92,7 @@ Die Einstellungen öffnest du mit einem **Doppelklick auf das WuYou-Symbol** im 
 
 | Was du willst | Wo du es einschaltest | Anfangs |
 | --- | --- | --- |
-| **Stage Manager** | Rechtsklick auf eine freie Stelle der Leiste › Stage Manager | aus |
+| **Work&Flow** | Rechtsklick auf eine freie Stelle der Leiste › Work&Flow | aus |
 | **Genie-Effekt** beim Minimieren | Einstellungen › Taskleiste › Flaschengeist-Effekt | aus |
 | **Windows-Taste** öffnet das Startmenü von WuYou | Einstellungen › System › Win-Taste öffnet das Startmenü | aus |
 | **Menüleiste** oben am Bildschirm | Einstellungen › Menüleiste | aus |
@@ -110,7 +110,7 @@ WuYou gibt es auf Deutsch, Englisch, Chinesisch, Russisch und Türkisch. Tasklei
 
 ## So benutzt du es
 
-### Stage Manager
+### Work&Flow
 
 <p align="center">
   <img src="docs/images/readme/stage.jpg" alt="Ein Fenster in der Mitte, die anderen als schräge Karten am linken Rand" width="100%">
@@ -122,20 +122,20 @@ Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als k
 - **Gruppe bilden:** Ziehe eine Karte in die Mitte oder ein Fenster auf eine Karte. Umschalt+Klick auf eine Karte geht auch. Die Fenster ordnen sich nebeneinander an; übereinander liegen sie nur, wenn der Platz für alle nicht reicht. Beim Ziehen tritt der Rest in den Hintergrund: Blau umrandet ist der Platz, den das Fenster bekommt, und an den anderen Plätzen zeigt ein Symbol, welches Programm dorthin rückt. Eine Karte zeigt bis zu vier ihrer Fenster; geholt werden immer alle.
 - **Einzelnes Fenster umhängen:** Unter einer Karte mit mehreren Fenstern hat jedes sein Symbol. Zieh das Symbol auf eine andere Karte, und das Fenster gehört zu dieser Gruppe; in die Mitte, und es kommt zu den Fenstern dort; auf eine freie Stelle neben den Karten, und es bekommt eine eigene.
 - **Größe ändern:** Mach ein Fenster der Gruppe größer oder kleiner, die anderen passen sich sofort an. Wird dabei neben einem Fenster Platz frei, wächst es von selbst hinein, sobald du loslässt. Schließt du eines, füllen die übrigen den Platz.
-- **Tempo einstellen:** Unter Einstellungen › Stage Manager gibt es je ein Tempo für Fenster, die kommen, und für Fenster, die an den Rand gehen.
-- **Inhalt in Echtzeit:** Wird ein Fenster größer oder kleiner, ordnet sich sein Inhalt schon unterwegs für die neue Größe, nicht erst am Ende. Kommt es zugleich an einen anderen Platz, schiebt es sich erst dorthin und zieht sich dann auf. Das braucht Windows 11. Abschalten kannst du es unter Einstellungen › Stage Manager.
+- **Tempo einstellen:** Unter Einstellungen › Work&Flow gibt es je ein Tempo für Fenster, die kommen, und für Fenster, die an den Rand gehen.
+- **Inhalt in Echtzeit:** Wird ein Fenster größer oder kleiner, ordnet sich sein Inhalt schon unterwegs für die neue Größe, nicht erst am Ende. Kommt es zugleich an einen anderen Platz, schiebt es sich erst dorthin und zieht sich dann auf. Das braucht Windows 11. Abschalten kannst du es unter Einstellungen › Work&Flow.
 - **Gruppe kurz auflösen:** **Strg+Alt+G**. Noch einmal gedrückt, kommt sie zurück.
 - **Fenster einer Karte schließen:** Zeige auf die Karte und klicke auf das Kreuz.
 
 Die Taskleiste bleibt dabei stehen, wie auf dem Mac: Maximierte Fenster enden davor und halten auch links, rechts und oben etwas Abstand zum Rand, sodass sie zu schweben scheinen. Brauchst du für ein Fenster den ganzen Bildschirm, klicke auf die Taste mit den zwei Pfeilen rechts in der Leiste (oder Rechtsklick auf die Leiste › **Taskleiste für ein großes Fenster ausblenden**). Dann reicht alles bis an den Rand, auch die Fenster einer Gruppe wachsen mit. Zeigst du auf den Bildschirmrand, kommt die Leiste wieder; ein zweiter Klick auf die Taste lässt sie dort stehen, und die Fenster machen ihr wieder Platz. Videos und andere Programme im Vollbild (F11) bekommen den Bildschirm auch ohne Klick.
 
-Solange der Stage Manager an ist, teilt Windows den Bildschirm nicht selbst auf: Die Leiste am oberen Rand und das Einrasten an den Seiten (auch mit Win+Pfeiltaste) sind aus, damit sie dir beim Ziehen nicht in die Quere kommen. Schaltest du den Stage Manager aus oder beendest WuYou, gilt wieder, was in Windows eingestellt ist. Ausnahme: Solange ein maximiertes Fenster zu sehen ist, reagiert Windows auf Win+Pfeiltaste, weil du das Fenster sonst nicht am Titel herunterziehen könntest.
+Solange Work&Flow an ist, teilt Windows den Bildschirm nicht selbst auf: Die Leiste am oberen Rand und das Einrasten an den Seiten (auch mit Win+Pfeiltaste) sind aus, damit sie dir beim Ziehen nicht in die Quere kommen. Schaltest du Work&Flow aus oder beendest WuYou, gilt wieder, was in Windows eingestellt ist. Ausnahme: Solange ein maximiertes Fenster zu sehen ist, reagiert Windows auf Win+Pfeiltaste, weil du das Fenster sonst nicht am Titel herunterziehen könntest.
 
-Schaltest du den Stage Manager aus oder beendest WuYou, stehen alle Fenster wieder dort, wo sie waren.
+Schaltest du Work&Flow aus oder beendest WuYou, stehen alle Fenster wieder dort, wo sie waren.
 
 ### Chats am Bildschirmrand
 
-Für schmale Fenster wie WeChat oder WhatsApp: Zieh das Fenster mit der Maus an den Rand gegenüber den Karten des Stage Managers. Sobald du in die Nähe kommst, zeigt dir WuYou den Platz; lass los, und das Fenster ist angedockt. Es wartet dann außerhalb des Bildschirms und braucht keinen Platz.
+Für schmale Fenster wie WeChat oder WhatsApp: Zieh das Fenster mit der Maus an den Rand gegenüber den Karten von Work&Flow. Sobald du in die Nähe kommst, zeigt dir WuYou den Platz; lass los, und das Fenster ist angedockt. Es wartet dann außerhalb des Bildschirms und braucht keinen Platz.
 
 - **Holen:** Lass den Mauszeiger kurz an diesem Rand ruhen oder klicke auf das Programm in der Leiste. Du kannst auch eine Datei an den Rand ziehen und im Chat ablegen.
 - **Weg:** Es bleibt, solange du es benutzt, und verschwindet, wenn du woanders weiterarbeitest. Hängst du eine Datei an, bleibt es auch, solange das Auswahlfenster offen ist.
@@ -144,11 +144,11 @@ Für schmale Fenster wie WeChat oder WhatsApp: Zieh das Fenster mit der Maus an 
 - **Zwischen mehreren wechseln:** Neben dem Fenster stehen die Symbole aller angedockten Programme. Klick auf eines, oder dreh das Mausrad darüber.
 - **Ohne Ziehen:** Rechtsklick auf das Programm in der Leiste › **Am Bildschirmrand andocken**. Noch einmal geklickt, löst es sich.
 
-Bei mehreren angedockten Programmen kommt am Rand das zuletzt benutzte. Schließt du ein angedocktes Programm mit **X**, ist das Andocken vorbei, auch wenn das Programm im Hintergrund weiterläuft: Beim nächsten Öffnen ist es wieder ein gewöhnliches Fenster in seiner eigenen Größe. Dasselbe gilt für Gruppen im Stage Manager. Einzustellen gibt es dafür nichts.
+Bei mehreren angedockten Programmen kommt am Rand das zuletzt benutzte. Schließt du ein angedocktes Programm mit **X**, ist das Andocken vorbei, auch wenn das Programm im Hintergrund weiterläuft: Beim nächsten Öffnen ist es wieder ein gewöhnliches Fenster in seiner eigenen Größe. Dasselbe gilt für Gruppen im Work&Flow. Einzustellen gibt es dafür nichts.
 
-Das Andocken gehört zum Stage Manager: Schaltest du ihn aus, werden angedockte Fenster zu gewöhnlichen Fenstern an ihrem alten Platz. Schaltest du ihn wieder ein, sind die noch offenen wieder angedockt.
+Das Andocken gehört zu Work&Flow: Schaltest du es aus, werden angedockte Fenster zu gewöhnlichen Fenstern an ihrem alten Platz. Schaltest du es wieder ein, sind die noch offenen wieder angedockt.
 
-Auf der Taskleiste stehen die angedockten Programme für sich: Start und Launchpad, dann die Programme des Stage Managers, dann die angedockten, dann der Rest, mit einer feinen Linie dazwischen. Wechselt der Stage Manager die Seite, tauschen die beiden Gruppen den Platz.
+Auf der Taskleiste stehen die angedockten Programme für sich: Start und Launchpad, dann die Programme von Work&Flow, dann die angedockten, dann der Rest, mit einer feinen Linie dazwischen. Wechselt Work&Flow die Seite, tauschen die beiden Gruppen den Platz.
 
 Brauchst du das Launchpad nicht: Rechtsklick auf sein Symbol › **Launchpad ausblenden**. Unter Einstellungen › Taskleiste holst du es zurück.
 
@@ -265,6 +265,6 @@ Lizenz: [MIT](LICENSE).
 
 - Grundlage ist [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop) (MIT), Stand 3.3.0.
 - Dateimanager und Task-Manager stammen aus [WinRust](https://github.com/HuhDept/WinRust) (MIT / Apache-2.0). Was übernommen und geändert wurde, steht in [rust/NOTICE.md](rust/NOTICE.md).
-- [CueStage](https://github.com/XXLDinosaur/CueStage-releases) war eine Anregung für den Stage Manager. Code daraus ist nicht enthalten.
+- [CueStage](https://github.com/XXLDinosaur/CueStage-releases) war eine Anregung für Work&Flow. Code daraus ist nicht enthalten.
 
 WuYou gehört nicht zu Apple oder Microsoft. <sub>Die Bilder sind mit den echten Maßen und Materialien von WuYou gerendert, Symbole und Inhalte sind erfunden.</sub>

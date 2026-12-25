@@ -44,7 +44,7 @@
   <ItemGroup>
     <Content Include="..\..\assets\wuyou.ico" Link="Assets\wuyou.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\assets\wuyou-256.png" Link="Assets\wuyou-256.png" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The Stage Manager page's windows and icons (drawn by the export-stage-art option of a development build). -->
+    <!-- The Work&amp;Flow page's windows and icons (drawn by the export-stage-art option of a development build). -->
     <!-- The icons of the apps the notification sources and the players lists name (assets/apps/README.md). -->
     <Content Include="..\..\assets\apps\*.png" Link="Assets\Apps\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\assets\stage\*.png" Link="Assets\Stage\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

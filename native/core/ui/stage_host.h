@@ -85,7 +85,7 @@ public:
 
     std::function<void(HWND, std::function<void()> minimize)> bringDown; // StageManager::bringDown
     std::function<void(HMONITOR)> onCoverSoon;
-    // The window Stage Manager's flight layer goes right under (the lowest bar): see StageManager::underBars.
+    // The window Work&Flow's flight layer goes right under (the lowest bar): see StageManager::underBars.
     std::function<HWND()> underBars;
     std::function<RECT(HMONITOR)> freeArea; // what the bars leave of a screen (StageManager::freeArea)
     // The user takes hold of a window, or lets go of it. True: it was let go at the edge it is docked at.

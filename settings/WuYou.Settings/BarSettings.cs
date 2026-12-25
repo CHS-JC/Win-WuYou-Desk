@@ -174,7 +174,7 @@ internal sealed partial class BarSettings
     public bool StageCloseButton { get; set; } = true; // a card in the strip shows a close button under the pointer
     public bool StageScrollWrap { get; set; } = true;  // scrolling the strip wraps past the last card back to the first
     public bool StageNotFullscreen { get; set; } = true; // the flight layer a pixel short of the screen: not taken for a full-screen app
-    // Apps Stage Manager leaves alone; the default is the Windows Snipping Tool, whose overlay
+    // Apps Work&Flow leaves alone; the default is the Windows Snipping Tool, whose overlay
     // and control bar must stay on screen while recording. Other tools can be added.
     // Keep in step with DefaultStageExcluded() in native/core/stage_excluded.h.
     public static readonly string[] StageExcludedDefaults = ["snippingtool.exe", "screenclippinghost.exe", "microsoft.screensketch_"];

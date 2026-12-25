@@ -1,4 +1,4 @@
-// Whether Stage Manager's strip is out over the windows because the pointer asks for it (auto-hidden, or its place
+// Whether Work&Flow's strip is out over the windows because the pointer asks for it (auto-hidden, or its place
 // covered): out as the pointer comes to its edge of the screen, back once the pointer has left it. Decided from where the
 // pointer is each time, never from messages that may not come (WM_MOUSELEAVE is lost while the mouse is captured): the
 // strip then stayed out for good.

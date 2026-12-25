@@ -48,7 +48,7 @@ function Until([scriptblock]$cond, [int]$ms = 4000) {
 }
 function CoreLog { [Lab.Native]::ReadShared((Join-Path $data 'logs\core.log')) }
 
-# Small apps of their own name, so that the bar and Stage Manager see different programs.
+# Small apps of their own name, so that the bar and Work&Flow see different programs.
 function Build-Apps {
     $script:appDir = Join-Path $OutDir 'apps'
     New-Item -ItemType Directory -Force $script:appDir | Out-Null

@@ -1,4 +1,4 @@
-// Still pictures of windows for Stage Manager's strip: taken just before a window is put away
+// Still pictures of windows for Work&Flow's strip: taken just before a window is put away
 // (a minimized window has nothing to show), on worker threads, since PrintWindow waits for the
 // window's app. A picture is small (about the size it is shown at), its corners rounded, with a soft
 // shadow of its own; both premultiplied BGRA, ready for Canvas::ImagePerspective.

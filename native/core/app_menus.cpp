@@ -61,7 +61,7 @@ enum MenuCmd : UINT {
     CmdClose,
     CmdOpenLocation,
     CmdDesktop,
-    CmdAside, // the taskbar put aside while Stage Manager is on, or back
+    CmdAside, // the taskbar put aside while Work&Flow is on, or back
     CmdTaskManager,
     CmdTerminate,
     CmdTerminateConfirm,
@@ -511,7 +511,7 @@ void ShowBarContextMenu(const AppMenuEnv& env, POINT pt)
     entries.push_back({});
     entries.push_back({Tr(L"Taskbar"), CmdToggle, barOn});
     entries.push_back({Tr(L"Desktop Widgets"), CmdWidgetsModule, widgetsOn});
-    entries.push_back({Tr(L"Stage Manager"), CmdStage, stageOn});
+    entries.push_back({Tr(L"Work&Flow"), CmdStage, stageOn});
     entries.push_back({});
     entries.push_back({Tr(L"Quit WuYou"), CmdExit});
     env.menu->Open(std::move(entries), pt, BarMenuPlace(env.activeBar(), false), [env](int cmd) {

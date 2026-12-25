@@ -1,4 +1,4 @@
-// Stage Manager strip layout, reveal/glide animation, edge-watching, idle timer throttling, and placeholder pictures.
+// Work&Flow strip layout, reveal/glide animation, edge-watching, idle timer throttling, and placeholder pictures.
 #include "ui/stage_manager.h"
 
 #include "clock.h"

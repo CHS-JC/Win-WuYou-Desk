@@ -72,7 +72,7 @@ inline TaskReorderPlan PlanTaskbarReorder(bool wasPinned, int pinnedLeft, int to
     return {true, std::clamp(to, 0, std::max(0, pinnedLeft))};
 }
 
-// Stage Manager's apps and the docked ones side by side, each as they were in order, on the side their windows are on.
+// Work&Flow's apps and the docked ones side by side, each as they were in order, on the side their windows are on.
 inline void GroupTaskItems(std::vector<TaskItem>& items, bool dockedFirst)
 {
     std::ranges::stable_partition(items, [dockedFirst](const TaskItem& t) { return t.docked == dockedFirst; });
@@ -146,7 +146,7 @@ public:
     const std::wstring& DisplayOverride() const { return displayOverride_; }
     HMONITOR TaskMonitor() const { return filterTasks_ ? hmonitor_ : nullptr; }
     HMONITOR Monitor() const { return hmonitor_; }
-    // A window is about to fill the screen (a maximized one flying back out of Stage Manager's strip): the
+    // A window is about to fill the screen (a maximized one flying back out of Work&Flow's strip): the
     // bar goes now, with it, rather than show again for a moment once it lands. For `ms`, then as usual.
     void ExpectCover(UINT ms);
     // A window pours out of its icon to lie maximized over this bar's screen: the bar goes now, under the
@@ -238,7 +238,7 @@ public:
     std::function<void(RECT anchor)> onNotifyClick; // the notification bell
     std::function<void(RECT anchor)> onTrayClick;   // the tray entry (WuYou's tray panel)
     std::function<void()> onAsideSoon;              // the pointer is on that button, or has just pressed it
-    std::function<void()> onAsideClick;             // with Stage Manager: the bar put aside for one window, or back to stay
+    std::function<void()> onAsideClick;             // with Work&Flow: the bar put aside for one window, or back to stay
     std::function<void()> onDesktopClick;           // the Show Desktop slot at the bar's right end
     std::function<void(RECT anchor)> onStatusClick; // the status icon (Wi-Fi, battery: the control centre)
     std::function<void()> onImeClick;               // the input method entry: Chinese/English, or the next language

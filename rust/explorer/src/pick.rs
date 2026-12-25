@@ -236,7 +236,7 @@ pub(super) unsafe fn create(cls: &[u16], inst: HINSTANCE) -> HWND {
     let style = (WS_OVERLAPPEDWINDOW & !WS_MINIMIZEBOX) | WS_CLIPCHILDREN; // minimized, it would leave its program locked behind
     let h = CreateWindowExW(0, cls.as_ptr(), w(title()).as_ptr(), style, x, y, width, height, owner, 0 as _, inst, ptr::null());
     if h.is_null() { return h; }
-    // Whose dialog this is, for WuYou's windows at the screen's edge and Stage Manager: some programs name no window for it.
+    // Whose dialog this is, for WuYou's windows at the screen's edge and Work&Flow: some programs name no window for it.
     if want().pid != 0 { SetPropW(h, w("WuYou.PickFor").as_ptr(), want().pid as usize as HANDLE); }
     ShowWindow(h, SW_SHOWNORMAL);
     if GetForegroundWindow() != h { wuyou_common::fg::force(h); }

@@ -8,7 +8,7 @@ using Windows.UI;
 
 namespace WuYou.Settings;
 
-// Stage Manager page artwork: app icons on a 64 x 64 grid and miniature app windows drawn in code
+// Work&Flow page artwork: app icons on a 64 x 64 grid and miniature app windows drawn in code
 // (also exported as PNGs by MainWindow.StageArt.cs).
 public sealed partial class MainWindow
 {

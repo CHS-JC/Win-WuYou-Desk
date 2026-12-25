@@ -302,7 +302,7 @@ void GenieMinimize::Quiet(HWND window, bool on)
     }
     ReleaseTransitions(window, true);
     // Up now, and no hold of the genie's on it: its own animations (maximize, restore, close), whatever they were
-    // while it was down (Stage Manager turns them off for a window it puts away).
+    // while it was down (Work&Flow turns them off for a window it puts away).
     if (!transitionLeases_.Contains(window) && IsWindow(window) && !IsIconic(window))
         SetTransitionsDisabled(window, false);
 }
@@ -457,7 +457,7 @@ HWND GenieMinimize::FrontWindow()
         return nullptr;
     }
     if (!HandedOff(root) && skip_ && skip_(root)) {
-        NoteFront(L"Stage Manager's");
+        NoteFront(L"Work&Flow's");
         return nullptr;
     }
     return root;
@@ -1111,7 +1111,7 @@ void GenieMinimize::Minimizing(HWND window)
     }
     if (window != held_ && skip_ && skip_(window)) {
         if (front_ == window)
-            front_ = nullptr; // another animation's (Stage Manager's): not the genie's to note
+            front_ = nullptr; // another animation's (Work&Flow's): not the genie's to note
         return;
     }
     if (window != held_) {

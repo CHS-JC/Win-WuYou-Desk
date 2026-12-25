@@ -3,7 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace WuYou.Settings;
 
-/// <summary>Stage Manager inspector options and gesture reference.</summary>
+/// <summary>Work&amp;Flow inspector options and gesture reference.</summary>
 public sealed partial class StageInspector : UserControl
 {
     private Func<BarSettings>? _settings;

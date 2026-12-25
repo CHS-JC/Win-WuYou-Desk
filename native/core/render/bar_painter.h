@@ -68,7 +68,7 @@ struct BarScene {
     double imeMs = 0;
     float separatorX = -1;     // < 0: none
     float startSepX = -1;      // between the entries at the start and the apps
-    float splitSepX = -1;      // between Stage Manager's apps and the docked ones
+    float splitSepX = -1;      // between Work&Flow's apps and the docked ones
     D2D1_RECT_F clock{};       // empty: no clock
     float timePx = 0, datePx = 0;
     float plateRadius = 0;     // concentric with the bar's corners

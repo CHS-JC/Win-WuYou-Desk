@@ -146,7 +146,7 @@ void RiseForGenie(HWND window, double holdMs, double pourMs)
     }
 }
 
-// Where Stage Manager's flight layer goes: right under the lowest of the bars and the menu bar, as the windows
+// Where Work&Flow's flight layer goes: right under the lowest of the bars and the menu bar, as the windows
 // it flies lie under them, over every other window. A picture never shows in front of a bar its window then
 // comes up under. HWND_TOPMOST with none of them up. (The genie's goes over the bars, as macOS draws it over
 // the Dock.)
@@ -167,7 +167,7 @@ HWND UnderBars()
     return lowest;
 }
 
-// A window's picture as it last looked, kept by the genie or Stage Manager (Alt+Tab's cards, Win+Tab's overview,
+// A window's picture as it last looked, kept by the genie or Work&Flow (Alt+Tab's cards, Win+Tab's overview,
 // when DWM gives no live one).
 std::shared_ptr<const WindowPicture> KeptPicture(HWND h)
 {
@@ -185,7 +185,7 @@ void QuietWindow(HWND h, bool on)
         g_app.genie->Quiet(h, on);
 }
 
-// Games seen running join Stage Manager's exclusions (stageExcluded), so the settings app lists them.
+// Games seen running join Work&Flow's exclusions (stageExcluded), so the settings app lists them.
 // A window is looked at once; an entry the user removed comes back the next time the game runs.
 void RecordGames(const std::vector<TaskItem>& all)
 {
@@ -418,7 +418,7 @@ RECT AreaBesideBars(HMONITOR monitor, bool stays, bool air)
     return a.right - a.left > 200 && a.bottom - a.top > 200 ? a : work;
 }
 
-// Where Stage Manager lays windows out. While the taskbar is in view they float: its margin is part of the work area
+// Where Work&Flow lays windows out. While the taskbar is in view they float: its margin is part of the work area
 // (bar_air.h). Put aside, or hidden for good, it leaves them the whole screen.
 RECT StageFreeArea(HMONITOR monitor)
 {
@@ -590,7 +590,7 @@ void SetWidgetsModule(bool on)
     g_app.server->Modify([on](Settings& s) { s.widgets = on; });
 }
 
-// Stage Manager from the bar (its menu, the control centre); the widgets keep their side and leave the strip room.
+// Work&Flow from the bar (its menu, the control centre); the widgets keep their side and leave the strip room.
 void SetStageManager(bool on)
 {
     g_app.server->Modify([on](Settings& s) { s.stageManager = on; });
@@ -836,7 +836,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
         return spot && g_app.tasks ? g_app.tasks->Icon(spot->key, px) : IconImage{};
     });
     g_app.tasks->SetMinimizeTarget(GenieIconTarget); // Windows' own minimize goes into the icon too, genie or not
-    // A window of a stage goes to its strip and comes back out of its card, Stage Manager's way: covered
+    // A window of a stage goes to its strip and comes back out of its card, Work&Flow's way: covered
     // before it goes, the bar's click on one waiting brings its set back.
     TaskModel::SetWindowSteps(
         [](HWND w, std::function<void()> step) {

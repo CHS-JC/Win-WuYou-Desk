@@ -1,4 +1,4 @@
-// Stage Manager's sets of windows (System Settings > Desktop & Dock > Show windows from an application,
+// Work&Flow's sets of windows (System Settings > Desktop & Dock > Show windows from an application,
 // on macOS): All at Once, a card is the set the user made, whatever its apps, and an app's windows may
 // wait on several cards; One at a Time, the stage shows one window of each app and its other windows wait
 // on the app's card. Keys are StageManager::WindowKey(app, window): the app's key, '|', the window.

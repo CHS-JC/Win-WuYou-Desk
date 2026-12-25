@@ -316,7 +316,7 @@ TEST(StageScrollTest, ReplacePreservesMultiWindowGroup)
     EXPECT_EQ(recent, (std::vector<Set>{{L"a.exe|1", L"b.exe|2"}, {L"x.exe|10"}, {L"y.exe|11"}}))
         << "prior stage group leads followed by individual non-stage cards";
 
-    // 5. Initial Stage Manager activation with no prior stage group parks each non-stage window alone.
+    // 5. Initial Work&Flow activation with no prior stage group parks each non-stage window alone.
     stage.clear();
     recent.clear();
     added = StageApplyReplacedGroups(recent, stage, {L"a.exe|1"}, {}, {L"b.exe|2", L"c.exe|3"});
@@ -332,8 +332,8 @@ TEST(StageScrollTest, NarrowUpdaterStemExemption)
     EXPECT_TRUE(IsStageUpdaterStem(L"chrome_updater"));
     EXPECT_TRUE(IsStageUpdaterStem(L"myapp-update"));
     EXPECT_FALSE(IsStageUpdaterStem(L"servicebusexplorer"));
-    EXPECT_FALSE(IsStageUpdaterStem(L"helper")) << "ordinary helper apps stay managed by Stage Manager";
-    EXPECT_FALSE(IsStageUpdaterStem(L"setup")) << "generic setup substring alone does not bypass Stage Manager";
+    EXPECT_FALSE(IsStageUpdaterStem(L"helper")) << "ordinary helper apps stay managed by Work&Flow";
+    EXPECT_FALSE(IsStageUpdaterStem(L"setup")) << "generic setup substring alone does not bypass Work&Flow";
     EXPECT_FALSE(IsStageUpdaterStem(L"notepad"));
 }
 

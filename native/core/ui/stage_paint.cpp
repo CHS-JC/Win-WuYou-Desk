@@ -1,4 +1,4 @@
-// Stage Manager's strip and flight rendering (perspective cards, icons, fade-out blur, and window flights).
+// Work&Flow's strip and flight rendering (perspective cards, icons, fade-out blur, and window flights).
 #include "ui/stage_manager.h"
 
 #include "clock.h"

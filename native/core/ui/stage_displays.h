@@ -1,4 +1,4 @@
-// Pure multi-monitor Stage Manager topology, side-resolution, and state JSON helpers.
+// Pure multi-monitor Work&Flow topology, side-resolution, and state JSON helpers.
 #pragma once
 
 #include "shell/displays.h"

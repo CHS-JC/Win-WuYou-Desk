@@ -42,7 +42,7 @@ public:
     // work: the display's work area (screen px), the window centred in it; previous: the window to
     // give the focus back to when closed without launching.
     void Open(RECT work, HWND previous);
-    // Apps chosen for another list (the settings app's: the menu bar's apps, those Stage Manager leaves
+    // Apps chosen for another list (the settings app's: the menu bar's apps, those Work&Flow leaves
     // alone), as apps are chosen for a category: Launchpad opens on `work` with every app, `title`
     // above, the apps of `chosen` (catalog ids) ticked. Done reports the ticked apps (those of `chosen`
     // first, then in the order ticked); Cancel, Esc or closing Launchpad report nullopt.

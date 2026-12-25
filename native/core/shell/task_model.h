@@ -35,7 +35,7 @@ struct TaskItem {
     uint64_t iconVersion = 0;  // changes when the icon should be fetched again
     bool multipleWindows = false;
     uint32_t pid = 0;
-    bool docked = false;       // its app is docked at the screen's edge: beside Stage Manager's apps on the bar (Bar::GroupItems)
+    bool docked = false;       // its app is docked at the screen's edge: beside Work&Flow's apps on the bar (Bar::GroupItems)
 };
 
 bool AllowsMultipleWindows(const PinnedApp& app);
@@ -65,7 +65,7 @@ public:
 
     // Pinned items first in pin order, then running unpinned groups in the
     // order they first appeared. Unpinned groups are omitted if !showRunning,
-    // unless `all` (Stage Manager sees every app).
+    // unless `all` (Work&Flow sees every app).
     std::vector<TaskItem> Snapshot(bool all = false) const;
 
     void SetPins(const std::vector<PinnedApp>& pins);

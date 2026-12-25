@@ -1,4 +1,4 @@
-// Pure helper logic for Stage Manager edge-reveal geometry and desktop-click vs. drag stowing.
+// Pure helper logic for Work&Flow edge-reveal geometry and desktop-click vs. drag stowing.
 #pragma once
 
 #include <windows.h>

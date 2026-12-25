@@ -62,7 +62,7 @@
                     <ListViewItem Tag="2" AutomationProperties.Name="Taskbar"><local:NavLabel Glyph="&#xE718;" Text="Taskbar" /></ListViewItem>
                     <ListViewItem Tag="18" AutomationProperties.Name="Menu bar"><local:NavLabel Glyph="&#xE8A0;" Text="Menu bar" /></ListViewItem>
                     <ListViewItem Tag="4" AutomationProperties.Name="Widgets"><local:NavLabel Glyph="&#xE8A9;" Text="Widgets" /></ListViewItem>
-                    <ListViewItem Tag="5" AutomationProperties.Name="Stage Manager"><local:NavLabel Glyph="&#xE7C4;" Text="Stage Manager" /></ListViewItem>
+                    <ListViewItem Tag="5" AutomationProperties.Name="Work&amp;Flow"><local:NavLabel Glyph="&#xE7C4;" Text="Work&amp;Flow" /></ListViewItem>
                     <ListViewItem Style="{StaticResource NavHeaderStyle}"><TextBlock Text="General" /></ListViewItem>
                     <ListViewItem Tag="6" AutomationProperties.Name="Displays"><local:NavLabel Glyph="&#xE7F4;" Text="Displays" /></ListViewItem>
                     <ListViewItem Tag="20" AutomationProperties.Name="Rust tools"><local:NavLabel Glyph="&#xE9F5;" Text="Rust tools" /></ListViewItem>
@@ -444,7 +444,7 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- ==== Stage Manager: the desktop with its strip, cards that swap when clicked ==== -->
+                    <!-- ==== Work&amp;Flow: the desktop with its strip, cards that swap when clicked ==== -->
                     <StackPanel x:Name="MainStage" Visibility="Collapsed" Spacing="10">
                         <Border x:Name="StagePreview" Height="380" CornerRadius="28" Background="#FFCBD3DD" SizeChanged="OnStagePreviewSizeChanged">
                             <Grid>
@@ -456,12 +456,12 @@
                             <TextBlock x:Name="StageCaption" Style="{StaticResource FootnoteStyle}" VerticalAlignment="Center" Margin="4,0,0,0" />
                             <Button x:Name="StageReplay" Content="Demo switch" Click="OnStageReplay" HorizontalAlignment="Right" />
                         </Grid>
-                        <!-- The apps Stage Manager leaves alone (stageExcluded), shown as the pinned apps are -->
+                        <!-- The apps Work&amp;Flow leaves alone (stageExcluded), shown as the pinned apps are -->
                         <StackPanel Margin="0,14,0,0">
-                            <TextBlock Text="Excluded from Stage Manager" Tag="list" Style="{StaticResource SectionStyle}" Margin="4,0,0,8" />
+                            <TextBlock Text="Excluded from Work&amp;Flow" Tag="list" Style="{StaticResource SectionStyle}" Margin="4,0,0,8" />
                             <local:WrapRow Margin="0,0,0,10">
                                 <Button Content="Add app…" Click="OnAddExcluded" Style="{StaticResource PrimaryButtonStyle}"
-                                        ToolTipService.ToolTip="Their windows are never put away by Stage Manager: screenshot and recording tools whose controls must stay on screen." />
+                                        ToolTipService.ToolTip="Their windows are never put away by Work&amp;Flow: screenshot and recording tools whose controls must stay on screen." />
                                 <Button Content="Find games…" Click="OnFindGames"
                                         ToolTipService.ToolTip="Lists the games installed with Steam, Epic or seen by the Xbox Game Bar; the ones you choose are never put away." />
                                 <Button x:Name="ExcludedDefaultsButton" Content="Restore defaults" Click="OnStageExcludedDefaults" />
@@ -469,7 +469,7 @@
                             <Border Style="{StaticResource GroupStyle}">
                                 <Grid>
                                     <ListView x:Name="ExcludedList" SelectionMode="None" ItemContainerStyle="{StaticResource PinItemStyle}"
-                                              AutomationProperties.Name="Excluded from Stage Manager" Padding="0,4,0,4">
+                                              AutomationProperties.Name="Excluded from Work&amp;Flow" Padding="0,4,0,4">
                                         <ListView.ItemsPanel>
                                             <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
                                         </ListView.ItemsPanel>
@@ -499,7 +499,7 @@
                                         </ListView.ItemTemplate>
                                     </ListView>
                                     <StackPanel x:Name="ExcludedEmpty" Visibility="Collapsed" Padding="24,36,24,36" Spacing="6" HorizontalAlignment="Center">
-                                        <TextBlock Text="Stage Manager takes in every app" Style="{StaticResource TitleStyle}" HorizontalAlignment="Center" />
+                                        <TextBlock Text="Work&amp;Flow takes in every app" Style="{StaticResource TitleStyle}" HorizontalAlignment="Center" />
                                     </StackPanel>
                                 </Grid>
                             </Border>
@@ -599,7 +599,7 @@
                             <StackPanel>
                                 <TextBlock Text="Modules" Style="{StaticResource SectionStyle}" />
                                 <local:ToggleTile x:Name="BarSwitch" Title="WuYou taskbar" SwitchName="WuYou taskbar" Toggled="OnBarToggled" Flat="True"
-                                                  Note="Turned off, Windows' own taskbar and notification banners come back; widgets and Stage Manager are not affected." />
+                                                  Note="Turned off, Windows' own taskbar and notification banners come back; widgets and Work&amp;Flow are not affected." />
                             </StackPanel>
                             <StackPanel x:Name="DockContent">
                                 <TextBlock Text="Show on the bar" Style="{StaticResource SectionStyle}" />
@@ -671,7 +671,7 @@
                                                      Style="{StaticResource SegmentStyle}" Checked="OnAutoHideChecked" />
                                     </local:SegmentTrack>
                                     <TextBlock x:Name="StageBarNote" Style="{StaticResource RowNoteStyle}"
-                                               Text="While Stage Manager is on, the taskbar stays in view and maximized windows end before it. The button at its right end hides it for a full-size window; the pointer at the edge brings it back. “Always hidden” still holds." />
+                                               Text="While Work&amp;Flow is on, the taskbar stays in view and maximized windows end before it. The button at its right end hides it for a full-size window; the pointer at the edge brings it back. “Always hidden” still holds." />
                                 </StackPanel>
                                 <local:ToggleTile x:Name="BarDodgeSwitch" Title="Dodge windows" SwitchName="Dodge windows"
                                                   Toggled="OnBarDodgeToggled" Flat="True"
@@ -843,7 +843,7 @@
                                 </StackPanel>
                             </StackPanel>
                         </StackPanel>
-                        <!-- Stage Manager: on or off, its side; how it is used -->
+                        <!-- Work&amp;Flow: on or off, its side; how it is used -->
                         <local:StageInspector x:Name="SideStage" Visibility="Collapsed" />
                         <!-- Widgets: on or off, what the glass shows -->
                         <local:WidgetsInspector x:Name="SideWidgets" Visibility="Collapsed" />

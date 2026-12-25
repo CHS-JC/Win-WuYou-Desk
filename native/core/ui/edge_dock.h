@@ -1,4 +1,4 @@
-// Windows docked at the screen's edge, across from Stage Manager's strip: chats and other narrow windows. Such a
+// Windows docked at the screen's edge, across from Work&Flow's strip: chats and other narrow windows. Such a
 // window is outside the screen and takes no room; it slides in over the others while the pointer rests on that edge,
 // stays while it is used, and slides out again.
 //
@@ -9,10 +9,10 @@
 // the while (they carry a mark, kStays), not one that has been opened since.
 //
 // Each app has one window docked, its others stay ordinary ones. Several docked at one edge take turns there: the one used
-// last comes, and the icons of all of them beside it bring another one (ui/edge_dock_tabs.h). Stage Manager leaves a docked
+// last comes, and the icons of all of them beside it bring another one (ui/edge_dock_tabs.h). Work&Flow leaves a docked
 // window out (EdgeDocked: another mark, by which one left outside by a WuYou that ended just then is brought back).
 //
-// Docking is part of Stage Manager: with that turned off nothing is docked (Pause).
+// Docking is part of Work&Flow: with that turned off nothing is docked (Pause).
 #pragma once
 
 #include "shell/task_model.h"
@@ -66,7 +66,7 @@ public:
     // The bar's click on one that is away: it slides in from its edge, in the place of the one that is out there, and `raise`
     // gives it the keys. False: not a docked window.
     bool Call(HWND window, const std::function<void()>& raise);
-    // Those the user dragged away from the edge get as large as they were, once Stage Manager knows of them (its Update).
+    // Those the user dragged away from the edge get as large as they were, once Work&Flow knows of them (its Update).
     void Grow();
     // Any window, by the keys: it glides to `frame`.
     bool Glide(HWND window, const RECT& frame);
@@ -77,12 +77,12 @@ public:
 
     std::function<bool(HMONITOR)> onRight;       // the side they are docked at there
     std::function<RECT(HMONITOR)> freeArea;      // what the bars leave of a screen
-    std::function<RECT(HWND)> taken;             // docked from now on: Stage Manager lets go of it. Its own place, had a set given it another
+    std::function<RECT(HWND)> taken;             // docked from now on: Work&Flow lets go of it. Its own place, had a set given it another
     std::function<void(HWND, std::function<void()> minimize)> bringDown; // paused: one in sight goes into the taskbar
-    std::function<bool()> staged;                // Stage Manager finds a place for one no longer docked
+    std::function<bool()> staged;                // Work&Flow finds a place for one no longer docked
     std::function<IconImage(const std::wstring& key, int px)> icon; // an app's
     std::function<void(HWND)> focus;             // gives a window of an app the keys
-    // From maximized Stage Manager draws its way: as narrow as it is docked (`docked`), then over the edge to `away`. The
+    // From maximized Work&Flow draws its way: as narrow as it is docked (`docked`), then over the edge to `away`. The
     // window goes there unseen; or minimizes itself, once `release` lets it. False: it cannot (StageManager::SlideAway).
     std::function<bool(HWND, const RECT& docked, const RECT& away, std::function<void()>& release)> slideAway;
     // The same for one that is minimized already, seen at `from` until then. False: there is no picture of it.
@@ -91,8 +91,8 @@ public:
     std::function<bool(HWND)> sliding;           // its picture is on its way there, or over it as it changes its size
     std::function<RECT(HWND)> stopAway;          // it is called back: where it is seen, or empty
     std::function<void(const std::wstring&)> undocked; // the user dragged this app's window away from the edge, or closed it
-    std::function<bool(HWND, const RECT&)> grow; // Stage Manager lets it grow to that frame; false: it is none of its windows
-    // One dragged away with the pointer at `at`: Stage Manager shows the place it would have beside the windows on the stage
+    std::function<bool(HWND, const RECT&)> grow; // Work&Flow lets it grow to that frame; false: it is none of its windows
+    // One dragged away with the pointer at `at`: Work&Flow shows the place it would have beside the windows on the stage
     // (null: nowhere now). False: it would have none. And let go there it gets it, as it is undocked.
     std::function<bool(HWND, POINT at)> welcome;
     std::function<void(HWND, POINT at)> join;
