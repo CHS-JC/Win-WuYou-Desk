@@ -75,12 +75,15 @@ void TellOthers(std::span<const HWND> changed)
 
 AppBarsTogether::AppBarsTogether()
 {
+    ++AsidesHere().depth;
     std::lock_guard lock(g_mutex);
     ++g_together;
 }
 
 AppBarsTogether::~AppBarsTogether()
 {
+    if (AsideTogether& here = AsidesHere(); --here.depth == 0)
+        here.aside.reset();
     std::lock_guard lock(g_mutex);
     if (--g_together > 0 || g_late.empty())
         return;
@@ -209,6 +212,20 @@ void RenewWorkAreas()
     std::lock_guard lock(g_mutex);
     if (g_appBarHost.load())
         ApplyWorkAreas(g_table, true);
+}
+
+void SettleWorkArea(HMONITOR monitor, const RECT& work)
+{
+    MONITORINFO mi{sizeof(mi)};
+    if (g_appBarHost.load() || !GetMonitorInfoW(monitor, &mi) || EqualRect(&mi.rcWork, &work))
+        return;
+    RECT want = work;
+    if (!SystemParametersInfoW(SPI_SETWORKAREA, 0, &want, 0))
+        return;
+    Log(L"bar: the work area (%ld,%ld,%ld,%ld) set ahead of Explorer, which had (%ld,%ld,%ld,%ld)", work.left, work.top, work.right, work.bottom,
+        mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom);
+    PostMessageW(HWND_BROADCAST, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
+    RefitMaximized(true);
 }
 
 bool AnswerAppBar(DWORD message, APPBARDATA& abd, UINT_PTR& out)

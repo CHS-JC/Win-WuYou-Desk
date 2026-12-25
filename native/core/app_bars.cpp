@@ -567,13 +567,24 @@ void ToggleBarAside()
     }
     // The windows go along with the bar, not after it in one jump: a maximized one under its picture.
     const auto sync = [] {
+        ForBars([](Bar& bar) { bar.HoldStrips(true); });
         g_app.displaySettings = RuntimeSettings();
         SyncDisplayBars(g_app.displaySettings, false);
-        if (g_app.stage)
-            g_app.stage->Refit();
     };
-    if (!g_app.stage || !g_app.stage->CoverRefit(sync))
-        sync();
+    const auto strips = [] { ForBars([](Bar& bar) { bar.HoldStrips(false); }); };
+    if (g_app.stage && g_app.stage->CoverRefit([sync, strips] {
+            sync();
+            strips();
+            g_app.stage->Refit();
+        }))
+        return;
+    // Ordinary ones set off first, and Windows is told of the new work area once their pictures are over them: at the word of
+    // it many an app puts its window into it by itself, at once.
+    sync();
+    if (g_app.stage)
+        g_app.stage->RefitAhead(strips);
+    else
+        strips();
 }
 
 // Without Explorer the tray icons have no other place; one that comes back is to find the place free.

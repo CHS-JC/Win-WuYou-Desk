@@ -7,6 +7,7 @@
 #include <shellapi.h>
 
 #include <atomic>
+#include <optional>
 
 namespace wuyou {
 
@@ -145,6 +146,43 @@ inline void ClearTaskbar(HWND w)
         ShowWindowAsync(w, SW_SHOWNA);
 }
 
+// TrayHost behind Explorer's taskbar while that is asked: SHAppBarMessage goes to whichever comes first.
+struct HostAside {
+    HWND host = nullptr;
+    explicit HostAside(HWND w)
+    {
+        if (!WindowResponsive(w, 150))
+            return;
+        host = w;
+        ++g_hostAside;
+        // Synchronous SetWindowPos ensures SHAppBarMessage sees the updated z-order immediately.
+        SetWindowPos(host, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
+    ~HostAside()
+    {
+        if (!host)
+            return;
+        SetWindowPos(host, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+        g_hostAsideGraceUntil.store(GetTickCount64() + 500, std::memory_order_release);
+        --g_hostAside;
+    }
+    HostAside(const HostAside&) = delete;
+    HostAside& operator=(const HostAside&) = delete;
+};
+
+// Several questions in a row (AppBarsTogether): it stays there until the last one is answered. Its thread puts it back
+// when it gets to it, and that was in the midst of the next question: the strip asked for came a second later, at the
+// next try, and the work area with it.
+struct AsideTogether {
+    int depth = 0;
+    std::optional<HostAside> aside;
+};
+inline AsideTogether& AsidesHere()
+{
+    thread_local AsideTogether here;
+    return here;
+}
+
 // ABM_GETSTATE/ABM_SETSTATE always go via SendMessageTimeoutW(WM_COPYDATA) in AppBarMessage32 (bounded timeout, works
 // whether TrayHost is first or not). Other AppBar calls step TrayHost behind Explorer's taskbar when first.
 inline bool TryAppBarMessage(DWORD message, APPBARDATA& abd, UINT_PTR& out, UINT timeoutMs = 1500, UINT sendFlags = SMTO_ABORTIFHUNG, bool honorCooldown = true)
@@ -158,36 +196,17 @@ inline bool TryAppBarMessage(DWORD message, APPBARDATA& abd, UINT_PTR& out, UINT
         HWND firstWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
         DWORD first = 0;
         GetWindowThreadProcessId(firstWnd, &first);
-        struct HostAside {
-            HWND host = nullptr;
-            explicit HostAside(HWND w)
-            {
-                if (!WindowResponsive(w, 150))
-                    return;
-                host = w;
-                ++g_hostAside;
-                // Synchronous SetWindowPos ensures SHAppBarMessage sees the updated z-order immediately.
-                SetWindowPos(host, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-            }
-            ~HostAside()
-            {
-                if (!host)
-                    return;
-                SetWindowPos(host, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
-                g_hostAsideGraceUntil.store(GetTickCount64() + 500, std::memory_order_release);
-                --g_hostAside;
-            }
-            HostAside(const HostAside&) = delete;
-            HostAside& operator=(const HostAside&) = delete;
-        };
+        AsideTogether& together = AsidesHere();
+        std::optional<HostAside> one;
+        std::optional<HostAside>& aside = together.depth > 0 ? together.aside : one;
         if (first == GetCurrentProcessId()) {
-            const HostAside aside{firstWnd};
-            if (!aside.host)
+            aside.reset(); // (it is first again all the same: once more)
+            if (!aside.emplace(firstWnd).host) {
+                aside.reset();
                 return false;
-            out = SHAppBarMessage(message, &abd);
-        } else {
-            out = SHAppBarMessage(message, &abd);
+            }
         }
+        out = SHAppBarMessage(message, &abd);
         return true;
     }
     if (!shell || IsHungAppWindow(shell) || (honorCooldown && IsShellCooldown(shell)))

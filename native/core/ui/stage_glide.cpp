@@ -2,13 +2,16 @@
 
 #include "clock.h"
 #include "frame_thread.h"
+#include "log.h"
 #include "ui/stage_motion.h"
+#include "ui/stage_way.h"
 #include "ui/popup_theme.h"
 #include "shell/stage_aside.h"
 #include "shell/stage_veil.h"
+#include "shell/window_border.h"
 
-#include <dwmapi.h>
-
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
 #include <string_view>
@@ -31,24 +34,15 @@ constexpr double kHeededMs = 14;     // after that an app has done what it put o
 constexpr double kAsideOutMs = 300;  // an app that does not go there in this time stays where it is
 constexpr double kAsideBackMs = 15'000; // told to come back, it is waited for so long
 constexpr double kBackStepMs = 90, kBackMostMs = 1200; // changed by the user meanwhile: looked at so often, for so long
+constexpr double kWorkedMs = 1000;      // after the work area changed, apps put themselves into it
+constexpr double kPulledMs = 60;        // one that did is asked again so soon, as it does not listen for a moment
+constexpr double kPulledMostMs = 2000;  // and for so long
 constexpr int kAsideAgain = 2;       // an app that takes another size than asked is asked so often
 constexpr double kNudgeMs = 120, kNudgeMostMs = 600; // a pixel less for so long; for an app that is slow to take it
-
-bool FrameOf(HWND h, RECT& frame)
-{
-    return SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame))) || GetWindowRect(h, &frame);
-}
+constexpr double kNudgeStillMs = 60;                 // not before it has kept its size for so long
+constexpr double kNudgeGiveUpMs = 8000;              // always on its way: none
 
 LONG_PTR StyleOf(HWND h) { return GetWindowLongPtrW(h, GWL_STYLE) & WS_CAPTION; }
-
-// Its invisible borders: what its window rectangle has more than its frame, each side as an offset.
-RECT BorderOf(HWND h)
-{
-    RECT window{}, frame{};
-    if (!GetWindowRect(h, &window) || !FrameOf(h, frame))
-        return RECT{};
-    return RECT{window.left - frame.left, window.top - frame.top, window.right - frame.right, window.bottom - frame.bottom};
-}
 
 RECT WorkAt(const RECT& r)
 {
@@ -166,6 +160,13 @@ SIZE StageGlide::Least(HWND window) const
     return it != takes_.end() ? it->second.least : SIZE{};
 }
 
+SIZE StageGlide::Most(HWND window) const
+{
+    std::lock_guard lock(lock_);
+    const auto it = takes_.find(window);
+    return it != takes_.end() ? it->second.most : SIZE{};
+}
+
 bool StageGlide::Refused(HWND window, SIZE frame) const
 {
     std::lock_guard lock(lock_);
@@ -213,7 +214,7 @@ void StageGlide::Cover(HWND window, const RECT& frame, const End& end, bool unfo
 void StageGlide::Hide(HWND window)
 {
     RECT is{};
-    FrameOf(window, is);
+    UpFrame(window, is); // else: none, and what it gets then is what it has had
     {
         std::lock_guard lock(lock_);
         jobs_.erase(window);
@@ -415,8 +416,8 @@ void StageGlide::Land(HWND window, bool unseen)
             return;
         }
         RECT home = b->second.home;
-        if (!b->second.opened)
-            GetWindowRect(window, &home);
+        if (!b->second.opened && !UpRect(window, home))
+            home = stage_aside::NormalOf(window);
         Veil veil;
         veil.since = ClockMs();
         veil.to =
@@ -531,17 +532,17 @@ void StageGlide::StepVeils(double now)
             return true;
         if (veil.coming) {
             RECT is{};
-            if ((FrameOf(h, is) && StageNearRect(is, veil.to, 2)) || now - veil.since > kArriveMs)
+            if ((UpFrame(h, is) && StageNearRect(is, veil.to, 2)) || now - veil.since > kArriveMs)
                 veil.coming = false, veil.to = is, veil.since = now;
         } else if (veil.still) {
             RECT is{};
-            if (FrameOf(h, is) && !EqualRect(&is, &veil.to))
+            if (UpFrame(h, is) && !EqualRect(&is, &veil.to))
                 veil.to = is, veil.sized = now;
             else if (veil.sized < 0 && now - veil.since > kArriveMs)
                 veil.sized = now; // it stays as it is
         } else if (veil.sized < 0) {
             RECT is{};
-            const bool there = IsRectEmpty(&veil.to) ? !IsIconic(h) && IsWindowVisible(h) : FrameOf(h, is) && StageNearRect(is, veil.to, 2);
+            const bool there = UpFrame(h, is) && (IsRectEmpty(&veil.to) ? IsWindowVisible(h) != FALSE : StageNearRect(is, veil.to, 2));
             if (there || (!IsRectEmpty(&veil.to) && now - veil.since > kArriveMs)) // or as good as it gets (a least size)
                 veil.sized = now;
             if (veil.sized >= 0 && veil.came && Chromium(h))
@@ -567,6 +568,22 @@ void StageGlide::StepBeside(double now)
     std::erase_if(beside_, [&](auto& kv) { return !StepOne(kv.first, kv.second, now); });
 }
 
+// Seen from beside the screens on one of them: its app put it into the new work area by itself. That is no place anyone
+// gave it, whatever way it came there: the area changes twice at times, and what is asked of the app meanwhile is not heard.
+bool StageGlide::Pulled(HWND h, Beside& b, const RECT& is, double now)
+{
+    const RECT work = WorkAt(b.home), was = b.work;
+    if (!EqualRect(&work, &b.work))
+        b.work = work, b.workedAt = now;
+    if (b.zoomed || !Chromium(h) || EqualRect(&is, &b.pace.before) || EqualRect(&is, &b.pace.sent))
+        return EqualRect(&is, &b.pulled) != FALSE;
+    if (now - b.workedAt < kWorkedMs || EqualRect(&is, &b.pulled) ||
+        std::ranges::any_of(
+            std::array{work, was}, [&](const RECT& area) { return StagePulled(is, b.pace.before, area) || StagePulled(is, b.pace.sent, area); }))
+        b.pulled = is;
+    return EqualRect(&is, &b.pulled) != FALSE;
+}
+
 bool StageGlide::StepOne(HWND h, Beside& b, double now)
 {
     RECT is{};
@@ -574,6 +591,8 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
         return false;
     if (b.landed >= 0)
         return now - b.landed < kVeilMostMs;
+    if (IconPlace(is) && !IsIconic(h))
+        return true; // on its way up
     if (!b.opened) {
         b.opened = true;
         b.zoomed = IsZoomed(h) != FALSE;
@@ -615,6 +634,7 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
             stage_aside::Mark(h, b.home);
         }
     }
+    const bool pulled = !out && b.at >= 0 && Pulled(h, b, is, now);
     if (b.landing < 0 && now - b.told > kVeilMostMs)
         b.landing = 0; // nobody asks for it any more: back it comes by itself
     if (b.landing >= 0) {
@@ -625,8 +645,8 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
         }
         const bool there = std::abs(is.left - b.home.left) <= 2 && std::abs(is.top - b.home.top) <= 2 && !EqualRect(&is, &b.pace.sent);
         // An app that is busy comes once it is not: what is seen of it stays until then (StageManager::StepLive).
-        if (!there && !EqualRect(&is, &b.home) && now - b.landing <= (out ? kAsideBackMs : kArriveMs)) {
-            if (now - b.told > kArriveMs)
+        if (!there && !EqualRect(&is, &b.home) && now - b.landing <= (out ? kAsideBackMs : pulled ? kPulledMostMs : kArriveMs)) {
+            if (now - b.told > (pulled ? kPulledMs : kArriveMs))
                 b.told = now, put();
             return true;
         }
@@ -635,6 +655,8 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
         stage_aside::PutOwned(h, b.pace.sent, b.home);
         stage_aside::Unmark(h);
         b.landed = now;
+        if (const RECT work = WorkAt(b.home); Chromium(h) && !EqualRect(&work, &b.work))
+            heed_.push_back(h); // another one came while it was away: it would put itself into it at the next word (HeedNow)
         return true;
     }
     if (out && b.at < 0 && !b.given) {
@@ -650,10 +672,10 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
     }
     if (!out && b.at >= 0 && !EqualRect(&is, &b.pace.before) && !EqualRect(&is, &b.pace.sent)) {
         b.again = 0;
-        const RECT work = WorkAt(b.home);
-        if (!b.zoomed && !EqualRect(&work, &b.work) && Chromium(h)) {
-            b.work = work; // it put itself into the new work area: no place anyone gave it (HeedNow), and out it goes again
-        } else { // put elsewhere by something else (the bars leave another area): that is where it belongs now
+        if (!pulled) { // put elsewhere by something else (the bars leave another area): that is where it belongs now
+            Log(L"stage: %p was put to (%ld,%ld,%ld,%ld) while it was away, from (%ld,%ld,%ld,%ld), told (%ld,%ld,%ld,%ld)", h, is.left, is.top, is.right,
+                is.bottom, b.pace.before.left, b.pace.before.top, b.pace.before.right, b.pace.before.bottom, b.pace.sent.left, b.pace.sent.top,
+                b.pace.sent.right, b.pace.sent.bottom);
             b.home = is;
             b.moved = true;
             stage_aside::Mark(h, is);
@@ -664,8 +686,10 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
     const RECT to = Plus(StageAsideRect(b.place, b.want), b.border);
     if (EqualRect(&to, &is) || now - b.pace.at < kAsideStepMs || !b.pace.Ready(is, now))
         return true;
-    if (EqualRect(&to, &b.pace.sent) && b.again++ >= kAsideAgain) {
-        if (is.right - is.left != b.home.right - b.home.left || is.bottom - is.top != b.home.bottom - b.home.top) // (else it only hangs)
+    if (pulled && now - b.pace.at < kPulledMs && EqualRect(&to, &b.pace.sent))
+        return true;
+    if (EqualRect(&to, &b.pace.sent) && !pulled && b.again++ >= kAsideAgain) {
+        if (is.right - is.left > to.right - to.left + 1 || is.bottom - is.top > to.bottom - to.top + 1) // it takes more (else it only hangs)
             refused_[h] = b.want;
         return true;
     }
@@ -691,8 +715,36 @@ void StageGlide::StepBacks(double now)
     });
 }
 
-void StageGlide::StepNudges(double now)
+void StageGlide::StepNudges(std::unique_lock<std::mutex>& lock)
 {
+    // Sizes are given to it one after the other, and each goes for what the window was when it was asked for: a pixel less
+    // than a size it is just about to lose would be the last of them, and stay. So it has to answer first, and to keep its
+    // size for a moment from then on.
+    const auto busy = [&](HWND h) { return jobs_.contains(h) || beside_.contains(h) || backs_.contains(h) || !links_.empty(); };
+    double now = ClockMs();
+    std::vector<HWND> ask;
+    for (auto& [h, push] : nudges_) {
+        if (push.since < 0)
+            push.since = now;
+        if (RECT is{}; push.at < 0 && push.still < 0 && now >= push.next && !busy(h) && UpRect(h, is))
+            ask.push_back(h);
+    }
+    if (!ask.empty()) {
+        std::vector<std::pair<HWND, bool>> said;
+        lock.unlock();
+        for (HWND h : ask) {
+            DWORD_PTR result = 0;
+            said.emplace_back(h, SendMessageTimeoutW(h, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, kAskMs, &result) != 0);
+        }
+        lock.lock();
+        now = ClockMs();
+        for (const auto& [h, yes] : said)
+            if (const auto it = nudges_.find(h); it != nudges_.end()) {
+                it->second.next = now + kNudgeMs;
+                if (yes && UpRect(h, it->second.was))
+                    it->second.still = now;
+            }
+    }
     std::erase_if(nudges_, [&](auto& kv) {
         auto& [h, push] = kv;
         RECT is{};
@@ -700,10 +752,17 @@ void StageGlide::StepNudges(double now)
             return true;
         const auto size = [&](LONG w, LONG t) { SetWindowPos(h, nullptr, 0, 0, w, t, kMoveFlags | SWP_NOMOVE); };
         if (push.at < 0) {
-            if (jobs_.contains(h) || !links_.empty())
-                return false; // it is being sized anyway: after that
+            if (now - push.since > kNudgeGiveUpMs)
+                return true;
+            if (busy(h) || IconPlace(is)) // it is being sized anyway: after that
+                push.still = -1;
+            if (push.still < 0)
+                return false;
+            if (!EqualRect(&is, &push.was))
+                push.was = is, push.still = now;
+            if (now - push.still < kNudgeStillMs)
+                return false;
             push.at = now;
-            push.was = is;
             size(is.right - is.left, is.bottom - is.top - 1);
             return false;
         }
@@ -727,17 +786,24 @@ void StageGlide::LearnNow(std::unique_lock<std::mutex>& lock)
         if (!IsWindow(h) || !(GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME))
             continue;
         const UINT dpi = GetDpiForWindow(h);
+        const SIZE any{GetSystemMetricsForDpi(SM_CXMAXTRACK, dpi), GetSystemMetricsForDpi(SM_CYMAXTRACK, dpi)};
         MINMAXINFO info{};
         info.ptMinTrackSize = POINT{GetSystemMetricsForDpi(SM_CXMINTRACK, dpi), GetSystemMetricsForDpi(SM_CYMINTRACK, dpi)};
-        info.ptMaxTrackSize = POINT{GetSystemMetricsForDpi(SM_CXMAXTRACK, dpi), GetSystemMetricsForDpi(SM_CYMAXTRACK, dpi)};
+        info.ptMaxTrackSize = POINT{any.cx, any.cy};
         DWORD_PTR result = 0;
         if (!SendMessageTimeoutW(h, WM_GETMINMAXINFO, 0, reinterpret_cast<LPARAM>(&info), SMTO_ABORTIFHUNG | SMTO_BLOCK, kAskMs, &result))
             continue;
-        const RECT border = IsIconic(h) ? RECT{} : BorderOf(h);
-        const LONG w = info.ptMinTrackSize.x - (border.right - border.left), t = info.ptMinTrackSize.y - (border.bottom - border.top);
+        const RECT border = OrdinaryBorderOf(h);
+        const SIZE wider{border.right - border.left, border.bottom - border.top};
+        const LONG w = info.ptMinTrackSize.x - wider.cx, t = info.ptMinTrackSize.y - wider.cy;
+        // Less than Windows lets any window have, but none that makes no sense.
+        const auto most = [](LONG says, LONG others, LONG least, LONG less) { return says > 0 && says < others && says >= least ? says - less : 0; };
         // An app that says "only this size" (or nonsense) is taken at its word only as far as a screen goes.
         const bool one = info.ptMaxTrackSize.x <= info.ptMinTrackSize.x + 2 && info.ptMaxTrackSize.y <= info.ptMinTrackSize.y + 2;
-        said.emplace_back(h, Takes{{std::clamp<LONG>(w, 0, 4000), std::clamp<LONG>(t, 0, 4000)}, one});
+        said.emplace_back(h, Takes{{std::clamp<LONG>(w, 0, 4000), std::clamp<LONG>(t, 0, 4000)},
+                                   {most(info.ptMaxTrackSize.x, any.cx, info.ptMinTrackSize.x, wider.cx),
+                                    most(info.ptMaxTrackSize.y, any.cy, info.ptMinTrackSize.y, wider.cy)},
+                                   one});
     }
     lock.lock();
     for (const auto& [h, takes] : said)
@@ -779,7 +845,7 @@ void StageGlide::Run()
         StepBeside(ClockMs());
         StepVeils(ClockMs());
         StepBacks(ClockMs());
-        StepNudges(ClockMs());
+        StepNudges(lock);
         if (busy && jobs_.empty() && links_.empty())
             PostMessageW(notify_, message_, 0, 0);
         lock.unlock();
@@ -802,7 +868,7 @@ void StageGlide::StepLink()
     if (links_.empty())
         return;
     RECT window{};
-    if (!IsWindow(links_[held_].window) || IsIconic(links_[held_].window) || !GetWindowRect(links_[held_].window, &window))
+    if (!IsWindow(links_[held_].window) || !UpRect(links_[held_].window, window))
         return;
     const RECT is{window.left - heldBorder_.left, window.top - heldBorder_.top, window.right - heldBorder_.right, window.bottom - heldBorder_.bottom};
     if (EqualRect(&is, &heldLast_))
@@ -837,6 +903,10 @@ bool StageGlide::Step(HWND h, Job& job, double now)
     RECT is{};
     if (!IsWindow(h) || !IsWindowVisible(h) || IsIconic(h) || !GetWindowRect(h, &is))
         return false;
+    if (IconPlace(is)) { // on its way up
+        job.upAt = job.upAt < 0 ? now : job.upAt;
+        return now - job.upAt < kArriveMs;
+    }
     if (!job.opened) {
         if (IsZoomed(h)) {
             if (job.openAt < 0) {
@@ -845,7 +915,7 @@ bool StageGlide::Step(HWND h, Job& job, double now)
                 RECT frame{};
                 WINDOWPLACEMENT wp{sizeof(wp)};
                 MONITORINFO mi{sizeof(mi)};
-                if (!FrameOf(h, frame) || !GetWindowPlacement(h, &wp) || !GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi))
+                if (!UpFrame(h, frame) || !GetWindowPlacement(h, &wp) || !GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi))
                     return false;
                 IntersectRect(&frame, &frame, &mi.rcWork);
                 if (!(GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOOLWINDOW)) // placements start at the work area's corner
@@ -858,7 +928,7 @@ bool StageGlide::Step(HWND h, Job& job, double now)
             return now - job.openAt < kOpenMs;
         }
         job.opened = true;
-        if (!std::exchange(job.bordered, true)) // still: on its way the two rectangles need not be of the same moment
+        if (!std::exchange(job.bordered, true))
             job.border = BorderOf(h);
         job.from = RECT{is.left - job.border.left, is.top - job.border.top, is.right - job.border.right, is.bottom - job.border.bottom};
         job.start = now;

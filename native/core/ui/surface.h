@@ -174,11 +174,15 @@ public:
     // those solid; drawn as they are, what lies below would be added to them, a light that comes and goes with the movement.
     void Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity = 1, bool loose = false);
     winrt::com_ptr<ID2D1Bitmap1> Copied(ID2D1Bitmap* bitmap, D2D1_POINT_2U origin, D2D1_SIZE_U size); // a part of it, to keep. Null: it cannot be
-    // The same on a plain `tone`, made once, `size` px large with a margin of `pad`, as the image `made` (drawn by its key
-    // from then on). Not inside a layer.
-    void MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner);
+    // The same on a plain `tone`, `size` px large with a margin of `pad`, as the image `made` (drawn by its key from then on).
+    // of: how large what is in it is drawn there, 1 at its own size; made anew where that is another than `madeOf`, what it
+    // was made with last. Not inside a layer.
+    void MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner,
+                   float of, float& madeOf);
+    bool Hardware() const; // the graphics card draws
     void Ready(const std::wstring& key, const IconImage& image) { Bitmap(key, image); } // on the graphics card before it is needed
-    void ImagePerspective(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, const D2D1_MATRIX_4X4_F& perspective, float opacity = 1);
+    void ImagePerspective(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, const D2D1_MATRIX_4X4_F& perspective, float opacity = 1,
+                          const D2D1_RECT_F* source = nullptr); // source: px of the image, else all of it
     bool Cached(const std::wstring& key) const;
     // A press ripple: a soft disc growing from (x, y) inside the rounded
     // rectangle r, at progress t (0..1).

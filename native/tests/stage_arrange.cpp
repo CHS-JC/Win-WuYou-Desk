@@ -93,6 +93,35 @@ TEST(StageArrangeTest, LeastSizesAreKept)
     EXPECT_EQ(H(kept[0]), 640);
 }
 
+// Taken as they stand, left to right, no split has room for all three; with the outer two one above the other there is.
+TEST(StageArrangeTest, ChangesPlacesWhereOnlyThatHasRoom)
+{
+    const std::vector<StageTile> three{
+        {{2000, 900}, {2000, 900}, false, {900, 992}}, {{1300, 1200}, {1300, 1200}, false, {2128, 992}}, {{2000, 900}, {2000, 900}, false, {3300, 992}}};
+    const auto places = StageArrange(three, kArea, 24);
+    ASSERT_EQ(places.size(), 3u);
+    ExpectApart(places, kArea);
+    for (size_t i = 0; i < places.size(); ++i) {
+        EXPECT_GE(W(places[i]), three[i].least.cx) << i;
+        EXPECT_GE(H(places[i]), three[i].least.cy) << i;
+    }
+}
+
+// Its app would not make it smaller: planned so, it would stick out of its place, and of the screen.
+TEST(StageArrangeTest, NeverSmallerThanItGetsNorOffTheScreen)
+{
+    const StageTile tile{{1500, 1000}, {1000, 800}, false, kMiddle};
+    for (const RECT& slot : {RECT{3216, 1460, 3816, 1960}, RECT{440, 24, 1040, 524}, RECT{2000, 24, 2600, 1960}}) {
+        const RECT at = StageFit(tile, slot, kArea);
+        EXPECT_GE(W(at), 1000);
+        EXPECT_GE(H(at), 800);
+        EXPECT_GE(at.left, kArea.left);
+        EXPECT_GE(at.top, kArea.top);
+        EXPECT_LE(at.right, kArea.right);
+        EXPECT_LE(at.bottom, kArea.bottom);
+    }
+}
+
 TEST(StageArrangeTest, KnowsWhenThereIsNoRoom)
 {
     // A 4K screen at 150 %: settings, a chat and an editor that all want to be wide.
@@ -310,6 +339,49 @@ TEST(StageWayTest, OneMovementIsLeftAsItIs)
     for (int i = 0; i <= 300; ++i)
         EXPECT_EQ(StageRectAt(a, b, float(i) / 300).right, 1900);
 }
+
+// Getting smaller: no window within a window. The new look waits until it all but fills what is seen, then it is there quickly.
+TEST(StageLookTest, SmallerItWaitsUntilItCovers)
+{
+    const SIZE had{2000, 1400}, to{1000, 1400};
+    EXPECT_FALSE(StageLookDue(had, SIZE{2000, 1400}, to));
+    EXPECT_FALSE(StageLookDue(had, SIZE{1500, 1400}, to));
+    EXPECT_TRUE(StageLookDue(had, SIZE{1100, 1400}, to));
+    EXPECT_FLOAT_EQ(StageLookOver(1, to, SIZE{1500, 1400}, to), 0);
+    EXPECT_FLOAT_EQ(StageLookOver(1, to, SIZE{1100, 1400}, to), 1);
+}
+
+TEST(StageLookTest, LargerItComesAtOnce)
+{
+    const SIZE had{1000, 1000}, to{2000, 1400};
+    EXPECT_TRUE(StageLookDue(had, SIZE{1010, 1004}, to));
+    EXPECT_FLOAT_EQ(StageLookOver(0.5f, to, SIZE{1010, 1004}, to), 0.5f);
+    EXPECT_TRUE(StageLookDue(had, had, SIZE{1000, 1000})) << "as large as before: nothing to wait for";
+}
+
+// Taller and narrower: below the old look the new one is needed at once, over it not yet.
+TEST(StageLookTest, OneSideEach)
+{
+    const SIZE had{2000, 900}, at{1700, 1100}, to{1200, 1400};
+    EXPECT_TRUE(StageLookDue(had, at, to));
+    EXPECT_FLOAT_EQ(StageLookOver(1, to, at, to), 0);
+    EXPECT_GT(StageLookOver(1, to, SIZE{1400, 1300}, to), 0.4f);
+    EXPECT_FLOAT_EQ(StageLookOver(1, to, to, to), 1);
+}
+
+// One that has not drawn all of its new size is seen as far as it goes: waiting for the rest would never end.
+TEST(StagePulledTest, IntoTheNewWorkArea)
+{
+    const RECT work{12, 12, 1588, 900}, beside{-690, 998, 10, 1894}; // it waits beside the screens, at the lower left
+    EXPECT_TRUE(StagePulled(RECT{12, 12, 712, 900}, beside, work));
+    EXPECT_TRUE(StagePulled(RECT{12, 12, 711, 900}, beside, work)) << "less the last pixel";
+    EXPECT_FALSE(StagePulled(beside, beside, work));
+    EXPECT_FALSE(StagePulled(RECT{100, 12, 800, 900}, beside, work)) << "that is a place of its own";
+    const RECT inside{300, 200, 900, 700};
+    EXPECT_TRUE(StagePulled(inside, inside, work)) << "one within it stays";
+}
+
+TEST(StageLookTest, OneThatNeverCovers) { EXPECT_FLOAT_EQ(StageLookOver(1, SIZE{800, 600}, SIZE{1500, 1400}, SIZE{1000, 1400}), 1); }
 
 TEST(StageMotionTest, EaseLandsSoftlyAndNeverPasses)
 {

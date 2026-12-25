@@ -53,11 +53,12 @@ inline void HoldStageDesktopStow(StageDesktopStowState& state)
     state.suppressUntilNewClick = true;
 }
 
-// buttonDownNow: a button held that was pressed on the desktop. settling: windows are on their way onto the stage; only
+// buttonDownNow: a button held that was pressed on the desktop. pointerThere: the pointer is on it; elsewhere, the desktop came
+// in front by itself (the window before it gone, the next one not let there), and no one asked for it. settling: windows are on their way onto the stage; only
 // a click on the desktop itself counts then (without this, a set brought back lost all but its front window: the
 // desktop, in front for a moment, cleared the stage before they had landed).
 inline bool StepStageDesktopStow(StageDesktopStowState& state, bool atDesktop, bool buttonDownNow, POINT cursorPos, int dragThresholdX, int dragThresholdY,
-                                 ULONGLONG now, ULONGLONG desktopMs, bool settling = false)
+                                 ULONGLONG now, ULONGLONG desktopMs, bool settling = false, bool pointerThere = true)
 {
     if (buttonDownNow && !state.buttonDown) {
         state.pressPos = cursorPos;
@@ -93,7 +94,7 @@ inline bool StepStageDesktopStow(StageDesktopStowState& state, bool atDesktop, b
         state.onDesktop = false;
         state.desktopSince = now;
     }
-    if (settling && !state.clicked)
+    if (!state.clicked && (settling || (state.desktopSince == 0 && !pointerThere)))
         state.suppressUntilNewClick = true;
     if (state.suppressUntilNewClick) {
         state.desktopSince = 0;

@@ -1070,6 +1070,7 @@ void HandleSettingChangeMessage(WPARAM w)
             g_app.displayChangedWhilePaused = true;
             return;
         }
+        ForBars([](Bar& bar) { bar.KeepWorkArea(); });
         SyncDisplayBars(g_app.displaySettings, true, true);
         UpdateDesktopMonitor(false);
     }

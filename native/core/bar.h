@@ -173,6 +173,10 @@ public:
     void Reveal();
     // About to wait at the edge (StageBar::Aside): it goes at once, the pointer still on it from the click.
     void PutAside();
+    // The strips it keeps of the screen stay as they are until this is off again (then they change at once); what becomes of
+    // the work area is told right away (shell/screen_air.h, Ahead).
+    void HoldStrips(bool on);
+    void KeepWorkArea(); // Windows says it is another one: not the one told, for the moment
     // A window pours into its icon or out of it (the genie): an auto-hidden bar comes up for it and stays
     // until it has landed, as macOS's Dock rises for a minimize. For `ms` (again: longer), then as usual.
     void HoldUp(UINT ms);
@@ -430,6 +434,12 @@ private:
     void UpdateAppBar(HMONITOR monitor, RECT bounds, int reserve, int air = 0, bool reRegister = false);
     AppBarStrip appBar_;
     BarAir air_; // the room it keeps free round the windows on the other sides
+    BarAirWant strips_; // all of them, as last asked for
+    bool stripsHeld_ = false;
+    ULONGLONG stripsSince_ = 0;
+    int settles_ = 0; // SettleWorkArea, since the strips last changed
+    static constexpr int kSettleMost = 3; // then whoever says otherwise is right
+    static constexpr ULONGLONG kStripsMostMs = 800; // whoever holds them forgot: not longer
     BarEdge edge_ = BarEdge::Bottom;
     std::unique_ptr<Surface> tooltip_;
     std::wstring tooltipText_;

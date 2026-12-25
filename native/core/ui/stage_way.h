@@ -67,6 +67,42 @@ inline StageWay StageWayOf(std::span<const StageFromTo> all)
     return way;
 }
 
+// A window that changes its size on its way is seen as it was, then as it is in its new size, the one coming over the other.
+// The new look comes once it fills what is seen of the window, or all but: laid over the middle of a larger one, it would be a
+// window within a window. Where the old look no longer reaches, though, it comes at once.
+inline constexpr float kStageCovers = 0.9f;
+
+// How much of `at` a look `has` large covers, the side that is worse off. One never large enough for `to` is as good as it gets.
+inline float StageCover(const SIZE& has, const SIZE& at, const SIZE& to)
+{
+    const auto part = [](LONG h, LONG a, LONG t) { return a <= h || h < t - t / 32 ? 1.f : float(h) / float(a); };
+    return std::min(part(has.cx, at.cx, to.cx), part(has.cy, at.cy, to.cy));
+}
+
+inline bool StageLookDue(const SIZE& had, const SIZE& at, const SIZE& to)
+{
+    return at.cx > had.cx + 1 || at.cy > had.cy + 1 || StageCover(to, at, to) >= kStageCovers;
+}
+
+// How much of the new look is seen over the old one, `in` (0..1) of its coming done: one that gets wider and lower at once
+// has to have it early, yet not before it covers the old one.
+inline float StageLookOver(float in, const SIZE& has, const SIZE& at, const SIZE& to)
+{
+    constexpr float kSoft = 0.1f;
+    const float soft = in * in * (3 - 2 * in); // quick where both are seen alike: text in two places is what is noticed
+    return soft * std::clamp((StageCover(has, at, to) - (kStageCovers - kSoft)) / kSoft, 0.f, 1.f);
+}
+
+// An app built on Chromium puts its window, which has the place `had`, into the work area once that is another one, no larger
+// than it: is it there? (It counts without the last pixel.)
+inline bool StagePulled(const RECT& is, const RECT& had, const RECT& work)
+{
+    const LONG w = std::min(had.right - had.left, work.right - work.left), h = std::min(had.bottom - had.top, work.bottom - work.top);
+    const LONG x = std::max(work.left, std::min(had.left, work.right - w)), y = std::max(work.top, std::min(had.top, work.bottom - h));
+    const auto near2 = [](LONG a, LONG b) { return std::abs(a - b) <= 2; };
+    return near2(is.left, x) && near2(is.top, y) && near2(is.right, x + w) && near2(is.bottom, y + h);
+}
+
 // Where it is at `t` (0..1) of its time.
 inline RECT StageWayAt(const StageFromTo& w, const StageWay& way, float t)
 {

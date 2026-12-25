@@ -8,6 +8,7 @@
 #include "log.h"
 #include "settings.h"
 #include "shell/own_app_bars.h"
+#include "shell/screen_air.h"
 #include "shell/shell_taskbar.h"
 #include "render/capture.h"
 #include "render/glass_renderer.h"
@@ -287,6 +288,7 @@ void Bar::DetachInput()
     }
     if (tooltip_)
         tooltip_->Hide(false);
+    stripsHeld_ = false;
     if (appBar_.Active())
         UpdateAppBar(nullptr, RECT{}, 0);
 }
@@ -363,6 +365,24 @@ LRESULT CALLBACK Bar::VisualProc(HWND h, UINT m, WPARAM w, LPARAM l)
 // `monitor`); 0 gives it back. Windows keeps the work area: maximized windows end before the bar.
 void Bar::UpdateAppBar(HMONITOR monitor, RECT bounds, int reserve, int air, bool reRegister)
 {
+    BarAirWant want;
+    if (reserve > 0 && monitor) {
+        want = {monitor, bounds, edge_, reserve, air};
+        if (settings_.stageManager && !settings_.stageAutoHide && settings_.stageReserve) // the strip has that side, with room of its own
+            (settings_.stageOnRight ? want.right : want.left) = false;
+    }
+    const BarAirWant had = std::exchange(strips_, want);
+    if (stripsHeld_) {
+        MONITORINFO mi{sizeof(mi)};
+        const ULONGLONG now = GetTickCount64();
+        if (!(had == want) && GetMonitorInfoW(hmonitor_, &mi)) {
+            screen_air::Tell(hmonitor_, BarWorkAhead(screen_air::Ahead(hmonitor_, mi.rcWork, now), had, want), now);
+            screen_air::Set(hmonitor_, BarAirInsets(want));
+        }
+        return;
+    }
+    if (!(had == want))
+        screen_air::Forget(hmonitor_);
     const AppBarsTogether together; // one change of the work area, not one for each side
     if (reserve <= 0 || !monitor) {
         air_.Drop();
@@ -382,10 +402,36 @@ void Bar::UpdateAppBar(HMONITOR monitor, RECT bounds, int reserve, int air, bool
         }
         Log(L"bar: keeps %d px of the screen's %s edge (always shown)", appBar_.Reserved(), settings_.barEdge.c_str());
     }
-    BarAirWant want{monitor, bounds, edge_, reserve, air};
-    if (settings_.stageManager && !settings_.stageAutoHide && settings_.stageReserve) // the strip has that side, with room of its own
-        (settings_.stageOnRight ? want.right : want.left) = false;
     air_.Keep(want);
+}
+
+void Bar::HoldStrips(bool on)
+{
+    if (on == stripsHeld_)
+        return;
+    stripsHeld_ = on;
+    stripsSince_ = GetTickCount64();
+    MONITORINFO mi{sizeof(mi)};
+    if (on || inputDetached_ || !GetMonitorInfoW(hmonitor_, &mi))
+        return;
+    const ULONGLONG now = GetTickCount64();
+    const RECT ahead = screen_air::Ahead(hmonitor_, mi.rcWork, now);
+    const BarAirWant want = strips_;
+    UpdateAppBar(want.monitor, want.screen, want.bar, want.air);
+    screen_air::Tell(hmonitor_, ahead, now);
+    settles_ = 0;
+    KeepWorkArea();
+}
+
+void Bar::KeepWorkArea()
+{
+    MONITORINFO mi{sizeof(mi)};
+    if (stripsHeld_ || inputDetached_ || settles_ >= kSettleMost || !GetMonitorInfoW(hmonitor_, &mi))
+        return;
+    if (const RECT ahead = screen_air::Ahead(hmonitor_, mi.rcWork, GetTickCount64()); !EqualRect(&ahead, &mi.rcWork)) {
+        ++settles_;
+        SettleWorkArea(hmonitor_, ahead);
+    }
 }
 
 void Bar::ReadDisplays()
@@ -458,6 +504,8 @@ void Bar::RefreshDisplays(bool workAreaOnly)
                              return a.monitor == b.monitor && a.id == b.id && EqualRect(&a.bounds, &b.bounds) && a.primary == b.primary;
                          });
     const bool monitorGone = hmonitor_ && std::ranges::none_of(displays_, [&](const DisplayInfo& d) { return d.monitor == hmonitor_; });
+    if (changed || monitorGone)
+        screen_air::Forget(hmonitor_);
     if ((changed && !workAreaOnly) || monitorGone)
         ++displayGeneration_; // HMONITOR can be reused after a mode or adapter change.
     summonMonitor_ = nullptr;

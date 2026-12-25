@@ -46,6 +46,9 @@ public:
     // The bars are about to leave another work area (StageManager::CoverRefit), on every screen: `release` runs once.
     bool CoverRefit(const std::function<void()>& release);
     void Refit(); // they left it: the windows of the stages go along (StageManager::Refit)
+    // They are to leave it, and freeArea knows it already: the windows go along now, and `release` runs once, as soon as
+    // Windows may know it, too (StageManager::RefitAhead).
+    void RefitAhead(const std::function<void()>& release);
     // A window of a stage, just undocked, gets as large as that under its picture (StageManager::Grow). False: not one.
     bool Grow(HWND window, const RECT& to);
     bool ToSide(HWND window, const RECT& half);

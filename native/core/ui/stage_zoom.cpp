@@ -12,6 +12,7 @@
 #include "log.h"
 #include "shell/displays.h"
 #include "shell/own_app_bars.h"
+#include "shell/screen_air.h"
 #include "shell/shell_taskbar.h"
 #include "shell/task_model.h"
 #include "ui/stage_empty.h"
@@ -25,6 +26,7 @@ namespace {
 
 constexpr ULONGLONG kPictureDockedMs = 700;
 constexpr ULONGLONG kFitAgainMs = 700; // after the bars left another area: any window still not in it?
+constexpr ULONGLONG kAreaMostMs = 450; // the longest Windows waits to know another work area, for the pictures (kPictureWaitMs, and until they are seen)
 constexpr int kEmptyMost = 3; // an app with nothing to show is left alone after that
 
 } // namespace
@@ -102,7 +104,7 @@ bool StageManager::CoverRefit(std::function<void()> release)
         if (InStage(h) && TileUp(h))
             front = h;
     if (Slide* s = front ? SlideOf(front) : nullptr)
-        return SlideAgain(*s, release);
+        return (s->itself || IsZoomed(front)) && SlideAgain(*s, release);
     RECT is{};
     return front && IsZoomed(front) && SeenFrame(front, is) && SlideOver(front, is, true, release);
 }
@@ -118,13 +120,50 @@ void StageManager::FitAgain(ULONGLONG now)
         RefitMaximized(true);
 }
 
-void StageManager::Refit(bool now)
+// The windows go first, and Windows learns of the new work area once their pictures are over them. The other way round, an
+// app built on Chromium had put its window into it before (StageGlide::HeedNow), in one jump, and only what was left to do
+// was a movement.
+void StageManager::RefitAhead(std::function<void()> release)
+{
+    Refit(true, true);
+    if (areaRelease_) // the bars turned round before
+        areaRelease_ = [first = std::move(areaRelease_), then = std::move(release)] {
+            first();
+            then();
+        };
+    else
+        areaRelease_ = std::move(release), areaSince_ = GetTickCount64();
+    if (std::ranges::all_of(slides_, [](const Slide& s) { return s.under; }))
+        LetArea();
+}
+
+void StageManager::LetArea()
+{
+    if (!areaRelease_)
+        return;
+    const auto release = std::exchange(areaRelease_, nullptr);
+    release();
+    for (const auto& [h, to] : std::exchange(refitParked_, {}))
+        if (IsWindow(h) && IsIconic(h) && parked_.contains(h))
+            PlaceParked(h, to, nullptr);
+}
+
+// Have their pictures come over all that go?
+bool StageManager::AreaWaits(ULONGLONG now)
+{
+    return areaRelease_ && now - areaSince_ < kAreaMostMs &&
+           std::ranges::any_of(slides_, [this](const Slide& s) { return !s.under && !(s.going && s.drawn && flight_.Seen(s.shown)); });
+}
+
+// `ahead`: Windows does not know of the area yet.
+void StageManager::Refit(bool now, bool ahead)
 {
     if (now)
         fitAt_ = GetTickCount64() + kFitAgainMs;
     const MONITORINFO mi = MonitorInfo();
-    const RECT area = ArrangeArea();
-    const POINT work{mi.rcWork.left, mi.rcWork.top};
+    const RECT area = FreeArea();
+    const RECT comes = screen_air::Ahead(monitor_, mi.rcWork, GetTickCount64());
+    const POINT work{comes.left, comes.top};
     if (!Active() || IsRectEmpty(&laidArea_) || !EqualRect(&laidScreen_, &mi.rcMonitor)) {
         laidArea_ = nextArea_ = area;
         laidScreen_ = mi.rcMonitor;
@@ -146,21 +185,26 @@ void StageManager::Refit(bool now)
     const auto alone = [&](HWND h, const RECT& r) { return StageFrameIn(r, was, area, reach, !Sizable(h)); };
     const auto tile = [&](Tile& t) {
         t.slot = StageSlotIn(t.slot, was, area, gap);
-        t.rect = StageSlotIn(t.rect, was, area, gap);
+        t.was = std::exchange(t.rect, StageSlotIn(t.rect, was, area, gap));
         t.settled = false;
         t.tries = 0;
     };
     Log(L"stage: the bar leaves another area, the windows go along (%ld,%ld,%ld,%ld)", area.left, area.top, area.right, area.bottom);
-    for (auto& [h, own] : own_) { // where they go back to once alone, too
+    const auto home = [&](HWND h, Own& own) { // where they go back to once alone, too
         own.frame = alone(h, own.frame);
         OffsetRect(&own.normal, corner.x - work.x, corner.y - work.y);
+    };
+    for (auto& [h, own] : own_)
+        home(h, own);
+    for (auto& [h, left] : left_) {
+        home(h, left.own);
+        left.was = std::exchange(left.rect, StageSlotIn(left.rect, was, area, gap));
+        left.slot = StageSlotIn(left.slot, was, area, gap);
     }
     if (alone_.tile)
         tile(*alone_.tile);
-    if (alone_.own) {
-        alone_.own->frame = alone(alone_.window, alone_.own->frame);
-        OffsetRect(&alone_.own->normal, corner.x - work.x, corner.y - work.y);
-    }
+    if (alone_.own)
+        home(alone_.window, *alone_.own);
     std::vector<HWND> up;
     for (HWND h : WindowsOf(stage_))
         if (TileUp(h) && !IsZoomed(h))
@@ -170,6 +214,8 @@ void StageManager::Refit(bool now)
         const auto t = tiles_.find(h);
         if (t == tiles_.end() || t->second.free) {
             goals.emplace_back(h, alone(h, PlaceOf(h)));
+            if (t != tiles_.end())
+                tile(t->second); // an app that pulled its window along by itself before: back in its place, it is one of them again
             continue;
         }
         tile(t->second);
@@ -189,15 +235,16 @@ void StageManager::Refit(bool now)
         const RECT is = PlaceOf(h);
         const auto t = tiles_.find(h);
         const bool laid = t != tiles_.end() && !t->second.free;
-        if (laid) {
+        if (t != tiles_.end())
             tile(t->second);
+        if (laid) {
             t->second.rect = StageFit(TileOf(h), t->second.slot, area);
         }
         const RECT to = laid ? t->second.rect : alone(h, is);
         if (IsRectEmpty(&is) || EqualRect(&is, &to))
             continue;
         if (IsIconic(h))
-            PlaceParked(h, to, nullptr);
+            ahead ? refitParked_.emplace_back(h, to), void() : PlaceParked(h, to, nullptr); // Windows counts its place from the work area
         else
             p.frame = to;
     }
@@ -316,6 +363,8 @@ void StageManager::LeaveAlone(HWND h)
         alone.tile = t->second;
     if (const auto own = own_.find(h); own != own_.end())
         alone.own = own->second;
+    if (alone.tile && alone.own)
+        left_[h] = Left{*alone.own, alone.tile->rect, alone.tile->slot, alone.tile->was};
     tiles_.erase(h); // the place it had is not one to go back to now
     own_.erase(h);
     Log(L"stage: %p maximized, %zu window(s) beside it wait in the strip", h, alone.others.size());

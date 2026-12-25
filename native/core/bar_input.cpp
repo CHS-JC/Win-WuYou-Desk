@@ -133,6 +133,11 @@ bool Bar::HandleInputTimer(HWND h, WPARAM w)
             onFileDragHover(fileHoverKey_);
         return true;
     case kGuardTimer: {
+        if (stripsHeld_) {
+            if (GetTickCount64() - stripsSince_ > kStripsMostMs)
+                HoldStrips(false);
+            return true;
+        }
         const bool wantReserve = visible_ && settings_.bar && settings_.autoHide == L"never" && settings_.barReserve;
         if (wantReserve) {
             if (appBar_.NeedsRefresh() || air_.NeedsRefresh())
@@ -161,7 +166,7 @@ bool Bar::HandleInputTimer(HWND h, WPARAM w)
     case kNearTimer: WatchNear(); return true;
     case kTouchHoldTimer: HandleTouchHold(h); return true;
     case kAppBarRemoveTimer:
-        if (appBar_.RemovePending())
+        if (appBar_.RemovePending() && !stripsHeld_)
             UpdateAppBar(nullptr, RECT{}, 0);
         if (!appBar_.RemovePending())
             KillTimer(h, kAppBarRemoveTimer);

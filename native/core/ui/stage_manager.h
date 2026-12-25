@@ -29,6 +29,7 @@
 #include "bar_edge.h"
 #include "motion.h"
 #include "shell/task_model.h"
+#include "shell/window_border.h"
 #include "ui/stage_arrange.h"
 #include "ui/stage_displays.h"
 #include "ui/dock_pace.h"
@@ -148,7 +149,9 @@ public:
     bool CoverRefit(std::function<void()> release);
     // The area another one than the windows were laid out in, on the same screen: they, and those that wait in the strip,
     // go along, each keeping its part of it. `now`: it is known to be the last word (else it must have stood a moment).
-    void Refit(bool now);
+    void Refit(bool now) { Refit(now, false); }
+    // The same before Windows knows of it: `release` tells it, once the pictures of all that go are over them, or at once.
+    void RefitAhead(std::function<void()> release);
     // A window docked at the edge until now, on the stage already: its picture grows to `to` while it draws itself in that size
     // under it. False: not one of the stage's, or only moved.
     bool Grow(HWND window, const RECT& to);
@@ -246,7 +249,7 @@ private:
         bool onRight = false;
         RECT to{};
         bool maximize = false;
-        RECT border{}; // Place: BorderFor it
+        RECT border{}; // Place: OrdinaryBorderOf it
     };
     // A picture in perspective: `rect` (DIP) turned `angle` degrees about the upright axis through
     // (cx, cy), `z` towards the eye, seen from in front of (ox, oy).
@@ -288,6 +291,11 @@ private:
         // `large` is a picture of another size (SetLarge), made of this one on the graphics card (MakeGrown): the small
         // one, stretched, goes sooner.
         std::shared_ptr<const WindowPicture> other;
+        // How large what is in it is drawn, against its own size: as on the card there, 1 at its place, evenly in between, the
+        // frame drawing in or out around it (MoveFlight). had: its own size, px; begun: at the start, where it is turned on its way.
+        SIZE had{};
+        float scale = 0, begun = 0, madeOf = 0;
+        float fades = 1; // into the screen's edge it fades on its way
         // back: the window in that size, pictured unseen as it has drawn itself there, over it on the way.
         std::shared_ptr<const WindowPicture> after;
         std::wstring afterKey;
@@ -424,7 +432,7 @@ private:
     // The windows of a set beside each other (stage_tiles.cpp).
     struct Own { // a window's place before it was laid out
         RECT frame{}, normal{}; // normal: its WINDOWPLACEMENT's, for one that was maximized
-        RECT border{};          // BorderOf, as it was seen
+        RECT border{};          // OrdinaryBorderOf it
         bool maximized = false;
     };
     struct Tile {
@@ -434,6 +442,7 @@ private:
         bool free = false;    // moved by the user since: left alone
         int tries = 0;
         RECT slot{};          // its part of the stage, up to the others'
+        RECT was{};           // the rect before this one
         bool sized = false;   // the user has moved its borders: they count from then on
     };
     struct Spot {
@@ -448,10 +457,9 @@ private:
     bool Sizable(HWND h) const;
     bool BoxOf(HWND h) const;
     RECT ArrangeArea() const;
+    RECT FreeArea() const; // as it is right now
     RECT PlaceOf(HWND h) const;          // where a window is, or comes back to, px
     RECT NormalOf(HWND h, const WINDOWPLACEMENT& wp) const;
-    RECT BorderFor(HWND h) const; // BorderOf it as an ordinary window, also while it is minimized or maximized
-    void NoteBorder(HWND h, const RECT& frame);
     // One window of a set on the stage maximized (ui/stage_zoom.cpp): the others wait in the strip, on a card, and come back
     // to their places as it is an ordinary window again.
     struct Alone {
@@ -481,7 +489,7 @@ private:
     void GlideDone();                    // kGlidedMessage
     bool SlideTo(HWND h, const RECT& to, const StageGlide::End& end, double part);
     bool SlidePicture(Slide& s, bool about = false);
-    bool SeenFrame(HWND h, RECT& frame) const; // of a window up, px
+    bool SeenFrame(HWND h, RECT& frame, RECT* all = nullptr) const; // of a window up, px; all: over the screen's edges, too
     bool SlideOver(HWND h, const RECT& to, bool waits, std::function<void()>& release, bool docked = false);
     bool SlideAgain(Slide& s, std::function<void()>& release);
     bool SlideBack(Slide& s, const RECT& to, std::function<void()>& release); // it changes its size again before it is there
@@ -501,7 +509,8 @@ private:
         std::function<void(float opacity)> draw;
         SIZE size{};
     };
-    static void PaintLooks(Canvas& c, const D2D1_RECT_F& at, float corner, const D2D1_COLOR_F& tone, const Look& was, const Look& now, float in, bool loose);
+    static void PaintLooks(Canvas& c, const D2D1_RECT_F& at, float corner, const D2D1_COLOR_F& tone, const Look& was, const Look& now, const SIZE& to, float in,
+                           bool loose);
     static SIZE LookSize(const Slide& s);
     bool NewLookDue(const Slide& s) const;
     void SetWays();
@@ -531,6 +540,8 @@ private:
     bool Moving(HWND h) const;           // gliding or sliding
     LONG Gap() const;                    // between them, px
     SIZE LeastOf(HWND h) const;
+    RECT OwnFrame(HWND h, const RECT& place) const;
+    const Own* OwnOf(HWND h, const RECT& place) const; // of one at `place`: known from before it got that; null: that is its own
     StageTile TileOf(HWND h) const;
     void ChangePlaces(HWND window, HWND over); // `over` goes at once
     bool TileUp(HWND h) const;
@@ -612,7 +623,7 @@ private:
     // The flight's large picture, if the window has one; taken at another size than `frame` (laid out beside others, then
     // back at its own size), as it would lie in that, not stretched to it.
     void SetLarge(Flight& f, const RECT& frame);
-    void MakeLarge(Canvas& c, const Flight& f); // PaintFlights: before anything is drawn
+    void MakeLarge(Canvas& c, Flight& f); // PaintFlights: before anything is drawn
     // The pointer is on a card: its pictures go onto the graphics card now, not in the first frame of their flight.
     void Warm(int entry);
     void PaintWarm(Canvas& c);
@@ -648,7 +659,7 @@ private:
     void EnqueueAction(Action action)
     {
         if (action.kind == Action::Kind::Place)
-            action.border = BorderFor(action.window);
+            action.border = OrdinaryBorderOf(action.window);
         std::unique_lock lk(actionLock_);
         if (!actionStop_)
             actions_.push_back(action);
@@ -744,11 +755,13 @@ private:
     }
     bool AdvanceFlight(double now, Flight& f);
     void LookAhead(double now, Flight& f);
+    void MoveFlight(double now, Flight& f);
     bool DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered);
     void PaintFlights(Canvas& c);
     void PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_RECT_F box, float slide, float k, float hv, int index, bool live, bool icons = true);
     void DrawPicture(Canvas& c, const WindowPicture& p, const std::wstring& key, const Pose& pose, float opacity, float shadow = 1, bool image = true,
                      int fade = 0);
+    static void DrawWithin(Canvas& c, const WindowPicture& p, const std::wstring& key, const Pose& pose, SIZE had, float scale, float opacity);
     void DrawFaded(Canvas& c, const WindowPicture& p, const std::wstring& key, const Pose& pose, const D2D1::Matrix4x4F& m, float opacity, float shadow,
                    int fade);
 
@@ -769,11 +782,6 @@ private:
     RECT reservedRect_{}, reservedWant_{}; // granted, and asked for, screen px
     HMONITOR reservedMonitor_ = nullptr;
     std::unordered_map<HWND, RECT> up_; // the stage's windows up on this screen at the last look, and where (px)
-    struct Border {
-        RECT is{};
-        UINT dpi = 96;
-    };
-    std::unordered_map<HWND, Border> borders_; // as last seen up there: an app that draws its own frame has none
     std::unordered_map<HWND, ULONGLONG> restoring_; // unparked without a picture, waiting to finish restoring
     HWND dragWindow_ = nullptr;
     std::wstring dragKey_;
@@ -783,13 +791,27 @@ private:
     bool arrange_ = true;
     std::unordered_map<HWND, Tile> tiles_;
     std::unordered_map<HWND, Own> own_;
+    struct Left {
+        Own own;
+        RECT rect{}, slot{}, was{}; // as its Tile's
+    };
+    std::unordered_map<HWND, Left> left_; // out of a set: the size it has of its own, until it has gone back to it
+    std::unordered_map<HWND, int> short_; // took less than its place, however often it was put right: so many times
     std::unordered_map<HWND, ULONGLONG> unseen_; // windows their app has hidden, since: closed, once they stay so
     std::unordered_map<HWND, SIZE> least_; // the smallest a window took when it was given less, px
     bool adjust_ = true;
     ULONGLONG overSince_ = 0, partedAt_ = 0; // PartWindows
     int parted_ = 0;                       // so often in a row
-    RECT laidArea_{}, nextArea_{}, laidScreen_{}; // Refit: ArrangeArea() as the windows know it, as last seen, and its screen
+    RECT laidArea_{}, nextArea_{}, laidScreen_{}; // Refit: FreeArea() as the windows know it, as last seen, and its screen
     POINT laidWork_{};                     // the work area's corner then: WINDOWPLACEMENT counts from it
+    std::function<void()> areaRelease_;    // RefitAhead: Windows is to know it (LetArea)
+    std::vector<std::pair<HWND, RECT>> refitParked_; // and those minimized get their places in it only then: Windows counts them from it
+    ULONGLONG areaSince_ = 0;
+    void Refit(bool now, bool ahead);
+    bool AreaWaits(ULONGLONG now);
+    void LetArea();
+    RECT worked_{};         // the work area as last seen, and since when
+    ULONGLONG workedAt_ = 0;
     HWND linked_ = nullptr;                // the window laid out the user has hold of
     RECT linkFrame_{};                     // where it was then
     HWND linkOver_ = nullptr;              // whose place it is held over

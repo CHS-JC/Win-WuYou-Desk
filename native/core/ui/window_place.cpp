@@ -1,8 +1,7 @@
 #include "ui/window_place.h"
 
+#include "shell/window_border.h"
 #include "ui/window_preview.h"
-
-#include <dwmapi.h>
 
 #include <algorithm>
 #include <array>
@@ -12,18 +11,7 @@
 
 namespace wuyou {
 
-bool FrameOf(HWND h, RECT& r)
-{
-    return (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) || GetWindowRect(h, &r)) && r.right > r.left && r.bottom > r.top;
-}
-
-RECT BorderOf(HWND h)
-{
-    RECT window{}, frame{};
-    if (!GetWindowRect(h, &window) || !FrameOf(h, frame))
-        return RECT{};
-    return RECT{window.left - frame.left, window.top - frame.top, window.right - frame.right, window.bottom - frame.bottom};
-}
+bool FrameOf(HWND h, RECT& r) { return UpFrame(h, r) && r.right > r.left && r.bottom > r.top; }
 
 void PlaceHidden(HWND h, const RECT& frame, const RECT& border)
 {
@@ -45,8 +33,8 @@ RECT MonitorRect(const RECT& r)
 // coordinates (stage_windows.cpp, PlaceDown); maximized again, it fills its work area.
 bool PlaceOf(HWND h, RECT& place)
 {
-    if (!IsIconic(h))
-        return FrameOf(h, place);
+    if (FrameOf(h, place))
+        return true;
     WINDOWPLACEMENT wp{sizeof(wp)};
     if (!GetWindowPlacement(h, &wp))
         return false;

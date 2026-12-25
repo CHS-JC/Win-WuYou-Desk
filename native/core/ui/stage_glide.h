@@ -111,7 +111,8 @@ public:
 
     void Learn(HWND window); // asks for the least size it accepts, once
     SIZE Least(HWND window) const;
-    // It was asked for this size (of its frame) again and again on its way, and kept another: no use asking once more.
+    SIZE Most(HWND window) const; // 0: any
+    // It was asked for this size (of its frame) again and again on its way, and kept a larger one: no use asking once more.
     bool Refused(HWND window, SIZE frame) const;
     bool OneSize(HWND window) const; // it accepts no other than it has, whatever border it shows (a sign-in box)
     void Forget(HWND window);
@@ -123,7 +124,7 @@ private:
         End end;
         bool follow = false;  // no way of its own: there as soon as it can
         bool opened = false;  // looked at (its borders), no longer maximized
-        double openAt = -1;
+        double openAt = -1, upAt = -1;
         bool last = false;    // its last step is sent
         double lastAt = 0;
         RECT border{};        // its window rectangle against its frame
@@ -162,6 +163,8 @@ private:
         std::optional<std::pair<RECT, RECT>> windowed; // home and border before it went full screen
         int again = 0; // asked for the same size
         RECT work{};   // of its screen, as last seen
+        double workedAt = -1e9; // and since when it is that
+        RECT pulled{}; // where its app put it by itself (Pulled)
         double from = 0; // not before (Heed)
         StagePace pace;
     };
@@ -170,9 +173,11 @@ private:
         double since = 0, at = 0;
     };
     struct Push { // Nudge
-        double at = -1;
+        double at = -1, still = -1; // still: it has answered, and had the size `was` since
+        double since = -1, next = 0;
         RECT was{};
     };
+    static bool Pulled(HWND window, Beside& b, const RECT& is, double now);
     static bool Place(HWND window, const RECT& to, const End& end, bool unfold);
     void Cover(HWND window, const RECT& frame, const End& end, bool unfold);
     void ObeyNow(std::unique_lock<std::mutex>& lock);
@@ -181,7 +186,7 @@ private:
     void StepBeside(double now);
     bool StepOne(HWND window, Beside& b, double now); // false: no longer beside
     void StepBacks(double now);
-    void StepNudges(double now);
+    void StepNudges(std::unique_lock<std::mutex>& lock);
 
     void Run();
     void Tick(double now);
@@ -206,7 +211,7 @@ private:
     std::unordered_map<HWND, Push> nudges_;
     std::unordered_map<HWND, Back> backs_;
     struct Takes { // what it said (WM_GETMINMAXINFO)
-        SIZE least{};
+        SIZE least{}, most{};
         bool one = false;
     };
     std::unordered_map<HWND, Takes> takes_;

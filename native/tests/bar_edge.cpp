@@ -70,6 +70,30 @@ TEST(BarAirTest, TheSameRoomOnEverySide)
     EXPECT_TRUE(Same(at(BarEdge::Top), {}));
 }
 
+TEST(BarAirTest, TheWorkAreaIsKnownAhead)
+{
+    const BarAirWant none, all{HMONITOR(1), kScreen, BarEdge::Bottom, 100, 12};
+    const RECT within{-1908, 12, -12, 980};
+    EXPECT_TRUE(Same(BarWorkAhead(kScreen, none, all), within)) << "the bar comes";
+    EXPECT_TRUE(Same(BarWorkAhead(within, all, none), kScreen)) << "and goes";
+    EXPECT_TRUE(Same(BarWorkAhead({-1908, 52, -12, 980}, all, none), {-1920, 40, 0, 1080})) << "another app's bar at the top stays";
+    BarAirWant bar = all;
+    bar.edge = BarEdge::Left, bar.air = 0;
+    EXPECT_TRUE(Same(BarWorkAhead(within, all, bar), {-1820, 0, 0, 1080})) << "at another edge, with no margin";
+    EXPECT_TRUE(Same(BarWorkAhead({-50, 0, 0, 90}, none, all), {-50, 0, 0, 90})) << "no room for it: as it is";
+
+    using namespace screen_air;
+    const HMONITOR screen = HMONITOR(7), other = HMONITOR(8);
+    EXPECT_TRUE(Same(Ahead(screen, kScreen, 1000), kScreen)) << "as Windows has it";
+    Tell(screen, within, 1000);
+    EXPECT_TRUE(Same(Ahead(screen, kScreen, 1000 + kAheadMs - 1), within)) << "whatever Windows says on the way";
+    EXPECT_TRUE(Same(Ahead(other, kScreen, 1000), kScreen));
+    EXPECT_TRUE(Same(Ahead(screen, kScreen, 1000 + kAheadMs), kScreen)) << "not for long";
+    Tell(screen, within, 1000);
+    Forget(screen);
+    EXPECT_TRUE(Same(Ahead(screen, kScreen, 1000), kScreen));
+}
+
 TEST(BarEdgeTest, RoundTrip)
 {
     for (BarEdge edge : {BarEdge::Bottom, BarEdge::Top, BarEdge::Left, BarEdge::Right}) {

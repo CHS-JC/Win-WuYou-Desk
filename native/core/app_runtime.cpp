@@ -391,6 +391,7 @@ RECT AreaBesideBars(HMONITOR monitor, bool stays, bool air)
     MONITORINFO mi{sizeof(mi)};
     if (!GetMonitorInfoW(monitor, &mi))
         return RECT{};
+    mi.rcWork = screen_air::Ahead(monitor, mi.rcWork, GetTickCount64());
     const RECT work = air ? mi.rcWork : screen_air::Without(monitor, mi.rcWork, mi.rcMonitor);
     RECT a = work;
     auto cut = [&](RECT b) {

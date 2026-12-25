@@ -7,6 +7,7 @@
 #include "ui/stage_motion.h"
 #include "ui/popup_theme.h"
 #include "ui/window_place.h"
+#include "shell/window_border.h"
 
 #include <dwmapi.h>
 
@@ -43,11 +44,7 @@ LRESULT CALLBACK FrameProc(HWND h, UINT msg, WPARAM w, LPARAM l)
 
 void Put(HWND h, const RECT& frame)
 {
-    RECT window{}, is{};
-    RECT to = frame;
-    if (GetWindowRect(h, &window) && FrameOf(h, is))
-        to = RECT{frame.left + window.left - is.left, frame.top + window.top - is.top, frame.right + window.right - is.right,
-                  frame.bottom + window.bottom - is.bottom};
+    const RECT b = BorderOf(h), to{frame.left + b.left, frame.top + b.top, frame.right + b.right, frame.bottom + b.bottom};
     SetWindowPos(h, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top, kMoveFlags);
 }
 

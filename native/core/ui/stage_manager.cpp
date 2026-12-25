@@ -203,6 +203,7 @@ void StageManager::SetEnabled(bool on)
         return;
     applied_ = true;
     enabled_ = on;
+    laidArea_ = {};
     if (suspended_) {
         if (!on)
             RestoreAll();
@@ -332,6 +333,8 @@ void StageManager::ReleaseWindow(HWND window)
     restoring_.erase(window);
     tiles_.erase(window);
     own_.erase(window);
+    left_.erase(window);
+    short_.erase(window);
     StopMove(window);
     glide_.Forget(window);
     asked_.erase(window);

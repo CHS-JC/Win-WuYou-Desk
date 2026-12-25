@@ -36,7 +36,7 @@ constexpr double kChangedMs = 12;        // one that changes its size itself has
 constexpr double kBlindMs = 8;           // a frame made so shortly after it is seen again may still be of before
 constexpr double kNoFrameMs = 320;       // from being put aside to the first of its frames: later its picture goes on
 constexpr double kNotReadyMs = 260;      // and before it is: the capture not running yet
-constexpr double kInMs = 100;            // its new look comes over the old one, where it is laid out for another size: else at once
+constexpr double kInMs = 65;             // its new look comes over the old one, where it is laid out for another size: else at once
 constexpr double kWholeLateMs = 260;     // beside the screens for so long: seen as far as it has drawn itself
 constexpr int kProved = 3;               // so many are shown only once they are known to show something
 constexpr double kBlankMs = 130;         // told to draw itself anew, and still nothing there
@@ -196,10 +196,10 @@ void StageManager::Follow(Slide& s)
 bool StageManager::PutAside(Slide& s, const std::optional<RECT>& to, double now)
 {
     Live& l = *s.live;
-    RECT seen{}, frame{}, whole{};
-    if (!SeenFrame(s.window, seen) || !GetWindowRect(s.window, &whole) ||
-        FAILED(DwmGetWindowAttribute(s.window, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame))))
+    RECT seen{}, frame{}; // of one moment: a size less another one's would be asked for later on
+    if (!SeenFrame(s.window, seen, &frame))
         return false;
+    const RECT b = BorderOf(s.window), whole{frame.left + b.left, frame.top + b.top, frame.right + b.right, frame.bottom + b.bottom};
     l.fromFrame = {seen.left - frame.left, seen.top - frame.top};
     l.fromWhole = {seen.left - whole.left, seen.top - whole.top};
     l.overFrame = {SizeOf(frame).cx - SizeOf(seen).cx, SizeOf(frame).cy - SizeOf(seen).cy};
@@ -444,7 +444,7 @@ void StageManager::PaintLive(Canvas& c, const Slide& s, const D2D1_RECT_F& at)
                               opacity, l.loose);
                    },
                    good ? drawn : SIZE{}};
-    PaintLooks(c, at, corner, s.tone, was, now, in, l.loose);
+    PaintLooks(c, at, corner, s.tone, was, now, SizeOf(s.to), in, l.loose);
 }
 
 // The clicks meant for windows that are out of sight meanwhile.

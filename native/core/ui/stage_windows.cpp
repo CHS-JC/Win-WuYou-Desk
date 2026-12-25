@@ -214,14 +214,9 @@ void StageManager::PlaceUp(HWND window, const Action& a)
         SetWindowPlacement(window, &wp);
         return;
     }
-    RECT frame{}, r{};
-    if (!GetWindowRect(window, &r))
-        return;
-    if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame))))
-        frame = r;
-    const LONG left = r.left + a.to.left - frame.left, top = r.top + a.to.top - frame.top;
-    const LONG right = r.right + a.to.right - frame.right, bottom = r.bottom + a.to.bottom - frame.bottom;
-    SetWindowPos(window, nullptr, left, top, right - left, bottom - top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+    const RECT to{a.to.left + a.border.left, a.to.top + a.border.top, a.to.right + a.border.right, a.to.bottom + a.border.bottom};
+    SetWindowPos(window, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top,
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
 }
 
 void StageManager::SendHome(HWND window, const Own& own) const
@@ -229,7 +224,7 @@ void StageManager::SendHome(HWND window, const Own& own) const
     WINDOWPLACEMENT wp{sizeof(wp)};
     if (!GetWindowPlacement(window, &wp))
         return;
-    wp.rcNormalPosition = own.maximized ? own.normal : PlacementOf(window, own.frame, BorderFor(window));
+    wp.rcNormalPosition = own.maximized ? own.normal : PlacementOf(window, own.frame, OrdinaryBorderOf(window));
     wp.showCmd = own.maximized ? SW_SHOWMAXIMIZED : SW_SHOWNOACTIVATE;
     wp.flags = WPF_ASYNCWINDOWPLACEMENT;
     SetWindowPlacement(window, &wp);
@@ -381,8 +376,8 @@ void StageManager::Park(HWND window, const std::wstring& key)
         LeaveMove(window);
     } else {
         StopMove(window);
-        if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &p.frame, sizeof(p.frame))))
-            GetWindowRect(window, &p.frame);
+        if (!UpFrame(window, p.frame))
+            p.frame = PlaceOf(window);
     }
     parked_[window] = p;
     SetTransitions(window, false); // it goes at once: its picture flies instead
@@ -467,6 +462,7 @@ void StageManager::SetLarge(Flight& f, const RECT& frame)
     made.image.width = w + 2 * kPicturePad, made.image.height = h + 2 * kPicturePad;
     made.width = w, made.height = h, made.corner = fills ? 0.f : p.large->corner, made.ok = true;
     f.other = p.large;
+    f.had = p.full;
     f.large = std::make_shared<const WindowPicture>(std::move(made));
     f.largeKey = f.key + L"|O" + std::to_wstring(w) + L"x" + std::to_wstring(h);
     Log(L"stage: %p pictured at %ldx%ld, its place is %dx%d", f.window, p.full.cx, p.full.cy, int(frame.right - frame.left), int(frame.bottom - frame.top));
@@ -649,7 +645,7 @@ std::shared_ptr<const WindowPicture> StageManager::CoverPicture(HWND window, REC
 {
     if (glide_.Away(window) || SlideOf(window))
         return nullptr; // where it is now says nothing
-    if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame))) && !GetWindowRect(window, &frame))
+    if (!UpFrame(window, frame))
         return nullptr;
     std::wstring key;
     for (const TaskItem& t : items_)
@@ -760,11 +756,9 @@ bool StageManager::CollectAdoptedForTask(const TaskItem& t, ULONGLONG now, std::
             RECT r{};
             if (Moving(h)) // beside the screens, maybe (ui/stage_follow.cpp): where it goes counts
                 r = PlaceOf(h);
-            else if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))))
-                GetWindowRect(h, &r);
-            else
-                NoteBorder(h, r);
-            if (IsIconic(h)) // minimized this very moment: that is no place to come back to
+            else if (UpFrame(h, r))
+                NoteBorder(h);
+            else // minimized this very moment, or on its way up: that is no place to come back to
                 r = seen != up_.end() ? seen->second : PlaceOf(h);
             up[h] = r;
         } else if (action == StageAdoptAction::Adopt) {
@@ -806,7 +800,6 @@ bool StageManager::AdoptMinimized()
             gone.push_back(t.key);
     SyncUpTransitions(up);
     up_ = std::move(up);
-    std::erase_if(borders_, [](const auto& b) { return !IsWindow(b.first); });
     if (gone.empty())
         return false;
     for (const std::wstring& k : gone)
@@ -876,7 +869,7 @@ void StageManager::KeepPicture()
     if (seen == up_.end() || IsIconic(root) || Moving(root) || glide_.Away(root))
         return; // on its way: neither where it is now nor what it looks like counts
     RECT r{};
-    if (FAILED(DwmGetWindowAttribute(root, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) && !GetWindowRect(root, &r))
+    if (!UpFrame(root, r))
         return;
     seen->second = r; // where it comes back to
     POINT p{};
@@ -1062,7 +1055,7 @@ void StageManager::MoveBeside(HWND window, bool allowCrossMonitor)
             EnqueueAction({Action::Kind::MoveBeside, window, {}, Band(), WorkArea(), onRight_});
             return;
         }
-    } else if (FAILED(DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame)))) {
+    } else if (!UpFrame(window, frame)) {
         return;
     }
     RECT to = frame;
@@ -1081,15 +1074,13 @@ void StageManager::MoveBeside(HWND window, bool allowCrossMonitor)
         moved = true;
     if (!moved)
         return;
-    const LONG dl = to.left - frame.left, dt = to.top - frame.top, dr = to.right - frame.right, db = to.bottom - frame.bottom;
     if (parked != parked_.end())
         parked->second.frame = to;
     if (down) {
         EnqueueAction({Action::Kind::MoveBeside, window, frame, Band(), WorkArea(), onRight_});
     } else {
-        RECT r{};
-        GetWindowRect(window, &r);
-        SetWindowPos(window, nullptr, r.left + dl, r.top + dt, (r.right + dr) - (r.left + dl), (r.bottom + db) - (r.top + dt),
+        const RECT b = BorderOf(window), r{to.left + b.left, to.top + b.top, to.right + b.right, to.bottom + b.bottom};
+        SetWindowPos(window, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top,
                      SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
     }
     Log(L"stage: %p moved beside the strip", window);
@@ -1166,13 +1157,16 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
                 from = &it->second;
         // Still on its way into the strip: it turns round where it is.
         Pose turned;
+        float begun = 0;
         if (auto f = std::ranges::find_if(flights_, [h](const Flight& x) { return x.window == h && x.toStrip && !x.hold && x.drawn; });
             f != flights_.end() && from) {
             turned = f->at;
+            begun = f->scale;
             from = &turned;
         }
         if (away && on != flights_.end() && on->toStrip) { // its picture is all there is to see of it: from where that is
             turned = on->drawn ? on->at : on->place;
+            begun = on->drawn ? on->scale : 0;
             from = &turned;
         }
         std::wstring key;
@@ -1191,6 +1185,7 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
         f.batch = batch;
         f.at = f.from;
         f.to = parked_[h].frame;
+        f.begun = begun;
         SetLarge(f, f.to);
         flights_.push_back(std::move(f));
         flying = true;
@@ -1261,6 +1256,7 @@ void StageManager::RestoreAll(bool fly)
             homes[h] = own->second;
     tiles_.clear();
     own_.clear();
+    left_.clear();
     asIs_.clear();
     alone_ = {};
     for (const auto& [h, own] : homes) {

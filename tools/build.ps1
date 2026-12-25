@@ -36,9 +36,12 @@ try {
         $cl = Get-Command cl.exe -ErrorAction SilentlyContinue
         if (-not ($cl -and $cl.Source -match '[\\/]x64[\\/]cl\.exe$')) {
             $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-            $vs = if (Test-Path $vswhere) { & $vswhere -latest -products * -property installationPath 2>$null } else { $null }
-            $vcvars = if ($vs) { Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat' } else { $null }
-            if (-not $vcvars -or -not (Test-Path $vcvars)) {
+            # The newest one that has the C++ compiler: a newer Visual Studio without it may stand beside the Build Tools.
+            $vcvars = if (Test-Path $vswhere) {
+                & $vswhere -products * -sort -property installationPath 2>$null |
+                    ForEach-Object { Join-Path $_ 'VC\Auxiliary\Build\vcvars64.bat' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+            }
+            if (-not $vcvars) {
                 throw 'build: x64 cl.exe not on PATH and Visual Studio vcvars64.bat not found'
             }
             $envLines = & cmd /c "`"$vcvars`" >nul && set"

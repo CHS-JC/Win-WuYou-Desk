@@ -458,6 +458,18 @@ bool StageHost::CoverRefit(const std::function<void()>& release)
     return *waiting > 0;
 }
 
+void StageHost::RefitAhead(const std::function<void()>& release)
+{
+    const auto waiting = std::make_shared<size_t>(stages_.size() + 1); // the last one lets Windows know
+    const auto one = [waiting, release] {
+        if (--*waiting == 0)
+            release();
+    };
+    for (const auto& stage : stages_)
+        stage->RefitAhead(one);
+    one();
+}
+
 void StageHost::Refit()
 {
     for (const auto& stage : stages_)

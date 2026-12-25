@@ -195,6 +195,7 @@ add_library(wuyou_core_lib STATIC
     shell/stage_order.cpp
     shell/stage_aside.cpp
     shell/stage_veil.cpp
+    shell/window_border.cpp
     shell/window_snap.cpp
     ui/stage_windows.cpp
     ui/window_snapshot.cpp

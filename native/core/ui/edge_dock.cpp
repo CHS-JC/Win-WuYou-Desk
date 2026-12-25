@@ -12,6 +12,7 @@
 #include "shell/shell_taskbar.h"
 #include "shell/stage_aside.h"
 #include "shell/task_model.h"
+#include "shell/window_border.h"
 #include "stage_excluded.h"
 #include "ui/popup_theme.h"
 #include "ui/stage_arrange.h"
@@ -84,11 +85,8 @@ bool SameProgram(DWORD a, DWORD b)
 // The frame as it looks to the window rectangle, and back: its invisible borders.
 RECT WindowRectFor(HWND h, const RECT& frame)
 {
-    RECT window{}, is{};
-    if (IsIconic(h) || !GetWindowRect(h, &window) || !FrameOf(h, is))
-        return frame;
-    return RECT{frame.left + window.left - is.left, frame.top + window.top - is.top, frame.right + window.right - is.right,
-                frame.bottom + window.bottom - is.bottom};
+    const RECT b = BorderOf(h);
+    return RECT{frame.left + b.left, frame.top + b.top, frame.right + b.right, frame.bottom + b.bottom};
 }
 
 void MoveAtOnce(HWND h, const RECT& frame, HWND after)

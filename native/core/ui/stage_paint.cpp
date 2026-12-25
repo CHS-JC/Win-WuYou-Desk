@@ -5,8 +5,6 @@
 #include "performance.h"
 #include "ui/stage_fade.h"
 
-#include <dwmapi.h>
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -24,7 +22,7 @@ constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150, kEdgeTurnMs = 140;
 constexpr float kRestoreAt = 0.8f; // of its time: as good as there (StageEase)
 constexpr float kSeenAt = 0.62f;   // one that came up unseen is seen from here, if it has been up kDrawnMs
 constexpr double kDrawnMs = 150, kSeenLateMs = 200;
-constexpr double kNewLookMs = 70, kNewLookInMs = 120; // up so long it is pictured in its new size; that comes over the old one
+constexpr double kNewLookMs = 70, kNewLookInMs = 75; // up so long it is pictured in its new size; that comes over the old one
 constexpr float kFanOut = 0.6f;     // the windows behind on a card step out by this under the pointer
 constexpr UINT kFlightIdleMs = 60000, kFlightLeanMs = 10000, kFlightOffMs = 500;
 // Into the strip: a window is minimized at the latest kDownWaitMs after its picture was first drawn,
@@ -403,31 +401,60 @@ void StageManager::LookAhead(double now, Flight& f)
     }
 }
 
-// The flight drawn where it is now, its picture faded from `fadeAt` (back) unless `layered` (the layer
+// Where it is by now, and how large what is in it.
+void StageManager::MoveFlight(double now, Flight& f)
+{
+    const float t = float(std::clamp(f.elapsed / FlightMs(f), 0.0, 1.0));
+    const StageStep step = StageFlightStep(t, f.toStrip);
+    Pose a = f.toStrip ? f.place : f.from, b = f.toStrip ? Pose{} : f.place;
+    f.fades = 1;
+    if (f.toStrip) {
+        // The strip is not out: into the screen's edge. It may come out, or go, on the way: from one to the other softly.
+        const bool card = StripPose(f.window, b);
+        const float to = card ? 0.f : 1.f;
+        const float by = float(std::clamp(now - f.edgeAt, 0.0, 40.0) / kEdgeTurnMs);
+        f.edge = f.edge < 0 ? to : std::clamp(to, f.edge - by, f.edge + by);
+        f.edgeAt = now;
+        if (f.edge > 0) {
+            b = card ? Between(b, EdgePose(), f.edge) : EdgePose();
+            f.fades = 1 - f.edge * step.x * step.x;
+        }
+    }
+    f.at = Flown(a, b, step);
+    const float had = float(f.had.cx) / PopupScale(MonitorInfo().rcWork);
+    const auto card = [had](const Pose& p) { return had > 0 ? (p.rect.right - p.rect.left) / had : 0.f; };
+    const float from = f.begun > 0 ? f.begun : f.toStrip ? 1.f : card(a);
+    f.scale = had > 0 ? StageLength(from, f.toStrip ? card(b) : 1.f, step.size) : 0.f;
+}
+
+// A picture as it lies in a frame of another size, `scale` large: cut where that ends sooner.
+void StageManager::DrawWithin(Canvas& c, const WindowPicture& p, const std::wstring& key, const Pose& pose, SIZE had, float scale, float opacity)
+{
+    if (!p.ok || p.width <= 0 || p.height <= 0 || opacity < 0.004f)
+        return;
+    const float s = c.scale, x = scale * float(had.cx) / s / float(p.width), y = scale * float(had.cy) / s / float(p.height); // DIP a px of it
+    const float pad = float(kPicturePad);
+    D2D1_RECT_F from = D2D1::RectF(0, 0, float(p.width) + 2 * pad, float(p.height) + 2 * pad);
+    if (const float wide = (pose.rect.right - pose.rect.left) / x; wide < float(p.width))
+        from.right = pad + wide;
+    if (const float tall = (pose.rect.bottom - pose.rect.top) / y; tall < float(p.height))
+        from.bottom = pad + tall;
+    const float left = pose.rect.left - pad * x, top = pose.rect.top - pad * y;
+    c.ImagePerspective(key, p.image, D2D1::RectF(left, top, left + from.right * x, top + from.bottom * y),
+                       Tilt(pose.cx * s, pose.cy * s, pose.ox * s, pose.oy * s, pose.angle, kDepth * s, pose.z * s), opacity, &from);
+}
+
+// The flight drawn where it is now (MoveFlight), its picture faded from `fadeAt` (back) unless `layered` (the layer
 // it is drawn in fades). True: it has landed (and faded).
 bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
 {
     const float t = float(std::clamp(f.elapsed / FlightMs(f), 0.0, 1.0));
     const StageStep step = StageFlightStep(t, f.toStrip);
-    Pose a = f.toStrip ? f.place : f.from, b = f.toStrip ? Pose{} : f.place;
-    float opacity = 1;
-    if (f.toStrip) {
-        // The strip is not out: into the screen's edge. It may come out, or go, on the way: from one to the other softly.
-        const bool card = StripPose(f.window, b);
-        const float to = card ? 0.f : 1.f;
-        const float by = float(std::clamp(c.now - f.edgeAt, 0.0, 40.0) / kEdgeTurnMs);
-        f.edge = f.edge < 0 ? to : std::clamp(to, f.edge - by, f.edge + by);
-        f.edgeAt = c.now;
-        if (f.edge > 0) {
-            b = card ? Between(b, EdgePose(), f.edge) : EdgePose();
-            opacity = 1 - f.edge * step.x * step.x;
-        }
-    }
+    float opacity = f.fades;
     const double over = f.elapsed - fadeAt;
     if (!f.toStrip && over > 0 && !layered)
         opacity = 1 - float(std::clamp(over / kFlightFadeMs, 0.0, 1.0));
-    const Pose p = Flown(a, b, step);
-    f.at = p;
+    const Pose& p = f.at;
     const float toPlace = f.toStrip ? 1 - step.size : step.size;
     const bool there = f.large && (!f.other || c.Cached(f.largeKey));
     const float large = there ? (f.other ? SmoothStep(0.f, 0.3f, toPlace) : SmoothStep(0.15f, 0.8f, toPlace)) : 0.f;
@@ -436,9 +463,14 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
     // picture fades it would darken the window under it for a moment.
     const float shade = (f.toStrip ? 1.f : 1.f - SmoothStep(kRestoreAt - 0.04f, 1.f, t)) * (1 + 0.5f * step.lean); // lifted on its way
     const float after = f.after ? SmoothStep(0.f, 1.f, float((c.now - f.afterAt) / kNewLookInMs)) : 0.f;
-    DrawPicture(c, *f.picture, f.key, p, opacity, shade, large < 0.999f && after < 0.999f);
-    if (large > 0 && after < 0.999f)
+    const bool evenly = f.other && there && f.scale > 0 && c.Hardware();
+    DrawPicture(c, *f.picture, f.key, p, opacity, shade, !evenly && large < 0.999f && after < 0.999f);
+    if (evenly && after < 0.999f) { // the same thing twice, in the same place: the one that is sharp while it is small goes
+        DrawPicture(c, *f.large, f.largeKey, p, opacity, 0.f);
+        DrawWithin(c, *f.picture, f.key, p, f.had, f.scale, opacity * (1 - large));
+    } else if (large > 0 && after < 0.999f) {
         DrawPicture(c, *f.large, f.largeKey, p, opacity * large, 0.f);
+    }
     if (after > 0)
         DrawPicture(c, *f.after, f.afterKey, p, opacity * after, 0.f);
     return f.toStrip ? t >= 1 : over >= kFlightFadeMs;
@@ -566,8 +598,6 @@ void StageManager::PaintFlights(Canvas& c)
     const bool drew = !flights_.empty() || !slides_.empty(), unseen = flightUnseen_;
     bool ended = false;
     flightsPainted_ = drew || carrying_; // FlightShown: a frame of the layer's own to show
-    for (const Flight& f : flights_)
-        MakeLarge(c, f);
     PaintPreview(c);
     PaintSlides(c);
     // The windows of one pick come up together, and their pictures fade as one, once the last is up: in one
@@ -582,6 +612,10 @@ void StageManager::PaintFlights(Canvas& c)
             auto [at, fresh] = overOf.try_emplace(f.batch, f.elapsed - f.fadeAt);
             at->second = std::min(at->second, f.elapsed - f.fadeAt);
             ++count[f.batch];
+        }
+        if (!f.cut) {
+            MoveFlight(c.now, f);
+            MakeLarge(c, f);
         }
     }
     unsigned layer = 0; // the batch whose layer is pushed
@@ -620,9 +654,7 @@ void StageManager::PaintFlights(Canvas& c)
         // sends it into the strip: it is looked at as the stage's from now.
         if (!it->toStrip && minimizeToStrip_ && enabled_ && !IsIconic(it->window)) {
             RECT r{};
-            if (FAILED(DwmGetWindowAttribute(it->window, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))))
-                GetWindowRect(it->window, &r);
-            up_[it->window] = r;
+            up_[it->window] = UpFrame(it->window, r) ? r : PlaceOf(it->window);
         }
         if (!it->toStrip && IsWindow(it->window) && !IsIconic(it->window)) {
             SetTransitions(it->window, true);
@@ -648,6 +680,7 @@ void StageManager::PaintFlights(Canvas& c)
         f.place = PlacePose(primedFrame_);
         f.toStrip = true;
         SetLarge(f, primedFrame_);
+        MoveFlight(c.now, f);
         MakeLarge(c, f);
         DrawFlight(c, f, 0, false);
         primedShown_ = primed_;

@@ -69,6 +69,7 @@ add_executable(wuyou_unit_tests
     stage_scroll.cpp
     stage_sets.cpp
     stage_watch.cpp
+    window_border.cpp
     start_menu_sort.cpp
     system_search.cpp
     system_search_identity.cpp

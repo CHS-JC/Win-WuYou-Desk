@@ -20,6 +20,7 @@ struct StageTile {
     SIZE least{};       // the smallest it is known to accept (0: not known)
     bool fixed = false; // it cannot be sized: it keeps its size, in the middle of its place
     POINT at{};         // where its middle is, or is wanted
+    SIZE most{};        // the largest it is known to accept (0: any)
 };
 
 namespace stage_arrange {
@@ -73,20 +74,28 @@ struct Plan {
     double cost = 1e30;
 };
 
+constexpr LONG kSlack = 8; // px a window may take more than its slot gives it
+
 inline double LeastOf(const StageTile& t, bool across)
 {
     const LONG least = across ? t.least.cx : t.least.cy, own = across ? t.own.cx : t.own.cy;
     return double(t.fixed ? std::max(least, own) : least);
 }
 
-// `groups` windows in each column, from the left (`columns`), or in each row, from the top.
-inline Plan Lay(std::span<const StageTile> tiles, const RECT& area, double gap, std::span<const size_t> groups, bool columns)
+// The windows from the left to the right, or from the top down.
+inline std::vector<size_t> InOrder(std::span<const StageTile> tiles, bool columns)
 {
     const auto along = [&](const StageTile& t) { return columns ? t.at.x : t.at.y; };
-    const auto across = [&](const StageTile& t) { return columns ? t.at.y : t.at.x; };
     std::vector<size_t> order(tiles.size());
     std::iota(order.begin(), order.end(), size_t(0));
     std::ranges::stable_sort(order, [&](size_t a, size_t b) { return along(tiles[a]) < along(tiles[b]); });
+    return order;
+}
+
+// The windows in `order`: `groups` of them in each column, from the left (`columns`), or in each row, from the top.
+inline Plan Lay(std::span<const StageTile> tiles, const RECT& area, double gap, std::vector<size_t> order, std::span<const size_t> groups, bool columns)
+{
+    const auto across = [&](const StageTile& t) { return columns ? t.at.y : t.at.x; };
     const double w = double(area.right - area.left), h = double(area.bottom - area.top);
     std::vector<Want> bands;
     size_t first = 0;
@@ -153,12 +162,27 @@ inline RECT StageFit(const StageTile& tile, const RECT& slot, const RECT& area)
         tw = tile.own.cx, th = tile.own.cy;
     else if (tile.own.cx > 0 && tile.own.cy > 0 && tile.own.cx * 2 < w && tile.own.cy * 2 < h)
         tw = tile.own.cx * 3 / 2, th = tile.own.cy * 3 / 2;
-    else
+    // No more than it takes, or it would stand in a corner of its place; no less, or it would stick out of the screen: too large
+    // for its place it lies over the others.
+    if (!tile.fixed)
+        tw = std::max(tw, tile.least.cx), th = std::max(th, tile.least.cy), tw = tile.most.cx > 0 ? std::min(tw, tile.most.cx) : tw,
+        th = tile.most.cy > 0 ? std::min(th, tile.most.cy) : th;
+    if (tw == w && th == h)
         return slot;
     tw = std::clamp<LONG>(tw, 1, area.right - area.left), th = std::clamp<LONG>(th, 1, area.bottom - area.top);
     const LONG x = std::clamp<LONG>(slot.left + (w - tw) / 2, area.left, area.right - tw);
     const LONG y = std::clamp<LONG>(slot.top + (h - th) / 2, area.top, area.bottom - th);
     return RECT{x, y, x + tw, y + th};
+}
+
+// The slots are too small for what the windows take: they would lie over each other.
+inline bool StageCrowded(std::span<const StageTile> tiles, std::span<const RECT> slots)
+{
+    for (size_t i = 0; i < tiles.size() && i < slots.size(); ++i)
+        if (stage_arrange::LeastOf(tiles[i], true) > double(slots[i].right - slots[i].left + stage_arrange::kSlack) ||
+            stage_arrange::LeastOf(tiles[i], false) > double(slots[i].bottom - slots[i].top + stage_arrange::kSlack))
+            return true;
+    return false;
 }
 
 // `area` cut into slots for `tiles`, `gap` px between them, in their order.
@@ -168,40 +192,54 @@ inline std::vector<RECT> StageSlots(std::span<const StageTile> tiles, const RECT
     if (n == 0 || area.right <= area.left || area.bottom <= area.top)
         return {};
     stage_arrange::Plan best;
-    const auto consider = [&](std::span<const size_t> groups) {
-        for (const bool columns : {true, false}) {
-            stage_arrange::Plan plan = stage_arrange::Lay(tiles, area, double(gap), groups, columns);
-            if (plan.cost < best.cost - 1e-9)
-                best = std::move(plan);
-        }
+    const auto consider = [&](const std::vector<size_t>& order, std::span<const size_t> groups, bool columns) {
+        stage_arrange::Plan plan = stage_arrange::Lay(tiles, area, double(gap), order, groups, columns);
+        if (plan.cost < best.cost - 1e-9)
+            best = std::move(plan);
     };
-    if (n <= 6) { // every way to cut n into groups: a cut after window i or not
-        for (unsigned cuts = 0; cuts < (1u << (n - 1)); ++cuts) {
-            std::vector<size_t> groups{1};
-            for (size_t i = 0; i + 1 < n; ++i)
-                (cuts >> i) & 1u ? groups.push_back(1) : void(++groups.back());
-            consider(groups);
-        }
-    } else { // many: even groups only
-        for (size_t k = 1; k <= n; ++k) {
-            std::vector<size_t> groups(k, n / k);
-            for (size_t i = 0; i < n % k; ++i)
-                ++groups[i];
-            consider(groups);
+    for (const bool columns : {true, false}) {
+        const std::vector<size_t> order = stage_arrange::InOrder(tiles, columns);
+        if (n <= 6) { // every way to cut n into groups: a cut after window i or not
+            for (unsigned cuts = 0; cuts < (1u << (n - 1)); ++cuts) {
+                std::vector<size_t> groups{1};
+                for (size_t i = 0; i + 1 < n; ++i)
+                    (cuts >> i) & 1u ? groups.push_back(1) : void(++groups.back());
+                consider(order, groups, columns);
+            }
+        } else { // many: even groups only
+            for (size_t k = 1; k <= n; ++k) {
+                std::vector<size_t> groups(k, n / k);
+                for (size_t i = 0; i < n % k; ++i)
+                    ++groups[i];
+                consider(order, groups, columns);
+            }
         }
     }
+    if (n < 3 || n > 5 || !StageCrowded(tiles, best.places))
+        return best.places;
+    // They do not all fit from where they are: any of them with any other, then, as long as there is room for all. (Every
+    // window's group as a digit of `code`; one that leaves a group out is another one's again.)
+    size_t codes = 1;
+    for (size_t i = 0; i < n; ++i)
+        codes *= n;
+    for (size_t code = 0; code < codes; ++code) {
+        std::vector<std::vector<size_t>> sets(n);
+        for (size_t i = 0, rest = code; i < n; ++i, rest /= n)
+            sets[rest % n].push_back(i);
+        std::vector<size_t> order, groups;
+        bool gone = false, twice = false;
+        for (const std::vector<size_t>& set : sets) {
+            twice |= gone && !set.empty();
+            gone |= set.empty();
+            if (!set.empty())
+                groups.push_back(set.size());
+            order.insert(order.end(), set.begin(), set.end());
+        }
+        if (!twice)
+            for (const bool columns : {true, false})
+                consider(order, groups, columns);
+    }
     return best.places;
-}
-
-// The slots are too small for what the windows take: they would lie over each other.
-inline bool StageCrowded(std::span<const StageTile> tiles, std::span<const RECT> slots)
-{
-    constexpr LONG kSlack = 8;
-    for (size_t i = 0; i < tiles.size() && i < slots.size(); ++i)
-        if (stage_arrange::LeastOf(tiles[i], true) > double(slots[i].right - slots[i].left + kSlack) ||
-            stage_arrange::LeastOf(tiles[i], false) > double(slots[i].bottom - slots[i].top + kSlack))
-            return true;
-    return false;
 }
 
 inline std::vector<RECT> StageArrange(std::span<const StageTile> tiles, const RECT& area, LONG gap)

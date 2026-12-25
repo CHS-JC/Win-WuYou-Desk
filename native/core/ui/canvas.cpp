@@ -469,11 +469,12 @@ void Canvas::ImagePart(const std::wstring& key, const IconImage& image, D2D1_REC
         d2d_->DrawBitmap(b, Px(r), opacity * alpha_, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
 }
 
-void Canvas::ImagePerspective(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, const D2D1_MATRIX_4X4_F& perspective, float opacity)
+void Canvas::ImagePerspective(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, const D2D1_MATRIX_4X4_F& perspective, float opacity,
+                              const D2D1_RECT_F* source)
 {
     if (ID2D1Bitmap* b = Bitmap(key, image)) {
         const D2D1_RECT_F px = Px(r);
-        d2d_->DrawBitmap(b, &px, opacity * alpha_, D2D1_INTERPOLATION_MODE_LINEAR, nullptr, &perspective);
+        d2d_->DrawBitmap(b, &px, opacity * alpha_, D2D1_INTERPOLATION_MODE_LINEAR, source, &perspective);
     }
 }
 
@@ -602,17 +603,26 @@ winrt::com_ptr<ID2D1Bitmap1> Canvas::Copied(ID2D1Bitmap* bitmap, D2D1_POINT_2U o
     return SUCCEEDED(copy->CopyFromBitmap(&at, bitmap, &part)) ? copy : nullptr;
 }
 
-void Canvas::MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner)
+bool Canvas::Hardware() const { return s_.shared_ && s_.shared_->hardware; }
+
+void Canvas::MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner,
+                       float of, float& madeOf)
 {
-    if (Bitmap(made, {}))
+    winrt::com_ptr<ID2D1Bitmap> out;
+    out.copy_from(Bitmap(made, {}));
+    if (out && std::abs(of - madeOf) < 1e-4f)
         return;
     winrt::com_ptr<ID2D1Bitmap> b;
     b.copy_from(Bitmap(key, image));
-    if (!b || float(size.width) <= 2 * pad || float(size.height) <= 2 * pad)
+    if (!b || of <= 0 || float(size.width) <= 2 * pad || float(size.height) <= 2 * pad)
         return;
-    winrt::com_ptr<ID2D1Bitmap1> out;
-    if (FAILED(d2d_->CreateBitmap(size, nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, b->GetPixelFormat()), out.put())))
-        return;
+    const bool fresh = !out;
+    if (fresh) {
+        winrt::com_ptr<ID2D1Bitmap1> room;
+        if (FAILED(d2d_->CreateBitmap(size, nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, b->GetPixelFormat()), room.put())))
+            return;
+        out = room;
+    }
     winrt::com_ptr<ID2D1Image> target;
     d2d_->GetTarget(target.put());
     D2D1_MATRIX_3X2_F was{};
@@ -623,11 +633,15 @@ void Canvas::MakeGrown(const std::wstring& made, const std::wstring& key, const 
     const D2D1_RECT_F px = D2D1::RectF(pad, pad, float(size.width) - pad, float(size.height) - pad);
     if (ID2D1SolidColorBrush* brush = Brush(tone))
         d2d_->FillRoundedRectangle(D2D1::RoundedRect(px, corner, corner), brush);
-    const D2D1_SIZE_F of = b->GetSize();
-    WithinPx(b.get(), D2D1::Point2F(pad, pad), D2D1::SizeF(of.width - 2 * pad, of.height - 2 * pad), px, corner, 1);
+    const D2D1_SIZE_F all = b->GetSize();
+    d2d_->SetTransform(D2D1::Matrix3x2F::Scale(of, of) * D2D1::Matrix3x2F::Translation(pad, pad));
+    WithinPx(b.get(), D2D1::Point2F(pad, pad), D2D1::SizeF(all.width - 2 * pad, all.height - 2 * pad),
+             D2D1::RectF(0, 0, (px.right - px.left) / of, (px.bottom - px.top) / of), corner / of, 1);
     d2d_->SetTarget(target.get());
     d2d_->SetTransform(was);
-    Keep(made, out.as<ID2D1Bitmap>(), size_t(size.width) * size.height * 4);
+    madeOf = of;
+    if (fresh)
+        Keep(made, out, size_t(size.width) * size.height * 4);
 }
 
 void Canvas::ImageQuad(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, const std::array<D2D1_POINT_2F, 4>& quad, float opacity)

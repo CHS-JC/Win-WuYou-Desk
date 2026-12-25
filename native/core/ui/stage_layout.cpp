@@ -113,11 +113,18 @@ void StageManager::Warm(int entry)
         Launch(false);
 }
 
-void StageManager::MakeLarge(Canvas& c, const Flight& f)
+// How it was, in the size it has at its place; anew with every frame of its way where the graphics card draws, what is in it
+// growing with it.
+void StageManager::MakeLarge(Canvas& c, Flight& f)
 {
-    if (f.other && f.large)
-        c.MakeGrown(f.largeKey, f.key + L"|L", f.other->image, PictureTone(*f.picture),
-                    D2D1::SizeU(UINT32(f.large->image.width), UINT32(f.large->image.height)), float(kPicturePad), f.large->corner);
+    if (!f.other || !f.large)
+        return;
+    const float wide = f.at.rect.right - f.at.rect.left;
+    const float of = c.Hardware() && f.scale > 0 && wide > 0 ?
+                         f.scale * float(f.had.cx) / PopupScale(MonitorInfo().rcWork) / wide * float(f.large->width) / float(f.other->width) :
+                         1.f;
+    c.MakeGrown(f.largeKey, f.key + L"|L", f.other->image, PictureTone(*f.picture), D2D1::SizeU(UINT32(f.large->image.width), UINT32(f.large->image.height)),
+                float(kPicturePad), f.large->corner, of, f.madeOf);
 }
 
 void StageManager::Reveal()
@@ -142,8 +149,8 @@ MONITORINFO StageManager::MonitorInfo() const
 // What the others leave of the screen: the strip's own place at its edge (UpdateReserve) counts as free.
 RECT StageManager::WorkArea() const
 {
-    const MONITORINFO mi = MonitorInfo();
-    return reserved_ && reservedMonitor_ == monitor_ ? StageAreaWithStrip(mi.rcWork, reservedRect_, reservedRight_) : mi.rcWork;
+    const RECT work = screen_air::Ahead(monitor_, MonitorInfo().rcWork, GetTickCount64());
+    return reserved_ && reservedMonitor_ == monitor_ ? StageAreaWithStrip(work, reservedRect_, reservedRight_) : work;
 }
 
 RECT StageManager::StripRoom() const
@@ -614,7 +621,7 @@ StageEdgeResult StageManager::EdgeAt(POINT p, bool dragging) const
 {
     const MONITORINFO mi = MonitorInfo();
     // Below the work area it counts as well, down to the corner, unless a bar is under the pointer there.
-    RECT work = screen_air::Without(monitor_, mi.rcWork, mi.rcMonitor);
+    RECT work = screen_air::Without(monitor_, screen_air::Ahead(monitor_, mi.rcWork, GetTickCount64()), mi.rcMonitor);
     if (HWND at = p.y >= work.bottom && !dragging ? WindowFromPoint(p) : nullptr; at) {
         DWORD pid = 0;
         GetWindowThreadProcessId(at, &pid);
@@ -716,13 +723,15 @@ void StageManager::Watch()
         else if (!desktopFgMonitor_ || (anyButtonDown && !desktopStow_.buttonDown))
             desktopFgMonitor_ = MonitorFromPoint(p, MONITOR_DEFAULTTONULL);
         const bool atDesktop = rawDesktop && IsDesktopStowOnMonitor(monitor_, desktopFgMonitor_);
-        // A press counts as one on the desktop only there: one on a card, the desktop still in front, picks its set.
-        if (anyButtonDown && !pressSeen_) {
+        const auto onDesktop = [p] {
             wchar_t under[16] = {};
             HWND at = WindowFromPoint(p);
             at = at ? GetAncestor(at, GA_ROOT) : nullptr;
-            pressOnDesktop_ = at && GetClassNameW(at, under, 16) && (!wcscmp(under, L"Progman") || !wcscmp(under, L"WorkerW"));
-        }
+            return at && GetClassNameW(at, under, 16) && (!wcscmp(under, L"Progman") || !wcscmp(under, L"WorkerW"));
+        };
+        // A press counts as one on the desktop only there: one on a card, the desktop still in front, picks its set.
+        if (anyButtonDown && !pressSeen_)
+            pressOnDesktop_ = onDesktop();
         pressSeen_ = anyButtonDown;
         // What comes back, comes up over the desktop: seen to at every look while something is on its way.
         if (now - sunkAt_ >= kWatchIdleMs || WatchActive(now))
@@ -734,8 +743,12 @@ void StageManager::Watch()
         // A window minimized on the stage goes to the strip even when nothing else told of it.
         if (NeedsAdopt(now) && AdoptMinimized())
             Rebuild();
-        if (StepStageDesktopStow(desktopStow_, atDesktop, anyButtonDown && pressOnDesktop_, p, GetSystemMetrics(SM_CXDRAG), GetSystemMetrics(SM_CYDRAG), now,
-                                 kDesktopMs, Settling())) {
+        // A card held or carried: the stage stays for it to be let go on, whatever is in front. No window in front at all is
+        // one of the moments between two.
+        if (pressed_ >= 0 || carrying_)
+            HoldStageDesktopStow(desktopStow_);
+        else if (fg && StepStageDesktopStow(desktopStow_, atDesktop, anyButtonDown && pressOnDesktop_, p, GetSystemMetrics(SM_CXDRAG),
+                                            GetSystemMetrics(SM_CYDRAG), now, kDesktopMs, Settling(), atDesktop && onDesktop())) {
             if (AdoptMinimized())
                 Rebuild();
             if (!stage_.empty()) {
@@ -745,6 +758,10 @@ void StageManager::Watch()
             }
         }
         TendSlides(now);
+        if (const RECT work = MonitorInfo().rcWork; !EqualRect(&work, &worked_)) {
+            worked_ = work;
+            workedAt_ = now;
+        }
         FitAgain(now);
         Refit(false);
         KeepPicture();
