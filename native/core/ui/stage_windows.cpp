@@ -7,6 +7,7 @@
 #include "performance.h"
 #include "shell/displays.h"
 #include "shell/process_integrity.h"
+#include "shell/restores_as.h"
 #include "shell/task_rules.h"
 #include "win32_path.h"
 
@@ -135,7 +136,7 @@ void StageManager::ActionWorker()
             const bool down = glide_.GoingDown(a.window); // not yet, and then it would be the last word
             if (IsIconic(a.window) || down)
                 glide_.Told(a.window, true);
-            if (down || a.kind == Action::Kind::ShowQuietly)
+            if (down || a.kind == Action::Kind::ShowQuietly || (IsIconic(a.window) && restores::Ordinary(a.window)))
                 ShowQuietly(a.window);
             if (a.kind == Action::Kind::Activate)
                 TaskModel::ActivateWindowDirect(a.window);
@@ -155,12 +156,14 @@ void StageManager::ActionWorker()
         }
         if (a.kind == Action::Kind::Down) {
             glide_.Told(a.window, false);
+            if (!IsIconic(a.window))
+                restores::AsOrdinary(a.window, false);
             ShowWindowAsync(a.window, SW_SHOWMINNOACTIVE);
             continue;
         }
         WINDOWPLACEMENT wp{sizeof(wp)};
         if (!IsIconic(a.window) || glide_.ComingUp(a.window) || !IsWindowEnabled(a.window) || IsZoomed(a.window) || !GetWindowPlacement(a.window, &wp) ||
-            (wp.flags & WPF_RESTORETOMAXIMIZED))
+            restores::Maximized(a.window, wp))
             continue;
         if (a.kind == Action::Kind::Shift) {
             OffsetRect(&wp.rcNormalPosition, a.to.left - a.frame.left, a.to.top - a.frame.top);
@@ -209,6 +212,7 @@ void StageManager::PlaceDown(HWND window, const Action& a)
     wp.showCmd = SW_SHOWMINNOACTIVE;
     wp.flags = a.maximize ? WPF_RESTORETOMAXIMIZED : 0;
     SetWindowPlacement(window, &wp);
+    restores::AsOrdinary(window, !a.maximize);
 }
 
 void StageManager::PlaceUp(HWND window, const Action& a)
@@ -1047,7 +1051,7 @@ void StageManager::MoveBeside(HWND window, bool allowCrossMonitor)
         return;
     const bool down = IsIconic(window) != FALSE;
     WINDOWPLACEMENT wp{sizeof(wp)};
-    if (down ? (GetWindowPlacement(window, &wp) && (wp.flags & WPF_RESTORETOMAXIMIZED)) : Transient(window))
+    if (down ? (GetWindowPlacement(window, &wp) && restores::Maximized(window, wp)) : Transient(window))
         return;
     auto parked = parked_.find(window);
     RECT frame{};
@@ -1114,7 +1118,7 @@ void StageManager::MoveBeside(HWND window, bool allowCrossMonitor)
 void StageManager::ShowQuietly(HWND h)
 {
     WINDOWPLACEMENT wp{sizeof(wp)};
-    if (IsZoomed(h) || (IsIconic(h) && GetWindowPlacement(h, &wp) && (wp.flags & WPF_RESTORETOMAXIMIZED))) {
+    if (IsZoomed(h) || (GetWindowPlacement(h, &wp) && restores::Maximized(h, wp))) {
         ShowWindowAsync(h, SW_SHOWMAXIMIZED);
         return;
     }
@@ -1137,7 +1141,7 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
             WINDOWPLACEMENT wp{sizeof(wp)};
             if (const auto t = tiles_.find(m.second); t != tiles_.end() && !t->second.free)
                 return false; // laid out beside the others
-            return IsZoomed(m.second) || (IsIconic(m.second) && GetWindowPlacement(m.second, &wp) && (wp.flags & WPF_RESTORETOMAXIMIZED));
+            return IsZoomed(m.second) || (GetWindowPlacement(m.second, &wp) && restores::Maximized(m.second, wp));
         }))
         onCoverSoon(monitor_);
     // Dragged to the strip: back to where they were taken from (before the flights aim at their places).
@@ -1219,7 +1223,7 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
                 f.elapsed = -kStageStaggerMs * (inMs_ / kStageInMs) * std::min(h == front ? 0 : ++nth, kStageStaggerMost);
                 // (One that comes back maximized fills what Windows gives it.)
                 WINDOWPLACEMENT wp{sizeof(wp)};
-                const bool fills = IsZoomed(h) || (GetWindowPlacement(h, &wp) && (wp.flags & WPF_RESTORETOMAXIMIZED) && !tiles_.contains(h));
+                const bool fills = IsZoomed(h) || (GetWindowPlacement(h, &wp) && restores::Maximized(h, wp) && !tiles_.contains(h));
                 glide_.Expect(h, fills || IsRectEmpty(&f.to) ? std::nullopt : std::optional(f.to));
                 if (f.unseen = IsIconic(h) || glide_.GoingDown(h); f.unseen) // up at once, unseen: drawn by the time its picture lands
                     EnqueueAction({Action::Kind::ShowUnseen, h});

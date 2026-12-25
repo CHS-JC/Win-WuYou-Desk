@@ -204,6 +204,7 @@ void StageGlide::Forget(HWND window)
     expects_.erase(window);
     asked_.erase(window);
     told_.erase(window);
+    put_.erase(window);
 }
 
 void StageGlide::Ask(HWND window, int answers)
@@ -460,6 +461,7 @@ void StageGlide::Aside(HWND window, const StageAsidePlace& place, SIZE size, con
     {
         std::lock_guard lock(lock_);
         jobs_.erase(window);
+        std::erase_if(put_, [](const auto& p) { return !IsWindow(p.first); });
         Beside b;
         b.place = place;
         b.want = size;
@@ -796,6 +798,7 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
         const auto put = [&] { SetWindowPos(h, nullptr, b.home.left, b.home.top, b.home.right - b.home.left, b.home.bottom - b.home.top, kMoveFlags); };
         if (b.landing == 0) {
             b.landing = b.told = now;
+            put_[h] = b.home;
             put();
         }
         const bool there = std::abs(is.left - b.home.left) <= 2 && std::abs(is.top - b.home.top) <= 2 && !EqualRect(&is, &b.pace.sent);
@@ -827,7 +830,9 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
     }
     if (!out && b.at >= 0 && !EqualRect(&is, &b.pace.before) && !EqualRect(&is, &b.pace.sent)) {
         b.again = 0;
-        if (!pulled) { // put elsewhere by something else (the bars leave another area): that is where it belongs now
+        const auto last = put_.find(h);
+        const bool late = last != put_.end() && EqualRect(&last->second, &is); // what it was told before it went, taken only now
+        if (!pulled && !late) { // put elsewhere by something else (the bars leave another area): that is where it belongs now
             Log(L"stage: %p was put to (%ld,%ld,%ld,%ld) while it was away, from (%ld,%ld,%ld,%ld), told (%ld,%ld,%ld,%ld)", h, is.left, is.top, is.right,
                 is.bottom, b.pace.before.left, b.pace.before.top, b.pace.before.right, b.pace.before.bottom, b.pace.sent.left, b.pace.sent.top,
                 b.pace.sent.right, b.pace.sent.bottom);
@@ -1120,6 +1125,7 @@ bool StageGlide::Step(HWND h, Job& job, double now)
             ++job.asked;
             job.lastAt = now;
             job.pace.Sent(is, goal, now);
+            put_[h] = goal;
             Ask(h);
             return SetWindowPos(h, nullptr, goal.left, goal.top, goal.right - goal.left, goal.bottom - goal.top, kMoveFlags) != FALSE;
         }
@@ -1151,6 +1157,7 @@ bool StageGlide::Step(HWND h, Job& job, double now)
     if (EqualRect(&to, &is))
         return true;
     job.pace.Sent(is, to, now);
+    put_[h] = to;
     return SetWindowPos(h, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top, kMoveFlags) != FALSE; // elevated: not ours to move
 }
 

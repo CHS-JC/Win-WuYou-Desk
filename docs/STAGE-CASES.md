@@ -98,6 +98,9 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Angedocktes Fenster ins linke oder rechte Drittel ziehen und loslassen | Es stellt sich auf dieser Seite neben die Fenster, die gerade da sind | S, T |
 | Angedocktes Fenster in die Mitte ziehen und loslassen | Es öffnet sich allein, in seiner alten Größe | S |
 | Ein maximiertes Fenster hat nur die Größe seines Platzes in der Gruppe | WuYou bemerkt es nach etwa einer halben Sekunde und setzt es richtig | S, T |
+| Ein Fenster war beim Weglegen maximiert und kommt jetzt mit einem anderen zusammen | Es kommt an seinen Platz neben dem anderen, nicht maximiert darüber. Allein geholt, ist es wieder maximiert | S, T |
+| Zwei Fenster stehen schon, die eingeblendete Leiste geht weg | Die Leiste gleitet hinter den Fenstern weg, nie darüber | S |
+| Die Taskleiste schaltet um, während ein langsames Programm seine letzte Größe noch nicht übernommen hat | Die verspätete Antwort zählt nicht als neuer Platz; das Fenster geht gleich an den richtigen | S |
 
 ## Rundherum
 

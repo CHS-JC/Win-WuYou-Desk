@@ -238,6 +238,7 @@ private:
     std::unordered_map<HWND, Takes> takes_;
     std::unordered_map<HWND, SIZE> refused_;
     std::unordered_map<HWND, RECT> expects_;
+    std::unordered_map<HWND, RECT> put_; // its window rectangle as it was told last, but for Beside's: a slow app takes it late
     struct Asked {
         int left = 0;        // answers to come
         bool under = false;  // one is on its way

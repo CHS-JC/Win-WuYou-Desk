@@ -3,6 +3,7 @@
 
 #include "log.h"
 #include "shell/games.h"
+#include "shell/restores_as.h"
 #include "shell/shell_taskbar.h"
 #include "shell/stage_order.h"
 #include "ui/draw_device.h"
@@ -501,6 +502,7 @@ void StageManager::Update(const std::vector<TaskItem>& items)
     BuildTaskItems(items, root);
     NoteClosed(before);
     TendClosed();
+    restores::Forget();
     coveredAt_ = 0; // windows moved: look again
     // A window put away that came back some other way (the bar, Alt+Tab, a notification) keeps its place
     // in its set for a moment: in front, it brings the rest of its set back with it.
@@ -1288,7 +1290,7 @@ void StageManager::BeginCarry()
         const auto parked = parked_.find(h);
         RECT frame = parked != parked_.end() ? parked->second.frame : RECT{};
         WINDOWPLACEMENT wp{sizeof(wp)};
-        if (GetWindowPlacement(h, &wp) && (IsZoomed(h) || (IsIconic(h) && (wp.flags & WPF_RESTORETOMAXIMIZED)))) {
+        if (GetWindowPlacement(h, &wp) && (IsZoomed(h) || restores::Maximized(h, wp))) {
             info.maximized = true;
             const RECT own = NormalOf(h, wp);
             info.size = SIZE{own.right - own.left, own.bottom - own.top};

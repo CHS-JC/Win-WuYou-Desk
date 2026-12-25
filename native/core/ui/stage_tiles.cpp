@@ -9,6 +9,7 @@
 #include "clock.h"
 #include "log.h"
 #include "shell/displays.h"
+#include "shell/restores_as.h"
 #include "shell/screen_air.h"
 #include "ui/window_place.h"
 
@@ -39,7 +40,7 @@ constexpr float kPlaceIcon = 64;             // DIP, in the middle of each place
 constexpr motion::Spring kPreviewGlide{0.32f, 0.9f};
 constexpr double kPreviewInMs = 150, kPreviewOutMs = 240;
 
-bool RestoresMaximized(HWND h, const WINDOWPLACEMENT& wp) { return IsZoomed(h) || (IsIconic(h) && (wp.flags & WPF_RESTORETOMAXIMIZED)); }
+bool RestoresMaximized(HWND h, const WINDOWPLACEMENT& wp) { return IsZoomed(h) || restores::Maximized(h, wp); }
 
 // Smaller than its place, not larger (as an app that has a least size is).
 bool Short(const RECT& is, const RECT& place)

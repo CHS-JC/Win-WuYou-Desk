@@ -1,3 +1,4 @@
+#include "shell/restores_as.h"
 #include "ui/stage_merge.h"
 #include "ui/stage_sets.h"
 
@@ -177,4 +178,24 @@ TEST(StageSets, ACardStaysItselfAsAWindowMovesOver)
     EXPECT_EQ(StageSameCard(old, {L"a|1"}), 0);
     EXPECT_EQ(StageSameCard(old, {L"n|7"}), -1);
     EXPECT_EQ(StageSameCard({{}, {L"b|2"}}, {L"a|1"}), -1) << "taken";
+}
+
+TEST(StageRestoresTest, GivenAPlaceItNoLongerComesBackMaximized)
+{
+    const HWND window =
+        CreateWindowExW(0, L"STATIC", L"", WS_OVERLAPPEDWINDOW | WS_MINIMIZE, 0, 0, 300, 200, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    ASSERT_NE(window, nullptr);
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    EXPECT_FALSE(wuyou::restores::Maximized(window, wp));
+    wp.flags = WPF_RESTORETOMAXIMIZED;
+    EXPECT_TRUE(wuyou::restores::Maximized(window, wp));
+    wuyou::restores::AsOrdinary(window, true);
+    wuyou::restores::Forget(); // minimized still: kept
+    EXPECT_FALSE(wuyou::restores::Maximized(window, wp));
+    wuyou::restores::AsOrdinary(window, false);
+    EXPECT_TRUE(wuyou::restores::Maximized(window, wp));
+    wuyou::restores::AsOrdinary(window, true);
+    DestroyWindow(window);
+    wuyou::restores::Forget();
+    EXPECT_FALSE(wuyou::restores::Ordinary(window));
 }

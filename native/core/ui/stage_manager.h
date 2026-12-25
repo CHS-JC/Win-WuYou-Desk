@@ -973,6 +973,7 @@ private:
     // A window called over the strip's place (auto-hidden, or the window is maximized): from its landing on the strip is under
     // it, and slides away there, not over it.
     void YieldStrip(HWND window);
+    void YieldStripToStage(); // to those that stand there already, or came without a flight
     void StripOnTop();
     ULONGLONG yields_ = 0; // till when a pick makes it yield
     bool sunk_ = false;

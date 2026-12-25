@@ -12,6 +12,7 @@
 #include "log.h"
 #include "shell/displays.h"
 #include "shell/own_app_bars.h"
+#include "shell/restores_as.h"
 #include "shell/screen_air.h"
 #include "shell/shell_taskbar.h"
 #include "shell/task_model.h"
@@ -232,7 +233,7 @@ void StageManager::Refit(bool now, bool ahead)
         WINDOWPLACEMENT wp{sizeof(wp)};
         if (!IsWindow(h) || !GetWindowPlacement(h, &wp))
             continue;
-        if (IsZoomed(h) || (wp.flags & WPF_RESTORETOMAXIMIZED)) {
+        if (IsZoomed(h) || restores::Maximized(h, wp)) {
             p.frame = WorkArea();
             continue;
         }
@@ -259,7 +260,7 @@ bool StageManager::ComesUp(HWND h) const
     if (parked_.contains(h) || !IsIconic(h))
         return false;
     WINDOWPLACEMENT wp{sizeof(wp)};
-    return (FlyingFromStrip(h) || restoring_.contains(h)) && GetWindowPlacement(h, &wp) && !(wp.flags & WPF_RESTORETOMAXIMIZED);
+    return (FlyingFromStrip(h) || restoring_.contains(h)) && GetWindowPlacement(h, &wp) && !restores::Maximized(h, wp);
 }
 
 bool StageManager::Grow(HWND window, const RECT& to)

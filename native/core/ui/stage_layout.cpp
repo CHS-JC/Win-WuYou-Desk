@@ -635,12 +635,24 @@ StageEdgeResult StageManager::EdgeAt(POINT p, bool dragging) const
 
 void StageManager::YieldStrip(HWND window)
 {
-    if (sunk_ || !surface_.Visible() || GetTickCount64() >= yields_ || carrying_ || dragWindow_ || pressed_ >= 0 || !IsWindow(window))
+    if (!surface_.Visible() || GetTickCount64() >= yields_ || carrying_ || dragWindow_ || pressed_ >= 0 || !IsWindow(window))
         return;
     RECT hit{};
     if (const RECT band = Band(), at = PlaceOf(window); !IntersectRect(&hit, &at, &band) || hit.right - hit.left <= LONG(kOverStrip * PopupScale(WorkArea())))
         return;
+    for (HWND above = sunk_ ? surface_.Hwnd() : nullptr; above; above = GetWindow(above, GW_HWNDPREV))
+        if (above == window)
+            return; // under it as well as under the first of them
     sunk_ = SetWindowPos(surface_.Hwnd(), window, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) != FALSE;
+}
+
+void StageManager::YieldStripToStage()
+{
+    if (GetTickCount64() >= yields_ || !surface_.Visible())
+        return;
+    for (const auto& [h, was] : up_)
+        if (InStage(h) && !parked_.contains(h) && IsWindow(h) && IsWindowVisible(h) && !IsIconic(h) && !Flying(h) && !glide_.Veiled(h) && !glide_.Away(h))
+            YieldStrip(h);
 }
 
 void StageManager::StripOnTop()
@@ -817,6 +829,8 @@ void StageManager::Watch()
     }
     if (!carrying_) // a card carried: the strip stays out for it to fall back into
         UpdateAutoHidePeek(p, dragging, now);
+    if (!shown_)
+        YieldStripToStage();
     StepDrag(p);
     SyncWatchTimer(now);
 }
@@ -864,6 +878,7 @@ void StageManager::Hide()
     const double now = ClockMs();
     revealFrom_ = Reveal(0, now), revealStart_ = now, shown_ = false, inside_ = false;
     hover_ = pressed_ = dragHover_ = closeHot_ = closePressed_ = -1;
+    YieldStripToStage();
     surface_.Invalidate(); // the cards slide back into the edge; then the window goes
     SetTimer(surface_.Hwnd(), kHideTimer, UINT(kRevealOutMs + kRevealStagger * kMaxEntries) + 200, nullptr); // whatever is drawn
     SyncWatchTimer(GetTickCount64());
