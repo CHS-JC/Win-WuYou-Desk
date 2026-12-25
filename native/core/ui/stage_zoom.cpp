@@ -24,6 +24,8 @@ namespace wuyou {
 
 namespace {
 
+constexpr ULONGLONG kMisfitMs = 450; // TendZoomed: so long, and no way in sight
+constexpr int kMisfitTries = 2;
 constexpr ULONGLONG kPictureDockedMs = 700;
 constexpr ULONGLONG kFitAgainMs = 700; // after the bars left another area: any window still not in it?
 constexpr ULONGLONG kAreaMostMs = 450; // the longest Windows waits to know another work area, for the pictures (kPictureWaitMs, and until they are seen)
@@ -399,6 +401,36 @@ void StageManager::BackTogether(const Alone& was)
     Pick(was.others, true, nullptr, nullptr, true);
     if (keys)
         raise_ = h, raiseActivate_ = true;
+}
+
+// Its app, or Windows, gave it the size it had in a set while it came back maximized; the button for it then only makes it an
+// ordinary window again, and its place stayed wrong. Not one that takes no more (tried twice for each work area).
+void StageManager::TendZoomed(ULONGLONG now)
+{
+    std::erase_if(misfits_, [](const auto& kv) { return !IsWindow(kv.first) || !IsZoomed(kv.first); });
+    const MONITORINFO mi = MonitorInfo();
+    for (const auto& [h, was] : up_) {
+        if (!IsZoomed(h) || parked_.contains(h) || !InStage(h) || !IsWindowVisible(h) || IsIconic(h) || Moving(h) || Flying(h) || glide_.Veiled(h) ||
+            glide_.Away(h) || h == dragWindow_ || areaRelease_ || IsHungAppWindow(h))
+            continue;
+        RECT frame{};
+        const RECT border = OrdinaryBorderOf(h);
+        if (!UpFrame(h, frame) || StageFillsWork(frame, mi.rcWork, mi.rcMonitor, std::max<LONG>(12, 2 * border.right))) {
+            misfits_.erase(h);
+            continue;
+        }
+        Misfit& m = misfits_[h];
+        if (!EqualRect(&m.work, &mi.rcWork))
+            m = {now, mi.rcWork, 0};
+        if (m.tries >= kMisfitTries || now - m.since < kMisfitMs)
+            continue;
+        ++m.tries;
+        m.since = now;
+        const RECT& to = mi.rcWork; // as Windows makes it: its border outside
+        SetWindowPos(h, nullptr, to.left + border.left, to.top - border.right, to.right - to.left + border.right - border.left,
+                     to.bottom - to.top + 2 * border.right, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+        Log(L"stage: %p maximized at %ld x %ld only, put right", h, frame.right - frame.left, frame.bottom - frame.top);
+    }
 }
 
 void StageManager::LookAgain(ULONGLONG now)

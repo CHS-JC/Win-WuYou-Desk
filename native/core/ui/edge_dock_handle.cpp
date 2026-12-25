@@ -22,14 +22,14 @@ EdgeDockHandle::EdgeDockHandle(HINSTANCE instance) : surface_(instance, L"WuYou 
     surface_.paint = [this](Canvas& c) { Paint(c); };
 }
 
-void EdgeDockHandle::Show(const RECT& frame, const RECT& free, bool right, float part)
+void EdgeDockHandle::Show(const RECT& frame, const RECT& free, bool right, float part, bool joins)
 {
     const RECT place = EdgeDockHandleAt(frame, free, right, PopupScale(free));
     if (IsRectEmpty(&place)) {
         Hide();
         return;
     }
-    if (shown_ && EqualRect(&place, &place_) && part == part_)
+    if (shown_ && EqualRect(&place, &place_) && part == part_ && joins == joins_)
         return;
     const bool moved = !EqualRect(&place, &place_);
     if (!shown_ && !surface_.Visible())
@@ -38,6 +38,7 @@ void EdgeDockHandle::Show(const RECT& frame, const RECT& free, bool right, float
     right_ = right;
     before_ = place.right <= frame.left;
     part_ = part;
+    joins_ = joins;
     if (!std::exchange(shown_, true) && !surface_.Visible())
         surface_.Show(place, false, POINT{right ? place.right : place.left, (place.top + place.bottom) / 2}, false);
     else if (moved)
@@ -60,7 +61,7 @@ void EdgeDockHandle::Paint(Canvas& c)
         return;
     }
     const float w = float(place_.right - place_.left) / c.scale, h = float(place_.bottom - place_.top) / c.scale;
-    const std::wstring text = part_ >= 1 ? Tr(L"Let go to undock") : Tr(L"Drag away to undock");
+    const std::wstring text = part_ >= 1 ? (joins_ ? Tr(L"Let go: beside the others") : Tr(L"Let go to undock")) : Tr(L"Drag away to undock");
     // As wide as what it says, at the window's side of its place.
     const float width = std::min(w, kMark + c.TextWidth(text, kText, DWRITE_FONT_WEIGHT_SEMI_BOLD) + 18);
     const float left = before_ ? w - width : 0;

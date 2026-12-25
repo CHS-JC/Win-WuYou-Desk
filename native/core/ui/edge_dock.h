@@ -91,6 +91,10 @@ public:
     std::function<RECT(HWND)> stopAway;          // it is called back: where it is seen, or empty
     std::function<void(const std::wstring&)> undocked; // the user dragged this app's window away from the edge, or closed it
     std::function<bool(HWND, const RECT&)> grow; // Stage Manager lets it grow to that frame; false: it is none of its windows
+    // One dragged away with the pointer at `at`: Stage Manager shows the place it would have beside the windows on the stage
+    // (null: nowhere now). False: it would have none. And let go there it gets it, as it is undocked.
+    std::function<bool(HWND, POINT at)> welcome;
+    std::function<void(HWND, POINT at)> join;
     std::function<void(const std::wstring&)> dock;     // or one to it: its app is to be remembered, and Update to follow
 
 private:
@@ -181,7 +185,7 @@ private:
     std::unique_ptr<EdgeDockTabs> tabs_;
     std::unique_ptr<EdgeDockHandle> handle_;
     ULONGLONG titleSince_ = 0, titleSeen_ = 0; // the pointer on the title bar of the one that is out
-    bool pulledFar_ = false, slot_ = false; // of the one being dragged: it was undocked, had it been let go; its place is shown
+    bool pulledFar_ = false, slot_ = false, joins_ = false; // of the one being dragged: it was undocked, had it been let go; its place is shown
     struct Freed {
         HWND window = nullptr;
         RECT to{};

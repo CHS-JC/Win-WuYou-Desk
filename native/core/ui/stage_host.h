@@ -60,6 +60,8 @@ public:
     bool SlideAway(HWND window, const RECT& docked, const RECT& away, std::function<void()>& release);
     RECT StopAway(HWND window);
     bool Sliding(HWND window) const;
+    bool Welcome(HWND window, POINT at); // StageManager::Welcome, Join
+    void Join(HWND window, POINT at);
     bool SlideGone(HWND window, const RECT& from, const RECT& docked, const RECT& away);
     std::function<void(HWND)> dockedDown; // one of them was just minimized
     void PictureDocked(HWND window);

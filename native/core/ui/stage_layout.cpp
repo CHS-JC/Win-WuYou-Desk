@@ -93,7 +93,7 @@ void StageManager::Launch(bool shown)
     // whose cards they fly into and out of.
     constexpr UINT kZOnly = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
     SetWindowPos(flight_.Hwnd(), underBars ? underBars() : HWND_TOPMOST, 0, 0, 0, 0, kZOnly);
-    if (surface_.Visible())
+    if (surface_.Visible() && !sunk_)
         SetWindowPos(surface_.Hwnd(), flight_.Hwnd(), 0, 0, 0, 0, kZOnly);
     flight_.Invalidate();
     SyncWatchTimer(GetTickCount64());
@@ -389,7 +389,7 @@ void StageManager::Rebuild(bool keepAnchor)
         return;
     }
     if (surface_.Visible()) {
-        surface_.Move(rect_);
+        surface_.Move(rect_, sunk_);
         surface_.Invalidate();
     }
     if (changed)
@@ -633,6 +633,23 @@ StageEdgeResult StageManager::EdgeAt(POINT p, bool dragging) const
                              kNearEdge);
 }
 
+void StageManager::YieldStrip(HWND window)
+{
+    if (sunk_ || !surface_.Visible() || GetTickCount64() >= yields_ || carrying_ || dragWindow_ || pressed_ >= 0 || !IsWindow(window))
+        return;
+    RECT hit{};
+    if (const RECT band = Band(), at = PlaceOf(window); !IntersectRect(&hit, &at, &band) || hit.right - hit.left <= LONG(kOverStrip * PopupScale(WorkArea())))
+        return;
+    sunk_ = SetWindowPos(surface_.Hwnd(), window, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) != FALSE;
+}
+
+void StageManager::StripOnTop()
+{
+    yields_ = 0;
+    if (std::exchange(sunk_, false) && surface_.Visible())
+        SetWindowPos(surface_.Hwnd(), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+}
+
 void StageManager::UpdateAutoHidePeek(POINT p, bool dragging, ULONGLONG now)
 {
     if (!autoHide_ && !Covered()) {
@@ -647,7 +664,11 @@ void StageManager::UpdateAutoHidePeek(POINT p, bool dragging, ULONGLONG now)
     look.held = pressed_ >= 0 || closePressed_ >= 0 || std::ranges::any_of(flights_, [](const Flight& f) { return f.toStrip; });
     look.blocked = !peek_.out && look.edge.atEdge && FullScreenInFront(monitor_);
     look.pointer = p;
-    if (StepStagePeek(peek_, look, GetSystemMetrics(SM_CXDRAG), now, kPeekLeaveMs))
+    const bool was = peek_.out;
+    const bool out = StepStagePeek(peek_, look, GetSystemMetrics(SM_CXDRAG), now, kPeekLeaveMs);
+    if (out && (!was || (sunk_ && !peek_.spent)))
+        StripOnTop(); // called again
+    if (out)
         Show();
     else
         Hide();
@@ -723,11 +744,23 @@ void StageManager::Watch()
         else if (!desktopFgMonitor_ || (anyButtonDown && !desktopStow_.buttonDown))
             desktopFgMonitor_ = MonitorFromPoint(p, MONITOR_DEFAULTTONULL);
         const bool atDesktop = rawDesktop && IsDesktopStowOnMonitor(monitor_, desktopFgMonitor_);
-        const auto onDesktop = [p] {
+        const auto onDesktop = [p, this] {
             wchar_t under[16] = {};
             HWND at = WindowFromPoint(p);
             at = at ? GetAncestor(at, GA_ROOT) : nullptr;
-            return at && GetClassNameW(at, under, 16) && (!wcscmp(under, L"Progman") || !wcscmp(under, L"WorkerW"));
+            if (!at || !GetClassNameW(at, under, 16) || (wcscmp(under, L"Progman") && wcscmp(under, L"WorkerW")))
+                return false;
+            RECT band{};
+            if (!autoHide_) {
+                const RECT screen = MonitorInfo().rcMonitor;
+                band = Band();
+                band.top = screen.top, band.bottom = screen.bottom;
+            }
+            std::vector<RECT> windows;
+            for (const auto& [h, frame] : up_)
+                if (!parked_.contains(h) && InStage(h) && IsWindowVisible(h) && !IsIconic(h))
+                    windows.push_back(PlaceOf(h));
+            return StageOpenDesktop(p, band, windows, 2 * Gap());
         };
         // A press counts as one on the desktop only there: one on a card, the desktop still in front, picks its set.
         if (anyButtonDown && !pressSeen_)
@@ -767,6 +800,7 @@ void StageManager::Watch()
         KeepPicture();
         PictureStage();
         LookAgain(now);
+        TendZoomed(now);
         TendAlone();
         StepLink(p);
         TendStrays();
@@ -791,7 +825,7 @@ void StageManager::Show()
 {
     if (shown_) {
         if (surface_.Visible()) {
-            surface_.Move(rect_);
+            surface_.Move(rect_, sunk_);
             return;
         }
         shown_ = false; // its window went all the same: out again
@@ -803,6 +837,7 @@ void StageManager::Show()
     shown_ = true;
     closeHot_ = closePressed_ = -1;
     if (!visible) {
+        sunk_ = false; // it comes on top of all
         hover_ = pressed_ = dragHover_ = -1;
         leaving_.clear();
         for (Entry& e : entries_) {
@@ -816,7 +851,7 @@ void StageManager::Show()
         POINT anchor{onRight_ ? mi.rcMonitor.right : mi.rcMonitor.left, (rect_.top + rect_.bottom) / 2};
         surface_.Show(rect_, false, anchor, false); // the cards slide out themselves
     } else {
-        surface_.Move(rect_);
+        surface_.Move(rect_, sunk_);
         surface_.Invalidate();
     }
     SyncWatchTimer(GetTickCount64());

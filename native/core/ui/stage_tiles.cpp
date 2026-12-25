@@ -796,6 +796,32 @@ void StageManager::PlanCarry()
     carryPlan_ = PlanTiles(WindowsOf(whole), WindowsOf(carryKeys_), carryAt_);
 }
 
+bool StageManager::Welcome(HWND window, POINT at)
+{
+    const RECT zone = Zone();
+    const bool on = window && Active() && arrange_ && !carrying_ && !linked_ && OnMonitor(window, monitor_) &&
+                    MonitorFromPoint(at, MONITOR_DEFAULTTONULL) == monitor_ && !(shown_ && PtInRect(&zone, at)) && !HasKey(stage_, KeyOf(window)) &&
+                    Sizable(window) && StageHasWindows();
+    if (!on) {
+        if (std::exchange(welcomed_, nullptr)) {
+            carryPlan_.clear();
+            flight_.Invalidate(); // the places go softly
+        }
+        return false;
+    }
+    std::vector<HWND> all = WindowsOf(stage_);
+    if (all.empty() || std::ranges::find(all, window) != all.end())
+        return false;
+    all.push_back(window);
+    carryPlan_ = PlanTiles(all, {window}, at);
+    if (std::exchange(welcomed_, window) != window) {
+        Launch();
+        SetWindowPos(flight_.Hwnd(), window, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER); // the user holds it over them
+    }
+    flight_.Invalidate();
+    return true;
+}
+
 // Over the stage it is held at half the size of the place it would get, so that the place shows.
 SIZE StageManager::CarriedSize(HWND h, float aspect) const
 {
@@ -845,7 +871,7 @@ void StageManager::PaintPreview(Canvas& c)
         auto [it, fresh] = preview_.try_emplace(h);
         Preview& p = it->second;
         if (fresh) { // out of where its window is; the card's, out of the middle of its place
-            p.carried = parked_.contains(h);
+            p.carried = parked_.contains(h) || h == welcomed_;
             const float cx = (goal.left + goal.right) / 2, cy = (goal.top + goal.bottom) / 2;
             const D2D1_RECT_F at = p.carried ? D2D1::RectF(cx + (goal.left - cx) * 0.9f, cy + (goal.top - cy) * 0.9f, cx + (goal.right - cx) * 0.9f,
                                                            cy + (goal.bottom - cy) * 0.9f) :

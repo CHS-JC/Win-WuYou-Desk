@@ -3,6 +3,8 @@
 
 #include <windows.h>
 
+#include <span>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -51,6 +53,21 @@ inline void HoldStageDesktopStow(StageDesktopStowState& state)
     state.desktopSince = 0;
     state.onDesktop = state.clicked = false;
     state.suppressUntilNewClick = true;
+}
+
+// The desktop at `p` is one to click for an empty stage. Not the strip's side of the screen (`band`, empty: there is none), where
+// it shows between the cards and beside them, nor the gaps between windows and around them (`slack` px): one who touches those
+// meant the card or the window beside, and all windows were gone.
+inline bool StageOpenDesktop(POINT p, const RECT& band, std::span<const RECT> windows, LONG slack)
+{
+    if (PtInRect(&band, p))
+        return false;
+    for (RECT r : windows) {
+        InflateRect(&r, slack, slack);
+        if (PtInRect(&r, p))
+            return false;
+    }
+    return true;
 }
 
 // buttonDownNow: a button held that was pressed on the desktop. pointerThere: the pointer is on it; elsewhere, the desktop came

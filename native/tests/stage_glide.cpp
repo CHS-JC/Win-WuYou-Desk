@@ -191,7 +191,7 @@ TEST(StageGlideTest, NeighboursFollowTheOneBeingSized)
         Pause(10);
     }
     EXPECT_TRUE(Until([&] { return std::abs(apps.Frame(1).left - 712) <= 1 && std::abs(apps.Frame(2).left - 712) <= 1; }, 250)) << "while it is held";
-    EXPECT_GE(apps.seen[1]->sizes, 8) << "step by step with it";
+    EXPECT_GE(apps.seen[1]->sizes, 6) << "step by step with it, the app left time to draw each (StagePace)";
     EXPECT_TRUE(glide.Unlink());
     EXPECT_NEAR(apps.Frame(1).right, 1000, 1);
     EXPECT_TRUE(Until([&] { return !glide.Any(); }, 1000));

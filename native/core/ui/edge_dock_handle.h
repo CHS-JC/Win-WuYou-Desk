@@ -13,7 +13,8 @@ class EdgeDockHandle {
 public:
     explicit EdgeDockHandle(HINSTANCE instance);
     // frame: the window's; part: how much of the way that undocks it has been dragged, 1: let go now, it is undocked.
-    void Show(const RECT& frame, const RECT& free, bool right, float part);
+    // joins: beside the windows on the stage then.
+    void Show(const RECT& frame, const RECT& free, bool right, float part, bool joins);
     void Hide();
 
 private:
@@ -23,6 +24,7 @@ private:
     RECT place_{};
     bool right_ = true, shown_ = false;
     bool before_ = true; // left of the window
+    bool joins_ = false;
     float part_ = 0;
     motion::Follow seen_, free_;
 };

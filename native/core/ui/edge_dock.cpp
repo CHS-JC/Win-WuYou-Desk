@@ -930,6 +930,8 @@ void EdgeDock::LetGo()
         handle_->Hide();
     if (std::exchange(slot_, false) && hint_)
         hint_->Hide();
+    if (std::exchange(joins_, false) && welcome)
+        welcome(nullptr, {});
     pulledFar_ = false;
     titleSince_ = 0;
 }
@@ -943,6 +945,8 @@ void EdgeDock::Settle(Docked& d)
     const bool moved = std::abs(is.left - d.rest.left) > 2 && std::abs(is.right - d.rest.right) > 2; // else: sized by one border
     if (moved && Leaves(d, is) >= 1) {
         d.leave = true;
+        if (POINT p{}; joins_ && join && GetCursorPos(&p))
+            join(d.window, p);
         LetGo();
         d.rest = is;
         PostMessageW(host_, WM_LEFT, 0, 0);
@@ -1159,11 +1163,15 @@ void EdgeDock::SyncHandle(POINT p, ULONGLONG now)
     titleSeen_ = title ? now : titleSeen_;
     const Docked* shown = moved ? moved : title && now - titleSince_ >= kTitleMs ? on : nullptr;
     const float part = moved ? Leaves(*moved, frame) : 0.f;
+    const bool joins =
+        moved && part >= 1 && welcome && EdgeDockJoins(p.x, Free(MonitorFromRect(&frame, MONITOR_DEFAULTTONEAREST))) && welcome(moved->window, p);
+    if (std::exchange(joins_, joins) && !joins)
+        welcome(nullptr, {});
     if (shown) {
         if (!handle_)
             handle_ = std::make_unique<EdgeDockHandle>(instance_);
         const HMONITOR monitor = moved ? MonitorFromRect(&frame, MONITOR_DEFAULTTONEAREST) : Monitor(*shown);
-        handle_->Show(frame, Free(monitor), !onRight || onRight(Monitor(*shown)), part);
+        handle_->Show(frame, Free(monitor), !onRight || onRight(Monitor(*shown)), part, joins);
     } else if (handle_ && (AnyButton() || now - titleSeen_ >= kTitleLeftMs)) {
         handle_->Hide();
     }

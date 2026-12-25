@@ -1390,6 +1390,7 @@
   "While Stage Manager is on, the taskbar stays in view and maximized windows end before it. The button at its right end hides it for a full-size window; the pointer at the edge brings it back. “Always hidden” still holds.": "Sahne Yöneticisi açıkken görev çubuğu görünür kalır ve ekranı kaplayan pencereler onun önünde biter. Sağ ucundaki düğme, tam boy bir pencere için onu gizler; imleci kenara götürmek geri getirir. “Her zaman gizli” yine geçerlidir.",
   "Hide the taskbar for a full-size window": "Tam boy pencere için görev çubuğunu gizle",
   "Keep the taskbar in view": "Görev çubuğunu görünür tut",
+  "Let go: beside the others": "Bırakın: diğerlerinin yanına",
   "Let go to undock": "Ayırmak için bırakın",
   "Drag away to undock": "Ayırmak için uzağa sürükleyin",
   "Hide Launchpad": "Launchpad'i gizle",

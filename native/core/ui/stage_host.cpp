@@ -438,6 +438,20 @@ bool StageHost::Sliding(HWND window) const
     return std::ranges::any_of(stages_, [&](const auto& stage) { return stage->Sliding(window); });
 }
 
+bool StageHost::Welcome(HWND window, POINT at)
+{
+    bool any = false;
+    for (const auto& stage : stages_)
+        any |= stage->Welcome(window, at);
+    return any;
+}
+
+void StageHost::Join(HWND window, POINT at)
+{
+    if (StageManager* stage = StageAt(window))
+        stage->Join(window, at);
+}
+
 bool StageHost::SlideGone(HWND window, const RECT& from, const RECT& docked, const RECT& away)
 {
     const HMONITOR monitor = MonitorFromRect(&from, MONITOR_DEFAULTTONEAREST);

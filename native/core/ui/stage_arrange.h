@@ -314,6 +314,16 @@ inline std::vector<RECT> StageResize(std::span<const RECT> slots, size_t k, cons
     return out;
 }
 
+// Said to be maximized, does it fill what Windows gives it (`work`), or all of the screen? `slack` px: its border.
+inline bool StageFillsWork(const RECT& frame, const RECT& work, const RECT& screen, LONG slack)
+{
+    const auto fills = [&](const RECT& r) {
+        return std::abs(frame.left - r.left) <= slack && std::abs(frame.top - r.top) <= slack && std::abs(frame.right - r.right) <= slack &&
+               std::abs(frame.bottom - r.bottom) <= slack;
+    };
+    return fills(work) || fills(screen);
+}
+
 // One of them has gone: those whose edges make up a whole side of the room it leaves grow into it, above it or below it first
 // (its column), then beside it; the others stay just as they are. `slots`: of those that remain. Nothing if the room left is no
 // one rectangle, if no side of it can grow, or if that made a window flat and wide: then all are laid out anew.

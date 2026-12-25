@@ -165,6 +165,10 @@ public:
     bool SlideAway(HWND h, const RECT& docked, const RECT& away, std::function<void()>& release);
     RECT StopAway(HWND h); // called back meanwhile: where it is seen. Empty: it had not set off
     bool Sliding(HWND h) const { return Moving(h); }
+    // A docked window is dragged over the stage: its place beside the windows there shows, where the pointer is (null: no more).
+    // False: there is none for it. Join: let go there, it gets that as it comes onto the stage (Update).
+    bool Welcome(HWND window, POINT at);
+    void Join(HWND window, POINT at) { guest_ = Guest{window, at, GetTickCount64() + 1500}; }
     bool SlideGone(HWND window, const RECT& from, const RECT& docked, const RECT& away); // it is minimized already
     void PictureDocked(HWND window);
     void Reveal(); // the flight layer seen (its region the whole layer again)
@@ -477,6 +481,7 @@ private:
     void LeaveAlone(HWND h);
     void BackTogether(const Alone& was);
     void LookAgain(ULONGLONG now); // looks_
+    void TendZoomed(ULONGLONG now); // maximized, but not as large as that is: put right (the button only made it small)
     bool Empty(const WindowSnapshots::Result& r); // a picture of a window with nothing in it: nudged, the picture not kept
     std::vector<HWND> WindowsOf(const Set& keys) const; // those to lay out, the front one first
     std::wstring KeyOf(HWND h) const;
@@ -563,6 +568,13 @@ private:
     void TendTiles();                    // a set that lost a window closes up; what the windows made of their places
     bool TurnBack(HWND h, const std::wstring& key); // on its way onto the stage: back into the strip from where it is
     bool TilesOpen() const;              // some not looked at since they came up
+    struct Guest { // docked until now, let go beside the windows on the stage
+        HWND window = nullptr;
+        POINT at{};
+        ULONGLONG until = 0;
+    };
+    Guest guest_;
+    HWND welcomed_ = nullptr;            // Welcome: its place is shown
     void PlanCarry();                    // where a card carried would go (carryPlan_)
     SIZE CarriedSize(HWND h, float aspect) const;
     void PaintPlaceIcon(Canvas& c, HWND window, const D2D1_RECT_F& place, float opacity);
@@ -828,6 +840,12 @@ private:
     ULONGLONG linkOverSince_ = 0;
     Alone alone_;
     std::unordered_map<HWND, bool> tall_;  // the stage's windows up: maximized at the last look
+    struct Misfit {
+        ULONGLONG since = 0;
+        RECT work{};
+        int tries = 0;
+    };
+    std::unordered_map<HWND, Misfit> misfits_; // TendZoomed
     std::unordered_map<HWND, ULONGLONG> looks_; // back from the strip: looked at then, whether there is anything in them
     std::unordered_map<HWND, int> empty_;  // so often in a row there was nothing
     static constexpr ULONGLONG kLookMs = 350;
@@ -946,6 +964,12 @@ private:
     bool shown_ = false;
     float revealFrom_ = 0;
     double revealStart_ = 0;
+    // A window called over the strip's place (auto-hidden, or the window is maximized): from its landing on the strip is under
+    // it, and slides away there, not over it.
+    void YieldStrip(HWND window);
+    void StripOnTop();
+    ULONGLONG yields_ = 0; // till when a pick makes it yield
+    bool sunk_ = false;
     StagePeek peek_;                   // shown over the stage because the pointer asked
     ULONGLONG watchedAt_ = 0, buttonAt_ = 0; // Watch: last, and with a button down last
     StageDesktopStowState desktopStow_{};

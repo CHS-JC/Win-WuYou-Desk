@@ -198,6 +198,16 @@ TEST(StageResizeTest, ASmallWindowMovesTheBorderOnlyPastItsSlot)
 }
 
 // The recording: two above, one below as wide as the screen, made as narrow as the one over its left half.
+TEST(StageFillsWorkTest, AMaximizedWindowInTheSizeOfAPart)
+{
+    const RECT work{0, 0, 1600, 900}, screen{0, 0, 1600, 1000};
+    EXPECT_TRUE(StageFillsWork({0, 0, 1600, 900}, work, screen, 14));
+    EXPECT_TRUE(StageFillsWork({-8, -8, 1608, 908}, work, screen, 14)) << "with its border";
+    EXPECT_TRUE(StageFillsWork(screen, work, screen, 14));
+    EXPECT_FALSE(StageFillsWork({208, 12, 892, 900}, work, screen, 14));
+    EXPECT_FALSE(StageFillsWork({12, 12, 1588, 850}, work, screen, 14));
+}
+
 TEST(StageCloseUpTest, OnlyTheNeighbourInItsColumnGrows)
 {
     const RECT area{0, 0, 1612, 1012};

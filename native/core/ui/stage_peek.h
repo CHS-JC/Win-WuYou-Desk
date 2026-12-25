@@ -15,7 +15,7 @@ namespace wuyou {
 struct StagePeek {
     bool out = false;
     ULONGLONG edgeSince = 0, leftAt = 0;
-    bool spent = false; // a card was picked: the pointer has what it came for, until it moves on
+    bool spent = false; // a card was picked: the pointer has what it came for, until it leaves or comes to the edge anew
     POINT spentAt{};
 };
 
@@ -37,8 +37,12 @@ struct StagePeekLook {
 // `slack`: so far the pointer may tremble on a card it has picked, px.
 inline bool StepStagePeek(StagePeek& s, const StagePeekLook& look, LONG slack, ULONGLONG now, ULONGLONG leaveMs)
 {
-    if (s.spent && (std::abs(look.pointer.x - s.spentAt.x) > slack || std::abs(look.pointer.y - s.spentAt.y) > slack))
+    // On its way from the card to the window it has called it is still over the strip: that calls for nothing.
+    const bool moved = std::abs(look.pointer.x - s.spentAt.x) > slack || std::abs(look.pointer.y - s.spentAt.y) > slack;
+    if (s.spent && moved && (!look.inZone || look.edge.atEdge))
         s.spent = false;
+    if (s.spent)
+        leaveMs = 0;
     const bool asked = look.edge.atEdge && !s.spent;
     s.edgeSince = asked ? (s.edgeSince ? s.edgeSince : now) : 0;
     if (!s.out && asked && now - s.edgeSince >= look.edge.dwellMs && !look.blocked) {

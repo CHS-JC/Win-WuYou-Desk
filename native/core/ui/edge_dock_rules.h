@@ -204,6 +204,13 @@ inline float EdgeDockLeaves(const RECT& is, const RECT& free, bool right, bool e
     return elsewhere ? 1.f : std::clamp(from / (kEdgeDockLeave - kEdgeDockGap), 0.f, 1.f);
 }
 
+// And with the pointer there it goes beside the windows on the stage; in the middle of the screen it takes the stage alone.
+inline bool EdgeDockJoins(LONG x, const RECT& free)
+{
+    const LONG third = (free.right - free.left) / 3;
+    return x < free.left + third || x >= free.right - third;
+}
+
 // Its title bar, where it is taken hold of; not the caption buttons at its end.
 inline bool EdgeDockTitle(POINT p, const RECT& frame, float scale)
 {

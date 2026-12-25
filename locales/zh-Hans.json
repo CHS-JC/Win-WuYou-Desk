@@ -1392,6 +1392,7 @@
   "While Stage Manager is on, the taskbar stays in view and maximized windows end before it. The button at its right end hides it for a full-size window; the pointer at the edge brings it back. “Always hidden” still holds.": "台前调度打开时，任务栏一直显示，最大化的窗口停在它前面。它右端的按钮可以为全尺寸窗口隐藏任务栏；指针移到屏幕边缘即可唤出。“始终隐藏”仍然有效。",
   "Hide the taskbar for a full-size window": "为全尺寸窗口隐藏任务栏",
   "Keep the taskbar in view": "让任务栏保持显示",
+  "Let go: beside the others": "松开：与其他窗口并排",
   "Let go to undock": "松开即可取消停靠",
   "Drag away to undock": "拖离边缘可取消停靠",
   "Hide Launchpad": "隐藏启动台",

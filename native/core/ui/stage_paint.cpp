@@ -353,6 +353,7 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
             ((f.elapsed - f.up >= kDrawnMs && glide_.SizedFor(f.window) >= 0) || f.elapsed >= inMs_ + kSeenLateMs)) {
             f.restored = true;
             f.up = f.elapsed;
+            YieldStrip(f.window);
             glide_.Reveal(f.window);
             if (f.activate)
                 EnqueueAction({Action::Kind::Activate, f.window});
@@ -367,6 +368,7 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
     if (f.elapsed >= kRestoreAt * inMs_ && !f.restored) {
         f.unseen = false; // it could not be brought up unseen: as it lands
         f.up = -1;
+        YieldStrip(f.window);
         glide_.Reveal(f.window);
         f.restored = true;
         restoring_[f.window] = GetTickCount64();

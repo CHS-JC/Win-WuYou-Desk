@@ -23,6 +23,7 @@ namespace {
 
 constexpr size_t kFlightImages = 256ULL * 1024 * 1024; // a 4K screen of windows is 33 MB, twice as they slide
 constexpr UINT WM_STAGE_PICTURE = WM_APP + 0x5C; // a window's picture was taken
+constexpr ULONGLONG kYieldMs = 2500;             // YieldStrip: for the windows of a pick, slow ones too
 constexpr float kCloseHitR = 14;                 // DIP
 
 bool KeyMatchesWindow(const std::wstring& key, const std::wstring& suffix) { return key.size() > suffix.size() && key.ends_with(suffix); }
@@ -528,14 +529,15 @@ void StageManager::Update(const std::vector<TaskItem>& items)
                 const std::wstring app = AppKeyOf(active->key);
                 const bool sameApp = StageHasApp(stage_, app);
                 const bool waiting = std::ranges::any_of(recent_, [&](const Set& set) { return HasKey(set, active->key); });
-                const bool join = sameApp && !oneAtATime_ && !waiting;
+                const bool guest = guest_.window == root && GetTickCount64() < guest_.until && arrange_ && StageHasWindows();
+                const bool join = guest || (sameApp && !oneAtATime_ && !waiting);
                 const Set keys = join ? Set{active->key} : sameApp && oneAtATime_ ? StageInPlaceOf(stage_, active->key) : SetOf(active->key);
                 // The rest of its set flies out of its card, as if the card had been clicked.
                 const std::unordered_map<HWND, Pose> from = CardPoses(keys, root);
                 if (onWindowClaimed)
                     onWindowClaimed(root);
                 // Beside the others, whatever place the app gave it. Not beside its sign-in box, which goes as it comes.
-                const bool lay = join && arrange_ && adjust_ && std::ranges::any_of(WindowsOf(stage_), [&](HWND h) { return Sizable(h); });
+                const bool lay = join && arrange_ && (adjust_ || guest) && std::ranges::any_of(WindowsOf(stage_), [&](HWND h) { return Sizable(h); });
                 if (join && !lay) { // the app opened it beside the others itself: where it put it
                     Set beside = stage_;
                     beside.push_back(active->key);
@@ -543,7 +545,13 @@ void StageManager::Update(const std::vector<TaskItem>& items)
                         asIs_.erase(asIs_.begin());
                     asIs_.push_back(Sorted(std::move(beside)));
                 }
+                if (guest)
+                    dropped_ = {root}, droppedAt_ = guest_.at;
                 Stage(keys, join, root, false, &from, lay);
+                if (guest) {
+                    dropped_.clear();
+                    guest_ = {};
+                }
                 if (!Moving(root) && !Flying(root))
                     MoveBeside(root); // a window taking the stage over the strip moves beside it
             }
@@ -587,6 +595,8 @@ void StageManager::Pick(const Set& picked, bool add, HWND front, const std::unor
     pending_ = keys;
     pendingUntil_ = GetTickCount64() + kPendingMs;
     HoldStageDesktopStow(desktopStow_);
+    if (!add || !shown_)
+        yields_ = GetTickCount64() + kYieldMs + ULONGLONG(inMs_);
     hover_ = pressed_ = -1;
     // Where the cards' pictures are now (in the strip, or carried out of it): they fly from there.
     std::unordered_map<HWND, Pose> from = CardPoses(keys, nullptr);
