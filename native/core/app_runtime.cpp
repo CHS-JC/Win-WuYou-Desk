@@ -750,6 +750,13 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.edgeDock->slideAway = [](HWND window, const RECT& docked, const RECT& away, std::function<void()>& release) {
         return g_app.stage->SlideAway(window, docked, away, release);
     };
+    g_app.edgeDock->slideGone = [](HWND window, const RECT& from, const RECT& docked, const RECT& away) {
+        return g_app.stage->SlideGone(window, from, docked, away);
+    };
+    g_app.stage->dockedDown = [](HWND window) {
+        if (g_app.edgeDock)
+            g_app.edgeDock->WentDown(window);
+    };
     g_app.edgeDock->sliding = [](HWND window) { return g_app.stage->Sliding(window); };
     g_app.edgeDock->stopAway = [](HWND window) { return g_app.stage->StopAway(window); };
     g_app.edgeDock->undocked = [](const std::wstring& key) { DockAtEdge(key, false); };

@@ -25,6 +25,7 @@ namespace wuyou {
 namespace {
 
 constexpr ULONGLONG kTogetherMs = 250; // minimized one after the other so quickly: all at once
+constexpr ULONGLONG kSoonOldMs = 350;     // AreaSoon: a picture so old is taken anew
 constexpr ULONGLONG kPictureEachMs = 350; // PictureStage: from one window to the next
 
 void PruneStringSet(std::unordered_set<std::wstring>& issued, const std::unordered_set<std::wstring>& live,
@@ -403,7 +404,15 @@ void StageManager::Park(HWND window, const std::wstring& key)
 }
 
 // The stage's windows are pictured while the pointer is on the strip: picked there, they go at once.
-void StageManager::Foresee()
+void StageManager::AreaSoon()
+{
+    if (!Active() || carrying_ || dragWindow_ || linked_ || !slides_.empty() || !flights_.empty())
+        return;
+    Foresee(kSoonOldMs);
+    PaceAhead();
+}
+
+void StageManager::Foresee(ULONGLONG age)
 {
     const ULONGLONG now = GetTickCount64();
     for (const TaskItem& t : items_) {
@@ -414,7 +423,7 @@ void StageManager::Foresee()
                 continue;
             if (auto p = pictures_.find(h); p != pictures_.end()) {
                 const bool hasPicture = p->second.picture && p->second.picture->ok;
-                const ULONGLONG minAge = hasPicture ? kFreshMs / 2 : StagePictureRetryMs(p->second.misses);
+                const ULONGLONG minAge = hasPicture ? age : StagePictureRetryMs(p->second.misses);
                 const RECT is = PlaceOf(h);
                 if (now - p->second.taken < minAge && (!hasPicture || Moving(h) || PictureFits(h, is) || now - p->second.taken < 500))
                     continue;

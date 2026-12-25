@@ -52,6 +52,7 @@ constexpr ULONGLONG kAwayLostMs = 3000;
 constexpr ULONGLONG kPullMs = 60, kPullSeamMs = 300; // held at the edge this long, it is docked when let go
 constexpr ULONGLONG kWantedMs = 3000;
 constexpr ULONGLONG kIntroMs = 1500, kTuckMs = 450, kLostMs = 1500;
+constexpr ULONGLONG kPicturedMs = 6000; // one that is out is pictured so often: minimized unawares, it goes with that
 constexpr ULONGLONG kAnsweredMs = 1500; // its dialog was closed: it stays this long at least
 constexpr ULONGLONG kTabHeldMs = 450, kTurnMs = 700; // dragged onto a tab this long; one brought by its tab stays this long at least
 constexpr ULONGLONG kTitleMs = 220, kTitleLeftMs = 260; // on the title bar this long: how it is undocked is said; gone from it
@@ -864,7 +865,6 @@ void EdgeDock::Arrive(Docked& d, ULONGLONG now)
             glide_->Under(h, Away(d).frame, {});
             return;
         }
-        Transitions(h, true);
     } else if (d.way == Way::Slide) {
         if (slide_->Failed(h)) { // no live picture of it: it goes itself
             d.since = now;
@@ -874,7 +874,6 @@ void EdgeDock::Arrive(Docked& d, ULONGLONG now)
         if ((slide_->Moving(h) || glide_->Moving(h)) && !lost)
             return;
         slide_->Stop(h);
-        Transitions(h, true);
     } else {
         if ((glide_->SizedFor(h) < 0 || IsIconic(h)) && !lost)
             return;
@@ -891,8 +890,8 @@ void EdgeDock::Arrive(Docked& d, ULONGLONG now)
             return;
         }
         glide_->Reveal(h, !d.out);
-        Transitions(h, true);
     }
+    Transitions(h, !slideGone); // all it does from here on is drawn, its minimizing too (WentDown)
     d.way = Way::None;
     FrameOf(h, d.rest);
     if (d.out) {
@@ -902,6 +901,7 @@ void EdgeDock::Arrive(Docked& d, ULONGLONG now)
             focus(h);
         if (arrived)
             arrived(h);
+        d.picturedAt = now;
         // An app that takes another size than asked: that one, at the edge all the same.
         if (const EdgeDockSize is{d.rest.right - d.rest.left, d.rest.bottom - d.rest.top, d.size.top};
             !IsZoomed(h) && !std::exchange(d.fitted, true) &&
@@ -1063,6 +1063,20 @@ bool EdgeDock::AwayOf(HWND window, RECT& docked, RECT& away) const
     return to.slide;
 }
 
+void EdgeDock::WentDown(HWND window)
+{
+    const auto it = std::ranges::find_if(docked_, [&](const auto& d) { return d->window == window; });
+    if (it == docked_.end() || !(*it)->here || !(*it)->out || !slideGone || !IsIconic(window) || Sliding(window))
+        return;
+    Docked& d = **it;
+    if (d.way != Way::None && d.way != Way::Slide)
+        return;
+    const EdgeDockAway away = Away(d);
+    if (away.slide && slideGone(window, IsRectEmpty(&d.rest) || d.way == Way::Slide ? Out(d) : d.rest, Out(d), away.frame))
+        slide_->Stop(window);
+    SyncTimer();
+}
+
 bool EdgeDock::CoverMinimize(HWND window, std::function<void()> release)
 {
     const auto it = std::ranges::find_if(docked_, [&](const auto& d) { return d->window == window; });
@@ -1075,7 +1089,6 @@ bool EdgeDock::CoverMinimize(HWND window, std::function<void()> release)
     Transitions(window, false); // nothing of Windows' beneath; on again once it is up, unseen (Arrive)
     if (slideAway(window, IsZoomed(window) ? Out(d) : Seen(d), away.frame, release))
         return true;
-    Transitions(window, true);
     return false;
 }
 
@@ -1322,6 +1335,10 @@ void EdgeDock::Step(Docked& d, bool called, ULONGLONG now)
         return;
     }
     if (d.out && d.way == Way::None && !d.leave) {
+        if (arrived && now - d.picturedAt >= kPicturedMs) {
+            d.picturedAt = now;
+            arrived(h);
+        }
         RECT is{};
         if (Held(h)) {
             d.held = true;

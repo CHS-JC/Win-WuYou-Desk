@@ -40,7 +40,7 @@ struct StagePace {
             wait = taken ? kWaitMs : std::min(wait * 2, kMostMs); // not answering: asked less and less
             cost = taken ? cost * 0.6 + (now - at) * 0.4 : cost;
         }
-        return now - at >= std::max(kLeastMs, cost * 0.5);
+        return now - at >= std::max(kLeastMs, cost * 1.4); // a rest for the app, or what it still has to draw piles up
     }
     void Sent(const RECT& is, const RECT& to, double now) { before = is, sent = to, at = now, waiting = true; }
 };
@@ -192,7 +192,7 @@ private:
     };
     // Has the app come to its messages (twice: what it was told lies among them) since it was asked? One that has not is
     // busy: it is waited for, not asked again and again.
-    void Ask(HWND window);
+    void Ask(HWND window, int answers = 2);
     void SendAsks(std::unique_lock<std::mutex>& lock);
     bool Heard(HWND window) const;
     static void CALLBACK OnHeard(HWND window, UINT message, ULONG_PTR self, LRESULT);

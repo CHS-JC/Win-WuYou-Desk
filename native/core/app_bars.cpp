@@ -707,6 +707,10 @@ void ConfigureBar(Bar& bar)
     bar.onNotifyClick = [](RECT) { g_app.notes->ToggleCenter(); };
     bar.onTrayClick = ToggleTray;
     bar.onDesktopClick = [] { SendWinShortcut('D'); }; // the system's Show Desktop: a second click brings the windows back
+    bar.onAsideSoon = [] {
+        if (g_app.stage)
+            g_app.stage->AreaSoon();
+    };
     bar.onAsideClick = ToggleBarAside;
     bar.onStatusClick = ToggleControl;
     g_app.extras->ConfigureBar(bar);

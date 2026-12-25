@@ -206,10 +206,10 @@ void StageGlide::Forget(HWND window)
     told_.erase(window);
 }
 
-void StageGlide::Ask(HWND window)
+void StageGlide::Ask(HWND window, int answers)
 {
     Asked& a = asked_[window];
-    a.left = a.under ? 3 : 2; // the one that is on its way was sent before
+    a.left = std::max(a.left, answers + a.under); // the one that is on its way was sent before
     a.since = ClockMs();
 }
 
@@ -1016,9 +1016,9 @@ void StageGlide::Run()
             PostMessageW(notify_, message_, 0, 0);
         SendAsks(lock);
         lock.unlock();
+        const bool frame = WaitFrame();
         MSG none{};
         PeekMessageW(&none, nullptr, 0, 0, PM_NOREMOVE); // OnHeard
-        const bool frame = WaitFrame();
         lock.lock();
         if (!frame)
             wake_.wait_for(lock, kNoFrame, [this] { return stop_; });
@@ -1140,15 +1140,14 @@ bool StageGlide::Step(HWND h, Job& job, double now)
         }
         return false;
     }
-    if (!job.pace.Ready(is, now))
+    if ((!Heard(h) && now - job.pace.at < StagePace::kMostMs) || !job.pace.Ready(is, now)) // the last one done, not only taken
         return true;
     const float t = job.follow || job.ms <= 0 ? 1.f : float(std::clamp((now - job.start) / job.ms, 0.0, 1.0));
     const float e = StageSlideEase(t);
     const RECT to = t >= 1 ? goal : Plus(StageRectAt(job.from, job.to, e), job.border);
-    if (t >= 1) {
+    if (t >= 1)
         job.last = true, job.lastAt = now;
-        Ask(h);
-    }
+    Ask(h, t >= 1 && !(job.follow && !links_.empty()) ? 2 : 1);
     if (EqualRect(&to, &is))
         return true;
     job.pace.Sent(is, to, now);

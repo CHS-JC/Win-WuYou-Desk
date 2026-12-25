@@ -72,6 +72,8 @@ void StageHost::OnMinimized(HWND window)
     if (!Active())
         return;
     const StageManager::BusyScope busy;
+    if (dockedDown && GetPropW(window, detail::kDockedMark))
+        dockedDown(window);
     const HMONITOR mon = WindowDisplayMonitor(window);
     const int owner = OwnerStageForMinimize(window, mon);
     for (const auto& stage : stages_)
@@ -436,6 +438,12 @@ bool StageHost::Sliding(HWND window) const
     return std::ranges::any_of(stages_, [&](const auto& stage) { return stage->Sliding(window); });
 }
 
+bool StageHost::SlideGone(HWND window, const RECT& from, const RECT& docked, const RECT& away)
+{
+    const HMONITOR monitor = MonitorFromRect(&from, MONITOR_DEFAULTTONEAREST);
+    return Active() && std::ranges::any_of(stages_, [&](const auto& s) { return s->Monitor() == monitor && s->SlideGone(window, from, docked, away); });
+}
+
 void StageHost::PictureDocked(HWND window)
 {
     if (StageManager* stage = StageAt(window))
@@ -468,6 +476,12 @@ void StageHost::RefitAhead(const std::function<void()>& release)
     for (const auto& stage : stages_)
         stage->RefitAhead(one);
     one();
+}
+
+void StageHost::AreaSoon()
+{
+    for (const auto& stage : stages_)
+        stage->AreaSoon();
 }
 
 void StageHost::Refit()

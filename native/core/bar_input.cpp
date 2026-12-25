@@ -97,6 +97,8 @@ void Bar::HandleMouseMove(HWND h, WPARAM w, POINT pt)
         if (hover != scene_.hoverKey) {
             appVolumeWheel_.Reset();
             scene_.hoverKey = hover;
+            if (hover == kAsideKey && onAsideSoon)
+                onAsideSoon();
             // With a preview up, the next app's windows follow the pointer without the tooltip's delay.
             const bool quick = previewShown_ || (previewOpen && previewOpen());
             HideTooltip();
@@ -381,6 +383,8 @@ LRESULT Bar::OnInput(HWND h, UINT m, WPARAM w, LPARAM l)
         pressedLeft_ = m == WM_LBUTTONDOWN;
         pressPt_ = pt;
         scene_.pressedKey = pressed_;
+        if (pressed_ == kAsideKey && onAsideSoon)
+            onAsideSoon();
         if (m == WM_LBUTTONDOWN) { // the glass gives way under the press
             scene_.rippleX = float(pt.x);
             scene_.rippleY = float(pt.y);

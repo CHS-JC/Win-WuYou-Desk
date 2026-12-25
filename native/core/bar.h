@@ -237,6 +237,7 @@ public:
     std::function<void(POINT)> onStartMenu;         // right click on the WuYou logo
     std::function<void(RECT anchor)> onNotifyClick; // the notification bell
     std::function<void(RECT anchor)> onTrayClick;   // the tray entry (WuYou's tray panel)
+    std::function<void()> onAsideSoon;              // the pointer is on that button, or has just pressed it
     std::function<void()> onAsideClick;             // with Stage Manager: the bar put aside for one window, or back to stay
     std::function<void()> onDesktopClick;           // the Show Desktop slot at the bar's right end
     std::function<void(RECT anchor)> onStatusClick; // the status icon (Wi-Fi, battery: the control centre)

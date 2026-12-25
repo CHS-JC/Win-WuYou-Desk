@@ -152,6 +152,7 @@ public:
     void Refit(bool now) { Refit(now, false); }
     // The same before Windows knows of it: `release` tells it, once the pictures of all that go are over them, or at once.
     void RefitAhead(std::function<void()> release);
+    void AreaSoon(); // it may come any moment: the pictures of all that would go, taken now
     // A window docked at the edge until now, on the stage already: its picture grows to `to` while it draws itself in that size
     // under it. False: not one of the stage's, or only moved.
     bool Grow(HWND window, const RECT& to);
@@ -164,6 +165,7 @@ public:
     bool SlideAway(HWND h, const RECT& docked, const RECT& away, std::function<void()>& release);
     RECT StopAway(HWND h); // called back meanwhile: where it is seen. Empty: it had not set off
     bool Sliding(HWND h) const { return Moving(h); }
+    bool SlideGone(HWND window, const RECT& from, const RECT& docked, const RECT& away); // it is minimized already
     void PictureDocked(HWND window);
     void Reveal(); // the flight layer seen (its region the whole layer again)
     // The picture kept of `window` (put away, or on the stage), the large one if there is one; none if none.
@@ -479,6 +481,8 @@ private:
     std::vector<HWND> WindowsOf(const Set& keys) const; // those to lay out, the front one first
     std::wstring KeyOf(HWND h) const;
     // Where the windows would lie; `held`: a card carried, its windows wanted at `at`.
+    StageTile TileFor(HWND h) const;
+    std::optional<Tiles> PlanCloseUp(const std::vector<HWND>& windows) const; // one has gone: only those next to it grow
     Tiles PlanTiles(const std::vector<HWND>& windows, const std::vector<HWND>& held = {}, POINT at = {}) const;
     // `whole` comes together on the stage: the places its windows get (none: they stay as they are). `made`: the user
     // has just brought them together.
@@ -554,7 +558,7 @@ private:
     void StepLink(POINT p);
     void EndLink(bool keep);
     bool Crowded(const Tiles& tiles) const; // they cannot stand beside each other, for the least sizes they take
-    void LayBeside(const std::vector<HWND>& windows, const Set& up, PCWSTR why);
+    void LayBeside(const std::vector<HWND>& windows, const Set& up, PCWSTR why, bool closeUp = false);
     void PartWindows();                  // stageAdjust: none lies over another, whatever put it there
     void TendTiles();                    // a set that lost a window closes up; what the windows made of their places
     bool TurnBack(HWND h, const std::wstring& key); // on its way onto the stage: back into the strip from where it is
@@ -608,7 +612,7 @@ private:
     void ApplyShrinkResult(const WindowSnapshots::Result& r);
     void ScheduleOldLargeShrinks();
     void Launch(bool shown = true); // the flight layer, up for a flight (not shown: drawn on unseen, PrimeCover)
-    void Foresee();            // pictures of the stage's windows, ahead of a pick
+    void Foresee(ULONGLONG age = kFreshMs / 2); // pictures of the stage's windows, ahead of a pick: older ones anew
     void PutDown(HWND window, bool fly); // minimizes a window put away, once; its picture flies to the strip
     Set SetOf(const std::wstring& key) const; // the set in the strip `key` belongs to, or just it
     std::unordered_map<HWND, Pose> CardPoses(const Set& keys, HWND skip); // where their pictures stand in the strip

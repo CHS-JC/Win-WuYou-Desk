@@ -49,6 +49,7 @@ public:
     // They are to leave it, and freeArea knows it already: the windows go along now, and `release` runs once, as soon as
     // Windows may know it, too (StageManager::RefitAhead).
     void RefitAhead(const std::function<void()>& release);
+    void AreaSoon(); // they may leave it any moment (StageManager::AreaSoon)
     // A window of a stage, just undocked, gets as large as that under its picture (StageManager::Grow). False: not one.
     bool Grow(HWND window, const RECT& to);
     bool ToSide(HWND window, const RECT& half);
@@ -59,6 +60,8 @@ public:
     bool SlideAway(HWND window, const RECT& docked, const RECT& away, std::function<void()>& release);
     RECT StopAway(HWND window);
     bool Sliding(HWND window) const;
+    bool SlideGone(HWND window, const RECT& from, const RECT& docked, const RECT& away);
+    std::function<void(HWND)> dockedDown; // one of them was just minimized
     void PictureDocked(HWND window);
     // The bar's click on a window waiting in a strip: its set comes back, flying out of its card. False: not one.
     bool BringBack(HWND window);

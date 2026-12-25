@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -311,6 +312,77 @@ inline std::vector<RECT> StageResize(std::span<const RECT> slots, size_t k, cons
             }
         }
     return out;
+}
+
+// One of them has gone: those whose edges make up a whole side of the room it leaves grow into it, above it or below it first
+// (its column), then beside it; the others stay just as they are. `slots`: of those that remain. Nothing if the room left is no
+// one rectangle, if no side of it can grow, or if that made a window flat and wide: then all are laid out anew.
+inline std::optional<std::vector<RECT>> StageCloseUp(std::span<const RECT> slots, const RECT& area, std::span<const char> fixed, LONG gap)
+{
+    constexpr LONG kNear = 4, kFlat = 3;
+    const size_t n = slots.size();
+    if (n < 2 || fixed.size() != n)
+        return std::nullopt;
+    const auto wide = [&](const RECT& r) { return RECT{2 * r.left - gap, 2 * r.top - gap, 2 * r.right + gap, 2 * r.bottom + gap}; }; // the gaps shared out
+    const auto lines = [&](LONG RECT::* lo, LONG RECT::* hi) {
+        std::vector<LONG> all{wide(area).*lo, wide(area).*hi};
+        for (const RECT& s : slots)
+            all.push_back(wide(s).*lo), all.push_back(wide(s).*hi);
+        std::ranges::sort(all);
+        return all;
+    };
+    const std::vector<LONG> xs = lines(&RECT::left, &RECT::right), ys = lines(&RECT::top, &RECT::bottom);
+    RECT room{};
+    long long left = 0;
+    for (size_t x = 0; x + 1 < xs.size(); ++x)
+        for (size_t y = 0; y + 1 < ys.size(); ++y) {
+            const RECT cell{xs[x], ys[y], xs[x + 1], ys[y + 1]};
+            if (cell.right - cell.left <= 2 * kNear || cell.bottom - cell.top <= 2 * kNear)
+                continue;
+            const POINT at{cell.left + kNear, cell.top + kNear};
+            const RECT whole = wide(area);
+            if (!PtInRect(&whole, at) || std::ranges::any_of(slots, [&](const RECT& s) {
+                    const RECT r = wide(s);
+                    return PtInRect(&r, at) != FALSE;
+                }))
+                continue;
+            left += 1LL * (cell.right - cell.left) * (cell.bottom - cell.top);
+            if (IsRectEmpty(&room))
+                room = cell;
+            else
+                room = RECT{std::min(room.left, cell.left), std::min(room.top, cell.top), std::max(room.right, cell.right), std::max(room.bottom, cell.bottom)};
+        }
+    const long long full = 1LL * (room.right - room.left) * (room.bottom - room.top);
+    if (left == 0 || full - left > full / 20)
+        return std::nullopt;
+    room = RECT{(room.left + gap) / 2, (room.top + gap) / 2, (room.right - gap) / 2, (room.bottom - gap) / 2};
+    struct Side {
+        LONG RECT::*mine, RECT::*theirs, RECT::*end, RECT::*lo, RECT::*hi;
+        LONG sign;
+    };
+    constexpr Side kSides[] = {{&RECT::top, &RECT::bottom, &RECT::bottom, &RECT::left, &RECT::right, -1},   // those above it
+                               {&RECT::bottom, &RECT::top, &RECT::top, &RECT::left, &RECT::right, 1},       // below
+                               {&RECT::left, &RECT::right, &RECT::right, &RECT::top, &RECT::bottom, -1},    // at its left
+                               {&RECT::right, &RECT::left, &RECT::left, &RECT::top, &RECT::bottom, 1}};     // at its right
+    for (const Side& side : kSides) {
+        std::vector<RECT> out(slots.begin(), slots.end());
+        LONG covered = 0;
+        size_t many = 0;
+        bool good = true;
+        for (size_t i = 0; i < n && good; ++i) {
+            const LONG from = std::max(slots[i].*side.lo, room.*side.lo), to = std::min(slots[i].*side.hi, room.*side.hi);
+            if (to - from <= kNear || std::abs(slots[i].*side.theirs - (room.*side.mine + side.sign * gap)) > kNear)
+                continue; // not at this side
+            good = !fixed[i] && slots[i].*side.lo >= room.*side.lo - kNear && slots[i].*side.hi <= room.*side.hi + kNear;
+            covered += to - from;
+            ++many;
+            out[i].*side.theirs = room.*side.end;
+            good = good && (side.lo == &RECT::left || (out[i].right - out[i].left) < kFlat * (out[i].bottom - out[i].top));
+        }
+        if (good && many > 0 && covered + LONG(many - 1) * gap >= room.*side.hi - room.*side.lo - LONG(2 * many) * kNear)
+            return out;
+    }
+    return std::nullopt;
 }
 
 // Room a window left as the user made it smaller, at its side: the neighbour whose whole edge faces it grows into it. `k`

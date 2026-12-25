@@ -28,6 +28,7 @@ constexpr ULONGLONG kPartedMs = 10000;       // apart so long: that counts as se
 constexpr int kPartMost = 3;                 // so often in a row
 constexpr LONG kLeastPx = 8;                 // larger than its place by this: the least size it takes
 constexpr int kShortTries = 2;               // smaller than its place: put right so often
+constexpr LONG kFollowPx = 200;             // let go: the others go so far themselves, without a picture
 constexpr int kMoreTries = 4;                // larger, and it has not said that it takes no less
 constexpr LONG kSmallestPx = 4;              // as small as its app lets it be, by this
 constexpr double kGlideMs = 340;             // to another place on the stage, at normal speed (stageInSpeed)
@@ -202,6 +203,47 @@ const StageManager::Own* StageManager::OwnOf(HWND h, const RECT& place) const
     return left != left_.end() && given(left->second.rect, left->second.slot, left->second.was) ? &left->second.own : nullptr;
 }
 
+StageTile StageManager::TileFor(HWND h) const
+{
+    const RECT place = PlaceOf(h);
+    const auto tile = tiles_.find(h);
+    const Own* own = OwnOf(h, place);
+    const bool sized = own && tile != tiles_.end() && tile->second.sized; // by the user: that counts
+    const RECT size = sized ? tile->second.slot : own ? own->frame : OwnFrame(h, place);
+    StageTile t;
+    t.own = SIZE{std::max<LONG>(1, size.right - size.left), std::max<LONG>(1, size.bottom - size.top)};
+    t.least = LeastOf(h);
+    t.most = glide_.Most(h);
+    t.fixed = !Sizable(h);
+    return t;
+}
+
+std::optional<StageManager::Tiles> StageManager::PlanCloseUp(const std::vector<HWND>& windows) const
+{
+    std::vector<RECT> slots;
+    std::vector<char> fixed;
+    for (HWND h : windows) {
+        const auto t = tiles_.find(h);
+        if (t == tiles_.end() || t->second.free || IsRectEmpty(&t->second.slot))
+            return std::nullopt;
+        slots.push_back(t->second.slot);
+        fixed.push_back(!Sizable(h) || glide_.Most(h).cx > 0);
+    }
+    const RECT area = ArrangeArea();
+    const auto to = StageCloseUp(slots, area, fixed, Gap());
+    if (!to)
+        return std::nullopt;
+    Tiles all, out;
+    for (size_t i = 0; i < windows.size(); ++i) {
+        all[windows[i]] = Spot{(*to)[i], (*to)[i]};
+        if (!EqualRect(&(*to)[i], &slots[i]))
+            out[windows[i]] = Spot{StageFit(TileFor(windows[i]), (*to)[i], area), (*to)[i]};
+    }
+    if (Crowded(all))
+        return std::nullopt;
+    return out;
+}
+
 StageManager::Tiles StageManager::PlanTiles(const std::vector<HWND>& windows, const std::vector<HWND>& held, POINT at) const
 {
     const RECT area = ArrangeArea();
@@ -209,15 +251,7 @@ StageManager::Tiles StageManager::PlanTiles(const std::vector<HWND>& windows, co
     LONG step = 0;
     for (HWND h : windows) {
         const RECT place = PlaceOf(h);
-        const auto tile = tiles_.find(h);
-        const Own* own = OwnOf(h, place);
-        const bool sized = own && tile != tiles_.end() && tile->second.sized; // by the user: that counts
-        const RECT size = sized ? tile->second.slot : own ? own->frame : OwnFrame(h, place);
-        StageTile t;
-        t.own = SIZE{std::max<LONG>(1, size.right - size.left), std::max<LONG>(1, size.bottom - size.top)};
-        t.least = LeastOf(h);
-        t.most = glide_.Most(h);
-        t.fixed = !Sizable(h);
+        StageTile t = TileFor(h);
         if (std::ranges::find(held, h) != held.end()) {
             t.at = POINT{at.x + step, at.y + step};
             ++step; // the windows of one card keep their order
@@ -539,19 +573,20 @@ void StageManager::TendTiles()
     }
     for (HWND h : live)
         tiles_[h].group = Sorted(up);
-    LayBeside(mine, up, again ? L" (one takes more room)" : L"");
+    LayBeside(mine, up, again ? L" (one takes more room)" : L"", lost && !again && mine.size() == live.size());
 }
 
 // The windows go beside each other where they are up.
-void StageManager::LayBeside(const std::vector<HWND>& windows, const Set& up, PCWSTR why)
+void StageManager::LayBeside(const std::vector<HWND>& windows, const Set& up, PCWSTR why, bool closeUp)
 {
-    const Tiles tiles = PlanTiles(windows);
+    const auto few = closeUp ? PlanCloseUp(windows) : std::nullopt;
+    const Tiles tiles = few ? *few : PlanTiles(windows);
     if (Crowded(tiles))
         parted_ = kPartMost; // over each other however they lie: not again and again
     KeepTiles(tiles);
     for (HWND h : windows)
         tiles_[h].group = Sorted(up);
-    Log(L"stage: %zu windows close up%s", windows.size(), why);
+    Log(L"stage: %zu of %zu windows close up%s", tiles.size(), windows.size(), why);
     for (const auto& [h, spot] : tiles)
         MoveTo(h, spot.to);
 }
@@ -604,16 +639,32 @@ void StageManager::BeginLink(HWND window)
     const auto held = tiles_.find(window);
     if (!Active() || !arrange_ || !adjust_ || held == tiles_.end() || held->second.free || IsZoomed(window) || !TileUp(window) || Flying(window))
         return;
+    // Taken again before all was still: they go on from where they are.
+    const bool still = !Moving(window);
     StopMove(window); // it is the user's now
     linkFrame_ = PlaceOf(window);
-    if (!StageNearRect(linkFrame_, held->second.rect, 4 * kLaidPx))
-        return; // on its way there still
+    if (still && held->second.settled && !StageNearRect(linkFrame_, held->second.rect, 4 * kLaidPx))
+        return; // the user has it elsewhere
+    for (const auto& [h, t] : tiles_)
+        if (h != window && !t.free && SlideOf(h) && TileUp(h))
+            StopMove(h);
     std::vector<StageGlide::Linked> links{{window, TileOf(window), held->second.slot}};
     for (const auto& [h, t] : tiles_)
         if (h != window && !t.free && TileUp(h) && !IsZoomed(h))
             links.push_back({h, TileOf(h), t.slot});
     if (links.size() < 2)
         return;
+    if (!held->second.settled && !StageNearRect(linkFrame_, held->second.rect, 2)) {
+        // Taken on its way: its borders are where the user has hold of them now, or the others would not go along.
+        std::vector<RECT> slots;
+        std::vector<SIZE> least;
+        for (const StageGlide::Linked& l : links)
+            slots.push_back(l.slot), least.push_back(l.tile.least);
+        slots = StageResize(slots, 0, held->second.rect, linkFrame_, least, Gap());
+        for (size_t i = 0; i < links.size(); ++i)
+            tiles_[links[i].window].slot = links[i].slot = slots[i];
+        held->second.rect = linkFrame_;
+    }
     linked_ = window;
     linkOver_ = nullptr;
     glide_.Link(std::move(links), 0, linkFrame_, ArrangeArea(), Gap());
@@ -719,7 +770,13 @@ void StageManager::EndLink(bool keep)
         t.rect = StageFit(TileOf(h), t.slot, area);
         t.settled = false;
         t.tries = 0;
-        MoveTo(h, t.rect, nullptr, kSettleGlide);
+        // They have followed all the way: what is left is a small way of the window itself. With pictures it could not be
+        // taken again until those had landed.
+        if (StageNearRect(PlaceOf(h), t.rect, kFollowPx)) {
+            glide_.To(h, t.rect, kGlideMs * (inMs_ / kStageInMs) * kSettleGlide, {});
+        } else {
+            MoveTo(h, t.rect, nullptr, kSettleGlide);
+        }
     }
     SyncWatchTimer(GetTickCount64());
 }

@@ -60,6 +60,9 @@ public:
     bool AwayOf(HWND window, RECT& docked, RECT& away) const;
     // Its own minimize button: its picture goes over the edge, `release` lets the app minimize it under that. False: at once.
     bool CoverMinimize(HWND window, std::function<void()> release);
+    // It was minimized with no word of it before (the keyboard, a button its app draws itself): what it looked like goes over the
+    // edge all the same, at once.
+    void WentDown(HWND window);
     // The bar's click on one that is away: it slides in from its edge, in the place of the one that is out there, and `raise`
     // gives it the keys. False: not a docked window.
     bool Call(HWND window, const std::function<void()>& raise);
@@ -81,7 +84,9 @@ public:
     // From maximized Stage Manager draws its way: as narrow as it is docked (`docked`), then over the edge to `away`. The
     // window goes there unseen; or minimizes itself, once `release` lets it. False: it cannot (StageManager::SlideAway).
     std::function<bool(HWND, const RECT& docked, const RECT& away, std::function<void()>& release)> slideAway;
-    std::function<void(HWND)> arrived;           // it is out and stands
+    // The same for one that is minimized already, seen at `from` until then. False: there is no picture of it.
+    std::function<bool(HWND, const RECT& from, const RECT& docked, const RECT& away)> slideGone;
+    std::function<void(HWND)> arrived;           // it is out and stands, and again every few seconds: a picture of it is to be there
     std::function<bool(HWND)> sliding;           // its picture is on its way there, or over it as it changes its size
     std::function<RECT(HWND)> stopAway;          // it is called back: where it is seen, or empty
     std::function<void(const std::wstring&)> undocked; // the user dragged this app's window away from the edge, or closed it
@@ -110,6 +115,7 @@ private:
         RECT asked{};      // where it was sent, seen
         ULONGLONG since = 0;              // of its way
         ULONGLONG usedAt = 0;             // it came
+        ULONGLONG picturedAt = 0;         // arrived
         ULONGLONG showUntil = 0, frontAt = 0, tuckAt = 0;
         EdgeDockStay stay;
         HWND dialog = nullptr; // one of its app's that is a window by itself (DialogOf)

@@ -27,10 +27,11 @@ namespace {
 
 constexpr double kSlideMs = 400;             // at normal speed (stageInSpeed)
 constexpr LONG kSlidePx = 24;                // a smaller change of size is made by the window itself
-constexpr ULONGLONG kPictureWaitMs = 200;    // for the pictures of all that go together
-constexpr ULONGLONG kPictureSoonMs = 90;     // after that an earlier one does, about its size: standing still is seen, that is not
-constexpr ULONGLONG kPictureNewMs = 250;     // one this new needs no other: what is in a window changes any moment (a chat, a page)
+constexpr ULONGLONG kPictureWaitMs = 130;    // for the pictures of all that go together
+constexpr ULONGLONG kPictureSoonMs = 40;     // after that an earlier one does, about its size: standing still is seen, that is not
+constexpr ULONGLONG kPictureNewMs = 1000;    // one this new needs no other: its frames as it is come over it on the way
 constexpr ULONGLONG kPictureOldMs = 1500;    // and an older one than this shows what is no longer there
+constexpr ULONGLONG kPictureKeptMs = 20'000; // but one of just its size does, sooner than a window that stands still
 constexpr double kLookMs = 45;               // a window in its new size this long is pictured, unseen (as good as drawn: kDrawnMs)
 constexpr double kAfterMs = 65;              // that picture coming over the old one, still on the way
 constexpr float kNarrowFrom = 0.5f, kNarrowTo = 0.85f; // of a docked one getting narrow: how it looks so comes over how it was
@@ -43,7 +44,7 @@ constexpr ULONGLONG kMostMs = 2500;          // besides its way: a picture there
 constexpr ULONGLONG kBackMs = 15'000;        // and one whose window is on its way back from beside the screens (StageGlide, kAsideBackMs)
 constexpr double kWayMs = 500;               // it waits for its app so long already: then it gives way to what comes in front
 constexpr LONG kWayPx = 24;                  // and lies over so much of it
-constexpr ULONGLONG kDockedOldMs = 20'000;   // a docked one's picture may be older: without any it jumped
+constexpr ULONGLONG kDockedOldMs = 60'000;   // a docked one's picture may be older: without any it jumped
 constexpr double kGuessMs = 200;             // unchanged for so long after the click: it was another button
 constexpr double kGoneMs = 260;              // hidden for so long: it was closed. Less: it hid while it changed
 constexpr double kStalledMs = 400;           // no frame of its picture for so long: its window is seen again
@@ -421,7 +422,12 @@ bool StageManager::SlidePicture(Slide& s, bool about)
         (about && std::abs(p->second.full.cx - p->second.large->width) > 2)) // (kept smaller: it is not in the screen's px)
         return false;
     const bool came = s.asked && !s.itself && p->second.gen != s.askedGen;
-    if (!came && GetTickCount64() - p->second.seen > (s.docked ? kDockedOldMs : s.itself ? kFreshMs : about ? kPictureOldMs : kPictureNewMs))
+    const ULONGLONG most = s.docked                              ? kDockedOldMs :
+                           s.itself                              ? kFreshMs :
+                           !about                                ? kPictureNewMs :
+                           Fits(*p->second.large, s.from, false) ? kPictureKeptMs :
+                                                                   kPictureOldMs;
+    if (!came && GetTickCount64() - p->second.seen > most)
         return false;
     s.picture = p->second.picture;
     s.large = p->second.large;
@@ -468,6 +474,26 @@ void StageManager::StartSlides()
     else if (slides_.empty())
         LetArea();
     SyncWatchTimer(now);
+}
+
+// Minimized already, with no word of it before: its picture as it last was, over where it was.
+bool StageManager::SlideGone(HWND h, const RECT& from, const RECT& docked, const RECT& away)
+{
+    if (!Active() || carrying_ || dragWindow_ || linked_ || !IsWindow(h) || Flying(h) || SlideOf(h))
+        return false;
+    const RECT screen = MonitorInfo().rcMonitor;
+    Slide s;
+    s.window = h;
+    s.docked = s.itself = s.asked = s.going = s.moving = s.under = s.tried = s.told = true;
+    if (!IntersectRect(&s.from, &from, &screen) || !SlidePicture(s))
+        return false;
+    s.to = away;
+    s.since = GetTickCount64();
+    Leaves(s, docked);
+    slides_.push_back(std::move(s));
+    Launch();
+    Log(L"stage: %p, docked, was minimized and goes over the edge", h);
+    return true;
 }
 
 // It is wanted elsewhere: seen again where it is.
@@ -617,7 +643,11 @@ void StageManager::PaintSlides(Canvas& c)
             s.guess = false;
             PostMessageW(surface_.Hwnd(), kZoomedMessage, 0, 0); // those beside it go, or come, with it
         }
-        s.moving = StageSlideGoes(s.moving, s.release != nullptr, s.waits, sized, s.under && (glide_.Veiled(s.window) || glide_.Unveilable(s.window)), s.held);
+        // One that only grows covers its window from the first frame on: no need to wait until that is unseen.
+        const bool grows = !s.itself && !s.by && !s.adopts && !flightUnseen_ && s.to.left <= s.from.left + 1 && s.to.top <= s.from.top + 1 &&
+                           s.to.right >= s.from.right - 1 && s.to.bottom >= s.from.bottom - 1;
+        s.moving = StageSlideGoes(s.moving, s.release != nullptr, s.waits, sized,
+                                  grows || (s.under && (glide_.Veiled(s.window) || glide_.Unveilable(s.window))), s.held);
         if (s.guess && !s.release && s.under && !s.moving && s.held >= kGuessMs) {
             s.guess = false;
             s.moving = true; // nothing changed: there already

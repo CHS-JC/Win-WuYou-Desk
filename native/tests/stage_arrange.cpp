@@ -198,6 +198,38 @@ TEST(StageResizeTest, ASmallWindowMovesTheBorderOnlyPastItsSlot)
 }
 
 // The recording: two above, one below as wide as the screen, made as narrow as the one over its left half.
+TEST(StageCloseUpTest, OnlyTheNeighbourInItsColumnGrows)
+{
+    const RECT area{0, 0, 1612, 1012};
+    const RECT a{0, 0, 800, 1012}, b{812, 0, 1612, 500}, c{812, 512, 1612, 1012};
+    const std::vector<char> free(2, 0);
+    auto r = StageCloseUp(std::vector<RECT>{a, c}, area, free, 12); // b gone
+    ASSERT_TRUE(r);
+    EXPECT_TRUE(EqualRect(&(*r)[0], &a)) << "the one beside it stays as it is";
+    EXPECT_TRUE((*r)[1].left == 812 && (*r)[1].top == 0 && (*r)[1].right == 1612 && (*r)[1].bottom == 1012);
+    r = StageCloseUp(std::vector<RECT>{a, b}, area, free, 12); // c gone
+    ASSERT_TRUE(r);
+    EXPECT_TRUE(EqualRect(&(*r)[0], &a));
+    EXPECT_EQ((*r)[1].bottom, 1012);
+    EXPECT_FALSE(StageCloseUp(std::vector<RECT>{b, c}, area, free, 12)) << "both the whole width, flat: rather beside each other";
+    EXPECT_FALSE(StageCloseUp(std::vector<RECT>{a, c}, area, std::vector<char>{0, 1}, 12)) << "it cannot be sized";
+    EXPECT_FALSE(StageCloseUp(std::vector<RECT>{a, b, c}, area, std::vector<char>(3, 0), 12)) << "none has gone";
+}
+
+TEST(StageCloseUpTest, OfThreeInAColumnTheUpperOne)
+{
+    const RECT area{0, 0, 1612, 1000};
+    const RECT a{0, 0, 800, 1000}, b{812, 0, 1612, 324}, d{812, 672, 1612, 1000};
+    auto r = StageCloseUp(std::vector<RECT>{a, b, d}, area, std::vector<char>(3, 0), 12);
+    ASSERT_TRUE(r);
+    EXPECT_EQ((*r)[1].bottom, 660);
+    EXPECT_TRUE(EqualRect(&(*r)[0], &a) && EqualRect(&(*r)[2], &d));
+    const RECT up{0, 0, 800, 494}, up2{812, 0, 1612, 494};
+    r = StageCloseUp(std::vector<RECT>{up, up2}, area, std::vector<char>(2, 0), 12); // a wide one below both
+    ASSERT_TRUE(r);
+    EXPECT_TRUE((*r)[0].bottom == 1000 && (*r)[1].bottom == 1000);
+}
+
 TEST(StageFillTest, TheNeighbourGrowsIntoTheRoomLeft)
 {
     const RECT area{12, 12, 2012, 1212};
