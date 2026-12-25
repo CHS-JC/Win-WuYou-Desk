@@ -131,26 +131,34 @@ void StageManager::ActionWorker()
         if (!IsWindow(a.window))
             continue;
         if (a.kind == Action::Kind::Activate || a.kind == Action::Kind::ShowQuietly) {
-            a.kind == Action::Kind::Activate ? TaskModel::ActivateWindowDirect(a.window) : ShowQuietly(a.window);
+            const bool down = glide_.GoingDown(a.window); // not yet, and then it would be the last word
+            if (IsIconic(a.window) || down)
+                glide_.Told(a.window, true);
+            if (down || a.kind == Action::Kind::ShowQuietly)
+                ShowQuietly(a.window);
+            if (a.kind == Action::Kind::Activate)
+                TaskModel::ActivateWindowDirect(a.window);
             continue;
         }
         if (a.kind == Action::Kind::ShowUnseen) {
-            if (IsIconic(a.window) && stage_veil::On(a.window)) {
+            if ((IsIconic(a.window) || glide_.GoingDown(a.window)) && stage_veil::On(a.window)) {
+                glide_.Told(a.window, true);
                 glide_.WasVeiled(a.window);
                 ShowQuietly(a.window);
             }
             continue;
         }
         if (a.kind == Action::Kind::Place) {
-            IsIconic(a.window) ? PlaceDown(a.window, a) : PlaceUp(a.window, a);
+            IsIconic(a.window) && !glide_.ComingUp(a.window) ? PlaceDown(a.window, a) : PlaceUp(a.window, a);
             continue;
         }
         if (a.kind == Action::Kind::Down) {
+            glide_.Told(a.window, false);
             ShowWindowAsync(a.window, SW_SHOWMINNOACTIVE);
             continue;
         }
         WINDOWPLACEMENT wp{sizeof(wp)};
-        if (!IsIconic(a.window) || !IsWindowEnabled(a.window) || IsZoomed(a.window) || !GetWindowPlacement(a.window, &wp) ||
+        if (!IsIconic(a.window) || glide_.ComingUp(a.window) || !IsWindowEnabled(a.window) || IsZoomed(a.window) || !GetWindowPlacement(a.window, &wp) ||
             (wp.flags & WPF_RESTORETOMAXIMIZED))
             continue;
         if (a.kind == Action::Kind::Shift) {
@@ -479,6 +487,7 @@ void StageManager::PutDown(HWND window, bool fly)
     auto picture = fly ? PictureOf(window, it->second.key, key) : nullptr;
     if (!picture || !picture->ok || !key.starts_with(L"stage|w|")) {
         SetTransitions(window, true); // no picture to fly: Windows' own animation
+        glide_.Told(window, false);
         ShowWindowAsync(window, SW_SHOWMINNOACTIVE);
         return;
     }
@@ -513,8 +522,10 @@ void StageManager::GoDown(Flight& f)
             RunReleases();
         return;
     }
-    if (IsWindow(f.window) && !IsIconic(f.window))
+    if (IsWindow(f.window) && !IsIconic(f.window)) {
+        glide_.Told(f.window, false);
         ShowWindowAsync(f.window, SW_SHOWMINNOACTIVE);
+    }
 }
 
 // No picture of it as it is (just sized, just come, minimized from the keyboard): one is taken first, it goes a moment later.
@@ -1094,7 +1105,7 @@ void StageManager::MoveBeside(HWND window, bool allowCrossMonitor)
 void StageManager::ShowQuietly(HWND h)
 {
     WINDOWPLACEMENT wp{sizeof(wp)};
-    if (IsIconic(h) && GetWindowPlacement(h, &wp) && (wp.flags & WPF_RESTORETOMAXIMIZED)) {
+    if (IsZoomed(h) || (IsIconic(h) && GetWindowPlacement(h, &wp) && (wp.flags & WPF_RESTORETOMAXIMIZED))) {
         ShowWindowAsync(h, SW_SHOWMAXIMIZED);
         return;
     }
@@ -1146,7 +1157,8 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
     for (const auto& [seq, h] : mine) {
         const bool away = !IsIconic(h) && !SlideOf(h) && (glide_.Away(h) || glide_.Veiled(h));
         const auto on = std::ranges::find_if(flights_, [h](const Flight& f) { return f.window == h; });
-        if (!IsIconic(h) && IsWindowVisible(h) && on == flights_.end()) {
+        const bool sinks = !IsIconic(h) && glide_.GoingDown(h); // told to, and not down yet
+        if (!IsIconic(h) && !sinks && IsWindowVisible(h) && on == flights_.end()) {
             if (away)
                 glide_.Reveal(h, true);
             continue; // Windows or its app brought it back a moment ago: it is seen already
@@ -1196,7 +1208,11 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
         for (Flight& f : flights_)
             if (f.window == h && f.batch == batch) {
                 f.elapsed = -kStageStaggerMs * (inMs_ / kStageInMs) * std::min(h == front ? 0 : ++nth, kStageStaggerMost);
-                if (f.unseen = IsIconic(h) != FALSE; f.unseen) // up at once, unseen: drawn by the time its picture lands
+                // (One that comes back maximized fills what Windows gives it.)
+                WINDOWPLACEMENT wp{sizeof(wp)};
+                const bool fills = IsZoomed(h) || (GetWindowPlacement(h, &wp) && (wp.flags & WPF_RESTORETOMAXIMIZED) && !tiles_.contains(h));
+                glide_.Expect(h, fills || IsRectEmpty(&f.to) ? std::nullopt : std::optional(f.to));
+                if (f.unseen = IsIconic(h) || glide_.GoingDown(h); f.unseen) // up at once, unseen: drawn by the time its picture lands
                     EnqueueAction({Action::Kind::ShowUnseen, h});
                 f.unseen |= std::ranges::find(unseen, h) != unseen.end();
             }
@@ -1343,8 +1359,8 @@ void StageManager::UnparkDirect(HWND h, bool showQuietly, ULONGLONG now)
 {
     if (!minimizeToStrip_ || !HasPicture(h))
         SetTransitions(h, true);
-    if (IsIconic(h))
-        restoring_[h] = now;
+    if (IsIconic(h) || glide_.GoingDown(h))
+        restoring_[h] = now, showQuietly = true;
     if (showQuietly && IsWindow(h))
         EnqueueAction({Action::Kind::ShowQuietly, h});
 }
@@ -1354,7 +1370,7 @@ bool StageManager::IsRestoring(HWND window, ULONGLONG now) const
     const auto it = restoring_.find(window);
     const bool hasEntry = it != restoring_.end();
     const uint64_t ageMs = hasEntry && now >= it->second ? now - it->second : 0;
-    return ShouldWaitStageRestore(hasEntry, ageMs, kSettleMs, FlyingFromStrip(window));
+    return glide_.ComingUp(window) || ShouldWaitStageRestore(hasEntry, ageMs, kSettleMs, FlyingFromStrip(window));
 }
 
 void StageManager::PruneRestoring(ULONGLONG now)
@@ -1369,7 +1385,9 @@ void StageManager::PruneRestoring(ULONGLONG now)
         }
     std::erase_if(asked_, [this](HWND h) { return !IsWindow(h) || !IsIconic(h) || !restoring_.contains(h); });
     std::erase_if(restoring_, [this, now](const auto& kv) {
-        return !IsWindow(kv.first) || !IsWindowVisible(kv.first) || !IsIconic(kv.first) || (!FlyingFromStrip(kv.first) && now - kv.second > kSettleMs);
+        const bool turning = glide_.ComingUp(kv.first) || glide_.GoingDown(kv.first);
+        return !IsWindow(kv.first) || !IsWindowVisible(kv.first) || (!IsIconic(kv.first) && !turning) ||
+               (!FlyingFromStrip(kv.first) && now - kv.second > kSettleMs);
     });
 }
 

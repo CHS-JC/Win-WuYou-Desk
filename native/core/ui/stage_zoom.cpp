@@ -168,6 +168,7 @@ void StageManager::Refit(bool now, bool ahead)
         laidArea_ = nextArea_ = area;
         laidScreen_ = mi.rcMonitor;
         laidWork_ = work;
+        glide_.Within(area);
         return;
     }
     const bool stood = EqualRect(&area, &nextArea_) != FALSE;
@@ -176,8 +177,7 @@ void StageManager::Refit(bool now, bool ahead)
         laidWork_ = work;
         return;
     }
-    if ((!stood && !now) || carrying_ || dragWindow_ || linked_ || Settling() ||
-        ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000 && !now))
+    if ((!stood && !now) || carrying_ || dragWindow_ || linked_ || ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000 && !now))
         return; // looked at again
     const RECT was = std::exchange(laidArea_, area);
     const POINT corner = std::exchange(laidWork_, work);
@@ -205,9 +205,10 @@ void StageManager::Refit(bool now, bool ahead)
         tile(*alone_.tile);
     if (alone_.own)
         home(alone_.window, *alone_.own);
-    std::vector<HWND> up;
+    glide_.Within(area);
+    std::vector<HWND> up; // or on their way there
     for (HWND h : WindowsOf(stage_))
-        if (TileUp(h) && !IsZoomed(h))
+        if (!IsZoomed(h) && (TileUp(h) || ComesUp(h)))
             up.push_back(h);
     std::vector<std::pair<HWND, RECT>> goals;
     for (HWND h : up) {
@@ -223,7 +224,8 @@ void StageManager::Refit(bool now, bool ahead)
         goals.emplace_back(h, t->second.rect);
     }
     for (const auto& [h, to] : goals)
-        MoveTo(h, to);
+        if (!Redirect(h, to))
+            MoveTo(h, to);
     for (auto& [h, p] : parked_) {
         WINDOWPLACEMENT wp{sizeof(wp)};
         if (!IsWindow(h) || !GetWindowPlacement(h, &wp))
@@ -243,11 +245,19 @@ void StageManager::Refit(bool now, bool ahead)
         const RECT to = laid ? t->second.rect : alone(h, is);
         if (IsRectEmpty(&is) || EqualRect(&is, &to))
             continue;
+        p.frame = to;
         if (IsIconic(h))
             ahead ? refitParked_.emplace_back(h, to), void() : PlaceParked(h, to, nullptr); // Windows counts its place from the work area
-        else
-            p.frame = to;
     }
+}
+
+// Told to come up, and not up yet.
+bool StageManager::ComesUp(HWND h) const
+{
+    if (parked_.contains(h) || !IsIconic(h))
+        return false;
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    return (FlyingFromStrip(h) || restoring_.contains(h)) && GetWindowPlacement(h, &wp) && !(wp.flags & WPF_RESTORETOMAXIMIZED);
 }
 
 bool StageManager::Grow(HWND window, const RECT& to)

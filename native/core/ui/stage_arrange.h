@@ -408,6 +408,18 @@ inline RECT StageFrameIn(const RECT& frame, const RECT& was, const RECT& is, LON
     return out;
 }
 
+// A window asked to be at `to` is `is`, larger than that: with the size it has, as near to it as it can be without reaching over
+// the edge of `area`. As it is, if it is no larger, or there is no area.
+inline RECT StageShift(const RECT& is, const RECT& to, const RECT& area)
+{
+    const LONG w = is.right - is.left, h = is.bottom - is.top;
+    if (IsRectEmpty(&area) || (w <= to.right - to.left + 2 && h <= to.bottom - to.top + 2))
+        return is;
+    const auto along = [](LONG lo, LONG size, LONG a0, LONG a1) { return std::max(a0, std::min(lo, a1 - size)); };
+    const LONG x = along(to.left, w, area.left, area.right), y = along(to.top, h, area.top, area.bottom);
+    return RECT{x, y, x + w, y + h};
+}
+
 // Windows lying over each other by more than a sliver: a set to lay out anew when it comes to the stage.
 inline bool StageOverlap(std::span<const RECT> frames)
 {

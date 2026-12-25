@@ -413,6 +413,19 @@ TEST(StageMotionTest, EaseLandsSoftlyAndNeverPasses)
     EXPECT_GT(StageEase(0.8f), 0.99f) << "as good as there when the window comes up under it";
 }
 
+// One that takes more than its place is never over the edge of the area.
+TEST(StageArrangeTest, ShiftKeepsWhatTakesMoreInside)
+{
+    const RECT area{208, 12, 1588, 888}, to{1200, 500, 1588, 888};
+    const auto same = [](const RECT& a, const RECT& b) { return EqualRect(&a, &b) != FALSE; };
+    EXPECT_TRUE(same(StageShift(RECT{1200, 500, 1700, 900}, to, area), RECT{1088, 488, 1588, 888}));
+    EXPECT_TRUE(same(StageShift(RECT{208, 12, 708, 400}, RECT{208, 12, 600, 400}, area), RECT{208, 12, 708, 400})) << "room enough where it is";
+    EXPECT_TRUE(same(StageShift(RECT{1200, 500, 1588, 888}, to, area), to));
+    EXPECT_TRUE(same(StageShift(RECT{0, 0, 2000, 1000}, to, area), RECT{208, 12, 2208, 1012})) << "too large for all of it: its title bar can be reached";
+    EXPECT_TRUE(same(StageShift(RECT{1598, 998, 1898, 1298}, to, area), RECT{1598, 998, 1898, 1298})) << "smaller: only on its way";
+    EXPECT_TRUE(same(StageShift(RECT{0, 0, 900, 900}, to, RECT{}), RECT{0, 0, 900, 900}));
+}
+
 TEST(StageMotionTest, StepsAndLengths)
 {
     for (const bool toStrip : {false, true}) {

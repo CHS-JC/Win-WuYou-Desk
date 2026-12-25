@@ -28,6 +28,7 @@ constexpr ULONGLONG kPartedMs = 10000;       // apart so long: that counts as se
 constexpr int kPartMost = 3;                 // so often in a row
 constexpr LONG kLeastPx = 8;                 // larger than its place by this: the least size it takes
 constexpr int kShortTries = 2;               // smaller than its place: put right so often
+constexpr int kMoreTries = 4;                // larger, and it has not said that it takes no less
 constexpr LONG kSmallestPx = 4;              // as small as its app lets it be, by this
 constexpr double kGlideMs = 340;             // to another place on the stage, at normal speed (stageInSpeed)
 constexpr double kSettleGlide = 0.6;         // of that: back into its place after the user let go of it
@@ -107,6 +108,8 @@ RECT StageManager::PlaceOf(HWND h) const
     for (const Slide& s : slides_)
         if (s.window == h)
             return s.to;
+    if (RECT to{}; glide_.HomeOf(h, to))
+        return to; // beside the screens still, or on its way back from there
     if (const auto home = home_.find(h); home != home_.end())
         return home->second;
     if (const auto p = parked_.find(h); p != parked_.end() && !IsRectEmpty(&p->second.frame))
@@ -450,21 +453,26 @@ void StageManager::TendTiles()
         own_.clear();
     }
     std::erase_if(tiles_, dead);
-    if (tiles_.empty() || carrying_ || dragWindow_ || linked_ || Settling() || ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000))
+    if (tiles_.empty() || carrying_ || dragWindow_ || linked_ || ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000))
         return;
     std::vector<HWND> live; // laid out and up on the stage
     Set up;
     for (const auto& [h, t] : tiles_)
         if (TileUp(h))
             live.push_back(h), up.push_back(KeyOf(h));
-    bool again = false; // one takes more room than it was given
+    // One that is slow to come up keeps none of the others waiting: each that is there is looked at by itself. But they are laid
+    // out anew once all are.
+    const bool settling = Settling();
+    bool again = std::exchange(tightAgain_, false); // one takes more room than it was given
     // A window of the set has gone, or is back (minimized for a while, or slow to come up).
     const bool lost = std::ranges::any_of(live, [&, all = Sorted(up)](HWND h) { return tiles_[h].group != all; });
     for (HWND h : live) {
         Tile& t = tiles_[h];
-        if (Moving(h))
+        if (Moving(h) || Flying(h) || glide_.Veiled(h) || glide_.Away(h))
             continue;
         const RECT is = PlaceOf(h);
+        if (const auto least = least_.find(h); least != least_.end() && !IsZoomed(h)) // it can be smaller than was thought
+            least->second = SIZE{std::min(least->second.cx, is.right - is.left), std::min(least->second.cy, is.bottom - is.top)};
         if (t.free) { // maximized or full screen for a while, and back in its place
             t.free = !adjust_ || IsZoomed(h) || !StageNearRect(is, t.rect, kLaidPx);
             continue;
@@ -484,7 +492,8 @@ void StageManager::TendTiles()
             t.settled = true;
             short_.erase(h);
         } else if (const SIZE to{t.rect.right - t.rect.left, t.rect.bottom - t.rect.top};
-                   Short(is, t.rect) ? t.tries++ < kShortTries : t.tries++ == 0 && !glide_.Refused(h, to)) { // it only took part of it: put right
+                   Short(is, t.rect) ? t.tries < kShortTries : t.tries < kMoreTries && !glide_.Refused(h, to)) { // it only took part of it: put right
+            ++t.tries;
             MoveTo(h, t.rect, nullptr, kSettleGlide);
         } else {
             const LONG w = is.right - is.left, tall = is.bottom - is.top;
@@ -492,9 +501,10 @@ void StageManager::TendTiles()
             bool more = false;
             // Only ever more, by more than a line of text: an app that sizes itself in steps does not go round in circles.
             const LONG most = 4 * kLeastPx;
-            if (w > t.rect.right - t.rect.left + kLeastPx && (least.cx == 0 || w > least.cx + most))
+            const bool takesNoLess = glide_.Refused(h, to); // else it only did not answer: that says nothing about it
+            if (takesNoLess && w > t.rect.right - t.rect.left + kLeastPx && (least.cx == 0 || w > least.cx + most))
                 least.cx = w, more = true;
-            if (tall > t.rect.bottom - t.rect.top + kLeastPx && (least.cy == 0 || tall > least.cy + most))
+            if (takesNoLess && tall > t.rect.bottom - t.rect.top + kLeastPx && (least.cy == 0 || tall > least.cy + most))
                 least.cy = tall, more = true;
             if (more)
                 least_[h] = least, again |= !t.sized;
@@ -508,6 +518,10 @@ void StageManager::TendTiles()
     }
     if (!lost && !again)
         return;
+    if (settling) {
+        tightAgain_ = again;
+        return;
+    }
     // Who closes up: all but those the user has put elsewhere; with borders that hold (stageAdjust), those too.
     std::vector<HWND> mine;
     for (HWND h : live)

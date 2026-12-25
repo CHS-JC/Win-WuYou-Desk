@@ -79,6 +79,9 @@ public:
     void Hide(HWND window);           // unseen where it is: it is about to change its size itself (SizedFor: since it has)
     void Again(HWND window);          // the same for one that is on its way already, beside the screens or unseen: back at its place first
     void WasVeiled(HWND window);      // unseen already, by another thread: looked after from here
+    // Where its frame is to be once it is up (none: wherever it comes): put right while nobody sees it yet.
+    void Expect(HWND window, const std::optional<RECT>& frame);
+    void Within(const RECT& area);    // one that takes more than it is given is moved so that it does not reach over this
     bool Veiled(HWND window) const;
     bool Unveilable(HWND window) const; // it was to be unseen and cannot be: no use waiting for it
     double SizedFor(HWND window) const; // ms it has had its new place; -1: not yet
@@ -93,6 +96,7 @@ public:
     void Size(HWND window, SIZE frame);
     void Home(HWND window, const RECT& to);
     void Land(HWND window, bool unseen = false); // to its place, its last size with it; unseen: as after Under()
+    bool HomeOf(HWND window, RECT& frame) const; // while it is Away: its place
     bool Away(HWND window) const;       // it is, or it is back and not given back yet (Reveal)
     double AsideFor(HWND window) const; // ms it has been there, seen; -1: not yet
     double LandedFor(HWND window) const; // ms it has been back; -1: not yet
@@ -102,6 +106,11 @@ public:
     // theirs) draws itself again only once its size changes. Done by itself for those coming back unseen.
     void Nudge(HWND window);
     static bool Chromium(HWND window);
+    // Told to go down (minimized) or to come up: posted, so an app that is busy does it later. Until it has, whether it is
+    // minimized says nothing about where it will be. For any thread.
+    void Told(HWND window, bool up);
+    bool ComingUp(HWND window) const;
+    bool GoingDown(HWND window) const;
     // It draws all of itself once more. Beside the screens Windows leaves out what no screen shows, and tells nobody.
     static void Redraw(HWND window) { RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN); }
 
@@ -127,6 +136,7 @@ private:
         double openAt = -1, upAt = -1;
         bool last = false;    // its last step is sent
         double lastAt = 0;
+        int asked = 0;        // and again, so often
         RECT border{};        // its window rectangle against its frame
         bool bordered = false;
         StagePace pace;
@@ -140,6 +150,9 @@ private:
         bool still = false; // Hide: `to` is where it was last
         bool came = false;  // from being minimized
         bool coming = false; // Again: not back at `to` yet
+        int asked = 0;       // put right so often, the last time at askedAt
+        RECT before{};       // where it was then
+        double askedAt = 0, comesAt = 0; // came: since when it is on its way up
     };
     struct Order {
         HWND window = nullptr;
@@ -177,12 +190,20 @@ private:
         double since = -1, next = 0;
         RECT was{};
     };
+    // Has the app come to its messages (twice: what it was told lies among them) since it was asked? One that has not is
+    // busy: it is waited for, not asked again and again.
+    void Ask(HWND window);
+    void SendAsks(std::unique_lock<std::mutex>& lock);
+    bool Heard(HWND window) const;
+    static void CALLBACK OnHeard(HWND window, UINT message, ULONG_PTR self, LRESULT);
     static bool Pulled(HWND window, Beside& b, const RECT& is, double now);
     static bool Place(HWND window, const RECT& to, const End& end, bool unfold);
     void Cover(HWND window, const RECT& frame, const End& end, bool unfold);
     void ObeyNow(std::unique_lock<std::mutex>& lock);
     void HeedNow(std::unique_lock<std::mutex>& lock);
     void StepVeils(double now);
+    bool PutRight(HWND window, Veil& veil, const RECT& is, double now); // false: as good as it gets
+    void NoteTaken(HWND window, const RECT& asked, const RECT& is);     // frames
     void StepBeside(double now);
     bool StepOne(HWND window, Beside& b, double now); // false: no longer beside
     void StepBacks(double now);
@@ -216,6 +237,15 @@ private:
     };
     std::unordered_map<HWND, Takes> takes_;
     std::unordered_map<HWND, SIZE> refused_;
+    std::unordered_map<HWND, RECT> expects_;
+    struct Asked {
+        int left = 0;        // answers to come
+        bool under = false;  // one is on its way
+        double since = 0;
+    };
+    std::unordered_map<HWND, Asked> asked_;
+    std::unordered_map<HWND, bool> told_; // up; until it is heard
+    RECT within_{};
     std::thread thread_;
 };
 

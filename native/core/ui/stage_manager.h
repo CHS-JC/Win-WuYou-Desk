@@ -305,6 +305,8 @@ private:
         bool unseen = false;   // back: told to come up unseen as it sets off (Action::Kind::ShowUnseen)
         float edge = -1;       // into the strip: 1 into the screen's edge, the strip not being out, 0 to its card; softly from one to the other
         double edgeAt = 0;
+        Pose placed;      // back: the one before, and since when it is another one (Canvas::now): softly from one to the other
+        double placedAt = -1;
     };
     // A window on its way that is seen with what it shows right then (ui/stage_follow.cpp).
     struct Live {
@@ -487,6 +489,8 @@ private:
     // A window up on the stage glides there, itself (ui/stage_glide.h); `part` of the time that takes.
     void MoveTo(HWND h, const RECT& to, const Own* own = nullptr, double part = 1);
     void GlideDone();                    // kGlidedMessage
+    static Pose PlaceAt(const Flight& f, double now);
+    bool Redirect(HWND h, const RECT& to); // false: it is on no way back
     bool SlideTo(HWND h, const RECT& to, const StageGlide::End& end, double part);
     bool SlidePicture(Slide& s, bool about = false);
     bool SeenFrame(HWND h, RECT& frame, RECT* all = nullptr) const; // of a window up, px; all: over the screen's edges, too
@@ -558,6 +562,7 @@ private:
     void PlanCarry();                    // where a card carried would go (carryPlan_)
     SIZE CarriedSize(HWND h, float aspect) const;
     void PaintPlaceIcon(Canvas& c, HWND window, const D2D1_RECT_F& place, float opacity);
+    bool ComesUp(HWND window) const;
     bool Settling() const;               // windows are on their way: the desktop in front means nothing
     void PaintPreview(Canvas& c);        // a card carried over the stage: where its windows would go
     void RaiseSet(HWND front);
@@ -801,6 +806,7 @@ private:
     std::unordered_map<HWND, SIZE> least_; // the smallest a window took when it was given less, px
     bool adjust_ = true;
     ULONGLONG overSince_ = 0, partedAt_ = 0; // PartWindows
+    bool tightAgain_ = false;              // TendTiles: one takes more room, but not all are there yet
     int parted_ = 0;                       // so often in a row
     RECT laidArea_{}, nextArea_{}, laidScreen_{}; // Refit: FreeArea() as the windows know it, as last seen, and its screen
     POINT laidWork_{};                     // the work area's corner then: WINDOWPLACEMENT counts from it

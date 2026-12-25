@@ -22,6 +22,7 @@ constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150, kEdgeTurnMs = 140;
 constexpr float kRestoreAt = 0.8f; // of its time: as good as there (StageEase)
 constexpr float kSeenAt = 0.62f;   // one that came up unseen is seen from here, if it has been up kDrawnMs
 constexpr double kDrawnMs = 150, kSeenLateMs = 200;
+constexpr double kPlacedMs = 220; // on its way it turns to another place
 constexpr double kNewLookMs = 70, kNewLookInMs = 75; // up so long it is pictured in its new size; that comes over the old one
 constexpr float kFanOut = 0.6f;     // the windows behind on a card step out by this under the pointer
 constexpr UINT kFlightIdleMs = 60000, kFlightLeanMs = 10000, kFlightOffMs = 500;
@@ -343,12 +344,13 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
         f.shown = flight_.Presents() + 1; // this frame
     if (f.toStrip)
         return true;
-    if (f.unseen && f.up < 0 && IsWindow(f.window) && !IsIconic(f.window) && IsWindowVisible(f.window))
+    if (f.unseen && f.up < 0 && IsWindow(f.window) && !IsIconic(f.window) && IsWindowVisible(f.window) && !glide_.ComingUp(f.window))
         f.up = std::max(0.0, f.elapsed);
     LookAhead(now, f);
     if (f.unseen && !f.restored && glide_.Veiled(f.window)) {
         // Up under its picture and drawn: the picture fades as it lands, nothing to wait for.
-        if (f.elapsed >= kSeenAt * inMs_ && f.up >= 0 && (f.elapsed - f.up >= kDrawnMs || f.elapsed >= inMs_ + kSeenLateMs)) {
+        if (f.elapsed >= kSeenAt * inMs_ && f.up >= 0 &&
+            ((f.elapsed - f.up >= kDrawnMs && glide_.SizedFor(f.window) >= 0) || f.elapsed >= inMs_ + kSeenLateMs)) {
             f.restored = true;
             f.up = f.elapsed;
             glide_.Reveal(f.window);
@@ -401,12 +403,45 @@ void StageManager::LookAhead(double now, Flight& f)
     }
 }
 
+StageManager::Pose StageManager::PlaceAt(const Flight& f, double now)
+{
+    return f.placedAt < 0 ? f.place : Between(f.placed, f.place, SmoothStep(0.f, 1.f, float((now - f.placedAt) / kPlacedMs)));
+}
+
+// The area has become another one while it is on its way out of the strip: on to its new place from where it is.
+bool StageManager::Redirect(HWND h, const RECT& to)
+{
+    const auto f = std::ranges::find_if(flights_, [h](const Flight& x) { return x.window == h && !x.toStrip; });
+    if (f == flights_.end())
+        return false;
+    if (EqualRect(&f->to, &to))
+        return true;
+    const double now = ClockMs();
+    f->placed = PlaceAt(*f, now);
+    f->placedAt = now;
+    f->place = PlacePose(to);
+    const bool sized = to.right - to.left != f->to.right - f->to.left || to.bottom - to.top != f->to.bottom - f->to.top;
+    f->to = to;
+    if (sized) { // its picture is made for another size
+        f->large = f->other = f->after = nullptr;
+        f->looked = false;
+        f->afterAt = -1;
+        f->madeOf = 0;
+        SetLarge(*f, to);
+    }
+    if (!f->restored)
+        glide_.Expect(h, to);
+    else if (!IsIconic(h)) // seen already, but under its picture
+        glide_.To(h, to, 0, {});
+    return true;
+}
+
 // Where it is by now, and how large what is in it.
 void StageManager::MoveFlight(double now, Flight& f)
 {
     const float t = float(std::clamp(f.elapsed / FlightMs(f), 0.0, 1.0));
     const StageStep step = StageFlightStep(t, f.toStrip);
-    Pose a = f.toStrip ? f.place : f.from, b = f.toStrip ? Pose{} : f.place;
+    Pose a = f.toStrip ? f.place : f.from, b = f.toStrip ? Pose{} : PlaceAt(f, now);
     f.fades = 1;
     if (f.toStrip) {
         // The strip is not out: into the screen's edge. It may come out, or go, on the way: from one to the other softly.

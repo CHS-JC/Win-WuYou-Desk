@@ -28,6 +28,12 @@ constexpr auto kNoFrame = std::chrono::milliseconds(8); // DWM gives no frames (
 constexpr UINT kAskMs = 100;
 constexpr double kVeilTryMs = 200;   // an app that is busy is asked again for so long; then it changes, seen or not
 constexpr double kVeilMostMs = 2000; // unseen this long: something went wrong, seen again
+constexpr double kComesMs = 6000;    // one that is slow to come up from being minimized
+constexpr int kRightMost = 5;        // while it is unseen it is put to its place so often
+constexpr double kRightMs = 50;      // and the longer between, the more often it was
+constexpr double kHungMs = 3000;     // one that has not come to its messages for so long: no longer waited for
+constexpr double kBusyMs = 1500;     // one that is busy is waited for
+constexpr LONG kTakenPx = 2;
 constexpr double kAsideStepMs = 14;  // between two sizes beside the screens: each is to be drawn
 constexpr UINT kHeedMs = 40;
 constexpr double kHeededMs = 14;     // after that an app has done what it put off
@@ -51,6 +57,14 @@ RECT WorkAt(const RECT& r)
 }
 
 RECT Plus(const RECT& a, const RECT& b) { return RECT{a.left + b.left, a.top + b.top, a.right + b.right, a.bottom + b.bottom}; }
+
+bool TakesMore(const RECT& is, const RECT& asked)
+{
+    return is.right - is.left > asked.right - asked.left + kTakenPx || is.bottom - is.top > asked.bottom - asked.top + kTakenPx;
+}
+
+// One that is built on Chromium does not listen for a moment after it has put itself somewhere; others have a reason.
+int RightMost(HWND window) { return StageGlide::Chromium(window) ? kRightMost : 2; }
 
 } // namespace
 
@@ -187,6 +201,101 @@ void StageGlide::Forget(HWND window)
     jobs_.erase(window);
     takes_.erase(window);
     refused_.erase(window);
+    expects_.erase(window);
+    asked_.erase(window);
+    told_.erase(window);
+}
+
+void StageGlide::Ask(HWND window)
+{
+    Asked& a = asked_[window];
+    a.left = a.under ? 3 : 2; // the one that is on its way was sent before
+    a.since = ClockMs();
+}
+
+bool StageGlide::Heard(HWND window) const { return !asked_.contains(window); }
+
+// From this thread, which sees the answers come (PeekMessage in Run).
+void StageGlide::SendAsks(std::unique_lock<std::mutex>& lock)
+{
+    const double now = ClockMs();
+    std::vector<HWND> to;
+    std::erase_if(asked_, [&](auto& kv) {
+        Asked& a = kv.second;
+        if (a.left <= 0 || now - a.since > kHungMs || !IsWindow(kv.first))
+            return true;
+        if (!a.under)
+            a.under = true, to.push_back(kv.first);
+        return false;
+    });
+    std::erase_if(told_, [this](const auto& kv) { return !asked_.contains(kv.first); });
+    if (to.empty())
+        return;
+    lock.unlock();
+    std::erase_if(to, [this](HWND h) { return SendMessageCallbackW(h, WM_NULL, 0, 0, OnHeard, reinterpret_cast<ULONG_PTR>(this)) != FALSE; });
+    lock.lock();
+    for (const HWND h : to) // not ours to ask (elevated)
+        asked_.erase(h);
+}
+
+void CALLBACK StageGlide::OnHeard(HWND window, UINT, ULONG_PTR self, LRESULT)
+{
+    StageGlide& glide = *reinterpret_cast<StageGlide*>(self);
+    std::lock_guard lock(glide.lock_);
+    if (const auto a = glide.asked_.find(window); a != glide.asked_.end())
+        a->second.under = false, --a->second.left;
+}
+
+void StageGlide::Told(HWND window, bool up)
+{
+    {
+        std::lock_guard lock(lock_);
+        told_[window] = up;
+        Ask(window);
+    }
+    wake_.notify_all();
+}
+
+bool StageGlide::ComingUp(HWND window) const
+{
+    std::lock_guard lock(lock_);
+    const auto told = told_.find(window);
+    return told != told_.end() && told->second;
+}
+
+bool StageGlide::GoingDown(HWND window) const
+{
+    std::lock_guard lock(lock_);
+    const auto told = told_.find(window);
+    return told != told_.end() && !told->second;
+}
+
+void StageGlide::Expect(HWND window, const std::optional<RECT>& frame)
+{
+    std::lock_guard lock(lock_);
+    std::erase_if(expects_, [](const auto& e) { return !IsWindow(e.first); });
+    if (frame)
+        expects_[window] = *frame;
+    else
+        expects_.erase(window);
+    if (const auto veil = veils_.find(window); frame && veil != veils_.end() && !veil->second.still && !veil->second.coming && !IsRectEmpty(&veil->second.to))
+        veil->second.to = *frame, veil->second.sized = -1, veil->second.asked = 0, veil->second.since = ClockMs();
+}
+
+void StageGlide::Within(const RECT& area)
+{
+    std::lock_guard lock(lock_);
+    within_ = area;
+}
+
+// It was asked for a place, has answered, and is larger: that is as small as it gets.
+void StageGlide::NoteTaken(HWND window, const RECT& asked, const RECT& is)
+{
+    if (TakesMore(is, asked))
+        refused_[window] = SIZE{asked.right - asked.left, asked.bottom - asked.top};
+    else if (const auto old = refused_.find(window);
+             old != refused_.end() && is.right - is.left <= old->second.cx + kTakenPx && is.bottom - is.top <= old->second.cy + kTakenPx)
+        refused_.erase(old);
 }
 
 void StageGlide::Under(HWND window, const RECT& frame, const End& end) { Cover(window, frame, end, false); }
@@ -285,6 +394,9 @@ void StageGlide::WasVeiled(HWND window)
         Veil veil;
         veil.since = ClockMs();
         veil.on = veil.came = true;
+        veil.comesAt = veil.since;
+        if (const auto to = expects_.find(window); to != expects_.end())
+            veil.to = to->second;
         veils_[window] = veil;
     }
     wake_.notify_all();
@@ -439,6 +551,17 @@ bool StageGlide::Away(HWND window) const
     return beside_.contains(window);
 }
 
+bool StageGlide::HomeOf(HWND window, RECT& frame) const
+{
+    std::lock_guard lock(lock_);
+    const auto b = beside_.find(window);
+    if (b == beside_.end() || b->second.zoomed || (!b->second.opened && !b->second.to))
+        return false;
+    const RECT& e = b->second.border;
+    frame = b->second.opened ? Plus(b->second.home, RECT{-e.left, -e.top, -e.right, -e.bottom}) : *b->second.to;
+    return true;
+}
+
 double StageGlide::AsideFor(HWND window) const
 {
     std::lock_guard lock(lock_);
@@ -524,6 +647,34 @@ void StageGlide::ObeyNow(std::unique_lock<std::mutex>& lock)
     }
 }
 
+// Not where it is to be: it did not listen, or put itself elsewhere (an app built on Chromium does, once the work area is
+// another one). Nobody sees it yet, so it is put there at once, not after everything has come to rest.
+bool StageGlide::PutRight(HWND h, Veil& veil, const RECT& is, double now)
+{
+    const bool changed = !EqualRect(&is, &veil.before), most = veil.asked >= RightMost(h);
+    const bool answered = veil.asked > 0 && (changed || most || (!Chromium(h) && Heard(h)));
+    if (IsZoomed(h) || !IsWindowVisible(h))
+        return false;
+    if (veil.asked > 0 && (now - veil.askedAt < kRightMs * veil.asked || (!changed && !Heard(h) && now - veil.askedAt < kBusyMs)))
+        return true;
+    if (answered && TakesMore(is, veil.to)) {
+        NoteTaken(h, veil.to, is);
+        const RECT stays = StageShift(is, veil.to, within_);
+        if (EqualRect(&stays, &is))
+            return false;
+        veil.to = stays;
+    }
+    if (most)
+        return false;
+    ++veil.asked;
+    veil.askedAt = now;
+    veil.before = is;
+    Ask(h);
+    const RECT to = Plus(veil.to, BorderOf(h));
+    const UINT size = GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME ? 0 : SWP_NOSIZE;
+    return SetWindowPos(h, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top, kMoveFlags | size) != FALSE;
+}
+
 void StageGlide::StepVeils(double now)
 {
     std::erase_if(veils_, [&](auto& kv) {
@@ -542,8 +693,12 @@ void StageGlide::StepVeils(double now)
                 veil.sized = now; // it stays as it is
         } else if (veil.sized < 0) {
             RECT is{};
-            const bool there = UpFrame(h, is) && (IsRectEmpty(&veil.to) ? IsWindowVisible(h) != FALSE : StageNearRect(is, veil.to, 2));
-            if (there || (!IsRectEmpty(&veil.to) && now - veil.since > kArriveMs)) // or as good as it gets (a least size)
+            const bool up = UpFrame(h, is), any = IsRectEmpty(&veil.to) != FALSE,
+                       there = up && (any ? IsWindowVisible(h) != FALSE : StageNearRect(is, veil.to, 2));
+            if (!up && veil.comesAt > 0 && now - veil.comesAt < kComesMs)
+                veil.since = now; // it takes its time to come up: what it does then counts
+            const bool more = up && !any && !there && (veil.came || now - veil.since > kRightMs) && PutRight(h, veil, is, now);
+            if (there || (!any && !more && now - veil.since > (veil.asked > 0 ? kRightMs : kArriveMs))) // or as good as it gets (a least size)
                 veil.sized = now;
             if (veil.sized >= 0 && veil.came && Chromium(h))
                 nudges_.try_emplace(h);
@@ -689,8 +844,17 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
     if (pulled && now - b.pace.at < kPulledMs && EqualRect(&to, &b.pace.sent))
         return true;
     if (EqualRect(&to, &b.pace.sent) && !pulled && b.again++ >= kAsideAgain) {
-        if (is.right - is.left > to.right - to.left + 1 || is.bottom - is.top > to.bottom - to.top + 1) // it takes more (else it only hangs)
+        if (is.right - is.left > to.right - to.left + 1 || is.bottom - is.top > to.bottom - to.top + 1) { // it takes more (else it only hangs)
             refused_[h] = b.want;
+            // So large it goes to its place, and there it must not reach over the edge.
+            const RECT home = Plus(b.home, RECT{-b.border.left, -b.border.top, -b.border.right, -b.border.bottom});
+            const RECT stays = StageShift(frame, home, within_);
+            if (!b.zoomed && b.landing < 0 && TakesMore(frame, home) && !StageNearRect(stays, home, kTakenPx)) {
+                b.home = Plus(stays, b.border);
+                b.moved = true;
+                stage_aside::Mark(h, b.home);
+            }
+        }
         return true;
     }
     b.pace.Sent(is, to, now);
@@ -709,6 +873,8 @@ void StageGlide::StepBacks(double now)
         if (now - back.at < kBackStepMs)
             return false; // time to answer the last
         back.at = now;
+        if (const auto told = told_.find(h); told != told_.end() && told->second && IsIconic(h))
+            return false; // about to come up: its place given now would put it down again
         if (!stage_aside::Settled(h, back.normal))
             stage_aside::Settle(h, back.normal);
         return false;
@@ -823,7 +989,7 @@ void StageGlide::Run()
     for (;;) {
         wake_.wait(lock, [this] {
             return stop_ || !jobs_.empty() || !links_.empty() || !ask_.empty() || !heed_.empty() || !veils_.empty() || !orders_.empty() || !nudges_.empty() ||
-                   !beside_.empty() || !backs_.empty();
+                   !beside_.empty() || !backs_.empty() || !asked_.empty();
         });
         if (stop_) {
             for (const auto& [h, b] : beside_)
@@ -839,7 +1005,7 @@ void StageGlide::Run()
         if (!ask_.empty())
             LearnNow(lock);
         const bool busy = !jobs_.empty();
-        if (!busy && links_.empty() && veils_.empty() && nudges_.empty() && beside_.empty() && backs_.empty())
+        if (!busy && links_.empty() && veils_.empty() && nudges_.empty() && beside_.empty() && backs_.empty() && asked_.empty())
             continue;
         Tick(ClockMs());
         StepBeside(ClockMs());
@@ -848,7 +1014,10 @@ void StageGlide::Run()
         StepNudges(lock);
         if (busy && jobs_.empty() && links_.empty())
             PostMessageW(notify_, message_, 0, 0);
+        SendAsks(lock);
         lock.unlock();
+        MSG none{};
+        PeekMessageW(&none, nullptr, 0, 0, PM_NOREMOVE); // OnHeard
         const bool frame = WaitFrame();
         lock.lock();
         if (!frame)
@@ -938,10 +1107,28 @@ bool StageGlide::Step(HWND h, Job& job, double now)
     const RECT goal = Plus(job.to, job.border);
     if (job.last) {
         // It has the last step: as soon as it has taken it (or some of it: a least size), it is there.
-        if (!EqualRect(&is, &goal) && now - job.lastAt < (EqualRect(&is, &job.pace.before) ? kArriveMs : 2 * StagePace::kWaitMs))
+        const bool chromium = Chromium(h), changed = !EqualRect(&is, &job.pace.before), most = job.asked >= RightMost(h);
+        const bool heard = Heard(h), answered = changed || (heard && (!chromium || most));
+        const double waits = changed ? 2 * StagePace::kWaitMs : !heard ? kBusyMs : kRightMs * (job.asked + 1);
+        if (!EqualRect(&is, &goal) && now - job.lastAt < waits)
             return true;
         if (job.follow && !links_.empty())
             return true; // more to come: kept, its borders known
+        const RECT has{is.left - job.border.left, is.top - job.border.top, is.right - job.border.right, is.bottom - job.border.bottom};
+        if (!job.end.maximize && !EqualRect(&is, &goal) && job.asked < RightMost(h) && !(answered && TakesMore(has, job.to))) {
+            // It did not listen, or put itself elsewhere (PutRight).
+            ++job.asked;
+            job.lastAt = now;
+            job.pace.Sent(is, goal, now);
+            Ask(h);
+            return SetWindowPos(h, nullptr, goal.left, goal.top, goal.right - goal.left, goal.bottom - goal.top, kMoveFlags) != FALSE;
+        }
+        if (answered)
+            NoteTaken(h, job.to, has);
+        if (const RECT stays = StageShift(has, job.to, within_); !job.end.maximize && !EqualRect(&stays, &has)) { // it takes more: not over the edge
+            const RECT at = Plus(stays, job.border);
+            SetWindowPos(h, nullptr, at.left, at.top, 0, 0, kMoveFlags | SWP_NOSIZE);
+        }
         if (job.end.maximize) {
             WINDOWPLACEMENT wp{sizeof(wp)};
             if (GetWindowPlacement(h, &wp)) {
@@ -958,8 +1145,10 @@ bool StageGlide::Step(HWND h, Job& job, double now)
     const float t = job.follow || job.ms <= 0 ? 1.f : float(std::clamp((now - job.start) / job.ms, 0.0, 1.0));
     const float e = StageSlideEase(t);
     const RECT to = t >= 1 ? goal : Plus(StageRectAt(job.from, job.to, e), job.border);
-    if (t >= 1)
+    if (t >= 1) {
         job.last = true, job.lastAt = now;
+        Ask(h);
+    }
     if (EqualRect(&to, &is))
         return true;
     job.pace.Sent(is, to, now);
