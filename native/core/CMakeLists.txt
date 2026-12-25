@@ -98,6 +98,7 @@ add_library(wuyou_core_lib STATIC
     shell/projection.cpp
     shell/quick_links.cpp
     shell/quick_toggles.cpp
+    shell/undo_lasting.cpp
     shell/games.cpp
     shell/launchpad_categories.cpp
     shell/launchpad_order.cpp

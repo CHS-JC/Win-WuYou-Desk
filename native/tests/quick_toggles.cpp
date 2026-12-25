@@ -68,6 +68,19 @@ TEST(QuickTogglesTest, NightLightEncoding)
     EXPECT_NE(bumped[10], capturedOff[10]) << "stale timestamp is bumped";
 }
 
+// What the way back to plain Windows (UndoEnergySaver) finds in WuYou's own key.
+TEST(QuickTogglesTest, NotedThresholdNamesItsPlan)
+{
+    const GUID balanced{0x381B4222, 0xF694, 0x41F0, {0x96, 0x85, 0xFF, 0x5B, 0xB2, 0x60, 0xDF, 0x2E}};
+    const auto ac = ParseThresholdNote(L"{381B4222-F694-41F0-9685-FF5BB260DF2E}_AC");
+    const auto dc = ParseThresholdNote(L"{381B4222-F694-41F0-9685-FF5BB260DF2E}_DC");
+    ASSERT_TRUE(ac && dc);
+    EXPECT_TRUE(ac->ac && IsEqualGUID(ac->scheme, balanced));
+    EXPECT_TRUE(!dc->ac && IsEqualGUID(dc->scheme, balanced));
+    for (const wchar_t* name : {L"", L"{default}_AC", L"{381B4222-F694-41F0-9685-FF5BB260DF2E}", L"{381B4222-F694-41F0-9685-FF5BB260DF2E}_XX", L"381B4222"})
+        EXPECT_FALSE(ParseThresholdNote(name).has_value()) << "no plan's threshold: " << testing::PrintToString(name);
+}
+
 TEST(QuickTogglesTest, EnergySaverPlanning)
 {
     // Plugged in (AC): toggles AC threshold only, leaving custom DC threshold untouched.

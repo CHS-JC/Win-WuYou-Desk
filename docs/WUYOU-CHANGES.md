@@ -208,6 +208,15 @@
 
 ---
 
+### 2.13 工作流改名、干净的切换、恢复原来的 Windows（2026-12-25）
+
+- **改名**：“台前调度（Stage Manager）”现在叫**工作流（Work&Flow）**。本文较早的章节保留旧名；设置搜索仍能用旧名找到它。
+- **打开或关闭时桌面先清空**：打开后全部窗口进卡片，关闭后全部最小化到任务栏，不再出现两种动画混在一起（`StageManager::SetEnabled`、`EdgeDock::Pause`）。
+- **停靠窗口可直接加入**：从边缘拖到屏幕左侧或右侧三分之一处松开，就与台上的窗口并排（`EdgeDockJoins`、`StageManager::Welcome`/`Join`）；在中间松开仍单独打开。
+- **最大化窗口大小不对时会自动纠正**（`StageManager::TendZoomed`）。
+- **分隔线**：开始和搜索之后的细线在普通模式下也显示。
+- **恢复原来的 Windows**：`WuYou.exe --restore`（设置 › 系统、`RestoreWindows.cmd`、卸载脚本的第一步）撤销所有改动，崩溃后也有效（`guard_process.cpp` 的 `RestoreWindows`、`shell/undo_lasting.cpp`）。程序损坏时，`Uninstall.ps1` 自行恢复注册表部分。
+
 ## 3. 新增或改动的设置
 
 | 设置键 | 默认值 | 说明 | 提交 |

@@ -49,6 +49,14 @@ TEST(CoreExitTest, CoreLaunchOptions)
         EXPECT_FALSE(withExtra.uninstall) << "--uninstall with extra arguments must not set uninstall";
     }
     {
+        const CoreLaunchOptions asked = ParseCoreLaunchOptions({L"WuYou.exe", L"--restore"});
+        const CoreLaunchOptions uninstaller = ParseCoreLaunchOptions({L"WuYou.exe", L"--restore", L"--quiet"});
+        const CoreLaunchOptions path = ParseCoreLaunchOptions({L"WuYou.exe", L"--data-dir", L"--restore"});
+        EXPECT_TRUE(asked.restore && !asked.quiet) << "--restore asks first";
+        EXPECT_TRUE(uninstaller.restore && uninstaller.quiet && !uninstaller.exitRequested) << "--restore --quiet is the uninstaller's";
+        EXPECT_FALSE(path.restore) << "--data-dir followed by --restore must treat it as the path value";
+    }
+    {
         const CoreLaunchOptions missing = ParseCoreLaunchOptions({L"WuYou.exe", L"--guard"});
         const CoreLaunchOptions zero = ParseCoreLaunchOptions({L"WuYou.exe", L"--guard", L"0"});
         const CoreLaunchOptions trailing = ParseCoreLaunchOptions({L"WuYou.exe", L"--guard", L"12abc"});

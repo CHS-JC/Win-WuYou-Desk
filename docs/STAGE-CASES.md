@@ -89,6 +89,16 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | F11, während das Fenster noch wächst oder schrumpft | Es wächst von dort weiter ins Vollbild | S |
 | Danach wieder heraus | Das Programm hat sich dann oft eine falsche Stelle gemerkt, außerhalb des Bildschirms. WuYou findet das Fenster dort und holt es nach etwa 0,2 Sekunden zurück | S, T |
 
+## Einschalten, ausschalten, dazustellen
+
+| Situation | Was zu sehen ist | Geprüft |
+| --- | --- | --- |
+| Work&Flow wird eingeschaltet, egal wie viele Fenster offen, maximiert oder minimiert sind | Der Desktop ist leer, jedes Fenster hat eine Karte. Kein Genie-Effekt, kein Fenster holt sich die Mitte von selbst zurück | S |
+| Work&Flow wird ausgeschaltet, mit Gruppe in der Mitte, Karten und angedockten Fenstern | Alles ist in die Taskleiste minimiert. Jedes Fenster kommt von dort an seinen alten Platz in seiner alten Größe | S |
+| Angedocktes Fenster ins linke oder rechte Drittel ziehen und loslassen | Es stellt sich auf dieser Seite neben die Fenster, die gerade da sind | S, T |
+| Angedocktes Fenster in die Mitte ziehen und loslassen | Es öffnet sich allein, in seiner alten Größe | S |
+| Ein maximiertes Fenster hat nur die Größe seines Platzes in der Gruppe | WuYou bemerkt es nach etwa einer halben Sekunde und setzt es richtig | S, T |
+
 ## Rundherum
 
 | Situation | Was zu sehen ist | Geprüft |

@@ -22,6 +22,8 @@ internal static class SettingsSearch
         ["Interface language"] = "language translation sprache übersetzung deutsch english 语言 翻译",
         ["Hide the system taskbar"] = "windows taskbar taskleiste ausblenden 隐藏 任务栏",
         ["Run as administrator"] = "admin rights elevated uac rechte 管理员",
+        ["Put Windows back as it was"] = "restore reset undo revert safe mode uninstall registry " +
+            "zurücksetzen rückgängig wiederherstellen sicherer modus deinstallieren registrierung 恢复 还原 撤销 安全模式 卸载 注册表",
         ["Switch windows with Alt+Tab"] = "task switcher fensterwechsel umschalten 切换 窗口",
         ["See all windows with Win+Tab"] = "overview mission control expose übersicht alle fenster 总览",
         ["Touchpad gestures like a Mac"] = "trackpad swipe fingers gesten wischen 手势 触控板",

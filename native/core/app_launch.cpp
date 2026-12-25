@@ -11,8 +11,10 @@
 #include "shell/logon_task.h"
 #include "shell/process_integrity.h"
 #include "shell/shell_launch.h"
+#include "shell/undo_lasting.h"
 #include "win32_path.h"
 
+#include <commctrl.h>
 #include <shellapi.h>
 
 #include <chrono>
@@ -116,6 +118,91 @@ bool QuitOtherInstance(HWND other, DWORD timeoutMs, const std::wstring& expected
     return exited;
 }
 
+// Not asked any more: hung, or it did not go. Only a WuYou; its guard then sees to Windows, as after a crash.
+bool EndOtherInstance(HWND other)
+{
+    const WuYouWindowInfo info = VerifiedWuYouWindowInfo(other);
+    HANDLE process = info.pid ? OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, info.pid) : nullptr;
+    if (!process)
+        return !IsWindow(other);
+    Log(L"restore: WuYou (%lu) does not quit, ended", info.pid);
+    TerminateProcess(process, 1);
+    const bool ended = WaitForSingleObject(process, 10000) == WAIT_OBJECT_0;
+    CloseHandle(process);
+    WaitForGuard();
+    return ended;
+}
+
+constexpr UINT kSay = MB_SETFOREGROUND | MB_TOPMOST;
+
+// The way back to plain Windows at any time: from the settings, from RestoreWindows.cmd beside WuYou.exe, and as the first
+// step of the uninstaller (quiet). 0: all is as it was; 1: WuYou still runs, nothing done; 2: something could not be put back.
+int RestoreCommand(bool quiet)
+{
+    if (!quiet &&
+        MessageBoxW(
+            nullptr,
+            Tr(L"Put Windows back as it was before WuYou? WuYou quits and no longer starts with Windows. Your windows stay open and your settings are kept: start WuYou again and all is as you have it now."),
+            L"WuYou", MB_YESNO | MB_ICONQUESTION | kSay) != IDYES)
+        return 0;
+    const std::wstring selfExe = ModulePath();
+    HWND other = FindWindowForExecutable(kHostClass, selfExe);
+    // Another copy is running: to the user it is WuYou like this one; one that is uninstalled leaves it alone.
+    const HWND copy = other ? nullptr : FindWindowW(kHostClass, nullptr);
+    if (!quiet && copy)
+        other = copy;
+    if (other && !QuitOtherInstance(other, kQuitMs, copy ? VerifiedWuYouWindowInfo(copy).imagePath : selfExe) && !EndOtherInstance(other)) {
+        Log(L"restore: WuYou could not be ended, nothing changed");
+        if (!quiet)
+            MessageBoxW(nullptr, Tr(L"WuYou could not be ended. If it runs as administrator, quit it from its own menu, then try again."), L"WuYou",
+                        MB_ICONWARNING | kSay);
+        return 1;
+    }
+    if (quiet && copy) {
+        ForgetProgram(selfExe);
+        return 0;
+    }
+    const bool windows = RestoreWindows();
+    const bool all = ForgetProgram(selfExe) && windows;
+    if (!quiet)
+        MessageBoxW(
+            nullptr,
+            all ?
+                Tr(L"Windows is as it was before WuYou. To have WuYou back, start it again.") :
+                Tr(L"Something could not be put back. Sign out of Windows and in again, then try once more; core.log in WuYou's data folder says what it was."),
+            L"WuYou", (all ? MB_ICONINFORMATION : MB_ICONWARNING) | kSay);
+    return all ? 0 : 2;
+}
+
+// None: not to be uninstalled. Else whether the settings go too.
+std::optional<bool> AskUninstall()
+{
+    const wchar_t* question = Tr(L"Uninstall WuYou?");
+    const wchar_t* says =
+        Tr(L"Everything WuYou has changed in Windows is put back as it was. Your settings and the widgets' layout are kept, unless you want them deleted too.");
+    // Not linked: the entry exists only in the version of the library that the manifest asks for.
+    const auto show = reinterpret_cast<decltype(&TaskDialogIndirect)>(GetProcAddress(LoadLibraryW(L"comctl32.dll"), "TaskDialogIndirect"));
+    const TASKDIALOG_BUTTON buttons[] = {{IDYES, Tr(L"Uninstall")}};
+    TASKDIALOGCONFIG config{sizeof(config)};
+    config.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION;
+    config.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+    config.pszWindowTitle = L"WuYou";
+    config.pszMainInstruction = question;
+    config.pszContent = says;
+    config.cButtons = ARRAYSIZE(buttons);
+    config.pButtons = buttons;
+    config.nDefaultButton = IDCANCEL;
+    config.pszVerificationText = Tr(L"Delete my settings too");
+    int button = IDCANCEL;
+    BOOL settingsToo = FALSE;
+    if (!show || FAILED(show(&config, &button, nullptr, &settingsToo))) {
+        settingsToo = FALSE;
+        button =
+            MessageBoxW(nullptr, (std::wstring(question) + L"\n\n" + says).c_str(), L"WuYou", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND);
+    }
+    return button == IDYES ? std::optional(settingsToo != FALSE) : std::nullopt;
+}
+
 void OpenSettingsImpl(const wchar_t* page, bool showErrorUi)
 {
     const std::wstring dir = ExeDir();
@@ -174,13 +261,14 @@ std::thread StartLogonUpdate(const Settings& settings)
 std::optional<int> HandleLaunchCommand(const CoreLaunchOptions& launch, HINSTANCE instance)
 {
     if (launch.uninstall) {
-        if (MessageBoxW(nullptr, Tr(L"Uninstall WuYou? Your personal settings and desktop widget layout will be kept."), L"WuYou",
-                        MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND) != IDYES)
+        const std::optional<bool> settingsToo = AskUninstall();
+        if (!settingsToo)
             return 0;
         wchar_t system[MAX_PATH]{};
         GetSystemDirectoryW(system, MAX_PATH);
         const std::wstring powershell = std::wstring(system) + L"\\WindowsPowerShell\\v1.0\\powershell.exe";
-        const std::wstring arguments = L"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + ExeDir() + L"\\Uninstall.ps1\" -Confirmed";
+        const std::wstring arguments = L"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + ExeDir() + L"\\Uninstall.ps1\" -Confirmed" +
+                                       (*settingsToo ? L" -RemoveSettings" : L"");
         return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", powershell.c_str(), arguments.c_str(), nullptr, SW_HIDE)) > 32 ? 0 : 1;
     }
     if (launch.desktopAgent)
@@ -189,6 +277,8 @@ std::optional<int> HandleLaunchCommand(const CoreLaunchOptions& launch, HINSTANC
                    1;
     if (launch.guard)
         return launch.guardPid ? RunGuard(launch.guardPid, kHostClass, launch.guardGeneration) : 1;
+    if (launch.restore)
+        return RestoreCommand(launch.quiet);
     if (!launch.exitRequested)
         return std::nullopt;
     const std::wstring selfExe = ModulePath();

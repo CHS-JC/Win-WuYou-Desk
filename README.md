@@ -131,7 +131,7 @@ Die Taskleiste bleibt dabei stehen, wie auf dem Mac: Maximierte Fenster enden da
 
 Solange Work&Flow an ist, teilt Windows den Bildschirm nicht selbst auf: Die Leiste am oberen Rand und das Einrasten an den Seiten (auch mit Win+Pfeiltaste) sind aus, damit sie dir beim Ziehen nicht in die Quere kommen. Schaltest du Work&Flow aus oder beendest WuYou, gilt wieder, was in Windows eingestellt ist. Ausnahme: Solange ein maximiertes Fenster zu sehen ist, reagiert Windows auf Win+Pfeiltaste, weil du das Fenster sonst nicht am Titel herunterziehen könntest.
 
-Schaltest du Work&Flow aus oder beendest WuYou, stehen alle Fenster wieder dort, wo sie waren.
+**Ein- und ausschalten** beginnt immer mit einem leeren Desktop: Schaltest du Work&Flow ein, warten alle Fenster als Karten am Rand. Schaltest du es aus, sind alle in die Taskleiste minimiert und kommen von dort in ihrer alten Größe an ihren alten Platz zurück. Beendest du WuYou, stehen alle Fenster gleich wieder dort, wo sie waren.
 
 ### Chats am Bildschirmrand
 
@@ -140,15 +140,15 @@ Für schmale Fenster wie WeChat oder WhatsApp: Zieh das Fenster mit der Maus an 
 - **Holen:** Lass den Mauszeiger kurz an diesem Rand ruhen oder klicke auf das Programm in der Leiste. Du kannst auch eine Datei an den Rand ziehen und im Chat ablegen.
 - **Weg:** Es bleibt, solange du es benutzt, und verschwindet, wenn du woanders weiterarbeitest. Hängst du eine Datei an, bleibt es auch, solange das Auswahlfenster offen ist.
 - **Größe ändern:** Zieh an seinem Rahmen; WuYou merkt sich die Größe.
-- **Lösen:** Zieh das Fenster an der Titelleiste vom Rand weg. Zeigst du auf die Titelleiste, steht daneben, wie es geht; beim Ziehen siehst du, ab wo Loslassen genügt. Das Fenster wächst dann auf seine alte Größe.
+- **Lösen:** Zieh das Fenster an der Titelleiste vom Rand weg. Zeigst du auf die Titelleiste, steht daneben, wie es geht; beim Ziehen siehst du, ab wo Loslassen genügt. In der Mitte des Bildschirms wächst das Fenster auf seine alte Größe. Lässt du es im linken oder rechten Drittel los, stellt es sich neben die Fenster, die gerade da sind; der Hinweis sagt dir vorher, was passiert.
 - **Zwischen mehreren wechseln:** Neben dem Fenster stehen die Symbole aller angedockten Programme. Klick auf eines, oder dreh das Mausrad darüber.
 - **Ohne Ziehen:** Rechtsklick auf das Programm in der Leiste › **Am Bildschirmrand andocken**. Noch einmal geklickt, löst es sich.
 
 Bei mehreren angedockten Programmen kommt am Rand das zuletzt benutzte. Schließt du ein angedocktes Programm mit **X**, ist das Andocken vorbei, auch wenn das Programm im Hintergrund weiterläuft: Beim nächsten Öffnen ist es wieder ein gewöhnliches Fenster in seiner eigenen Größe. Dasselbe gilt für Gruppen im Work&Flow. Einzustellen gibt es dafür nichts.
 
-Das Andocken gehört zu Work&Flow: Schaltest du es aus, werden angedockte Fenster zu gewöhnlichen Fenstern an ihrem alten Platz. Schaltest du es wieder ein, sind die noch offenen wieder angedockt.
+Das Andocken gehört zu Work&Flow: Schaltest du es aus, werden angedockte Fenster zu gewöhnlichen Fenstern und warten wie alle anderen in der Taskleiste. Schaltest du es wieder ein, sind die noch offenen wieder angedockt.
 
-Auf der Taskleiste stehen die angedockten Programme für sich: Start und Launchpad, dann die Programme von Work&Flow, dann die angedockten, dann der Rest, mit einer feinen Linie dazwischen. Wechselt Work&Flow die Seite, tauschen die beiden Gruppen den Platz.
+Auf der Taskleiste stehen die angedockten Programme für sich: Start und Launchpad, dann die Programme von Work&Flow, dann die angedockten, dann der Rest, mit einer feinen Linie dazwischen. Die Linie hinter Start und Suche ist auch ohne Work&Flow da. Wechselt Work&Flow die Seite, tauschen die beiden Gruppen den Platz.
 
 Brauchst du das Launchpad nicht: Rechtsklick auf sein Symbol › **Launchpad ausblenden**. Unter Einstellungen › Taskleiste holst du es zurück.
 
@@ -194,7 +194,7 @@ Bei **Beendet** fragt WuYou beim ersten Mal und nach jedem Windows-Update, ob al
 
 ## Was WuYou an Windows ändert
 
-WuYou ersetzt keine Systemdateien, greift nicht in andere Programme ein und installiert keine Dienste. Es ändert nur Dinge für dein Benutzerkonto:
+WuYou ersetzt keine Systemdateien, greift nicht in andere Programme ein und installiert keine Dienste. Es ändert nur Dinge für dein Benutzerkonto, und jede davon lässt sich zurücknehmen:
 
 | Änderung | Wann sie verschwindet |
 | --- | --- |
@@ -204,8 +204,20 @@ WuYou ersetzt keine Systemdateien, greift nicht in andere Programme ein und inst
 | Eintrag im Startmenü und in der Liste der installierten Apps | beim Deinstallieren |
 | Ordner aus anderen Programmen öffnen in WuYou (nur wenn du es einschaltest) | beim Ausschalten, Beenden oder Abmelden |
 | Der Windows-Explorer ist beendet (nur wenn du **Beendet** wählst) | sobald du es zurückstellst oder WuYou beendest |
+| Öffnen- und Speichern-Fenster anderer Programme kommen von WuYou (abschaltbar) | beim Ausschalten, Beenden oder Abmelden |
+| Einrasten der Fenster am Bildschirmrand ist aus | sobald du Work&Flow ausschaltest oder WuYou beendest |
+| Wischgesten von Windows mit drei und vier Fingern sind aus (nur mit den Touchpad-Gesten von WuYou) | beim Ausschalten oder Beenden |
+| Laptops mit zwei Grafikkarten: Windows merkt sich für `WuYou.exe` die sparsame | beim Zurücksetzen oder Deinstallieren |
 
 Einstellungen und Dateiindex liegen in `%LOCALAPPDATA%\WuYou`.
+
+### Zurück zum normalen Windows
+
+Mit einem Klick ist Windows wieder so, wie es vor WuYou war: **Einstellungen › System › Zurück zum normalen Windows › Zurücksetzen**. Öffnen sich die Einstellungen nicht mehr, mach im Ordner von WuYou einen Doppelklick auf `RestoreWindows.cmd`.
+
+WuYou beendet sich dann (auch wenn es hängt), nimmt alles aus der Tabelle zurück außer dem Eintrag im Startmenü und in der Liste der Apps, und startet nicht mehr mit Windows. Das geht auch nach einem Absturz. Deine Fenster bleiben offen, deine Einstellungen erhalten: Startest du WuYou wieder, ist alles wie zuvor.
+
+Was du mit WuYou an Windows selbst eingestellt hast, etwa den dunklen Modus, den Nachtmodus oder ein Hintergrundbild, bleibt. Das sind deine Einstellungen, und du änderst sie jederzeit in Windows. Ausgeblendete Desktopsymbole und der Energiesparmodus aus dem Kontrollzentrum werden dagegen zurückgesetzt.
 
 **Beenden:** Rechtsklick auf eine freie Stelle der Leiste oder auf das WuYou-Symbol › **WuYou beenden**. Danach ist die Windows-Taskleiste wieder da.
 
@@ -222,7 +234,7 @@ WuYou sieht unter [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases) 
 
 Öffne **Windows-Einstellungen › Apps › Installierte Apps › WuYou › Deinstallieren** und bestätige.
 
-Entfernt werden das Programm, der Autostart, die Einträge in Windows und der Dateiindex. Deine Einstellungen bleiben für eine spätere Installation liegen. Willst du auch sie loswerden, lösche danach den Ordner `%LOCALAPPDATA%\WuYou`.
+Zuerst wird alles zurückgenommen, was WuYou an Windows geändert hat (siehe [Zurück zum normalen Windows](#zurück-zum-normalen-windows)). Danach werden das Programm, der Autostart, alle Einträge von WuYou in der Registry und der Dateiindex entfernt. Deine Einstellungen bleiben für eine spätere Installation liegen, außer du setzt beim Bestätigen das Häkchen **Meine Einstellungen auch löschen**.
 
 ## Hilfe bei Problemen
 
@@ -237,7 +249,7 @@ WuYou ist nicht digital signiert, deshalb kennt Windows die Dateien nicht. Start
 
 | Problem | Lösung |
 | --- | --- |
-| Die Windows-Taskleiste fehlt, WuYou läuft aber nicht mehr | `WuYou.exe` noch einmal starten und über **WuYou beenden** beenden. Hilft das nicht: im Task-Manager „Windows-Explorer“ neu starten. |
+| Die Windows-Taskleiste fehlt, WuYou läuft aber nicht mehr | Im Ordner von WuYou `RestoreWindows.cmd` doppelklicken. Hilft das nicht: im Task-Manager „Windows-Explorer“ neu starten. |
 | WuYou fehlt in Fernwartung oder Bildschirmaufnahme | Einstellungen › System › Für Fernsteuerung sichtbar einschalten |
 | `build.ps1` meldet `Rust is missing` oder findet `cmake` nicht | PowerShell schließen, neu öffnen und den Bau noch einmal starten |
 | `build.ps1` meldet `dist/WuYou is in use` | WuYou läuft aus dem Ordner `dist`. Erst beenden, dann bauen. |

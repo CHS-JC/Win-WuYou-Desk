@@ -34,6 +34,8 @@ constexpr wchar_t kNightLightKey[] =
     L"default$windows.data.bluelightreduction.bluelightreductionstate\\windows.data.bluelightreduction.bluelightreductionstate";
 constexpr wchar_t kPersonalizeKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 constexpr wchar_t kEnergySaverKey[] = L"Software\\WuYou\\EnergySaver";
+constexpr wchar_t kDesktopNotes[] = L"Software\\WuYou\\Desktop";
+constexpr wchar_t kIconsHidden[] = L"IconsHidden";
 constexpr wchar_t kRadioStateKey[] = L"SYSTEM\\CurrentControlSet\\Control\\RadioManagement\\SystemRadioState";
 constexpr CLSID kRadioManagementClsid = {0x581333F6, 0x28DB, 0x41BE, {0xBC, 0x7A, 0xFF, 0x20, 0x1F, 0x12, 0xF3, 0xF6}};
 constexpr IID kIRadioManagerIid = {0xDB3AFBFB, 0x08E6, 0x46C6, {0xAA, 0x70, 0xBF, 0x9A, 0x34, 0xC3, 0x0A, 0xB7}};
@@ -386,6 +388,55 @@ bool SetEnergySaver(bool on)
     return ok;
 }
 
+std::optional<NotedThreshold> ParseThresholdNote(const std::wstring& name)
+{
+    const size_t end = name.find(L'}');
+    if (name.empty() || name.front() != L'{' || end == std::wstring::npos)
+        return std::nullopt;
+    const std::wstring source = name.substr(end + 1);
+    NotedThreshold note{.ac = source == L"_AC"};
+    if ((!note.ac && source != L"_DC") || FAILED(CLSIDFromString(name.substr(0, end + 1).c_str(), &note.scheme)))
+        return std::nullopt;
+    return note;
+}
+
+bool UndoEnergySaver()
+{
+    std::scoped_lock lock(g_energyMutex);
+    std::vector<std::wstring> names;
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kEnergySaverKey, 0, KEY_READ, &key) != ERROR_SUCCESS)
+        return false;
+    wchar_t text[128]{};
+    for (DWORD i = 0, size = DWORD(std::size(text)); RegEnumValueW(key, i, text, &size, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+         ++i, size = DWORD(std::size(text)))
+        names.emplace_back(text, size);
+    RegCloseKey(key);
+    bool wrote = false;
+    for (const std::wstring& name : names) {
+        const std::optional<NotedThreshold> note = ParseThresholdNote(name);
+        const std::optional<uint32_t> before = LoadSavedThreshold(name);
+        if (note && before) {
+            const auto read = note->ac ? PowerReadACValueIndex : PowerReadDCValueIndex;
+            const auto write = note->ac ? PowerWriteACValueIndex : PowerWriteDCValueIndex;
+            DWORD now = 0;
+            if (read(nullptr, &note->scheme, &GUID_ENERGY_SAVER_SUBGROUP, &GUID_ENERGY_SAVER_BATTERY_THRESHOLD, &now) == ERROR_SUCCESS && now >= 100) {
+                const DWORD value = *before < 100 ? *before : (note->ac ? kDefaultAcThreshold : kDefaultDcThreshold);
+                if (write(nullptr, &note->scheme, &GUID_ENERGY_SAVER_SUBGROUP, &GUID_ENERGY_SAVER_BATTERY_THRESHOLD, value) != ERROR_SUCCESS)
+                    continue; // the note stays, for the next time
+                wrote = true;
+            }
+        }
+        ClearSavedThreshold(name);
+    }
+    GUID* active = nullptr;
+    if (wrote && PowerGetActiveScheme(nullptr, &active) == ERROR_SUCCESS && active) {
+        PowerSetActiveScheme(nullptr, active);
+        LocalFree(active);
+    }
+    return wrote;
+}
+
 std::optional<bool> ReadDarkMode()
 {
     const auto apps = ReadRegDword(HKEY_CURRENT_USER, kPersonalizeKey, L"AppsUseLightTheme");
@@ -510,7 +561,28 @@ bool SetDesktopIconsHidden(bool hidden)
     if (*now == hidden)
         return true;
     DWORD_PTR result = 0;
-    return SendMessageTimeoutW(DesktopView(), WM_COMMAND, kToggleDesktopIcons, 0, SMTO_ABORTIFHUNG, 2000, &result) != 0;
+    if (SendMessageTimeoutW(DesktopView(), WM_COMMAND, kToggleDesktopIcons, 0, SMTO_ABORTIFHUNG, 2000, &result) == 0)
+        return false;
+    // Explorer remembers it for good: without WuYou's switch at hand a bare desktop would look broken.
+    const DWORD one = 1;
+    if (hidden)
+        RegSetKeyValueW(HKEY_CURRENT_USER, kDesktopNotes, kIconsHidden, REG_DWORD, &one, sizeof(one));
+    else
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, kDesktopNotes, kIconsHidden);
+    return true;
+}
+
+bool UndoDesktopIconsHidden()
+{
+    if (!ReadRegDword(HKEY_CURRENT_USER, kDesktopNotes, kIconsHidden))
+        return false;
+    const std::optional<bool> hidden = ReadDesktopIconsHidden();
+    if (!hidden)
+        return false; // no desktop to ask: the note stays
+    if (*hidden)
+        return SetDesktopIconsHidden(false);
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, kDesktopNotes, kIconsHidden); // shown again from elsewhere
+    return false;
 }
 
 } // namespace wuyou

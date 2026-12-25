@@ -146,5 +146,23 @@
             </Border>
             <TextBlock x:Name="AdminNoteText" Style="{StaticResource FootnoteStyle}" Margin="16,8,16,0" />
         </StackPanel>
+        <StackPanel x:Name="RestoreSection">
+            <TextBlock Text="Back to plain Windows" Style="{StaticResource SectionStyle}" />
+            <Border Style="{StaticResource TileStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="Put Windows back as it was" Style="{StaticResource RowTitleStyle}" />
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="WuYou quits and undoes all it has changed in Windows: the taskbar, banners, folders and file dialogs, touchpad, and starting with Windows. Your windows stay open and your settings are kept; start WuYou again and all is as it was. Uninstalling does the same first." />
+                    </StackPanel>
+                    <Button x:Name="RestoreButton" Grid.Column="1" VerticalAlignment="Center" MinWidth="140" Content="Put back…"
+                            Click="OnRestoreClicked" />
+                </Grid>
+            </Border>
+        </StackPanel>
     </StackPanel>
 </UserControl>

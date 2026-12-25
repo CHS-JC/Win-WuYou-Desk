@@ -18,6 +18,8 @@ struct CoreLaunchOptions {
     std::wstring readyEvent;
     bool uninstall = false;
     bool exitRequested = false;
+    bool restore = false; // everything WuYou changed in Windows put back, and WuYou ended
+    bool quiet = false;   // without a question or a word (the uninstaller)
     bool debugCapturable = false;
     bool replace = false;
     bool guard = false;
@@ -108,6 +110,10 @@ inline CoreLaunchOptions ParseCoreLaunchOptions(const std::vector<std::wstring>&
             options.exitRequested = true;
         else if (arg == L"--uninstall" && args.size() == 2)
             options.uninstall = true;
+        else if (arg == L"--restore")
+            options.restore = true;
+        else if (arg == L"--quiet")
+            options.quiet = true;
         else if (arg == L"--debug-capturable")
             options.debugCapturable = true;
         else if (arg == L"--replace")

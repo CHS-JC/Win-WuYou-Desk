@@ -652,6 +652,7 @@ internal static class StubSettings
     }
     Write-Utf8File (Join-Path $stubSettingsDir 'Update.ps1') "# stub`r`n" $true
     Write-Utf8File (Join-Path $stubDir 'Uninstall.ps1') "# stub`r`n" $true
+    Write-Utf8File (Join-Path $stubDir 'RestoreWindows.cmd') "@rem stub`r`n" $false
     Write-Utf8File (Join-Path $stubDir 'LICENSE') "MIT`n" $false
     Write-Utf8File (Join-Path $stubDir 'locales\manifest.json') '{"languages":[{"tag":"en"}]}' $false
 

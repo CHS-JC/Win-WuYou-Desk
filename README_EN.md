@@ -131,7 +131,7 @@ The taskbar stays where it is, as on the Mac: maximized windows end before it an
 
 While Work&Flow is on, Windows does not split the screen itself: the bar at the top edge and snapping at the sides (with Win+arrow keys, too) are off, so that they do not get in your way while you drag. When you turn Work&Flow off or quit WuYou, whatever is set in Windows holds again. One exception: while a maximized window is in sight, Windows does react to Win+arrow keys, as you could not drag that window down by its title otherwise.
 
-When you turn Work&Flow off or quit WuYou, all windows are back where they were.
+**Turning it on or off** always begins with an empty desktop: turn Work&Flow on, and all windows wait as cards at the edge. Turn it off, and all are minimized to the taskbar; from there they come back to their old place in their old size. When you quit WuYou, all windows are right back where they were.
 
 ### Chats at the screen's edge
 
@@ -140,15 +140,15 @@ For narrow windows such as WeChat or WhatsApp: drag the window with the mouse to
 - **Bring it in:** let the pointer rest on that edge for a moment, or click the app on the bar. You can also drag a file to the edge and drop it on the chat.
 - **Away:** it stays while you use it and goes when you work elsewhere. When you attach a file, it also stays as long as the file dialog is open.
 - **Resize:** drag its frame; WuYou remembers the size.
-- **Undock:** drag the window away from the edge by its title bar. Point at the title bar and a note beside it says so; while you drag, it shows from where on letting go is enough. The window then grows to its old size.
+- **Undock:** drag the window away from the edge by its title bar. Point at the title bar and a note beside it says so; while you drag, it shows from where on letting go is enough. In the middle of the screen the window grows to its old size. Let go in the left or right third, and it takes a place beside the windows that are there; the note tells you beforehand which it will be.
 - **Switch between several:** beside the window are the icons of all docked apps. Click one, or turn the wheel over them.
 - **Without dragging:** right-click the app on the bar › **Dock at the Screen's Edge**. Click it again to undock.
 
 With several docked apps, the one used last comes at the edge. Close a docked app with **X** and it is no longer docked, even if the app keeps running in the background: opened again, it is an ordinary window of its own size. The same goes for sets in Work&Flow. There is nothing to set up.
 
-Docking is part of Work&Flow: turn it off, and docked windows become ordinary windows at their old place. Turn it on again, and those still open are docked again.
+Docking is part of Work&Flow: turn it off, and docked windows become ordinary windows and wait on the taskbar like all others. Turn it on again, and those still open are docked again.
 
-On the taskbar, docked apps have a place of their own: Start and Launchpad, then Work&Flow's apps, then the docked ones, then the rest, with a soft line between them. When Work&Flow changes sides, the two groups swap places.
+On the taskbar, docked apps have a place of their own: Start and Launchpad, then Work&Flow's apps, then the docked ones, then the rest, with a soft line between them. The line after Start and search is there without Work&Flow, too. When Work&Flow changes sides, the two groups swap places.
 
 If you do not need Launchpad: right-click its icon › **Hide Launchpad**. Settings › Taskbar brings it back.
 
@@ -194,7 +194,7 @@ With **Closed**, WuYou asks the first time and after each Windows update whether
 
 ## What WuYou changes in Windows
 
-WuYou replaces no system files, does not reach into other programs and installs no services. It changes things for your user account only:
+WuYou replaces no system files, does not reach into other programs and installs no services. It changes things for your user account only, and each of them can be undone:
 
 | Change | When it goes away |
 | --- | --- |
@@ -204,8 +204,20 @@ WuYou replaces no system files, does not reach into other programs and installs 
 | Entry in the Start menu and in the list of installed apps | when uninstalled |
 | Folders from other programs open in WuYou (only if you turn it on) | when turned off, on quitting or signing out |
 | Windows Explorer is closed (only if you choose **Closed**) | as soon as you change it back or quit WuYou |
+| Open and save dialogs of other programs come from WuYou (can be turned off) | when turned off, on quitting or signing out |
+| Snapping windows at the screen's edges is off | as soon as you turn Work&Flow off or quit WuYou |
+| Windows' own three- and four-finger swipes are off (only with WuYou's touchpad gestures) | when turned off or on quitting |
+| Laptops with two graphics cards: Windows remembers the power-saving one for `WuYou.exe` | when put back or uninstalled |
 
 Settings and the file index are in `%LOCALAPPDATA%\WuYou`.
+
+### Back to plain Windows
+
+One click makes Windows what it was before WuYou: **Settings › System › Back to plain Windows › Put back**. If the settings no longer open, double-click `RestoreWindows.cmd` in WuYou's folder.
+
+WuYou then quits (even if it hangs), undoes everything in the table except the entries in the Start menu and the list of apps, and no longer starts with Windows. This works after a crash, too. Your windows stay open and your settings are kept: start WuYou again and all is as before.
+
+What you have set in Windows itself through WuYou, such as dark mode, night light or a wallpaper, stays. Those are your settings, and Windows lets you change them at any time. Hidden desktop icons and the energy saver from the control center are put back.
 
 **Quit:** right-click an empty spot of the bar or WuYou's icon › **Quit WuYou**. Windows' own taskbar is then back.
 
@@ -222,7 +234,7 @@ WuYou looks for new versions under [Releases](https://github.com/CHS-JC/Win-WuYo
 
 Open **Windows Settings › Apps › Installed apps › WuYou › Uninstall** and confirm.
 
-This removes the program, the start with Windows, the entries in Windows and the file index. Your settings stay for a later installation. To remove them as well, delete the folder `%LOCALAPPDATA%\WuYou` afterwards.
+First, everything WuYou has changed in Windows is put back (see [Back to plain Windows](#back-to-plain-windows)). Then the program, the start with Windows, all of WuYou's registry entries and the file index are removed. Your settings stay for a later installation, unless you tick **Delete my settings too** as you confirm.
 
 ## Troubleshooting
 
@@ -237,7 +249,7 @@ WuYou is not digitally signed, so Windows does not know its files. Only start a 
 
 | Problem | What to do |
 | --- | --- |
-| Windows' taskbar is missing although WuYou no longer runs | Start `WuYou.exe` once more and quit it with **Quit WuYou**. If that does not help, restart "Windows Explorer" in Task Manager. |
+| Windows' taskbar is missing although WuYou no longer runs | Double-click `RestoreWindows.cmd` in WuYou's folder. If that does not help, restart "Windows Explorer" in Task Manager. |
 | WuYou is missing in remote control or screen recordings | Turn on Settings › System › Remote control compatibility |
 | `build.ps1` says `Rust is missing` or cannot find `cmake` | Close PowerShell, open it again and restart the build |
 | `build.ps1` says `dist/WuYou is in use` | WuYou is running from the `dist` folder. Quit it first, then build. |

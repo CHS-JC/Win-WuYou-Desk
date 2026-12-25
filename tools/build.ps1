@@ -114,7 +114,7 @@ try {
     if ($Development) {
         Set-Content -LiteralPath (Join-Path $dist 'development.txt') -Value 'Development distribution: does not register or change Windows startup.'
     }
-    Copy-Item (Join-Path $PSScriptRoot "Uninstall.ps1") $dist
+    Copy-Item (Join-Path $PSScriptRoot "Uninstall.ps1"), (Join-Path $PSScriptRoot "RestoreWindows.cmd") $dist
     Copy-Item LICENSE $dist
     $version = (Select-String -Path native/CMakeLists.txt -Pattern 'VERSION (\d+\.\d+\.\d+)').Matches[0].Groups[1].Value
     $distFull = [IO.Path]::GetFullPath($dist).TrimEnd('\')
