@@ -26,6 +26,8 @@ constexpr UINT kAskMs = 100;
 constexpr double kVeilTryMs = 200;   // an app that is busy is asked again for so long; then it changes, seen or not
 constexpr double kVeilMostMs = 2000; // unseen this long: something went wrong, seen again
 constexpr double kAsideStepMs = 14;  // between two sizes beside the screens: each is to be drawn
+constexpr UINT kHeedMs = 40;
+constexpr double kHeededMs = 14;     // after that an app has done what it put off
 constexpr double kAsideOutMs = 300;  // an app that does not go there in this time stays where it is
 constexpr double kAsideBackMs = 15'000; // told to come back, it is waited for so long
 constexpr double kBackStepMs = 90, kBackMostMs = 1200; // changed by the user meanwhile: looked at so often, for so long
@@ -46,6 +48,12 @@ RECT BorderOf(HWND h)
     if (!GetWindowRect(h, &window) || !FrameOf(h, frame))
         return RECT{};
     return RECT{window.left - frame.left, window.top - frame.top, window.right - frame.right, window.bottom - frame.bottom};
+}
+
+RECT WorkAt(const RECT& r)
+{
+    MONITORINFO mi{sizeof(mi)};
+    return GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mi) ? mi.rcWork : RECT{};
 }
 
 RECT Plus(const RECT& a, const RECT& b) { return RECT{a.left + b.left, a.top + b.top, a.right + b.right, a.bottom + b.bottom}; }
@@ -158,6 +166,13 @@ SIZE StageGlide::Least(HWND window) const
     return it != takes_.end() ? it->second.least : SIZE{};
 }
 
+bool StageGlide::Refused(HWND window, SIZE frame) const
+{
+    std::lock_guard lock(lock_);
+    const auto it = refused_.find(window);
+    return it != refused_.end() && it->second.cx == frame.cx && it->second.cy == frame.cy;
+}
+
 bool StageGlide::OneSize(HWND window) const
 {
     std::lock_guard lock(lock_);
@@ -170,6 +185,7 @@ void StageGlide::Forget(HWND window)
     std::lock_guard lock(lock_);
     jobs_.erase(window);
     takes_.erase(window);
+    refused_.erase(window);
 }
 
 void StageGlide::Under(HWND window, const RECT& frame, const End& end) { Cover(window, frame, end, false); }
@@ -336,9 +352,29 @@ void StageGlide::Aside(HWND window, const StageAsidePlace& place, SIZE size, con
         b.want = size;
         b.to = to;
         b.since = b.told = ClockMs();
+        if (Chromium(window)) {
+            b.from = b.since + kHeedMs + kHeededMs;
+            heed_.push_back(window);
+        }
         beside_[window] = b;
     }
     wake_.notify_all();
+}
+
+// An app built on Chromium puts itself into the work area at the first word about its place after the bars left another one,
+// whatever that said, and does not listen to the next: told to go beside the screens then, it was seen in the corner of the
+// screen for a moment. So that first word is one that says nothing, and what comes a moment later is heard.
+void StageGlide::HeedNow(std::unique_lock<std::mutex>& lock)
+{
+    for (const HWND h : std::exchange(heed_, {})) {
+        lock.unlock();
+        WINDOWPOS nothing{h, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOREDRAW};
+        DWORD_PTR result = 0;
+        SendMessageTimeoutW(h, WM_WINDOWPOSCHANGING, 0, reinterpret_cast<LPARAM>(&nothing), SMTO_ABORTIFHUNG, kHeedMs, &result);
+        lock.lock();
+        if (const auto b = beside_.find(h); b != beside_.end())
+            b->second.from = ClockMs() + kHeededMs;
+    }
 }
 
 void StageGlide::Size(HWND window, SIZE frame)
@@ -547,6 +583,7 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
             b.normal = stage_aside::NormalOf(h);
         b.pace.sent = is;
         b.style = StyleOf(h);
+        b.work = WorkAt(b.home);
         if (IsIconic(h) || !IsWindowVisible(h) || !stage_aside::Mark(h, b.home))
             return false;
     }
@@ -612,17 +649,26 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
         return false;
     }
     if (!out && b.at >= 0 && !EqualRect(&is, &b.pace.before) && !EqualRect(&is, &b.pace.sent)) {
-        // Put into another place by something else (the bars leave another area): that is where it belongs now.
-        b.home = is;
-        b.moved = true;
         b.again = 0;
-        stage_aside::Mark(h, is);
+        const RECT work = WorkAt(b.home);
+        if (!b.zoomed && !EqualRect(&work, &b.work) && Chromium(h)) {
+            b.work = work; // it put itself into the new work area: no place anyone gave it (HeedNow), and out it goes again
+        } else { // put elsewhere by something else (the bars leave another area): that is where it belongs now
+            b.home = is;
+            b.moved = true;
+            stage_aside::Mark(h, is);
+        }
     }
+    if (now < b.from)
+        return true;
     const RECT to = Plus(StageAsideRect(b.place, b.want), b.border);
     if (EqualRect(&to, &is) || now - b.pace.at < kAsideStepMs || !b.pace.Ready(is, now))
         return true;
-    if (EqualRect(&to, &b.pace.sent) && b.again++ >= kAsideAgain)
+    if (EqualRect(&to, &b.pace.sent) && b.again++ >= kAsideAgain) {
+        if (is.right - is.left != b.home.right - b.home.left || is.bottom - is.top != b.home.bottom - b.home.top) // (else it only hangs)
+            refused_[h] = b.want;
         return true;
+    }
     b.pace.Sent(is, to, now);
     if (SetWindowPos(h, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top, kMoveFlags))
         return true;
@@ -710,8 +756,8 @@ void StageGlide::Run()
     std::unique_lock lock(lock_);
     for (;;) {
         wake_.wait(lock, [this] {
-            return stop_ || !jobs_.empty() || !links_.empty() || !ask_.empty() || !veils_.empty() || !orders_.empty() || !nudges_.empty() || !beside_.empty() ||
-                   !backs_.empty();
+            return stop_ || !jobs_.empty() || !links_.empty() || !ask_.empty() || !heed_.empty() || !veils_.empty() || !orders_.empty() || !nudges_.empty() ||
+                   !beside_.empty() || !backs_.empty();
         });
         if (stop_) {
             for (const auto& [h, b] : beside_)
@@ -723,6 +769,7 @@ void StageGlide::Run()
             return;
         }
         ObeyNow(lock);
+        HeedNow(lock);
         if (!ask_.empty())
             LearnNow(lock);
         const bool busy = !jobs_.empty();

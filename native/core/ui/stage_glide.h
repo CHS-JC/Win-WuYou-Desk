@@ -111,6 +111,8 @@ public:
 
     void Learn(HWND window); // asks for the least size it accepts, once
     SIZE Least(HWND window) const;
+    // It was asked for this size (of its frame) again and again on its way, and kept another: no use asking once more.
+    bool Refused(HWND window, SIZE frame) const;
     bool OneSize(HWND window) const; // it accepts no other than it has, whatever border it shows (a sign-in box)
     void Forget(HWND window);
 
@@ -159,6 +161,8 @@ private:
         LONG_PTR style = 0; // has it a title bar
         std::optional<std::pair<RECT, RECT>> windowed; // home and border before it went full screen
         int again = 0; // asked for the same size
+        RECT work{};   // of its screen, as last seen
+        double from = 0; // not before (Heed)
         StagePace pace;
     };
     struct Back { // minimized, maximized or restored beside the screens: looked after for a moment (stage_aside::Settle)
@@ -172,6 +176,7 @@ private:
     static bool Place(HWND window, const RECT& to, const End& end, bool unfold);
     void Cover(HWND window, const RECT& frame, const End& end, bool unfold);
     void ObeyNow(std::unique_lock<std::mutex>& lock);
+    void HeedNow(std::unique_lock<std::mutex>& lock);
     void StepVeils(double now);
     void StepBeside(double now);
     bool StepOne(HWND window, Beside& b, double now); // false: no longer beside
@@ -194,7 +199,7 @@ private:
     RECT heldFrom_{}, heldLast_{}, heldBorder_{}, area_{};
     LONG gap_ = 0;
     bool sized_ = false, stop_ = false;
-    std::vector<HWND> ask_;
+    std::vector<HWND> ask_, heed_;
     std::unordered_map<HWND, Veil> veils_;
     std::unordered_map<HWND, Beside> beside_;
     std::vector<Order> orders_;
@@ -205,6 +210,7 @@ private:
         bool one = false;
     };
     std::unordered_map<HWND, Takes> takes_;
+    std::unordered_map<HWND, SIZE> refused_;
     std::thread thread_;
 };
 

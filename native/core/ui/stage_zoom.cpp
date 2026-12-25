@@ -55,6 +55,8 @@ bool StageManager::CoverZoom(HWND window, std::function<void()> release, bool gu
         Slide& s = *SlideOf(window);
         s.guess = guess;
         s.guessAt = at;
+        if (docked && !zoomed)
+            narrow_ = {window, s.large, s.largeKey};
         if (!guess)
             Log(L"stage: %p %s under its picture%s", window, zoomed ? L"restored" : L"maximized", docked ? L", docked" : L"");
         return true;
@@ -81,6 +83,8 @@ void StageManager::LetZoom(Held held)
         return;
     const bool zoomed = IsZoomed(h) != FALSE;
     if (!SlideOf(h) && SlideOver(h, zoomed ? NormalOf(h, wp) : WorkArea(), false, held.release, held.docked)) {
+        if (const Slide& s = *SlideOf(h); held.docked && !zoomed)
+            narrow_ = {h, s.large, s.largeKey};
         Log(L"stage: %p %s under its picture, just taken", h, zoomed ? L"restored" : L"maximized");
         return;
     }
@@ -268,6 +272,8 @@ void StageManager::TendAlone()
     std::erase_if(tall_, [this](const auto& kv) { return !IsWindow(kv.first) || !TileUp(kv.first); });
     if (alone_.window && !IsWindow(alone_.window))
         alone_ = {};
+    if (narrow_.window && !SlideOf(narrow_.window) && !(IsWindow(narrow_.window) && IsZoomed(narrow_.window)))
+        narrow_ = {};
     if (carrying_ || dragWindow_ || linked_ || Settling())
         return;
     if (const HWND h = alone_.window; h && TileUp(h) && !IsZoomed(h) && !FillsScreen(h)) {

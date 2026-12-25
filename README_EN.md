@@ -123,7 +123,7 @@ The window you work with is in the middle. All others wait as small cards at the
 - **Move one window:** under a card with several windows, each has its icon. Drag the icon onto another card, and the window belongs to that group; to the middle, and it joins the windows there; to a free spot beside the cards, and it gets a card of its own.
 - **Resize:** make one window of the group larger or smaller and the others adapt at once. If that leaves room beside a window, it grows into it by itself as you let go. Close one and the rest fill the space.
 - **Set the pace:** Settings › Stage Manager has one speed for windows coming in and one for windows going to the side.
-- **Content in real time:** As a window grows or shrinks, its content lays itself out along the way, not only at the end. This needs Windows 11. You can turn it off under Settings › Stage Manager.
+- **Content in real time:** As a window grows or shrinks, its content is laid out for the new size while it is still on its way, not only at the end. If it also comes to another place, it moves there first and then opens up. This needs Windows 11. You can turn it off under Settings › Stage Manager.
 - **Break the group up for a moment:** **Ctrl+Alt+G**. Pressed again, it comes back.
 - **Close a card's windows:** point at the card and click the cross.
 
@@ -138,13 +138,15 @@ When you turn Stage Manager off or quit WuYou, all windows are back where they w
 For narrow windows such as WeChat or WhatsApp: drag the window with the mouse to the edge across from Stage Manager's cards. As you come near, WuYou shows you the place; let go, and the window is docked. It then waits outside the screen and takes no room.
 
 - **Bring it in:** let the pointer rest on that edge for a moment, or click the app on the bar. You can also drag a file to the edge and drop it on the chat.
-- **Away:** it stays while you use it and goes when you work elsewhere.
+- **Away:** it stays while you use it and goes when you work elsewhere. When you attach a file, it also stays as long as the file dialog is open.
 - **Resize:** drag its frame; WuYou remembers the size.
 - **Undock:** drag the window away from the edge by its title bar. Point at the title bar and a note beside it says so; while you drag, it shows from where on letting go is enough. The window then grows to its old size.
 - **Switch between several:** beside the window are the icons of all docked apps. Click one, or turn the wheel over them.
 - **Without dragging:** right-click the app on the bar › **Dock at the Screen's Edge**. Click it again to undock.
 
 With several docked apps, the one used last comes at the edge. Close a docked app with **X** and it is no longer docked, even if the app keeps running in the background: opened again, it is an ordinary window of its own size. The same goes for sets in Stage Manager. There is nothing to set up.
+
+Docking is part of Stage Manager: turn it off, and docked windows become ordinary windows at their old place. Turn it on again, and those still open are docked again.
 
 On the taskbar, docked apps have a place of their own: Start and Launchpad, then Stage Manager's apps, then the docked ones, then the rest, with a soft line between them. When Stage Manager changes sides, the two groups swap places.
 

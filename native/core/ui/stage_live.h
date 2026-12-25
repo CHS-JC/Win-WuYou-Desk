@@ -1,9 +1,9 @@
-// A window on its way to another size with what it shows right now, not a picture of it (ui/stage_follow.cpp): the sums.
+// A window on its way to another size with what it shows there, not a picture of how it was (ui/stage_follow.cpp): the sums.
 //
-// The window itself is out of sight meanwhile and gets its size step by step; what it draws there is drawn where it is seen
-// to be, as large as its outline is in that frame. An app needs a moment for each size, and the picture of it one more: so
-// the window is asked for the size the outline has a little later (StageLead), and the outline waits a little where the app
-// has not come that far yet (StageElastic). Then no part of it is ever empty.
+// The window itself is out of sight meanwhile and gets its new size at once, not step by step: an app lays itself out anew for
+// each size, and needs another moment for each; asked for many, it is always behind, and its parts one behind the other.
+// Asked for the last one only, it has the first part of the way to be done with it, and what it shows there is uncovered as
+// the outline opens up. If the outline is there sooner than its app, it waits a little (StageElastic).
 #pragma once
 
 #include <windows.h>
@@ -23,62 +23,47 @@ struct StageDrawn {
     static constexpr double kStoodMs = 50;
     SIZE size{}, drawn{};
     double since = -1;
+    int frames = 0;      // of that size
+    bool stands = false; // it has drawn itself in it
 
+    void Was(SIZE is, double now) // as it was before anything changed
+    {
+        size = drawn = is;
+        since = now;
+        frames = 0;
+        stands = false;
+    }
     void Frame(SIZE is, double now)
     {
         if (since < 0) {
-            size = drawn = is; // as it was before anything changed
-        } else if (is.cx == size.cx && is.cy == size.cy) {
-            drawn = size;
-            return;
-        } else {
+            Was(is, now);
+            stands = true;
+        } else if (is.cx != size.cx || is.cy != size.cy) {
             drawn = SIZE{std::min(size.cx, is.cx), std::min(size.cy, is.cy)};
             size = is;
+            since = now;
+            frames = 0;
+            stands = false;
         }
-        since = now;
+        if (frames++ == 0) {
+            since = now;
+        } else {
+            drawn = size;
+            stands = true;
+        }
     }
     void Look(double now)
     {
-        if (since >= 0 && now - since >= kStoodMs)
+        if (frames > 0 && now - since >= kStoodMs) {
             drawn = size;
+            stands = true;
+        }
     }
     void Forget() { *this = {}; } // what comes next is drawn already
 };
 
-// How far ahead of its outline a window that grows is asked for its size: as long as it takes from asking until that much of
-// it is drawn, and a step more.
-struct StageLead {
-    static constexpr double kFirstMs = 48, kLeastMs = 24, kMostMs = 110, kStepMs = 14;
-    struct Asked {
-        SIZE size{};
-        double at = -1;
-    };
-    std::array<Asked, 24> asked{};
-    size_t next = 0;
-    double latency = kFirstMs;
-
-    void Ask(SIZE size, double now)
-    {
-        const Asked& last = asked[(next + asked.size() - 1) % asked.size()];
-        if (last.at >= 0 && last.size.cx == size.cx && last.size.cy == size.cy)
-            return;
-        asked[next] = {size, now};
-        next = (next + 1) % asked.size();
-    }
-    void Drawn(SIZE drawn, double now)
-    {
-        double first = -1; // when that much was asked for
-        for (const Asked& a : asked)
-            if (a.at >= 0 && a.size.cx <= drawn.cx + 1 && a.size.cy <= drawn.cy + 1 && a.at > first)
-                first = a.at;
-        if (first >= 0)
-            latency = latency * 0.6 + std::clamp(now - first, 0.0, kMostMs) * 0.4;
-    }
-    double Ms() const { return std::clamp(latency + kStepMs, kLeastMs, kMostMs); }
-};
-
-// The time of a way whose window cannot keep up runs slower for a moment, softly; not for long: then it goes on, and what is
-// missing is the plain colour of the window.
+// The time of a way that would open up further than there is something to see runs slower for a moment, softly; not for long:
+// then it goes on, and what is missing is the plain colour of the window.
 struct StageElastic {
     static constexpr double kSlowest = 0.3, kMostMs = 220, kSoftMs = 36;
     double speed = 1, lost = 0;
@@ -92,13 +77,6 @@ struct StageElastic {
         return gone;
     }
 };
-
-// The size a window is asked for: as its outline will be `ahead` where it grows, as it is now where it shrinks (what is too
-// much is cut off; what is missing would be seen).
-inline SIZE StageAskSize(const RECT& now, const RECT& ahead)
-{
-    return {std::max(now.right - now.left, ahead.right - ahead.left), std::max(now.bottom - now.top, ahead.bottom - ahead.top)};
-}
 
 // Where a window waits meanwhile: a corner of it, a few px, still on its own screen, the rest beside all screens. Wholly
 // outside, an app that looks whether it can be seen stops drawing; on another screen it would be seen, and change its scale.
@@ -114,21 +92,31 @@ inline RECT StageAsideRect(const StageAsidePlace& p, SIZE size)
     return RECT{left, top, left + size.cx, top + size.cy};
 }
 
-// most: the largest it will be on its way. Nothing: another screen lies everywhere beside this one.
-inline std::optional<StageAsidePlace> StageAside(const RECT& screen, std::span<const RECT> others, SIZE most)
+inline constexpr size_t kStageCorners = 4;
+inline StageAsidePlace StageCorner(const RECT& screen, size_t i)
 {
-    for (const auto [right, bottom] : std::array<std::array<bool, 2>, 4>{{{true, true}, {false, true}, {true, false}, {false, false}}}) {
-        const StageAsidePlace p{
-            right,
+    const bool right = i % 2 == 0, bottom = i < 2;
+    return {right,
             bottom,
             {right ? screen.right - kStageAsidePx : screen.left + kStageAsidePx, bottom ? screen.bottom - kStageAsidePx : screen.top + kStageAsidePx}};
+}
+
+// most: the largest it will be on its way. Nothing: another screen lies everywhere beside this one. taken: corners another
+// window lies over, or waits in: an app that sees itself covered stops drawing, too. Only if there is no other.
+inline std::optional<StageAsidePlace> StageAside(const RECT& screen, std::span<const RECT> others, SIZE most, const std::array<bool, kStageCorners>& taken = {})
+{
+    std::optional<StageAsidePlace> second;
+    for (size_t i = 0; i < kStageCorners; ++i) {
+        const StageAsidePlace p = StageCorner(screen, i);
         const RECT r = StageAsideRect(p, most);
-        const bool free =
-            std::ranges::none_of(others, [&](const RECT& o) { return r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom; });
-        if (free)
+        if (std::ranges::any_of(others, [&](const RECT& o) { return r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom; }))
+            continue;
+        if (!taken[i])
             return p;
+        if (!second)
+            second = p;
     }
-    return std::nullopt;
+    return second;
 }
 
 // Left there: nothing of it is on any screen but such a corner. An app that keeps the place it has and goes back to it later

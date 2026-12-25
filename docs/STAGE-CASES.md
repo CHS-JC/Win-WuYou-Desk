@@ -14,7 +14,7 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 
 | Situation | Was zu sehen ist | Geprüft |
 | --- | --- | --- |
-| Maximieren und wiederherstellen (Knopf, Doppelklick auf die Titelleiste) | Das Fenster wächst oder schrumpft fließend, sein Inhalt ordnet sich dabei in Echtzeit neu | S |
+| Maximieren und wiederherstellen (Knopf, Doppelklick auf die Titelleiste) | Das Fenster wächst oder schrumpft fließend. Es bekommt seine neue Größe nur einmal, schon am Anfang und unsichtbar; sein neues Aussehen blendet unterwegs ein | S |
 | Maximieren und sofort wieder zurück, auch fünfmal schnell hintereinander | Es kehrt um, wo es gerade ist. Ist es eben erst angekommen, wartet es höchstens 160 ms auf sein Bild und schrumpft dann genauso fließend | S |
 | Win+Pfeil hoch, runter (Explorer beendet) | Dieselbe Bewegung wie mit dem Knopf | S |
 | Win+Pfeil links, rechts (Explorer beendet), auch aus dem maximierten Zustand und schnell hintereinander | Das Fenster gleitet in die halbe Bildschirmbreite; ein zweiter Druck lenkt es unterwegs um | S |
@@ -32,9 +32,10 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Eines von zweien maximieren | Es wächst, das andere fliegt gleichzeitig in die Leiste | S |
 | Wiederherstellen | Es schrumpft an seinen Platz, das andere kommt gleichzeitig zurück | S |
 | Eines schließen, minimieren oder dazuholen | Die übrigen füllen den Platz oder machen Platz, ohne sich zu überlappen | S |
+| Ein Nachbar kommt dabei an einen anderen Platz und wird größer (das obere Fenster geht, WeChat rückt nach oben) | Er schiebt sich erst in seiner Größe dorthin und zieht sich dann auf. Wird er kleiner, zieht er sich erst zusammen und schiebt sich dann. Beides geht ohne Halt ineinander über, und alle Fenster der Gruppe halten sich daran | S, T |
 | Ein geschlossenes wieder öffnen, auch eines aus dem Infobereich | Es gehört zu keiner Gruppe mehr und erscheint in seiner eigenen Größe | S |
 | Ein Fenster kommt in einer anderen Größe zurück, als es auf seiner Karte aussieht | Schon unterwegs wird sein neues Aussehen eingeblendet; es landet auf den Pixel genau | S |
-| Ein Fenster verlangt mehr Platz, als seine Kachel hat | Die anderen werden schmaler, es überlappt nichts | S |
+| Ein Fenster verlangt mehr Platz, als seine Kachel hat | Die anderen werden schmaler, es überlappt nichts. Sagt das Programm seine Mindestgröße nicht vorher, merkt WuYou sie unterwegs und ordnet danach noch einmal | S |
 | Drei Fenster: ein drittes kommt dazu, eines wird maximiert und wiederhergestellt, eines minimiert | Die anderen machen Platz, gehen und kommen gleichzeitig | S |
 | Win+Pfeil links, rechts (Explorer beendet) | Das Fenster tauscht den Platz mit dem auf dieser Seite; ist dort keines, bleibt es stehen | S |
 | Eines maximiert, dann Win+Pfeil links oder rechts | Es wird wiederhergestellt, die anderen kommen zurück | S |
@@ -47,12 +48,17 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Situation | Was zu sehen ist | Geprüft |
 | --- | --- | --- |
 | Maximieren, wiederherstellen, auch mit eigenen Knöpfen | Es wächst vom Rand aus und schrumpft dorthin zurück, nie leer | S |
-| Maximiert oder breiter gezogen, dann minimieren | Es wird schmaler und gleitet dabei schon in den Rand, eine einzige Bewegung ohne Halt | S, T |
+| Maximiert oder breiter gezogen, dann minimieren | Zwei Schritte: Erst wird es so schmal wie angedockt, der Inhalt steht dabei still; dann gleitet es in den Rand. Dazwischen gibt es keine Pause | S, T |
 | Maximieren und sofort minimieren | Von dort, wo es ist, in den Rand | S |
 | Mit X schließen, auch wenn das Programm im Infobereich weiterläuft | Das Andocken ist vergessen, auch auf der Taskleiste. Beim nächsten Öffnen ist es ein gewöhnliches Fenster in seiner eigenen Größe | S, T |
 | Das Programm öffnet sein Fenster wieder so schmal und hoch, wie es angedockt war | Es bekommt sofort seine eigene Größe zurück | S, T |
 | Das Programm versteckt sein Fenster nur für einen Augenblick (unter 0,4 Sekunden) | Es bleibt angedockt | S |
 | WuYou selbst startet neu, das Fenster ist noch offen | Es bleibt angedockt | S |
+| Stage Manager ausschalten | Nichts ist mehr angedockt: Das Fenster gleitet an seinen alten Platz, in seiner alten Größe. Läge es dort über dem Fenster, mit dem du arbeitest, kommt es dahinter | S |
+| Stage Manager wieder einschalten, auch sofort | Was noch offen ist, ist wieder angedockt; was inzwischen geschlossen wurde, nicht. Ein Fenster, das du inzwischen verschoben hast, merkt sich den neuen Platz | S |
+| Stage Manager ausschalten, während das angedockte Fenster minimiert oder maximiert ist | Es bleibt minimiert oder maximiert und kommt beim Wiederherstellen an seinen alten Platz | S |
+| Eine Datei anhängen: Das Programm öffnet ein Auswahlfenster | Das angedockte Fenster bleibt stehen, solange das Auswahlfenster offen ist, auch wenn du zwischendurch ein anderes Fenster anklickst. Das Auswahlfenster liegt immer davor | S |
+| Datei gewählt oder abgebrochen | Es bleibt noch anderthalb Sekunden, damit das Programm wieder nach vorn kommen kann; arbeitest du woanders weiter, geht es dann | S |
 
 ## Programme, die nicht mitspielen
 

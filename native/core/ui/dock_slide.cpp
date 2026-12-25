@@ -24,7 +24,10 @@ constexpr int kSeenFrames = 2;     // after so many frames a change is on the sc
 constexpr double kPartMs = 120;    // the window goes aside under its picture; longer, and the picture sets off all the same
 constexpr double kLandMs = 400;    // and it comes back under it
 constexpr double kStepMs = 34;     // a frame that took longer: the picture goes on from there rather than jumps
-constexpr double kLeaveMs = 280, kNarrowerMs = 160, kNarrowerMost = 3; // over the edge; from a larger size longer, up to so many times that way
+constexpr double kLeaveMs = 280;    // over the edge
+constexpr double kNarrowMs = 190, kNarrowerMs = 150,
+                 kNarrowerMost = 3; // before that, as narrow as it is docked: longer the further, up to so many times that way
+constexpr double kStepsMs = 50;     // the one sets off so long before the other is over
 constexpr DWORD kNoFrameMs = 8;    // DWM gives no frames (the screen is off)
 constexpr DWORD kIdleMs = 60'000;   // nothing to move: until it is told to (or a look around once a minute)
 
@@ -90,34 +93,44 @@ RECT DockSlideAt(const RECT& from, const RECT& to, float t, bool in)
     return RECT{left, top, left + at(from.right - from.left, to.right - to.left), top + at(from.bottom - from.top, to.bottom - to.top)};
 }
 
-float DockLeaveEase(float t)
+namespace {
+
+// How much its inner side comes in until it is as narrow as it is docked; none: it is already.
+LONG Narrower(const RECT& from, const RECT& by, const RECT& to) { return std::max<LONG>(0, to.left >= by.left ? by.left - from.left : from.right - by.right); }
+
+double NarrowMs(const RECT& from, const RECT& by, const RECT& to)
 {
-    t = std::clamp(t, 0.f, 1.f);
-    return t * t * (2 - t); // from rest, and still moving as it is over the edge
+    const LONG narrower = Narrower(from, by, to), over = std::abs(to.left - by.left);
+    return narrower > 0 ? kNarrowMs + kNarrowerMs * std::min(1.0, narrower / std::max(1.0, over * kNarrowerMost)) : 0;
 }
+
+} // namespace
+
+bool DockLeaveNarrows(const RECT& from, const RECT& by, const RECT& to) { return Narrower(from, by, to) > 0; }
 
 double DockLeaveMs(const RECT& from, const RECT& by, const RECT& to)
 {
-    const bool right = to.left >= by.left;
-    const double narrower = right ? by.left - from.left : from.right - by.right, over = right ? to.left - by.left : by.right - to.right;
-    return kLeaveMs + kNarrowerMs * std::clamp(narrower / std::max(1.0, over * kNarrowerMost), 0.0, 1.0);
+    const double narrow = NarrowMs(from, by, to);
+    return kLeaveMs + (narrow > 0 ? narrow - kStepsMs : 0);
 }
 
-RECT DockLeaveAt(const RECT& from, const RECT& by, const RECT& to, double elapsed, double ms)
+DockLeave DockLeaveAt(const RECT& from, const RECT& by, const RECT& to, double elapsed, double ms)
 {
-    const float e = DockLeaveEase(ms > 0 ? float(elapsed / ms) : 1.f);
-    const bool right = to.left >= by.left;
-    const auto side = [right](const RECT& r) { return right ? r.left : r.right; };
-    const LONG at = side(from) + LONG(std::lround(float(side(to) - side(from)) * e)), narrower = side(by) - side(from);
-    // How far it is on its way to its size there; one that is as narrow already changes along the whole way.
-    const bool gets = right ? narrower > 0 : narrower < 0;
-    const float part = gets ? std::clamp(float(at - side(from)) / float(narrower), 0.f, 1.f) : e;
-    const auto mixed = [part](LONG a, LONG b) { return a + LONG(std::lround(float(b - a) * part)); };
-    const LONG width = mixed(from.right - from.left, by.right - by.left), height = mixed(from.bottom - from.top, by.bottom - by.top);
-    const LONG top = mixed(from.top, by.top) + LONG(std::lround(float(to.top - by.top) * e));
-    // While it gets narrower its other side goes from where it is to where it is docked.
-    const LONG other = gets && part < 1 ? (right ? mixed(from.right, by.right) : mixed(from.left, by.left)) : right ? at + width : at - width;
-    return right ? RECT{at, top, other, top + height} : RECT{other, top, at, top + height};
+    const double narrow = NarrowMs(from, by, to), pace = ms > 0 ? DockLeaveMs(from, by, to) / ms : 1;
+    const double at = ms > 0 ? std::min(elapsed * pace, DockLeaveMs(from, by, to)) : DockLeaveMs(from, by, to);
+    const auto leave = [](double part) { // from rest, and still moving as it is over the edge
+        const float t = float(std::clamp(part, 0.0, 1.0));
+        return t * t * (2 - t);
+    };
+    if (narrow <= 0)
+        return {StageRectAt(from, to, leave(at / kLeaveMs)), 0};
+    const float t = float(std::clamp(at / narrow, 0.0, 1.0)), e = t * t * (3 - 2 * t);
+    const float out = leave((at - narrow + kStepsMs) / kLeaveMs);
+    DockLeave now;
+    now.over = LONG(std::lround(float(to.left - by.left) * out));
+    now.at = StageRectAt(from, by, e);
+    OffsetRect(&now.at, now.over, LONG(std::lround(float(to.top - by.top) * out)));
+    return now;
 }
 
 struct DockSlide::Job {

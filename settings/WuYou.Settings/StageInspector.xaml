@@ -49,7 +49,7 @@
                               Toggled="OnStageAdjustToggled" Flat="True" />
             <local:ToggleTile x:Name="StageLiveSwitch" Title="Windows show their content while they change size"
                               SwitchName="Windows show their content while they change size"
-                              Note="What is in a window is laid out again in every frame as it grows or shrinks. Off, a picture of it is shown until it has got there. In Economical mode and on battery it is always the picture."
+                              Note="What is in a window is laid out for its new size while the window is still on its way there. Off, a picture of it is shown until it has got there. In Economical mode and on battery it is always the picture."
                               Toggled="OnStageLiveToggled" Flat="True" />
             <StackPanel Style="{StaticResource FlatRowStyle}">
                 <TextBlock Text="Speed of windows coming in" Style="{StaticResource RowTitleStyle}" />

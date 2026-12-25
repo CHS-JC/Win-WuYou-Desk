@@ -1,8 +1,10 @@
 #include "ui/stage_arrange.h"
 #include "ui/stage_motion.h"
+#include "ui/stage_way.h"
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -227,6 +229,86 @@ TEST(StageArrangeTest, OverlapIsSeen)
 {
     EXPECT_TRUE(StageOverlap(std::vector<RECT>{{0, 0, 100, 100}, {50, 50, 150, 150}}));
     EXPECT_FALSE(StageOverlap(std::vector<RECT>{{0, 0, 100, 100}, {99, 0, 200, 100}}));
+}
+
+namespace {
+
+LONG Wide(const RECT& r) { return r.right - r.left; }
+LONG Tall(const RECT& r) { return r.bottom - r.top; }
+
+} // namespace
+
+TEST(StageWayTest, FirstToItsPlaceThenItOpensUp)
+{
+    // The one above has gone: up, as large as it is, then down to where its lower edge was.
+    const StageFromTo up{{1000, 1000, 1800, 1900}, {1000, 0, 1800, 1900}}, beside{{0, 0, 900, 1000}, {0, 0, 900, 1900}};
+    const StageWay way = StageWayOf(std::array{up, beside});
+    ASSERT_TRUE(way.two);
+    RECT was = up.from;
+    bool grew = false;
+    for (int i = 0; i <= 200; ++i) {
+        const float t = float(i) / 200;
+        const RECT at = StageWayAt(up, way, t), other = StageWayAt(beside, way, t);
+        EXPECT_LE(at.top, was.top);
+        EXPECT_GE(Tall(at), Tall(was)) << "never smaller";
+        EXPECT_EQ(Wide(at), 800);
+        if (Tall(at) > 900 + 20)
+            EXPECT_LT(at.top, 150) << "it opens up only as it is as good as there";
+        grew |= Tall(at) > 900 + 20;
+        EXPECT_TRUE(grew || Tall(other) <= 1000 + 25) << "the one beside it opens up with it";
+        EXPECT_EQ(other.top, 0);
+        was = at;
+    }
+    EXPECT_TRUE(EqualRect(&was, &up.to));
+    const RECT start = StageWayAt(up, way, 0);
+    EXPECT_TRUE(EqualRect(&start, &up.from));
+}
+
+TEST(StageWayTest, SmallerItDrawsInFirstThenGoes)
+{
+    const StageFromTo down{{1000, 0, 1800, 1900}, {1000, 1000, 1800, 1900}};
+    const StageWay way = StageWayOf(std::array{down});
+    ASSERT_TRUE(way.two);
+    for (int i = 0; i <= 200; ++i) {
+        const RECT at = StageWayAt(down, way, float(i) / 200);
+        if (at.top > 60)
+            EXPECT_LT(Tall(at), 900 + 150);
+        EXPECT_LE(at.bottom, 1900 + 1);
+    }
+}
+
+TEST(StageWayTest, NothingStandsStillBetweenTheTwo)
+{
+    for (const LONG goes : {60, 400, 1000, 2400})
+        for (const LONG grows : {60, 400, 1000, 2400}) {
+            const StageFromTo w{{goes, 0, goes + 800, 900}, {0, 0, 800 + grows, 900}};
+            const StageWay way = StageWayOf(std::array{w});
+            ASSERT_TRUE(way.two);
+            RECT was = w.from;
+            double most = 0, least = 1e9;
+            for (int i = 1; i <= 50; ++i) { // both together, against how far each has to go
+                const RECT at = StageWayAt(w, way, float(i) / 50);
+                const double done = double(was.left - at.left) / goes + double(Wide(at) - Wide(was)) / grows;
+                most = std::max(most, done);
+                if (std::abs(float(i) / 50 - way.share) < 0.12f)
+                    least = std::min(least, done);
+                was = at;
+            }
+            EXPECT_GT(least, most * 0.2) << goes << " " << grows;
+        }
+}
+
+TEST(StageWayTest, OneMovementIsLeftAsItIs)
+{
+    const StageFromTo goes{{0, 0, 800, 900}, {500, 0, 1300, 900}}, grows{{0, 0, 800, 900}, {0, 0, 1300, 900}}, little{{8, 8, 808, 908}, {0, 0, 1300, 900}};
+    const StageWay way = StageWayOf(std::array{goes, grows, little});
+    EXPECT_FALSE(way.two);
+    const RECT at = StageWayAt(grows, way, 0.4f), as = StageRectAt(grows.from, grows.to, StageSlideEase(0.4f));
+    EXPECT_TRUE(EqualRect(&at, &as));
+    // An edge that stays where it is does so to the pixel.
+    const RECT a{100, 0, 1900, 900}, b{733, 0, 1900, 900};
+    for (int i = 0; i <= 300; ++i)
+        EXPECT_EQ(StageRectAt(a, b, float(i) / 300).right, 1900);
 }
 
 TEST(StageMotionTest, EaseLandsSoftlyAndNeverPasses)

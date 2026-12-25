@@ -396,7 +396,7 @@ std::vector<MenuEntry> BuildAppMenuEntries(const AppMenuEnv& env, const AppMenuT
     entries.push_back({target.windows.empty() || !target.multipleWindows ? Tr(L"Open") : Tr(L"Open New Window"), CmdNewWindow});
     if (env.stage && !env.stage->Excluded(target.key))
         entries.push_back({Tr(L"Open / Add to Current Group"), CmdStageAdd});
-    if (env.edgeDock && env.edgeDocked && !target.key.empty())
+    if (env.edgeDock && env.edgeDocked && env.stage && env.stage->Enabled() && !target.key.empty())
         if (const bool docked = env.edgeDocked(target.key); docked || !target.windows.empty())
             entries.push_back({Tr(L"Dock at the Screen's Edge"), CmdEdgeDock, docked});
     AppendJumpEntries(sections, entries, outListed);

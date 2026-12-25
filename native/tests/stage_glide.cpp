@@ -292,6 +292,15 @@ TEST(StageEmptyTest, WhatAWindowShowsOnItsWayIsTold)
     EXPECT_FALSE(StageBlank(Look(1200, 800, 0).Lines(), {}, true));
     EXPECT_FALSE(StageBlank({}, was, false)) << "not known";
 
+    Look late = before; // the page in it is still as wide as it was: black beside it, or below
+    late.Fill(1100, 100, 1200, 800, 0);
+    EXPECT_TRUE(StageGap(late.Lines(), was, 1200));
+    EXPECT_FALSE(StageGap(late.Lines(), late.Lines(), 1200)) << "it was so before";
+    late = before;
+    late.Fill(0, 700, 1200, 800, 0);
+    EXPECT_TRUE(StageGap(late.Lines(), was, 1200));
+    EXPECT_FALSE(StageGap(was, was, 1200) || StageGap({}, was, 1200) || StageGap(was, {}, 1200));
+
     // Drawn without opacity (GDI): not empty, and to be drawn solid.
     Look loose = before;
     loose.Fill(0, 0, 1200, 60, 0x2D, 0);

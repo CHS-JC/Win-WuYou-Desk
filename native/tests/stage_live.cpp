@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -35,22 +36,30 @@ TEST(StageLiveTest, ANewSizeCountsOnceItIsDrawn)
     d.Frame(Size(900, 500), 100); // smaller: all of it is there
     EXPECT_EQ(d.drawn.cx, 900);
     EXPECT_EQ(d.drawn.cy, 500);
+    EXPECT_FALSE(d.stands) << "but not laid out for it yet";
+    d.Frame(Size(900, 500), 110);
+    EXPECT_TRUE(d.stands);
 }
 
-TEST(StageLiveTest, ASizeIsAskedForAsLongAheadAsItTakes)
+TEST(StageLiveTest, WhatItWasGivenBeforeItsFirstFrameIsNotDrawnYet)
 {
-    StageLead quick, slow;
-    const double first = quick.Ms();
-    for (int i = 0; i < 40; ++i) {
-        const double at = i * 60.0;
-        const SIZE size = Size(500 + i * 10, 400);
-        quick.Ask(size, at), slow.Ask(size, at);
-        quick.Drawn(size, at + 12), slow.Drawn(size, at + 55);
-    }
-    EXPECT_LT(quick.Ms(), first);
-    EXPECT_GE(quick.Ms(), StageLead::kLeastMs);
-    EXPECT_GT(slow.Ms(), quick.Ms() + 20);
-    EXPECT_LE(slow.Ms(), StageLead::kMostMs);
+    StageDrawn d;
+    d.Was(Size(800, 600), 0); // and was told to be larger
+    d.Look(500);
+    EXPECT_FALSE(d.stands) << "no frame of it yet";
+    d.Frame(Size(1000, 600), 500);
+    EXPECT_EQ(d.drawn.cx, 800);
+    d.Look(510);
+    EXPECT_FALSE(d.stands);
+    d.Look(500 + StageDrawn::kStoodMs);
+    EXPECT_TRUE(d.stands);
+    EXPECT_EQ(d.drawn.cx, 1000);
+
+    d.Was(Size(1000, 600), 1000); // it has the size it is to have: still its first frame can be of before
+    d.Frame(Size(1000, 600), 1010);
+    EXPECT_FALSE(d.stands);
+    d.Frame(Size(1000, 600), 1020);
+    EXPECT_TRUE(d.stands);
 }
 
 TEST(StageLiveTest, AWayWaitsALittleForItsWindowAndNoLonger)
@@ -74,16 +83,6 @@ TEST(StageLiveTest, AWayWaitsALittleForItsWindowAndNoLonger)
     EXPECT_LE(1200 - gone, StageElastic::kMostMs + 30) << "an app that does not answer holds it up only so long";
 }
 
-TEST(StageLiveTest, AWindowIsNeverAskedForLessThanIsSeenOfIt)
-{
-    const RECT small{100, 100, 900, 700}, large{0, 0, 1600, 1000};
-    EXPECT_EQ(StageAskSize(small, large).cx, 1600);
-    EXPECT_EQ(StageAskSize(large, small).cx, 1600);
-    const RECT wideAndLow{0, 0, 1700, 500};
-    EXPECT_EQ(StageAskSize(small, wideAndLow).cx, 1700);
-    EXPECT_EQ(StageAskSize(small, wideAndLow).cy, 600);
-}
-
 TEST(StageLiveTest, ItWaitsWhereNoScreenShowsIt)
 {
     const RECT screen{0, 0, 3840, 2160};
@@ -105,6 +104,22 @@ TEST(StageLiveTest, ItWaitsWhereNoScreenShowsIt)
         ASSERT_TRUE(IntersectRect(&seen, &r, &screen));
         EXPECT_EQ((seen.right - seen.left) * (seen.bottom - seen.top), kStageAsidePx * kStageAsidePx);
     }
+    // Each in a corner of its own: one that lies over another there hides it, and its app stops drawing.
+    std::array<bool, kStageCorners> taken{};
+    std::vector<RECT> all;
+    for (size_t i = 0; i < kStageCorners; ++i) {
+        const auto place = StageAside(screen, {}, most, taken);
+        ASSERT_TRUE(place);
+        const RECT r = StageAsideRect(*place, most);
+        ASSERT_TRUE(IntersectRect(&seen, &r, &screen));
+        for (const RECT& other : all)
+            EXPECT_FALSE(IntersectRect(&seen, &r, &other) && IntersectRect(&seen, &seen, &screen));
+        all.push_back(r);
+        for (size_t k = 0; k < kStageCorners; ++k)
+            taken[k] = taken[k] || (StageCorner(screen, k).right == place->right && StageCorner(screen, k).bottom == place->bottom);
+        EXPECT_EQ(std::ranges::count(taken, true), ptrdiff_t(i + 1));
+    }
+    EXPECT_TRUE(StageAside(screen, {}, most, taken)) << "a corner that is taken is better than none";
     // Smaller on its way than the largest it was asked for: still there.
     const RECT less = StageAsideRect(*alone, Size(800, 600));
     ASSERT_TRUE(IntersectRect(&seen, &less, &screen));

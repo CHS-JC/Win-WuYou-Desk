@@ -441,7 +441,8 @@ void StageManager::TendTiles()
             t.free = !StageNearRect(is, t.rect, kLaidPx);
         } else if (StageNearRect(is, t.rect, 2)) {
             t.settled = true;
-        } else if (t.tries++ == 0) { // it only took part of it: put right once
+        } else if (t.tries++ == 0 &&
+                   !glide_.Refused(h, SIZE{t.rect.right - t.rect.left, t.rect.bottom - t.rect.top})) { // it only took part of it: put right once
             MoveTo(h, t.rect, nullptr, kSettleGlide);
         } else {
             const LONG w = is.right - is.left, tall = is.bottom - is.top;

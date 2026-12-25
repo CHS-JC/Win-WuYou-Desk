@@ -272,46 +272,57 @@ TEST(EdgeDock, KeysPassedOnToItDoNotCallIt)
     EXPECT_TRUE(EdgeDockPassed({.gone = true, .let = true})) << "a click in the tray before does not count for a window that goes";
 }
 
-// Its side towards the middle of the screen, a step each 4 ms: faster up to one point, slower after it, never twice.
-void LeavesAtOnePace(const RECT& from, const RECT& docked, const RECT& away)
+// A step each 4 ms: first narrow, its outer side staying where it is, then away, as large as it is docked.
+void LeavesInTwoSteps(const RECT& from, const RECT& docked, const RECT& away)
 {
     const bool right = away.left >= docked.left;
     const double all = DockLeaveMs(from, docked, away);
-    const RECT first = DockLeaveAt(from, docked, away, 0, all), last = DockLeaveAt(from, docked, away, all, all);
+    const auto rect = [&](double ms) { return DockLeaveAt(from, docked, away, ms, all).at; };
+    const RECT first = rect(0), last = rect(all);
     EXPECT_TRUE(EqualRect(&first, &from) && EqualRect(&last, &away));
+    const LONG wide = docked.right - docked.left;
     RECT was = first;
-    LONG fastest = 0, slowest = LONG_MAX, before = 0;
-    bool slower = false;
+    LONG fastest = 0, slowest = LONG_MAX;
+    bool narrow = false, left = false;
     for (double ms = 4; ms <= all; ms += 4) {
-        const RECT at = DockLeaveAt(from, docked, away, ms, all);
+        const RECT at = rect(ms);
         const LONG step = right ? at.left - was.left : was.right - at.right, width = at.right - at.left;
+        const LONG out = right ? at.right - std::max(from.right, docked.right) : std::min(from.left, docked.left) - at.left; // of its outer side
         EXPECT_GE(step, 0) << "never back";
         EXPECT_LE(width, was.right - was.left + 1) << "never wider again";
-        EXPECT_GE(width, docked.right - docked.left - 1) << "nor narrower than it is docked";
-        if (width > docked.right - docked.left + 1)
-            EXPECT_TRUE(right ? at.right <= std::max(from.right, docked.right) : at.left >= std::min(from.left, docked.left)) << "narrow first";
-        slower |= step < before - 2;
-        EXPECT_FALSE(slower && step > before + 2) << "it slowed down, and sets off again at " << ms;
+        EXPECT_GE(width, wide - 1) << "nor narrower than it is docked";
+        if (width > wide + (from.right - from.left - wide) / 10)
+            EXPECT_LE(out, 0) << "it does not go before it is as good as narrow";
+        narrow |= width <= wide + 2;
+        left |= out > 40;
+        EXPECT_TRUE(!left || narrow || width < wide + (from.right - from.left - wide) / 10);
+        fastest = std::max(fastest, step);
         if (ms > all / 4)
             slowest = std::min(slowest, step);
-        fastest = std::max(fastest, step);
-        before = step, was = at;
+        was = at;
     }
-    EXPECT_GT(slowest, fastest / 3) << "nowhere does it seem to stand still";
+    EXPECT_TRUE(narrow && left);
+    EXPECT_GE(slowest, 2) << "nowhere does it stand still";
+    EXPECT_GT(slowest, fastest / 10);
 }
 
-TEST(DockSlide, FromMaximizedNarrowAndAwayAreOneMovement)
+TEST(DockSlide, FromMaximizedFirstNarrowThenAway)
 {
     const RECT docked{3000, 8, 3832, 2052}, away{3880, 8, 4712, 2052};
-    LeavesAtOnePace(RECT{0, 0, 3840, 2060}, docked, away);
-    LeavesAtOnePace(RECT{2400, 8, 3832, 2052}, docked, away);
-    LeavesAtOnePace(docked, docked, away);
-    LeavesAtOnePace(RECT{0, 0, 3840, 2060}, RECT{8, 8, 840, 2052}, RECT{-872, 8, -40, 2052}); // docked at the left edge
-    EXPECT_DOUBLE_EQ(DockLeaveMs(docked, docked, away), 280);
+    LeavesInTwoSteps(RECT{0, 0, 3840, 2060}, docked, away);
+    LeavesInTwoSteps(RECT{2000, 8, 3832, 2052}, docked, away);
+    LeavesInTwoSteps(RECT{0, 0, 3840, 2060}, RECT{8, 8, 840, 2052}, RECT{-872, 8, -40, 2052}); // docked at the left edge
+    EXPECT_DOUBLE_EQ(DockLeaveMs(docked, docked, away), 280) << "as narrow already: the second step only";
+    EXPECT_FALSE(DockLeaveNarrows(docked, docked, away));
+    const RECT half = DockLeaveAt(docked, docked, away, 140, 280).at;
+    EXPECT_TRUE(half.left > docked.left && half.right - half.left == docked.right - docked.left);
     const double all = DockLeaveMs(RECT{0, 0, 3840, 2060}, docked, away);
-    EXPECT_TRUE(all > 280 && all <= 440) << "a longer way takes longer, not as much as both one after the other";
-    const RECT small{3200, 300, 3832, 1500}, half = DockLeaveAt(small, docked, away, 140, 280); // called back on its way in
-    EXPECT_TRUE(half.left > small.left && half.right > half.left);
+    EXPECT_TRUE(all > 500 && all < 600);
+    // What is in it stays where it is as it gets narrow, and goes with it after that.
+    EXPECT_EQ(DockLeaveAt(RECT{0, 0, 3840, 2060}, docked, away, all * 0.4, all).over, 0);
+    EXPECT_EQ(DockLeaveAt(RECT{0, 0, 3840, 2060}, docked, away, all, all).over, away.left - docked.left);
+    const RECT small{3200, 300, 3832, 1500}, called = DockLeaveAt(small, docked, away, 140, 280).at; // called back on its way in
+    EXPECT_TRUE(called.left > small.left && called.right > called.left);
 }
 
 TEST(StageSlide, APictureOnItsWayNeverStandsStillAgain)

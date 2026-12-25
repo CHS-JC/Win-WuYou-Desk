@@ -3,10 +3,10 @@
 // same frame as its outline.
 //
 // No app can be made to have drawn in the very frame its window gets another size. So the window goes beside the screens
-// (StageGlide::Aside) and gets its sizes there, a little ahead; what it draws is on the graphics card already, and is drawn
-// from there on our own layer where the user sees the window (ui/live_window.h), cut to the outline of that frame. Its picture
-// stands in for the first moment, until the first of its frames is there. In the end the window goes to its place under what
-// is drawn of it, the same to the px, and that is taken away.
+// (StageGlide::Aside) and gets its new size there, once; what it draws is on the graphics card already, and is drawn from
+// there on our own layer where the user sees the window (ui/live_window.h), cut to the outline of that frame. Until it has
+// drawn itself anew its picture goes the way; then the new look comes over it, as the outline opens up or draws in. In the
+// end the window goes to its place under what is drawn of it, the same to the px, and that is taken away.
 //
 // It is only ever something on top: a window that cannot be captured, or does not go there, or shows nothing meanwhile, is
 // put back at once, and its picture goes the way as it did before (ui/stage_slide.cpp).
@@ -36,7 +36,8 @@ constexpr double kChangedMs = 12;        // one that changes its size itself has
 constexpr double kBlindMs = 8;           // a frame made so shortly after it is seen again may still be of before
 constexpr double kNoFrameMs = 320;       // from being put aside to the first of its frames: later its picture goes on
 constexpr double kNotReadyMs = 260;      // and before it is: the capture not running yet
-constexpr double kInMs = 32;             // its frames come over its picture, where they are laid out for another size: else at once
+constexpr double kInMs = 100;            // its new look comes over the old one, where it is laid out for another size: else at once
+constexpr double kWholeLateMs = 260;     // beside the screens for so long: seen as far as it has drawn itself
 constexpr int kProved = 3;               // so many are shown only once they are known to show something
 constexpr double kBlankMs = 130;         // told to draw itself anew, and still nothing there
 constexpr double kLookAgainMs = 24;      // later on they are only looked at so often
@@ -52,6 +53,10 @@ constexpr UINT kSoonMs = 900;            // a button is pressed: its frames are 
 constexpr UINT kPaceAheadMs = 1500;      // the pointer is at the buttons: frames of our own for so long
 
 SIZE SizeOf(const RECT& r) { return {r.right - r.left, r.bottom - r.top}; }
+
+SIZE Larger(SIZE a, SIZE b) { return {std::max(a.cx, b.cx), std::max(a.cy, b.cy)}; }
+
+bool Near(SIZE a, SIZE b) { return std::abs(a.cx - b.cx) <= 2 && std::abs(a.cy - b.cy) <= 2; }
 
 bool Covers(SIZE a, SIZE b) { return a.cx + 1 >= b.cx && a.cy + 1 >= b.cy; }
 
@@ -132,6 +137,34 @@ void StageManager::PaceAhead()
     SetTimer(flight_.Hwnd(), kPaceTimer, kPaceAheadMs, nullptr);
 }
 
+// The corners of the screen another window lies in, over this one, or waits in as this one is to.
+std::array<bool, kStageCorners> StageManager::TakenCorners(HWND h) const
+{
+    std::array<bool, kStageCorners> taken{};
+    const RECT screen = MonitorInfo().rcMonitor;
+    const auto each = [&](const auto& is) {
+        for (size_t i = 0; i < kStageCorners; ++i)
+            taken[i] = taken[i] || is(StageCorner(screen, i));
+    };
+    for (const Slide& s : slides_)
+        if (s.window != h && s.live)
+            each([&](const StageAsidePlace& p) { return p.right == s.live->place.right && p.bottom == s.live->place.bottom; });
+    int looked = 0;
+    for (HWND over = GetWindow(h, GW_HWNDPREV); over && looked < 400; over = GetWindow(over, GW_HWNDPREV), ++looked) {
+        RECT is{};
+        DWORD cloaked = 0;
+        if (!IsWindowVisible(over) || IsIconic(over) || (GetWindowLongPtrW(over, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_TRANSPARENT)) ||
+            std::ranges::any_of(slides_, [over](const Slide& s) { return s.window == over; }) || !GetWindowRect(over, &is) ||
+            (SUCCEEDED(DwmGetWindowAttribute(over, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked))
+            continue;
+        each([&](const StageAsidePlace& p) {
+            const POINT at{p.right ? p.at.x : p.at.x - 1, p.bottom ? p.at.y : p.at.y - 1};
+            return PtInRect(&is, at) != FALSE;
+        });
+    }
+    return taken;
+}
+
 void StageManager::Follow(Slide& s)
 {
     if (std::exchange(s.tried, true) || s.live || s.by || !CanFollow(s.window)) {
@@ -140,9 +173,9 @@ void StageManager::Follow(Slide& s)
     }
     const RECT screen = MonitorInfo().rcMonitor;
     const RECT whole = s.waits || s.end.maximize || IsZoomed(s.window) ? screen : s.to;
-    const SIZE most = StageAskSize(s.from, whole);
+    const SIZE most = Larger(SizeOf(s.from), SizeOf(whole));
     const std::vector<RECT> others = OtherScreens(monitor_);
-    const auto place = StageAside(screen, others, SIZE{most.cx + 64, most.cy + 64});
+    const auto place = StageAside(screen, others, SIZE{most.cx + 64, most.cy + 64}, TakenCorners(s.window));
     std::shared_ptr<LiveWindow> window;
     if (const auto soon = soon_.find(s.window); soon != soon_.end()) {
         window = std::move(soon->second);
@@ -175,8 +208,8 @@ bool StageManager::PutAside(Slide& s, const std::optional<RECT>& to, double now)
     l.blind = !to; // unseen until now: what was captured meanwhile is empty
     l.asideAt = now;
     l.aside = true;
-    const SIZE want = StageAskSize(SlideRect(s), SlideRect(s, l.lead.Ms()));
-    l.lead.Ask(want, now);
+    l.drawn.Was(SizeOf(seen), now);
+    const SIZE want = SizeOf(s.to);
     glide_.Aside(s.window, l.place, SIZE{want.cx + l.overFrame.cx, want.cy + l.overFrame.cy}, to);
     return true;
 }
@@ -190,6 +223,7 @@ void StageManager::AgainLive(Live& l)
     l.arrived = l.landing = l.blankAt = -1;
     l.elastic = {};
     l.proved = 0;
+    l.turned = true;
     if (std::exchange(l.waiting, false))
         l.window->Back();
 }
@@ -215,13 +249,7 @@ void StageManager::ShowLive(Slide& s, LiveWindow::Frame frame, double now)
     const SIZE over = l.window->Origin() == int(CaptureOf::Frame) ? l.overFrame : l.overWhole;
     l.frame = std::move(frame);
     l.drawn.Frame(SIZE{std::max<LONG>(0, l.frame.size.cx - over.cx), std::max<LONG>(0, l.frame.size.cy - over.cy)}, now);
-    l.lead.Drawn(l.drawn.drawn, now);
     ++l.frames;
-    if (std::exchange(l.good, true))
-        return;
-    l.goodAt = now;
-    const bool same = std::abs(l.drawn.drawn.cx - s.large->width) <= 2 && std::abs(l.drawn.drawn.cy - s.large->height) <= 2;
-    l.inMs = same ? 0 : kInMs;
 }
 
 // What Windows has captured of it since, if there is something in it. An app that does not draw beside the screens is told to
@@ -234,7 +262,7 @@ bool StageManager::TakeLive(Canvas& c, Slide& s)
         if (const IconImage& image = s.large->image; image.Data() && image.width >= s.large->width + 2 * kPicturePad)
             l.was = StageLines::Of(image.Data() + (size_t(kPicturePad) * size_t(image.width) + kPicturePad) * 4, s.large->width, s.large->height,
                                    size_t(image.width) * 4);
-    const bool proving = l.proved < kProved;
+    const bool proving = l.proved < kProved || !l.good;
     if (const auto seen = l.window->Look(proving || c.now - l.lookedAt >= kLookAgainMs)) {
         l.lookedAt = c.now;
         l.loose |= seen->lines.Loose();
@@ -244,6 +272,7 @@ bool StageManager::TakeLive(Canvas& c, Slide& s)
             if (blank) {
                 l.window->Back();
             } else {
+                l.gap = StageGap(seen->lines, l.was, int(l.next.size.cx));
                 ShowLive(s, std::exchange(l.next, {}), c.now);
                 ++l.proved;
             }
@@ -269,7 +298,7 @@ bool StageManager::TakeLive(Canvas& c, Slide& s)
     if (l.waiting || !(l.there || !l.blind) || l.window->Now() != LiveWindow::State::Runs)
         return true;
     if (LiveWindow::Frame frame; l.window->Next(c.D2D(), 0, l.blind ? l.blindTo : -1, frame)) {
-        if (l.proved >= kProved) {
+        if (!proving) {
             ShowLive(s, std::move(frame), c.now);
         } else {
             l.next = std::move(frame);
@@ -280,30 +309,49 @@ bool StageManager::TakeLive(Canvas& c, Slide& s)
     return true;
 }
 
-// One frame of it. The time its way goes on by: less than `step` where the window does not come along.
+// One frame of it. The time its way goes on by: less than `step` where it would open up further than there is something to see.
 double StageManager::StepLive(Canvas& c, Slide& s, double step)
 {
     Live& l = *s.live;
     const HWND h = s.window;
     const LiveWindow::State state = l.window->Now();
+    if (std::exchange(l.turned, false) && l.good) { // it is to have another size again: what is seen of it now is how it was
+        const POINT from = l.window->Origin() == int(CaptureOf::Frame) ? l.fromFrame : l.fromWhole;
+        const SIZE drawn = l.drawn.drawn;
+        if (auto copy = c.Copied(l.frame.bitmap.get(), D2D1::Point2U(UINT32(std::max<LONG>(0, from.x)), UINT32(std::max<LONG>(0, from.y))),
+                                 D2D1::SizeU(UINT32(drawn.cx), UINT32(drawn.cy)))) {
+            l.base = std::move(copy);
+            l.baseSize = drawn;
+            l.good = false;
+        }
+    }
     if (l.over)
         return step;
     if (state == LiveWindow::State::Failed || (state == LiveWindow::State::Runs && l.window->Origin() == int(CaptureOf::Other))) {
         Unfollow(s, L"no frames of it");
         return step;
     }
+    const auto paced = [&] {
+        if (!s.moving || l.landing >= 0)
+            return step;
+        const SIZE next = SizeOf(SlideRect(s, step));
+        return l.elastic.Step(step, Covers(Larger(LookSize(s), SizeOf(s.from)), next) || (l.good && Covers(l.drawn.drawn, next)));
+    };
     const bool changed = s.itself || s.end.maximize || l.unzoom;
     if (!l.aside) {
         const double sized = s.under && changed && !s.release ? glide_.SizedFor(h) : -1;
         if (sized >= kChangedMs && s.revealed < 0) {
             if (state == LiveWindow::State::Runs) {
-                if (!PutAside(s, std::nullopt, c.now))
+                if (!PutAside(s, std::nullopt, c.now)) {
                     Unfollow(s, L"no place of it");
+                    return step;
+                }
             } else if (sized > kNotReadyMs) {
                 Unfollow(s, L"its frames come too late");
+                return step;
             }
         }
-        return step;
+        return paced();
     }
     if (!glide_.Away(h)) {
         if (!l.there) {
@@ -328,7 +376,7 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
     if (!TakeLive(c, s))
         return step;
     l.drawn.Look(c.now);
-    if (!l.good && c.now - std::max(l.there ? l.thereAt : l.asideAt, l.lookedAt - kBlankMs) > kNoFrameMs) {
+    if (!l.frame.bitmap && c.now - std::max(l.there ? l.thereAt : l.asideAt, l.lookedAt - kBlankMs) > kNoFrameMs) {
         Unfollow(s, L"its frames do not come");
         return step;
     }
@@ -346,16 +394,25 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
             TurnTo(s, home);
     }
     if (!l.there)
-        return step;
-    const SIZE want = StageAskSize(SlideRect(s), SlideRect(s, l.lead.Ms()));
-    l.lead.Ask(want, c.now);
-    glide_.Size(h, SIZE{want.cx + l.overFrame.cx, want.cy + l.overFrame.cy});
-    if (l.good && s.moving)
-        step = l.elastic.Step(step, Covers(l.drawn.drawn, SizeOf(SlideRect(s, step))));
-    if (l.good && s.moving && (s.elapsed >= s.ms || StageNearRect(SlideRect(s), s.to, 1))) {
+        return paced();
+    const SIZE to = SizeOf(s.to);
+    glide_.Size(h, SIZE{to.cx + l.overFrame.cx, to.cy + l.overFrame.cy});
+    if (to.cx != l.asked.cx || to.cy != l.asked.cy)
+        l.asked = to, l.askedAt = c.now;
+    const bool whole = l.frame.bitmap && l.drawn.stands && Near(l.drawn.size, to) && !l.gap;
+    if (whole && l.drewAt < 0)
+        l.drewAt = c.now;
+    if (!l.good && l.frame.bitmap && (whole || c.now - l.askedAt >= kWholeLateMs) && NewLookDue(s)) {
+        const SIZE was = LookSize(s);
+        l.good = true;
+        l.goodAt = c.now;
+        l.inMs = Near(l.drawn.drawn, was) ? 0 : kInMs;
+    }
+    step = paced();
+    if (l.good && c.now - l.goodAt >= l.inMs && s.moving && (s.elapsed >= s.ms || StageNearRect(SlideRect(s), s.to, 1))) {
         if (l.arrived < 0)
             l.arrived = c.now;
-        if (Covers(l.drawn.drawn, SizeOf(s.to)) || c.now - l.arrived >= kLandLateMs) {
+        if (Covers(l.drawn.drawn, to) || c.now - l.arrived >= kLandLateMs) {
             glide_.Land(h);
             l.landing = c.now;
             l.proved = 0;
@@ -364,26 +421,30 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
     return step;
 }
 
-// What it shows, as large as it has drawn itself; beyond that its plain background, if any is to be seen.
-bool StageManager::PaintLive(Canvas& c, const Slide& s, const D2D1_RECT_F& at)
+// What it shows in its new size, over how it was.
+void StageManager::PaintLive(Canvas& c, const Slide& s, const D2D1_RECT_F& at)
 {
     const Live& l = *s.live;
-    if (!l.good || !l.frame.bitmap)
-        return false;
-    const float in = l.inMs > 0 ? float(std::clamp((c.now - l.goodAt) / l.inMs, 0.0, 1.0)) : 1.f;
-    const bool ofFrame = l.window->Origin() == int(CaptureOf::Frame);
-    const POINT from = ofFrame ? l.fromFrame : l.fromWhole;
-    const SIZE drawn = l.drawn.drawn;
-    const bool whole = float(drawn.cx) + 1 >= (at.right - at.left) * c.scale && float(drawn.cy) + 1 >= (at.bottom - at.top) * c.scale;
+    const bool good = l.good && l.frame.bitmap;
+    const float in = !good ? 0.f : l.inMs > 0 ? float(std::clamp((c.now - l.goodAt) / l.inMs, 0.0, 1.0)) : 1.f;
+    const POINT from = l.window->Origin() == int(CaptureOf::Frame) ? l.fromFrame : l.fromWhole;
     const float round = kWindowCorner * PopupScale(MonitorInfo().rcWork), first = s.large->corner;
     const float last = l.zoomed || s.end.maximize ? 0.f : first > 0 ? first : round;
     const float corner = first + (last - first) * float(std::clamp(s.elapsed / s.ms, 0.0, 1.0));
-    if (in < 1 || !whole || l.loose)
-        c.Plain(at, corner, s.tone);
-    if (in < 1)
-        c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner);
-    c.Live(l.frame.bitmap.get(), D2D1::Point2F(float(from.x), float(from.y)), D2D1::SizeF(float(drawn.cx), float(drawn.cy)), at, corner, in, l.loose);
-    return true;
+    const Look was{[&](float opacity) {
+                       if (l.base)
+                           c.Live(l.base.get(), D2D1::Point2F(0, 0), D2D1::SizeF(float(l.baseSize.cx), float(l.baseSize.cy)), at, corner, opacity, l.loose);
+                       else
+                           c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, opacity);
+                   },
+                   LookSize(s)};
+    const SIZE drawn = l.drawn.drawn;
+    const Look now{[&](float opacity) {
+                       c.Live(l.frame.bitmap.get(), D2D1::Point2F(float(from.x), float(from.y)), D2D1::SizeF(float(drawn.cx), float(drawn.cy)), at, corner,
+                              opacity, l.loose);
+                   },
+                   good ? drawn : SIZE{}};
+    PaintLooks(c, at, corner, s.tone, was, now, in, l.loose);
 }
 
 // The clicks meant for windows that are out of sight meanwhile.

@@ -511,13 +511,14 @@ void Canvas::SolidPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, con
 }
 
 // Its margin is transparent, and a brush repeats that beyond it.
-void Canvas::WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity, bool loose)
+void Canvas::WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity, bool loose, float across)
 {
-    const float x = std::round(px.left), y = std::round(px.top);
+    const float x = std::round(px.left + across), y = std::round(px.top);
     const float right = x + size.width, bottom = y + size.height;
+    const auto laid = [&](float dx, float dy) { return D2D1::Matrix3x2F::Translation(x - origin.x + dx, y - origin.y + dy); };
     winrt::com_ptr<ID2D1BitmapBrush1> brush;
     if (FAILED(d2d_->CreateBitmapBrush(b, D2D1::BitmapBrushProperties1(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_INTERPOLATION_MODE_LINEAR),
-                                       D2D1::BrushProperties(opacity, D2D1::Matrix3x2F::Translation(x - origin.x, y - origin.y)), brush.put())))
+                                       D2D1::BrushProperties(opacity, laid(0, 0)), brush.put())))
         return;
     int layers = 0;
     const auto end = [&](D2D1_POINT_2F from, D2D1_POINT_2F to) {
@@ -531,15 +532,37 @@ void Canvas::WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, co
                         nullptr);
         ++layers;
     };
-    // The further the window has grown past it, the softer it ends.
-    const float over = px.right - right, below = px.bottom - bottom, soft = 40 * scale;
-    if (over > 1)
+    // The further the window has grown past it, the softer it ends. A few px are its own last ones once more: a window can come
+    // out that much smaller than it was asked to be, and a line in another colour along its edge is seen.
+    const float over = px.right - right, below = px.bottom - bottom, before = x - px.left, soft = 40 * scale, few = 6 * scale;
+    const bool wider = over > 0.25f && over <= few, taller = below > 0.25f && below <= few;
+    if (over > few)
         end(D2D1::Point2F(right - std::min({soft, over, size.width / 3}), 0), D2D1::Point2F(right, 0));
-    if (below > 1)
+    if (below > few)
         end(D2D1::Point2F(0, bottom - std::min({soft, below, size.height / 3})), D2D1::Point2F(0, bottom));
+    if (before > 1)
+        end(D2D1::Point2F(x + std::min({soft, before, size.width / 3}), 0), D2D1::Point2F(x, 0));
     if (loose)
         SolidPx(b, origin, size, px, corner, opacity);
-    d2d_->FillRoundedRectangle(D2D1::RoundedRect(px, corner, corner), brush.get());
+    const D2D1_ROUNDED_RECT shape = D2D1::RoundedRect(px, corner, corner);
+    if (wider || taller) {
+        const auto fill = [&](const D2D1_RECT_F& clip, float dx, float dy) {
+            brush->SetTransform(laid(dx, dy));
+            d2d_->PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_ALIASED);
+            d2d_->FillRoundedRectangle(shape, brush.get());
+            d2d_->PopAxisAlignedClip();
+        };
+        const float r = wider ? right : px.right, t = taller ? bottom : px.bottom;
+        fill(D2D1::RectF(px.left, px.top, r, t), 0, 0);
+        if (wider)
+            fill(D2D1::RectF(r, px.top, px.right, t), over, 0);
+        if (taller)
+            fill(D2D1::RectF(px.left, t, r, px.bottom), 0, below);
+        if (wider && taller)
+            fill(D2D1::RectF(r, t, px.right, px.bottom), over, below);
+    } else {
+        d2d_->FillRoundedRectangle(shape, brush.get());
+    }
     for (; layers > 0; --layers)
         d2d_->PopLayer();
 }
@@ -550,11 +573,11 @@ void Canvas::Plain(D2D1_RECT_F r, float corner, D2D1_COLOR_F c)
         d2d_->FillRoundedRectangle(D2D1::RoundedRect(Px(r), corner, corner), brush);
 }
 
-void Canvas::ImageWithin(const std::wstring& key, const IconImage& image, float pad, D2D1_RECT_F r, float corner, float opacity)
+void Canvas::ImageWithin(const std::wstring& key, const IconImage& image, float pad, D2D1_RECT_F r, float corner, float opacity, float across)
 {
     if (ID2D1Bitmap* b = Bitmap(key, image)) {
         const D2D1_SIZE_F size = b->GetSize();
-        WithinPx(b, D2D1::Point2F(pad, pad), D2D1::SizeF(size.width - 2 * pad, size.height - 2 * pad), Px(r), corner, opacity * alpha_);
+        WithinPx(b, D2D1::Point2F(pad, pad), D2D1::SizeF(size.width - 2 * pad, size.height - 2 * pad), Px(r), corner, opacity * alpha_, false, across);
     }
 }
 
@@ -563,6 +586,20 @@ void Canvas::Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D
     if (!bitmap || size.width <= 0 || size.height <= 0)
         return;
     WithinPx(bitmap, origin, size, Px(r), corner, opacity * alpha_, loose);
+}
+
+winrt::com_ptr<ID2D1Bitmap1> Canvas::Copied(ID2D1Bitmap* bitmap, D2D1_POINT_2U origin, D2D1_SIZE_U size)
+{
+    winrt::com_ptr<ID2D1Bitmap1> copy;
+    if (!bitmap || !size.width || !size.height)
+        return copy;
+    const D2D1_SIZE_U room = bitmap->GetPixelSize();
+    const D2D1_RECT_U part = D2D1::RectU(origin.x, origin.y, std::min(room.width, origin.x + size.width), std::min(room.height, origin.y + size.height));
+    if (part.left >= part.right || part.top >= part.bottom ||
+        FAILED(d2d_->CreateBitmap(size, nullptr, 0, D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, bitmap->GetPixelFormat()), copy.put())))
+        return nullptr;
+    const D2D1_POINT_2U at = D2D1::Point2U(0, 0);
+    return SUCCEEDED(copy->CopyFromBitmap(&at, bitmap, &part)) ? copy : nullptr;
 }
 
 void Canvas::MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner)

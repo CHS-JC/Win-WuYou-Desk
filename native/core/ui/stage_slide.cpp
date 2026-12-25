@@ -1,7 +1,8 @@
 // Windows on the stage going to another size there: their pictures slide, drawn by the graphics card, while the windows
 // themselves are unseen (shell/stage_veil.h), take their new size once and have the way's time to draw themselves in it.
-// The picture is not stretched: it keeps its size, cut where its place is smaller, plain in the window's own
-// background colour where it is larger. Once the window has drawn itself in its new size, that comes over it, still on the way.
+// The picture is not stretched: it keeps its size, cut where its place is smaller. Once the window has drawn itself in its new
+// size, that comes over it, still on the way: as soon as the way opens up further than the old picture reaches, or, where it
+// gets smaller, half of the way there. Those that go together go in the same steps (ui/stage_way.h).
 //
 // A window the user maximizes or restores (its button, a double click on its title bar), or that is fitted into another
 // work area, changes itself: its picture is over it first, then it is let do so, unseen, and the picture grows or shrinks
@@ -33,7 +34,9 @@ constexpr ULONGLONG kPictureSoonMs = 90;     // after that an earlier one does, 
 constexpr ULONGLONG kPictureNewMs = 250;     // one this new needs no other: what is in a window changes any moment (a chat, a page)
 constexpr ULONGLONG kPictureOldMs = 1500;    // and an older one than this shows what is no longer there
 constexpr double kLookMs = 45;               // a window in its new size this long is pictured, unseen (as good as drawn: kDrawnMs)
-constexpr double kAfterMs = 130;             // that picture coming over the old one, still on the way
+constexpr double kAfterMs = 100;             // that picture coming over the old one, still on the way
+constexpr float kNewLookPart = 0.5f;         // where it gets smaller: from so much of that on
+constexpr float kNarrowFrom = 0.1f, kNarrowTo = 0.7f; // of a docked one getting narrow: how it looks so comes over how it was
 constexpr double kDrawnMs = 110;             // a window in its new size this long has drawn itself
 constexpr double kLateMs = 500;              // after landing: seen, drawn or not
 constexpr double kRevealPart = 0.72, kFadePart = 0.82; // of the way: the window seen again under its picture; the picture fades
@@ -52,6 +55,18 @@ constexpr double kUnseenMostMs = 450;        // a way waits for its frames to be
 constexpr double kStallMs = 50;              // none of them shown for so long: more than Windows is ever behind by
 constexpr size_t kMissMost = 16;
 
+// It is turned on its way: what is seen of it by now is how it was.
+template<class S> void TakeAfter(S& s)
+{
+    if (s.after && s.afterAt >= 0) {
+        s.large = std::move(s.after);
+        s.largeKey = std::move(s.afterKey);
+    }
+    s.after = nullptr;
+    s.afterKey.clear();
+    s.afterAt = -1;
+}
+
 bool Fits(const WindowPicture& p, const RECT& frame, bool about)
 {
     const LONG w = frame.right - frame.left, h = frame.bottom - frame.top;
@@ -63,20 +78,51 @@ bool Fits(const WindowPicture& p, const RECT& frame, bool about)
 RECT StageManager::SlideRect(const Slide& s, double ahead) const
 {
     const double at = s.elapsed + ahead;
-    if (s.by)
-        return DockLeaveAt(s.from, *s.by, s.to, at, s.ms);
-    const float e = StageSlideEase(float(std::clamp(at / s.ms, 0.0, 1.0)));
-    return StageRectAt(s.from, s.to, e);
+    return s.by ? DockLeaveAt(s.from, *s.by, s.to, at, s.ms).at : StageWayAt({s.from, s.to}, s.way, float(std::clamp(at / s.ms, 0.0, 1.0)));
 }
 
 void StageManager::TurnTo(Slide& s, const RECT& to)
 {
+    if (s.live) {
+        s.live->arrived = -1;
+        s.live->turned |= std::abs((to.right - to.left) - (s.to.right - s.to.left)) > 2 || std::abs((to.bottom - to.top) - (s.to.bottom - s.to.top)) > 2;
+    }
     s.from = SlideRect(s);
     s.to = to;
+    s.way = {};
+    s.fresh = false;
     s.ms = std::max(s.ms - s.elapsed, kNewWayPart * s.ms);
     s.elapsed = 0;
-    if (s.live)
-        s.live->arrived = -1;
+}
+
+// Those that set off together, in the same two steps, or in one movement.
+void StageManager::SetWays()
+{
+    std::vector<StageFromTo> all;
+    for (const Slide& s : slides_)
+        if (s.going && s.fresh && !s.itself && !s.by)
+            all.push_back({s.from, s.to});
+    const StageWay way = StageWayOf(all);
+    for (Slide& s : slides_)
+        if (s.going && std::exchange(s.fresh, false) && !s.itself && !s.by && way.two) {
+            s.way = way;
+            s.ms *= StageWay::kLonger;
+        }
+}
+
+// How large what is seen of it was drawn: its picture, or what it showed as it was turned on its way.
+SIZE StageManager::LookSize(const Slide& s) { return s.live && s.live->base ? s.live->baseSize : s.large ? SIZE{s.large->width, s.large->height} : SIZE{}; }
+
+// Is it time for how it looks in its new size? Not before the old look no longer reaches: two in a row would be seen to change.
+bool StageManager::NewLookDue(const Slide& s) const
+{
+    const RECT at = SlideRect(s);
+    const SIZE is{at.right - at.left, at.bottom - at.top}, had = LookSize(s);
+    if (s.elapsed >= s.ms || is.cx > had.cx + 1 || is.cy > had.cy + 1)
+        return true;
+    const auto part = [](LONG from, LONG to, LONG now) { return std::abs(to - from) <= 2 ? 1.f : float(now - from) / float(to - from); };
+    return std::min(part(s.from.right - s.from.left, s.to.right - s.to.left, is.cx), part(s.from.bottom - s.from.top, s.to.bottom - s.to.top, is.cy)) >=
+           kNewLookPart;
 }
 
 // The time of a picture on its way goes on only while it is seen. Windows can take a tenth of a second and more to bring
@@ -121,13 +167,10 @@ bool StageManager::SlideTo(HWND h, const RECT& to, const StageGlide::End& end, d
         s = std::move(*old);
         s.itself = s.waits = s.looked = s.guess = false;
         s.by.reset();
+        s.narrow = nullptr;
         s.unseen = 0;
         s.since = GetTickCount64();
-        if (s.after) { // what is seen of it by now
-            s.large = std::exchange(s.after, nullptr);
-            s.largeKey = std::exchange(s.afterKey, {});
-            s.afterAt = -1;
-        }
+        TakeAfter(s);
     } else
         slides_.emplace_back(), old = &slides_.back();
     s.window = h;
@@ -136,10 +179,13 @@ bool StageManager::SlideTo(HWND h, const RECT& to, const StageGlide::End& end, d
     s.end = end;
     s.end.border = BorderFor(h);
     s.ms = kSlideMs * (inMs_ / kStageInMs) * std::max(part, 0.75);
+    s.way = {};
+    s.fresh = true;
     s.elapsed = 0;
     s.revealed = s.fadeAt = -1;
     if (s.live && s.live->aside && !s.live->over && !end.maximize && !s.live->zoomed && glide_.Away(h)) {
         s.live->arrived = s.live->landing = -1;
+        s.live->turned = true;
         glide_.Home(h, to); // it goes on, too
     } else if (s.under) { // turned on its way: its picture goes on from where it is
         s.live.reset();
@@ -184,10 +230,22 @@ bool StageManager::SlideAway(HWND h, const RECT& docked, const RECT& away, std::
     if (release ? !SlideOver(h, away, false, release, true) : !SlideTo(h, away, {}, 1.0))
         return false;
     Slide& s = *SlideOf(h);
-    s.by = docked;
-    s.ms = DockLeaveMs(s.from, docked, away) * (inMs_ / kStageInMs);
+    Leaves(s, docked);
     Log(L"stage: %p, docked, %s and goes over the edge", h, StageNearRect(s.from, docked, 2) ? L"is minimized" : L"gets narrow");
     return true;
+}
+
+// From where it is now over the edge (Slide::to). How it looked when it was as narrow as that the last time is at hand: the
+// window itself is still large, or minimized already.
+void StageManager::Leaves(Slide& s, const RECT& docked)
+{
+    s.by = docked;
+    s.ms = DockLeaveMs(s.from, docked, s.to) * (inMs_ / kStageInMs);
+    if (narrow_.window != s.window || !narrow_.look || !DockLeaveNarrows(s.from, docked, s.to) || !Fits(*narrow_.look, docked, true))
+        return;
+    s.narrow = narrow_.look;
+    s.narrowKey = narrow_.key;
+    s.looked = true;
 }
 
 RECT StageManager::StopAway(HWND h)
@@ -243,11 +301,8 @@ bool StageManager::SlideAgain(Slide& s, std::function<void()>& release)
         return false;
     // It is seen again, its picture about to go: over it once more, then unseen.
     s.from = s.to = is;
-    if (s.after) {
-        s.large = std::exchange(s.after, nullptr);
-        s.largeKey = std::exchange(s.afterKey, {});
-        s.afterAt = -1;
-    }
+    s.way = {};
+    TakeAfter(s);
     s.itself = s.waits = true;
     s.under = s.moving = s.looked = false;
     s.shown = 0;
@@ -277,16 +332,13 @@ bool StageManager::SlideBack(Slide& s, const RECT& to, std::function<void()>& re
     const bool seen = s.revealed >= 0; // it has arrived, and its picture is about to go
     s.from = SlideRect(s);
     s.to = to;
+    s.way = {};
     s.ms = kSlideMs * (inMs_ / kStageInMs);
     s.elapsed = s.held = 0;
     s.revealed = s.fadeAt = -1;
     s.moving = s.looked = s.waits = s.told = false;
     s.since = GetTickCount64();
-    if (s.after) {
-        s.large = std::exchange(s.after, nullptr);
-        s.largeKey = std::exchange(s.afterKey, {});
-        s.afterAt = -1;
-    }
+    TakeAfter(s);
     if (s.live && s.live->over)
         s.live.reset();
     if (s.live)
@@ -470,31 +522,68 @@ void StageManager::SlidesShown()
         }
 }
 
+// How a window was, and how it is in its new size coming over that (`in`, 0..1). Where only one of them reaches, that one is
+// seen, whole; the plain background only where neither does.
+void StageManager::PaintLooks(Canvas& c, const D2D1_RECT_F& at, float corner, const D2D1_COLOR_F& tone, const Look& was, const Look& now, float in, bool loose)
+{
+    const float wide = (at.right - at.left) * c.scale, tall = (at.bottom - at.top) * c.scale;
+    const auto reaches = [&](const SIZE& s) { return float(s.cx) + 1 >= wide && float(s.cy) + 1 >= tall; };
+    const bool all = in >= 1 && reaches(now.size);
+    if (loose || !(reaches(was.size) || (in > 0 && reaches(now.size))))
+        c.Plain(at, corner, tone);
+    if (!all) {
+        if (in > 0 && in < 1 && !reaches(was.size))
+            now.draw(1);
+        was.draw(1);
+    }
+    if (in > 0)
+        now.draw(in);
+}
+
+// One docked at the screen's edge gets narrow and goes. While it does the first, what is in it stays where it is, only the
+// side towards the middle of the screen draws in; so it is not taken for one that goes already.
+void StageManager::PaintLeaving(Canvas& c, const Slide& s, const D2D1_RECT_F& at)
+{
+    const DockLeave now = DockLeaveAt(s.from, *s.by, s.to, s.elapsed, s.ms);
+    const LONG goes = std::max<LONG>(1, (s.from.right - s.from.left) - (s.by->right - s.by->left));
+    const float part = std::clamp(float((s.from.right - s.from.left) - (now.at.right - now.at.left)) / float(goes), 0.f, 1.f);
+    const float first = s.large->corner, last = first > 0 ? first : kWindowCorner * PopupScale(MonitorInfo().rcWork), corner = first + (last - first) * part;
+    const auto& look = s.narrow ? s.narrow : s.after;
+    const float in = s.narrow                  ? std::clamp((part - kNarrowFrom) / (kNarrowTo - kNarrowFrom), 0.f, 1.f) :
+                     s.after && s.afterAt >= 0 ? float(std::clamp((c.now - s.afterAt) / kAfterMs, 0.0, 1.0)) :
+                                                 0.f;
+    c.Plain(at, corner, s.tone);
+    if (in < 1 || part < 1)
+        c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, 1, float(s.from.left + now.over - now.at.left));
+    if (in > 0)
+        c.ImageWithin(s.narrow ? s.narrowKey : s.afterKey, look->image, float(kPicturePad), at, corner, in, float(s.by->left + now.over - now.at.left));
+}
+
 void StageManager::PaintSlide(Canvas& c, const Slide& s, const D2D1_RECT_F& at, float opacity)
 {
     if (opacity < 0.004f)
         return;
-    const float in = s.after ? float(std::clamp((c.now - s.afterAt) / kAfterMs, 0.0, 1.0)) : 0.f;
-    const bool whole = in >= 1 && float(s.after->width) + 1 >= (at.right - at.left) * c.scale && float(s.after->height) + 1 >= (at.bottom - at.top) * c.scale;
     if (opacity < 1)
         c.BeginLayer(opacity); // as one: the lower ones would show through the upper
-    if (s.live && PaintLive(c, s, at)) {
-        if (opacity < 1)
-            c.EndLayer();
-        return;
+    if (s.live) {
+        PaintLive(c, s, at);
+    } else if (s.by && DockLeaveNarrows(s.from, *s.by, s.to)) {
+        PaintLeaving(c, s, at);
+    } else {
+        const float in = s.after && s.afterAt >= 0 ? float(std::clamp((c.now - s.afterAt) / kAfterMs, 0.0, 1.0)) : 0.f;
+        const float corner = s.large->corner + (in > 0 ? (s.after->corner - s.large->corner) * in : 0.f);
+        const Look was{[&](float o) { c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, o); }, LookSize(s)};
+        const Look now{[&](float o) { c.ImageWithin(s.afterKey, s.after->image, float(kPicturePad), at, corner, o); },
+                       s.after ? SIZE{s.after->width, s.after->height} : SIZE{}};
+        PaintLooks(c, at, corner, s.tone, was, now, in, false);
     }
-    if (!whole) {
-        c.Plain(at, s.large->corner, s.tone);
-        c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, s.large->corner);
-    }
-    if (in > 0)
-        c.ImageWithin(s.afterKey, s.after->image, float(kPicturePad), at, s.after->corner, in);
     if (opacity < 1)
         c.EndLayer();
 }
 
 void StageManager::PaintSlides(Canvas& c)
 {
+    SetWays();
     bool ended = false;
     for (Slide& s : slides_) {
         if (!s.going)
@@ -528,6 +617,8 @@ void StageManager::PaintSlides(Canvas& c)
             s.fadeAt = s.ms + StageGlide::kRevealMs;
             glide_.Reveal(s.window, true);
             std::erase_if(guessMiss_, [](const auto& kv) { return !IsWindow(kv.first); });
+            if (narrow_.window == s.window)
+                narrow_ = {};
             if (std::vector<POINT>& missed = guessMiss_[s.window]; missed.size() < kMissMost)
                 missed.push_back(s.guessAt); // another button of the app's: left alone from now on
         }
@@ -550,8 +641,9 @@ void StageManager::PaintSlides(Canvas& c)
                 p != pictures_.end() && p->second.gen != s.lookGen && p->second.large && Fits(*p->second.large, s.to, false)) {
                 s.after = p->second.large;
                 s.afterKey = L"stage|w|" + std::to_wstring(reinterpret_cast<uintptr_t>(s.window)) + L"|" + std::to_wstring(p->second.gen) + L"|L";
-                s.afterAt = c.now;
             }
+        if (s.after && s.afterAt < 0 && (s.by || NewLookDue(s)))
+            s.afterAt = c.now;
         const bool there = IsWindow(s.window) && IsWindowVisible(s.window), down = IsIconic(s.window) && !(s.by && s.itself);
         if (there && !(down && s.adopts)) {
             s.gone = -1;
@@ -573,8 +665,8 @@ void StageManager::PaintSlides(Canvas& c)
         if (opacity <= 0 || (!there && !s.itself) || (down && !s.adopts) || (s.by && s.elapsed >= s.ms)) {
             LetChange(s);
             if (s.live)
-                Log(L"stage: %p's way done, %d frames, %d of its own, waited %.0f ms, %.0f ms for the screen, %.0f ms for it, it draws in %.0f ms", s.window,
-                    s.frames, s.live->frames, s.held, s.unseen, s.live->elastic.lost, s.live->lead.latency);
+                Log(L"stage: %p's way done, %d frames, %d of its own, waited %.0f ms, %.0f ms for the screen, %.0f ms for it, drawn anew after %.0f ms",
+                    s.window, s.frames, s.live->frames, s.held, s.unseen, s.live->elastic.lost, s.live->drewAt < 0 ? -1.0 : s.live->drewAt - s.live->askedAt);
             else
                 Log(L"stage: %p's picture done, %d frames, waited %.0f ms, %.0f ms for the screen, its new look %s%s", s.window, s.frames, s.held, s.unseen,
                     s.after ? L"came on the way" : L"did not come", glide_.Unveilable(s.window) ? L", seen beneath" : L"");
@@ -617,8 +709,7 @@ void StageManager::WentDown(Slide& s)
     s.live.reset();
     s.from = is;
     s.to = away;
-    s.by = docked;
-    s.ms = DockLeaveMs(is, docked, away) * (inMs_ / kStageInMs);
+    Leaves(s, docked);
     s.elapsed = 0;
     s.moving = s.itself = true;
 }

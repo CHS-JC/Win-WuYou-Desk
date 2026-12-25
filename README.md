@@ -123,7 +123,7 @@ Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als k
 - **Einzelnes Fenster umhängen:** Unter einer Karte mit mehreren Fenstern hat jedes sein Symbol. Zieh das Symbol auf eine andere Karte, und das Fenster gehört zu dieser Gruppe; in die Mitte, und es kommt zu den Fenstern dort; auf eine freie Stelle neben den Karten, und es bekommt eine eigene.
 - **Größe ändern:** Mach ein Fenster der Gruppe größer oder kleiner, die anderen passen sich sofort an. Wird dabei neben einem Fenster Platz frei, wächst es von selbst hinein, sobald du loslässt. Schließt du eines, füllen die übrigen den Platz.
 - **Tempo einstellen:** Unter Einstellungen › Stage Manager gibt es je ein Tempo für Fenster, die kommen, und für Fenster, die an den Rand gehen.
-- **Inhalt in Echtzeit:** Wird ein Fenster größer oder kleiner, ordnet sich sein Inhalt laufend mit, nicht erst am Ende. Das braucht Windows 11. Abschalten kannst du es unter Einstellungen › Stage Manager.
+- **Inhalt in Echtzeit:** Wird ein Fenster größer oder kleiner, ordnet sich sein Inhalt schon unterwegs für die neue Größe, nicht erst am Ende. Kommt es zugleich an einen anderen Platz, schiebt es sich erst dorthin und zieht sich dann auf. Das braucht Windows 11. Abschalten kannst du es unter Einstellungen › Stage Manager.
 - **Gruppe kurz auflösen:** **Strg+Alt+G**. Noch einmal gedrückt, kommt sie zurück.
 - **Fenster einer Karte schließen:** Zeige auf die Karte und klicke auf das Kreuz.
 
@@ -138,13 +138,15 @@ Schaltest du den Stage Manager aus oder beendest WuYou, stehen alle Fenster wied
 Für schmale Fenster wie WeChat oder WhatsApp: Zieh das Fenster mit der Maus an den Rand gegenüber den Karten des Stage Managers. Sobald du in die Nähe kommst, zeigt dir WuYou den Platz; lass los, und das Fenster ist angedockt. Es wartet dann außerhalb des Bildschirms und braucht keinen Platz.
 
 - **Holen:** Lass den Mauszeiger kurz an diesem Rand ruhen oder klicke auf das Programm in der Leiste. Du kannst auch eine Datei an den Rand ziehen und im Chat ablegen.
-- **Weg:** Es bleibt, solange du es benutzt, und verschwindet, wenn du woanders weiterarbeitest.
+- **Weg:** Es bleibt, solange du es benutzt, und verschwindet, wenn du woanders weiterarbeitest. Hängst du eine Datei an, bleibt es auch, solange das Auswahlfenster offen ist.
 - **Größe ändern:** Zieh an seinem Rahmen; WuYou merkt sich die Größe.
 - **Lösen:** Zieh das Fenster an der Titelleiste vom Rand weg. Zeigst du auf die Titelleiste, steht daneben, wie es geht; beim Ziehen siehst du, ab wo Loslassen genügt. Das Fenster wächst dann auf seine alte Größe.
 - **Zwischen mehreren wechseln:** Neben dem Fenster stehen die Symbole aller angedockten Programme. Klick auf eines, oder dreh das Mausrad darüber.
 - **Ohne Ziehen:** Rechtsklick auf das Programm in der Leiste › **Am Bildschirmrand andocken**. Noch einmal geklickt, löst es sich.
 
 Bei mehreren angedockten Programmen kommt am Rand das zuletzt benutzte. Schließt du ein angedocktes Programm mit **X**, ist das Andocken vorbei, auch wenn das Programm im Hintergrund weiterläuft: Beim nächsten Öffnen ist es wieder ein gewöhnliches Fenster in seiner eigenen Größe. Dasselbe gilt für Gruppen im Stage Manager. Einzustellen gibt es dafür nichts.
+
+Das Andocken gehört zum Stage Manager: Schaltest du ihn aus, werden angedockte Fenster zu gewöhnlichen Fenstern an ihrem alten Platz. Schaltest du ihn wieder ein, sind die noch offenen wieder angedockt.
 
 Auf der Taskleiste stehen die angedockten Programme für sich: Start und Launchpad, dann die Programme des Stage Managers, dann die angedockten, dann der Rest, mit einer feinen Linie dazwischen. Wechselt der Stage Manager die Seite, tauschen die beiden Gruppen den Platz.
 

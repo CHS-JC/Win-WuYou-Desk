@@ -190,7 +190,12 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     SetUserGames(s.stageExcluded);
     Settings stageSettings = s;
     stageSettings.stageManager = g_app.userSettings.stageManager;
+    // Docking is part of Stage Manager. Those docked once more are so before that looks at the windows: it leaves them out.
+    if (stageSettings.stageManager && g_app.edgeDock->Pause(false))
+        g_app.edgeDock->Update(g_app.tasks->Snapshot(true));
     g_app.stage->ApplySettings(stageSettings, displays, g_app.gamePause.paused);
+    if (!stageSettings.stageManager)
+        g_app.edgeDock->Pause(true);
     if (g_app.edgeDock->SetApps(s.edgeDockApps)) {
         const std::vector<TaskItem> all = g_app.tasks->Snapshot(true);
         g_app.edgeDock->Update(all);

@@ -176,6 +176,9 @@ bool OpenFilesWithTaskApp(const std::wstring& desktopExe, const std::wstring& au
 bool SendTaskSysCommand(HWND h, WPARAM command);
 // On a window docked at the screen's edge (ui/edge_dock.h): it waits outside the screen by intention.
 inline constexpr wchar_t kDockedMark[] = L"WuYou.EdgeDock";
+// On our file manager's window as it asks for a file in place of another program's dialog (rust/explorer/src/pick.rs): that
+// program's process.
+inline constexpr wchar_t kPickForMark[] = L"WuYou.PickFor";
 void RaiseTaskWindow(HWND h, HWND ui, UINT restoreMsg, const std::function<void(HWND)>& deferActivate, const std::function<bool(HWND)>& isPending);
 
 // Window identity, scanning, and pin resolution helpers (task_model_windows.cpp).

@@ -471,7 +471,8 @@ void StageManager::BuildTaskItems(const std::vector<TaskItem>& items, HWND root)
         for (HWND h : t.windows) {
             if (EdgeDocked(h))
                 continue; // at the screen's edge: no part of the stage
-            if (IsHigherIntegrity(h, t.key) || IsAuxiliaryUpdaterWindow(h)) {
+            // (A dialog that asks for a file is another program's, though a window by itself: it takes no stage.)
+            if (IsHigherIntegrity(h, t.key) || IsAuxiliaryUpdaterWindow(h) || GetPropW(h, detail::kPickForMark)) {
                 excludedWindows_.push_back(h);
                 continue;
             }

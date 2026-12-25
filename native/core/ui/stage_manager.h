@@ -41,6 +41,7 @@
 #include "ui/stage_open.h"
 #include "ui/stage_peek.h"
 #include "ui/stage_watch.h"
+#include "ui/stage_way.h"
 #include "stage_excluded.h"
 #include "ui/surface.h"
 #include "ui/window_snapshot.h"
@@ -48,6 +49,8 @@
 #include <shobjidl.h>
 #include <winrt/base.h>
 
+#include <array>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -300,7 +303,6 @@ private:
         std::shared_ptr<LiveWindow> window;
         LiveWindow::Frame frame; // the last one
         StageDrawn drawn;
-        StageLead lead;
         StageElastic elastic;
         StageAsidePlace place;
         // What is seen of it, against its frame and against its window rectangle: where it begins in them, and how much larger
@@ -310,7 +312,9 @@ private:
         bool zoomed = false;
         bool blind = false;  // it was unseen before it went aside: frames made up to blindTo are empty
         double blindTo = 1e300;
-        bool aside = false, there = false, good = false; // told to go beside the screens; there; its frames show it
+        bool aside = false, there = false; // told to go beside the screens; there
+        bool good = false; // what it shows in its new size is seen, coming over how it was
+        bool gap = false;  // a part of it is not drawn yet
         bool unzoom = false; // it was maximized, and is made an ordinary window first
         bool over = false;   // changed by something else on its way: only drawn on, as its picture fades
         double asideAt = 0, thereAt = 0, goodAt = 0, arrived = -1, landing = -1; // Canvas::now
@@ -321,7 +325,13 @@ private:
         StageLines was; // what its picture shows
         bool waiting = false, loose = false, compared = false;
         int proved = 0;
-        double blankAt = -1, lookedAt = 0, inMs = 0;
+        double blankAt = -1, lookedAt = 0, inMs = 0, drewAt = -1; // drewAt: all of its new size, the first time
+        // Turned on its way: how it was then, instead of its picture.
+        winrt::com_ptr<ID2D1Bitmap1> base;
+        SIZE baseSize{};
+        bool turned = false;
+        SIZE asked{}; // its new size
+        double askedAt = 0;
     };
     // A window of the stage going to another size there, its picture on the way (ui/stage_slide.cpp).
     struct Slide {
@@ -330,6 +340,8 @@ private:
         std::wstring key, largeKey;
         D2D1_COLOR_F tone{}; // the window's background, where the picture does not reach
         RECT from{}, to{};
+        StageWay way;       // set as it sets off, with those it goes with (`fresh`: not yet)
+        bool fresh = false;
         StageGlide::End end;
         double ms = 1, elapsed = 0, last = 0, held = 0, revealed = -1, fadeAt = -1;
         ULONGLONG since = 0; // told to go: it waits for its picture
@@ -353,7 +365,9 @@ private:
         bool told = false;        // its new size, to the watch
         bool adopts = false;      // minimized: its picture stands until it flies into the strip
         POINT guessAt{};          // where the click was, from its top right corner
-        std::optional<RECT> by; // SlideAway: as large as that on its way (DockLeaveAt)
+        std::optional<RECT> by; // SlideAway: as narrow as that first (DockLeaveAt)
+        std::shared_ptr<const WindowPicture> narrow; // how it looked when it last was
+        std::wstring narrowKey;
         std::function<void()> release;
     };
     using Set = std::vector<std::wstring>; // windows (WindowKey) that come and go together
@@ -482,6 +496,16 @@ private:
     void SlidesShown();
     void PaintSlides(Canvas& c);
     void PaintSlide(Canvas& c, const Slide& s, const D2D1_RECT_F& at, float opacity);
+    void PaintLeaving(Canvas& c, const Slide& s, const D2D1_RECT_F& at);
+    struct Look { // how a window looked, or looks now: drawn so, and as large as that
+        std::function<void(float opacity)> draw;
+        SIZE size{};
+    };
+    static void PaintLooks(Canvas& c, const D2D1_RECT_F& at, float corner, const D2D1_COLOR_F& tone, const Look& was, const Look& now, float in, bool loose);
+    static SIZE LookSize(const Slide& s);
+    bool NewLookDue(const Slide& s) const;
+    void SetWays();
+    void Leaves(Slide& s, const RECT& docked);
     void StopMove(HWND h);
     void LeaveMove(HWND h); // the same for one about to be minimized: unseen until it is, its picture goes on elsewhere
     void StopSlides();
@@ -499,7 +523,8 @@ private:
     bool TakeLive(Canvas& c, Slide& s);
     static void ShowLive(Slide& s, LiveWindow::Frame frame, double now);
     double StepLive(Canvas& c, Slide& s, double step);
-    bool PaintLive(Canvas& c, const Slide& s, const D2D1_RECT_F& at);
+    void PaintLive(Canvas& c, const Slide& s, const D2D1_RECT_F& at);
+    std::array<bool, kStageCorners> TakenCorners(HWND h) const;
     void CatchClicks();
     void Pace(bool on);
     void PaceAhead();
@@ -865,6 +890,11 @@ private:
     std::vector<Flight> flights_;
     LiveWindows lives_; // outlives the slides
     std::unordered_map<HWND, std::shared_ptr<LiveWindow>> soon_; // LiveSoon
+    struct Narrow { // one docked at the screen's edge that has been made larger: how it looked before
+        HWND window = nullptr;
+        std::shared_ptr<const WindowPicture> look;
+        std::wstring key;
+    } narrow_;
     std::unordered_map<HWND, int> liveBad_;                      // nothing was in its frames, so often
     bool liveOn_ = true, bright_ = false;
     ULONGLONG brightAt_ = 0;

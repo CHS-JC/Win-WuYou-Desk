@@ -11,6 +11,8 @@
 // Each app has one window docked, its others stay ordinary ones. Several docked at one edge take turns there: the one used
 // last comes, and the icons of all of them beside it bring another one (ui/edge_dock_tabs.h). Stage Manager leaves a docked
 // window out (EdgeDocked: another mark, by which one left outside by a WuYou that ended just then is brought back).
+//
+// Docking is part of Stage Manager: with that turned off nothing is docked (Pause).
 #pragma once
 
 #include "shell/task_model.h"
@@ -27,6 +29,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -45,6 +48,9 @@ public:
 
     bool SetApps(std::vector<std::wstring> apps); // true: others than before (Update is to follow)
     void Update(const std::vector<TaskItem>& items);
+    // On: those docked are ordinary windows, where they were before, until it is off again; then the ones still there are
+    // docked with the next Update. True: it changed.
+    bool Pause(bool on);
     void SyncDisplays();
     void Foreground(); // another window is in front: seen at once, not on the next watch
     // The bar's click on the one in front: it slides out first, and `release` minimizes it once nothing is seen of it (the
@@ -88,7 +94,7 @@ private:
         HWND window = nullptr;
         std::wstring key;
         RECT before{};     // where it was as an ordinary window
-        RECT border{};     // its invisible one, as it was seen
+        std::optional<RECT> border; // its invisible one, as it was seen
         POINT at{};        // a point of the screen it is docked at
         RECT from{};       // where it was let go at the edge: its first way starts there
         EdgeDockSize size;
@@ -106,6 +112,8 @@ private:
         ULONGLONG usedAt = 0;             // it came
         ULONGLONG showUntil = 0, frontAt = 0, tuckAt = 0;
         EdgeDockStay stay;
+        HWND dialog = nullptr; // one of its app's that is a window by itself (DialogOf)
+        bool asks = false;     // a dialog of its is open
         std::function<void()> release;
     };
 
@@ -128,13 +136,17 @@ private:
     void Dock(const TaskItem& item, HWND window);
     void StepDrag(ULONGLONG now);
     void DockDragged();
-    void Undock(Docked& d, bool leave);
+    void Undock(Docked& d, bool leave, bool pause = false);
+    void GoBack(Docked& d); // to where it was, over the others or, from outside, under the one in front
+    void TendBack();
     void Forget(const std::wstring& key);
     void TendClosed(ULONGLONG now);
     void TendOpened(HWND window, const std::wstring& key);
     bool InUse(const Docked& d) const;
     bool PointerOn(const Docked& d, POINT p) const;
     bool OwnPopup(const Docked& d, HWND root) const;
+    bool DialogOf(const Docked& d, HWND root) const;
+    void TendDialog(Docked& d, ULONGLONG now);
     void Switch(HWND to);
     void SyncTabs(POINT p, ULONGLONG now);
     void LetGo();
@@ -169,6 +181,8 @@ private:
         RECT to{};
     };
     std::vector<Freed> freed_;
+    std::vector<Freed> back_; // no longer docked, on their way to where they were
+    bool paused_ = false;
     HWND tabHeld_ = nullptr; // something is dragged onto this tab
     ULONGLONG tabSince_ = 0;
     Dragged drag_, wanted_; // wanted_: let go at the edge, docked with the next Update
