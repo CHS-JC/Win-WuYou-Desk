@@ -31,7 +31,6 @@ namespace {
 
 constexpr int kBuffers = 4; // one drawn, one drawn last, one ready, one Windows draws in
 constexpr LONG kSparePx = 48;
-constexpr UINT kPointsX = 8, kPointsY = 5; // looked at to tell an empty picture from one with something in it
 
 // Known once for this PC: it can capture a window, and without a coloured border round it.
 bool CanCapture()
@@ -81,9 +80,11 @@ struct LiveWindow::Core {
     size_t next = 0;
     std::array<winrt::com_ptr<ID3D11Texture2D>, 3> copies; // where Windows' own textures cannot be drawn
     size_t copy = 0;
-    winrt::com_ptr<ID3D11Texture2D> points; // what Empty asked for
-    bool looking = false, first = true;
-    SIZE size{};
+    winrt::com_ptr<ID3D11Texture2D> lines; // what Look asked for: StageLines::kLines of them
+    LONG linesWide = 0;
+    SIZE size{}, looked{};              // of the frame taken last; of the one looked at
+    unsigned taken = 0, asking = 0, answered = 0; // Frame::nth; asking: 0 while nothing is asked
+    bool first = true;
 
     void Start();
     void Close();
@@ -180,7 +181,7 @@ LiveWindow::LiveWindow(Key, std::shared_ptr<Core> core, LiveWindows* owner) : co
 
 LiveWindow::~LiveWindow()
 {
-    core_->points = nullptr;
+    core_->lines = nullptr;
     core_->texture = nullptr;
     owner_->Do([core = std::move(core_)] {
         core->bitmaps = {};
@@ -228,6 +229,7 @@ bool LiveWindow::Next(ID2D1DeviceContext* context, double blindFrom, double blin
         frame.bitmap.copy_from(bitmap);
         frame.size = SIZE{std::min(LONG(size.Width), LONG(room.width)), std::min(LONG(size.Height), LONG(room.height))};
         frame.at = at;
+        frame.nth = ++core_->taken;
         if (std::exchange(core_->first, false))
             Log(L"live: %p's first frame %.0f ms after it was asked for, %ldx%ld", core_->window, ClockMs() - core_->asked, frame.size.cx, frame.size.cy);
         if (core_->before)
@@ -243,52 +245,67 @@ bool LiveWindow::Next(ID2D1DeviceContext* context, double blindFrom, double blin
     }
 }
 
-std::optional<bool> LiveWindow::Empty(const D2D1_COLOR_F& tone)
+void LiveWindow::Back()
 {
     Core& c = *core_;
-    if (!c.texture && !c.looking)
+    if (!c.before)
+        return;
+    if (c.now)
+        Quietly([&] { std::exchange(c.now, nullptr).Close(); });
+    c.now = std::exchange(c.before, nullptr);
+    if (c.copies[0])
+        c.copy = (c.copy + c.copies.size() - 1) % c.copies.size(); // its own is drawn over, not the other's
+}
+
+std::optional<LiveWindow::Seen> LiveWindow::Look(bool ask)
+{
+    Core& c = *core_;
+    if (!c.texture)
         return std::nullopt;
     winrt::com_ptr<ID3D11DeviceContext> context;
     c.device->d3d->GetImmediateContext(context.put());
-    if (!c.looking) {
-        D3D11_TEXTURE2D_DESC desc{};
-        desc.Width = kPointsX, desc.Height = kPointsY;
-        desc.MipLevels = desc.ArraySize = 1;
-        desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-        desc.SampleDesc = {1, 0};
-        desc.Usage = D3D11_USAGE_STAGING;
-        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-        if (!c.points && FAILED(c.device->d3d->CreateTexture2D(&desc, nullptr, c.points.put())))
-            return false; // (not known, and nothing says it is)
-        for (UINT y = 0; y < kPointsY; ++y)
-            for (UINT x = 0; x < kPointsX; ++x) {
-                const UINT px = UINT(c.size.cx) * (2 * x + 1) / (2 * kPointsX), py = UINT(c.size.cy) * (2 * y + 1) / (2 * kPointsY);
-                const D3D11_BOX box{px, py, 0, px + 1, py + 1, 1};
-                context->CopySubresourceRegion(c.points.get(), 0, x, y, 0, c.texture.get(), 0, &box);
-            }
-        context->Flush();
-        c.looking = true;
-        return std::nullopt;
-    }
-    D3D11_MAPPED_SUBRESOURCE mapped{};
-    const HRESULT hr = context->Map(c.points.get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped);
-    if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
-        return std::nullopt;
-    c.looking = false;
-    if (FAILED(hr))
-        return true;
-    UINT clear = 0, black = 0;
-    for (UINT y = 0; y < kPointsY; ++y) {
-        const auto* row = static_cast<const uint8_t*>(mapped.pData) + size_t(y) * mapped.RowPitch;
-        for (UINT x = 0; x < kPointsX; ++x) {
-            const uint8_t* p = row + size_t(x) * 4;
-            clear += p[3] < 8;
-            black += p[0] < 4 && p[1] < 4 && p[2] < 4;
+    std::optional<Seen> seen;
+    if (c.asking != 0) {
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        const HRESULT hr = context->Map(c.lines.get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped);
+        if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
+            return std::nullopt;
+        seen = Seen{{}, std::exchange(c.asking, 0)};
+        c.answered = seen->nth;
+        if (SUCCEEDED(hr)) {
+            for (int i = 0; i < StageLines::kLines; ++i)
+                seen->lines.Add(static_cast<const uint8_t*>(mapped.pData) + size_t(i) * mapped.RowPitch, int(c.looked.cx),
+                                StageLines::At(i, int(c.looked.cy)) >= int(c.looked.cy) / kStageEmptyTop);
+            context->Unmap(c.lines.get(), 0);
         }
     }
-    context->Unmap(c.points.get(), 0);
-    constexpr UINT kAll = kPointsX * kPointsY;
-    return clear > kAll / 2 || (black == kAll && std::max({tone.r, tone.g, tone.b}) > 0.12f);
+    if (!ask || c.taken == c.answered)
+        return seen;
+    D3D11_TEXTURE2D_DESC desc{};
+    c.texture->GetDesc(&desc);
+    if (!c.lines || c.linesWide != LONG(desc.Width)) {
+        c.lines = nullptr;
+        c.linesWide = LONG(desc.Width);
+        desc.Height = StageLines::kLines;
+        desc.MipLevels = desc.ArraySize = 1;
+        desc.SampleDesc = {1, 0};
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = desc.MiscFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(c.device->d3d->CreateTexture2D(&desc, nullptr, c.lines.put()))) {
+            c.answered = c.taken;
+            return Seen{{}, c.taken}; // (not known, and nothing says it is empty)
+        }
+    }
+    for (int i = 0; i < StageLines::kLines; ++i) {
+        const UINT y = UINT(StageLines::At(i, int(c.size.cy)));
+        const D3D11_BOX box{0, y, 0, UINT(c.size.cx), y + 1, 1};
+        context->CopySubresourceRegion(c.lines.get(), 0, 0, UINT(i), 0, c.texture.get(), 0, &box);
+    }
+    context->Flush();
+    c.asking = c.taken;
+    c.looked = c.size;
+    return seen;
 }
 
 LiveWindows::~LiveWindows()

@@ -21,6 +21,29 @@ struct EdgeDockSize {
     bool operator==(const EdgeDockSize&) const = default;
 };
 
+// What is kept of an app: how large it is docked, and where its window was as an ordinary one.
+struct EdgeDockKept {
+    EdgeDockSize size;
+    RECT before{};
+};
+
+// A docked window is closed: there is none any more, or its app has hidden it (in the tray), which counts once it stays so;
+// some hide their window for a moment as they change it.
+inline constexpr ULONGLONG kEdgeDockClosedMs = 400;
+inline bool EdgeDockGone(bool window, bool visible, ULONGLONG unseenAt, ULONGLONG now)
+{
+    return !window || (!visible && unseenAt && now - unseenAt >= kEdgeDockClosedMs);
+}
+
+// Apps open their window where they had it as it was closed. Is this the place it had docked? Then it is not its own: it
+// gets the one from before.
+inline bool EdgeDockLeftover(const RECT& is, const EdgeDockKept& kept)
+{
+    const LONG w = is.right - is.left, h = is.bottom - is.top;
+    return !IsRectEmpty(&kept.before) && std::abs(w - kept.size.width) <= 4 && std::abs(h - kept.size.height) <= 4 &&
+           (std::abs(kept.before.right - kept.before.left - w) > 4 || std::abs(kept.before.bottom - kept.before.top - h) > 4);
+}
+
 // At first as high as there is room and as wide as it was, though no wider than a chat needs.
 inline EdgeDockSize EdgeDockFirstSize(const RECT& was, const RECT& free, float scale)
 {

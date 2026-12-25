@@ -7,6 +7,7 @@
 #pragma once
 
 #include "ui/draw_device.h"
+#include "ui/stage_empty.h"
 
 #include <windows.h>
 #include <d2d1_1.h>
@@ -29,6 +30,11 @@ public:
         winrt::com_ptr<ID2D1Bitmap1> bitmap; // larger than what is in it
         SIZE size{};                         // what is in it, from its top left
         double at = 0;                       // when Windows drew it (ClockMs)
+        unsigned nth = 0;                    // since it was opened
+    };
+    struct Seen {
+        StageLines lines;
+        unsigned nth = 0; // of this frame
     };
 
     struct Core;
@@ -44,9 +50,10 @@ public:
     // UI thread. The newest frame since the last one taken, if there is one; those made between `blindFrom` and `blindTo`
     // (the window was unseen then) are passed over. The one taken before it is good until the call after this.
     bool Next(ID2D1DeviceContext* context, double blindFrom, double blindTo, Frame& frame);
-    // Is there anything in the frame taken last? Asked of the graphics card a frame ago, so that nothing waits for it:
-    // nullopt: not known yet. tone: the window's own background, as it was seen.
-    std::optional<bool> Empty(const D2D1_COLOR_F& tone);
+    // What is in the frame taken last, asked of the graphics card a frame before it is answered, so that nothing waits for it.
+    // ask: a newer one than was looked at last is looked at now.
+    std::optional<Seen> Look(bool ask);
+    void Back(); // the frame taken last is of no use: the one before it is good until the call after the next
     // A captured picture starts at the window's frame (else its window rectangle; Other: at neither, of no use).
     int Origin() const;
 

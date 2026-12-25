@@ -10,6 +10,7 @@
 #include "log.h"
 #include "shell/displays.h"
 #include "shell/screen_air.h"
+#include "ui/window_place.h"
 
 #include <dwmapi.h>
 
@@ -37,14 +38,6 @@ constexpr double kPreviewInMs = 150, kPreviewOutMs = 240;
 
 bool RestoresMaximized(HWND h, const WINDOWPLACEMENT& wp) { return IsZoomed(h) || (IsIconic(h) && (wp.flags & WPF_RESTORETOMAXIMIZED)); }
 
-LONG Border(HWND h)
-{
-    if (!(GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME))
-        return 0;
-    const UINT dpi = GetDpiForWindow(h);
-    return GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-}
-
 // WINDOWPLACEMENT's coordinates start at the work area's corner, not the screen's.
 POINT PlacementOffset(HWND h, const RECT& place)
 {
@@ -56,7 +49,18 @@ POINT PlacementOffset(HWND h, const RECT& place)
 
 } // namespace
 
-bool StageManager::Sizable(HWND h) { return (GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME) != 0; }
+bool StageManager::Sizable(HWND h) const { return (GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME) != 0 && !glide_.OneSize(h); }
+
+// A box of an app that has its window on the stage as well (its sign-in, a splash screen): it lies over that.
+bool StageManager::BoxOf(HWND h) const
+{
+    if (Sizable(h))
+        return false;
+    const std::wstring app = AppKeyOf(KeyOf(h));
+    return std::ranges::any_of(items_, [&](const TaskItem& t) {
+        return AppKeyOf(t.key) == app && std::ranges::any_of(t.windows, [&](HWND other) { return other != h && TileUp(other) && Sizable(other); });
+    });
+}
 
 RECT StageManager::ArrangeArea() const
 {
@@ -104,13 +108,50 @@ RECT StageManager::PlaceOf(HWND h) const
 }
 
 // Its frame as an ordinary window: neither maximized nor minimized.
-RECT StageManager::NormalOf(HWND h, const WINDOWPLACEMENT& wp)
+RECT StageManager::NormalOf(HWND h, const WINDOWPLACEMENT& wp) const
 {
     RECT r = wp.rcNormalPosition;
     const POINT off = PlacementOffset(h, r);
     OffsetRect(&r, off.x, off.y);
-    const LONG b = Border(h);
-    return RECT{r.left + b, r.top, r.right - b, r.bottom - b};
+    const RECT b = BorderFor(h);
+    return RECT{r.left - b.left, r.top - b.top, r.right - b.right, r.bottom - b.bottom};
+}
+
+// Most have Windows' invisible borders to size them by; an app that draws its own frame has none, though its style says so.
+// With the wrong ones it came back a little too large, and shrank as it stood.
+RECT StageManager::BorderFor(HWND h) const
+{
+    const UINT dpi = GetDpiForWindow(h);
+    if (const auto b = borders_.find(h); b != borders_.end() && b->second.dpi) {
+        const auto to = [&, was = int(b->second.dpi)](LONG px) { return LONG(MulDiv(px, int(dpi), was)); };
+        const RECT& is = b->second.is;
+        return RECT{to(is.left), to(is.top), to(is.right), to(is.bottom)};
+    }
+    if (!(GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME))
+        return RECT{};
+    const LONG b = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+    return RECT{-b, 0, b, b};
+}
+
+// frame: where it is seen now. Only while it stands as an ordinary window: dragged, the two rectangles are not of one moment.
+void StageManager::NoteBorder(HWND h, const RECT& frame)
+{
+    RECT whole{};
+    if (IsIconic(h) || IsZoomed(h) || glide_.Moving(h) || glide_.Away(h) || FillsScreen(h) || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) ||
+        !GetWindowRect(h, &whole))
+        return;
+    const RECT b{whole.left - frame.left, whole.top - frame.top, whole.right - frame.right, whole.bottom - frame.bottom};
+    const UINT dpi = GetDpiForWindow(h);
+    const LONG most = 2 * (GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi));
+    if (std::max({std::abs(b.left), std::abs(b.top), std::abs(b.right), std::abs(b.bottom)}) <= most)
+        borders_[h] = Border{b, dpi};
+}
+
+RECT StageManager::OwnPlace(HWND window) const
+{
+    const auto tile = tiles_.find(window);
+    const auto own = own_.find(window);
+    return tile != tiles_.end() && !tile->second.free && own != own_.end() && !own->second.maximized ? own->second.frame : RECT{};
 }
 
 std::wstring StageManager::KeyOf(HWND h) const
@@ -228,6 +269,8 @@ void StageManager::KeepTiles(const Tiles& tiles)
         if (!laid) {
             Own own;
             own.frame = place;
+            if (!IsIconic(h) && !IsZoomed(h))
+                own.border = BorderOf(h);
             if (WINDOWPLACEMENT wp{sizeof(wp)}; GetWindowPlacement(h, &wp) && RestoresMaximized(h, wp))
                 own.maximized = true, own.normal = wp.rcNormalPosition;
             own_[h] = own;
@@ -282,6 +325,7 @@ void StageManager::MoveTo(HWND h, const RECT& to, const Own* own, double part)
         return;
     StageGlide::End end;
     end.maximize = maximize;
+    end.border = BorderFor(h);
     if (maximize)
         end.normal = own->normal;
     if (!linked_ && SlideTo(h, to, end, part)) // its picture is over all windows, the one the user holds too
@@ -469,7 +513,7 @@ void StageManager::PartWindows()
         if (Moving(h))
             return;
         up.push_back(KeyOf(h));
-        if (IsZoomed(h))
+        if (IsZoomed(h) || BoxOf(h))
             continue;
         windows.push_back(h);
         frames.push_back(PlaceOf(h));

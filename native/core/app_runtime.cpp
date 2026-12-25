@@ -740,7 +740,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.edgeDock = std::make_unique<EdgeDock>(instance);
     g_app.edgeDock->freeArea = DockFreeArea;
     g_app.edgeDock->onRight = [](HMONITOR monitor) { return !g_app.stage->StripOnRight(monitor); };
-    g_app.edgeDock->taken = [](HWND window) { g_app.stage->Release(window); };
+    g_app.edgeDock->taken = [](HWND window) { return g_app.stage->Release(window); };
     g_app.edgeDock->staged = [] { return g_app.stage->Enabled(); };
     g_app.edgeDock->arrived = [](HWND window) { g_app.stage->PictureDocked(window); };
     g_app.edgeDock->icon = [](const std::wstring& key, int px) { return g_app.tasks ? g_app.tasks->Icon(key, px) : IconImage{}; };

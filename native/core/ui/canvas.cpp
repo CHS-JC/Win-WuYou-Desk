@@ -477,8 +477,41 @@ void Canvas::ImagePerspective(const std::wstring& key, const IconImage& image, D
     }
 }
 
+// Black below every px of `b` whose colour is more than its opacity allows, and a little round it: black letters there have
+// neither.
+void Canvas::SolidPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity)
+{
+    if (!s_.loose_ || !s_.looseWide_) {
+        constexpr float k = 32; // from none to all of it within a few steps of colour
+        const D2D1_MATRIX_5X4_F matrix = D2D1::Matrix5x4F(0, 0, 0, k, 0, 0, 0, k, 0, 0, 0, k, 0, 0, 0, -3 * k, 0, 0, 0, 0);
+        winrt::com_ptr<ID2D1Effect> found, wide;
+        if (FAILED(d2d_->CreateEffect(CLSID_D2D1ColorMatrix, found.put())) || FAILED(d2d_->CreateEffect(CLSID_D2D1Morphology, wide.put())) ||
+            FAILED(found->SetValue(D2D1_COLORMATRIX_PROP_COLOR_MATRIX, matrix)) ||
+            FAILED(found->SetValue(D2D1_COLORMATRIX_PROP_ALPHA_MODE, D2D1_COLORMATRIX_ALPHA_MODE_STRAIGHT)) ||
+            FAILED(found->SetValue(D2D1_COLORMATRIX_PROP_CLAMP_OUTPUT, TRUE)) || FAILED(wide->SetValue(D2D1_MORPHOLOGY_PROP_MODE, D2D1_MORPHOLOGY_MODE_DILATE)))
+            return;
+        wide->SetInputEffect(0, found.get());
+        s_.loose_ = std::move(found), s_.looseWide_ = std::move(wide);
+    }
+    const UINT32 reach = UINT32(std::lround(2 * scale)) * 2 + 1;
+    s_.looseWide_->SetValue(D2D1_MORPHOLOGY_PROP_WIDTH, reach);
+    s_.looseWide_->SetValue(D2D1_MORPHOLOGY_PROP_HEIGHT, reach);
+    s_.loose_->SetInput(0, b);
+    winrt::com_ptr<ID2D1Image> image;
+    s_.looseWide_->GetOutput(image.put());
+    const float x = std::round(px.left), y = std::round(px.top);
+    winrt::com_ptr<ID2D1ImageBrush> brush;
+    if (image && SUCCEEDED(d2d_->CreateImageBrush(image.get(), D2D1::ImageBrushProperties(D2D1::RectF(0, 0, origin.x + size.width, origin.y + size.height)),
+                                                  D2D1::BrushProperties(opacity, D2D1::Matrix3x2F::Translation(x - origin.x, y - origin.y)), brush.put()))) {
+        d2d_->PushAxisAlignedClip(D2D1::RectF(x, y, std::min(px.right, x + size.width), std::min(px.bottom, y + size.height)), D2D1_ANTIALIAS_MODE_ALIASED);
+        d2d_->FillRoundedRectangle(D2D1::RoundedRect(px, corner, corner), brush.get());
+        d2d_->PopAxisAlignedClip();
+    }
+    s_.loose_->SetInput(0, nullptr);
+}
+
 // Its margin is transparent, and a brush repeats that beyond it.
-void Canvas::WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity)
+void Canvas::WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity, bool loose)
 {
     const float x = std::round(px.left), y = std::round(px.top);
     const float right = x + size.width, bottom = y + size.height;
@@ -504,6 +537,8 @@ void Canvas::WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, co
         end(D2D1::Point2F(right - std::min({soft, over, size.width / 3}), 0), D2D1::Point2F(right, 0));
     if (below > 1)
         end(D2D1::Point2F(0, bottom - std::min({soft, below, size.height / 3})), D2D1::Point2F(0, bottom));
+    if (loose)
+        SolidPx(b, origin, size, px, corner, opacity);
     d2d_->FillRoundedRectangle(D2D1::RoundedRect(px, corner, corner), brush.get());
     for (; layers > 0; --layers)
         d2d_->PopLayer();
@@ -523,10 +558,11 @@ void Canvas::ImageWithin(const std::wstring& key, const IconImage& image, float 
     }
 }
 
-void Canvas::Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity)
+void Canvas::Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity, bool loose)
 {
-    if (bitmap && size.width > 0 && size.height > 0)
-        WithinPx(bitmap, origin, size, Px(r), corner, opacity * alpha_);
+    if (!bitmap || size.width <= 0 || size.height <= 0)
+        return;
+    WithinPx(bitmap, origin, size, Px(r), corner, opacity * alpha_, loose);
 }
 
 void Canvas::MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner)

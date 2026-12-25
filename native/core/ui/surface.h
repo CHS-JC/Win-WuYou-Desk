@@ -169,8 +169,9 @@ public:
     // `image` at its own size, the px `pad` of its margin outside r's corner: cut at r, softly ending where r is larger.
     void ImageWithin(const std::wstring& key, const IconImage& image, float pad, D2D1_RECT_F r, float corner, float opacity = 1);
     // What a window shows right now (ui/live_window.h), its px one for one: `size` of them from `origin` on, cut and ending
-    // as ImageWithin does.
-    void Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity = 1);
+    // as ImageWithin does. loose: some of its px have a colour, but not the opacity for it (GDI leaves that out). Windows shows
+    // those solid; drawn as they are, what lies below would be added to them, a light that comes and goes with the movement.
+    void Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity = 1, bool loose = false);
     // The same on a plain `tone`, made once, `size` px large with a margin of `pad`, as the image `made` (drawn by its key
     // from then on). Not inside a layer.
     void MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner);
@@ -198,7 +199,9 @@ private:
     ID2D1Bitmap* Bitmap(const std::wstring& key, const IconImage& image); // cached under key
     ID2D1Bitmap* Keep(const std::wstring& key, winrt::com_ptr<ID2D1Bitmap> bitmap, size_t bytes);
     // `size` of b's px from `origin` on, laid at px's corner.
-    void WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity); // px of the target
+    void SolidPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity);
+    void WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity,
+                  bool loose = false); // px of the target
     IDWriteTextFormat* Format(float px, DWRITE_FONT_WEIGHT w, bool glyph, int align, bool wrap);
     IDWriteTextLayout* Layout(const std::wstring& s, IDWriteTextFormat* f, float width, float height); // px, kept
     D2D1_COLOR_F InkAt(D2D1_RECT_F r, D2D1_COLOR_F c, D2D1_COLOR_F& haloInk) const; // c, and its halo, for what is under r
@@ -407,6 +410,7 @@ private:
     winrt::com_ptr<ID2D1Bitmap> calloutMask_; // one current label mask, only allocated for the plain fallback
     std::array<float, 7> calloutMaskKey_{};
     winrt::com_ptr<ID2D1Effect> blur_; // Canvas::EndBlur; of the current device context only
+    winrt::com_ptr<ID2D1Effect> loose_, looseWide_; // Canvas::SolidPx; as well
     int failedFrames_ = 0;             // in a row, each on a fresh device (RetryFrame)
     winrt::com_ptr<ID2D1CommandList> roundedMask_;
     D2D1_RECT_F roundedMaskRect_{};

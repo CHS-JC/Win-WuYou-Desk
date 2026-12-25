@@ -144,7 +144,7 @@ void StageGlide::Learn(HWND window)
 {
     {
         std::lock_guard lock(lock_);
-        if (!least_.try_emplace(window, SIZE{}).second)
+        if (!takes_.try_emplace(window).second)
             return;
         ask_.push_back(window);
     }
@@ -154,15 +154,22 @@ void StageGlide::Learn(HWND window)
 SIZE StageGlide::Least(HWND window) const
 {
     std::lock_guard lock(lock_);
-    const auto it = least_.find(window);
-    return it != least_.end() ? it->second : SIZE{};
+    const auto it = takes_.find(window);
+    return it != takes_.end() ? it->second.least : SIZE{};
+}
+
+bool StageGlide::OneSize(HWND window) const
+{
+    std::lock_guard lock(lock_);
+    const auto it = takes_.find(window);
+    return it != takes_.end() && it->second.one;
 }
 
 void StageGlide::Forget(HWND window)
 {
     std::lock_guard lock(lock_);
     jobs_.erase(window);
-    least_.erase(window);
+    takes_.erase(window);
 }
 
 void StageGlide::Under(HWND window, const RECT& frame, const End& end) { Cover(window, frame, end, false); }
@@ -435,10 +442,10 @@ bool StageGlide::Place(HWND h, const RECT& to, const End& end, bool unfold)
     if (end.maximize) {
         wp.rcNormalPosition = end.normal;
     } else {
-        const UINT dpi = GetDpiForWindow(h); // the borders it will have once it is an ordinary window
-        const int b =
+        const UINT dpi = GetDpiForWindow(h);
+        const LONG b =
             GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME ? GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) : 0;
-        wp.rcNormalPosition = RECT{to.left - b, to.top, to.right + b, to.bottom + b};
+        wp.rcNormalPosition = Plus(to, end.border.value_or(RECT{-b, 0, b, b}));
         MONITORINFO mi{sizeof(mi)};
         if (!(GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) && GetMonitorInfoW(MonitorFromRect(&to, MONITOR_DEFAULTTONEAREST), &mi))
             OffsetRect(&wp.rcNormalPosition, mi.rcMonitor.left - mi.rcWork.left, mi.rcMonitor.top - mi.rcWork.top);
@@ -669,7 +676,7 @@ void StageGlide::LearnNow(std::unique_lock<std::mutex>& lock)
 {
     const std::vector<HWND> ask = std::exchange(ask_, {});
     lock.unlock();
-    std::vector<std::pair<HWND, SIZE>> said;
+    std::vector<std::pair<HWND, Takes>> said;
     for (HWND h : ask) {
         if (!IsWindow(h) || !(GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME))
             continue;
@@ -683,12 +690,13 @@ void StageGlide::LearnNow(std::unique_lock<std::mutex>& lock)
         const RECT border = IsIconic(h) ? RECT{} : BorderOf(h);
         const LONG w = info.ptMinTrackSize.x - (border.right - border.left), t = info.ptMinTrackSize.y - (border.bottom - border.top);
         // An app that says "only this size" (or nonsense) is taken at its word only as far as a screen goes.
-        said.emplace_back(h, SIZE{std::clamp<LONG>(w, 0, 4000), std::clamp<LONG>(t, 0, 4000)});
+        const bool one = info.ptMaxTrackSize.x <= info.ptMinTrackSize.x + 2 && info.ptMaxTrackSize.y <= info.ptMinTrackSize.y + 2;
+        said.emplace_back(h, Takes{{std::clamp<LONG>(w, 0, 4000), std::clamp<LONG>(t, 0, 4000)}, one});
     }
     lock.lock();
-    for (const auto& [h, size] : said)
-        if (const auto it = least_.find(h); it != least_.end())
-            it->second = size;
+    for (const auto& [h, takes] : said)
+        if (const auto it = takes_.find(h); it != takes_.end())
+            it->second = takes;
 }
 
 void StageGlide::Run()

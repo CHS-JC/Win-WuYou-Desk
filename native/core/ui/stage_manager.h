@@ -97,6 +97,7 @@ public:
     void LoadState(const StageDisplaySavedState& state);
     StageDisplaySavedState ExportState() const;
     void ReleaseWindow(HWND window);
+    RECT OwnPlace(HWND window) const; // where it was before it was laid out in a set; empty: it is not, or was maximized
     std::function<void()> onStateChanged;
     std::function<void(HWND)> onWindowClaimed;
 
@@ -242,6 +243,7 @@ private:
         bool onRight = false;
         RECT to{};
         bool maximize = false;
+        RECT border{}; // Place: BorderFor it
     };
     // A picture in perspective: `rect` (DIP) turned `angle` degrees about the upright axis through
     // (cx, cy), `z` towards the eye, seen from in front of (ox, oy).
@@ -283,6 +285,12 @@ private:
         // `large` is a picture of another size (SetLarge), made of this one on the graphics card (MakeGrown): the small
         // one, stretched, goes sooner.
         std::shared_ptr<const WindowPicture> other;
+        // back: the window in that size, pictured unseen as it has drawn itself there, over it on the way.
+        std::shared_ptr<const WindowPicture> after;
+        std::wstring afterKey;
+        double afterAt = -1; // Canvas::now
+        bool looked = false;
+        unsigned lookGen = 0;
         bool unseen = false;   // back: told to come up unseen as it sets off (Action::Kind::ShowUnseen)
         float edge = -1;       // into the strip: 1 into the screen's edge, the strip not being out, 0 to its card; softly from one to the other
         double edgeAt = 0;
@@ -307,6 +315,13 @@ private:
         bool over = false;   // changed by something else on its way: only drawn on, as its picture fades
         double asideAt = 0, thereAt = 0, goodAt = 0, arrived = -1, landing = -1; // Canvas::now
         int frames = 0;
+        // A frame is seen once it is known to show something: each of the first ones after the window was put aside, then a
+        // look now and then. next: taken, not known yet.
+        LiveWindow::Frame next;
+        StageLines was; // what its picture shows
+        bool waiting = false, loose = false, compared = false;
+        int proved = 0;
+        double blankAt = -1, lookedAt = 0, inMs = 0;
     };
     // A window of the stage going to another size there, its picture on the way (ui/stage_slide.cpp).
     struct Slide {
@@ -338,8 +353,7 @@ private:
         bool told = false;        // its new size, to the watch
         bool adopts = false;      // minimized: its picture stands until it flies into the strip
         POINT guessAt{};          // where the click was, from its top right corner
-        std::optional<RECT> by; // SlideAway: as large as that first, by byMs
-        double byMs = 0;
+        std::optional<RECT> by; // SlideAway: as large as that on its way (DockLeaveAt)
         std::function<void()> release;
     };
     using Set = std::vector<std::wstring>; // windows (WindowKey) that come and go together
@@ -362,7 +376,8 @@ private:
     static constexpr UINT kGlidedMessage = WM_APP + 0x5D; // windows gliding or sliding on the stage are there
     static constexpr UINT kZoomedMessage = WM_APP + 0x5E; // one of them has just been maximized or restored: TendAlone
     static constexpr UINT kWatchActiveMs = 30, kWatchHandMs = 33, kWatchIdleMs = 250, kDownMs = 700, kRaiseMs = 220, kHeldMs = 160;
-    static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kFreshDockedMs = 20'000, kSettleMs = 2000, kDownLateMs = 400;
+    static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kFreshDockedMs = 20'000, kSettleMs = 2000, kDownLateMs = 400,
+                               kClosedMs = 400; // unseen for so long: its app has closed it (as kEdgeDockClosedMs)
     double inMs_ = kStageInMs, outMs_ = kStageOutMs; // a flight onto the stage, into the strip
     double FlightMs(const Flight& f) const { return f.toStrip ? outMs_ : inMs_; }
     static constexpr float kBoxW = 172, kBoxH = 112, kTilt = 22, kPictureScale = 1.25f, kPictureRadius = 8, kIcon = 34;
@@ -395,6 +410,7 @@ private:
     // The windows of a set beside each other (stage_tiles.cpp).
     struct Own { // a window's place before it was laid out
         RECT frame{}, normal{}; // normal: its WINDOWPLACEMENT's, for one that was maximized
+        RECT border{};          // BorderOf, as it was seen
         bool maximized = false;
     };
     struct Tile {
@@ -415,10 +431,13 @@ private:
         std::ranges::sort(keys);
         return keys;
     }
-    static bool Sizable(HWND h);
+    bool Sizable(HWND h) const;
+    bool BoxOf(HWND h) const;
     RECT ArrangeArea() const;
     RECT PlaceOf(HWND h) const;          // where a window is, or comes back to, px
-    static RECT NormalOf(HWND h, const WINDOWPLACEMENT& wp);
+    RECT NormalOf(HWND h, const WINDOWPLACEMENT& wp) const;
+    RECT BorderFor(HWND h) const; // BorderOf it as an ordinary window, also while it is minimized or maximized
+    void NoteBorder(HWND h, const RECT& frame);
     // One window of a set on the stage maximized (ui/stage_zoom.cpp): the others wait in the strip, on a card, and come back
     // to their places as it is an ordinary window again.
     struct Alone {
@@ -477,6 +496,8 @@ private:
     void Unfollow(Slide& s, PCWSTR why);
     static void AgainLive(Live& l);
     bool PutAside(Slide& s, const std::optional<RECT>& to, double now);
+    bool TakeLive(Canvas& c, Slide& s);
+    static void ShowLive(Slide& s, LiveWindow::Frame frame, double now);
     double StepLive(Canvas& c, Slide& s, double step);
     bool PaintLive(Canvas& c, const Slide& s, const D2D1_RECT_F& at);
     void CatchClicks();
@@ -601,6 +622,8 @@ private:
     }
     void EnqueueAction(Action action)
     {
+        if (action.kind == Action::Kind::Place)
+            action.border = BorderFor(action.window);
         std::unique_lock lk(actionLock_);
         if (!actionStop_)
             actions_.push_back(action);
@@ -608,13 +631,16 @@ private:
         actionCv_.notify_one();
     }
     static void ShowQuietly(HWND h);
-    static RECT PlacementOf(HWND window, const RECT& to); // WINDOWPLACEMENT's rcNormalPosition for a frame at `to`
+    // WINDOWPLACEMENT's rcNormalPosition for a frame at `to`.
+    static RECT PlacementOf(HWND window, const RECT& to, const RECT& border);
     static void PlaceDown(HWND window, const Action& a);
     static void PlaceUp(HWND window, const Action& a);
-    static void SendHome(HWND window, const Own& own); // at once, and shown (RestoreAll)
+    void SendHome(HWND window, const Own& own) const; // at once, and shown (RestoreAll)
     void ActionWorker();
     void NotifyStateChanged();
     void ReleaseMovedOffWindows();
+    void NoteClosed(const std::vector<TaskItem>& before);
+    void TendClosed();
     std::vector<HWND> ParkedInOrder() const; // put away first, first
     int Capacity() const;
 
@@ -692,6 +718,7 @@ private:
         });
     }
     bool AdvanceFlight(double now, Flight& f);
+    void LookAhead(double now, Flight& f);
     bool DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered);
     void PaintFlights(Canvas& c);
     void PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_RECT_F box, float slide, float k, float hv, int index, bool live, bool icons = true);
@@ -717,6 +744,11 @@ private:
     RECT reservedRect_{}, reservedWant_{}; // granted, and asked for, screen px
     HMONITOR reservedMonitor_ = nullptr;
     std::unordered_map<HWND, RECT> up_; // the stage's windows up on this screen at the last look, and where (px)
+    struct Border {
+        RECT is{};
+        UINT dpi = 96;
+    };
+    std::unordered_map<HWND, Border> borders_; // as last seen up there: an app that draws its own frame has none
     std::unordered_map<HWND, ULONGLONG> restoring_; // unparked without a picture, waiting to finish restoring
     HWND dragWindow_ = nullptr;
     std::wstring dragKey_;
@@ -726,6 +758,7 @@ private:
     bool arrange_ = true;
     std::unordered_map<HWND, Tile> tiles_;
     std::unordered_map<HWND, Own> own_;
+    std::unordered_map<HWND, ULONGLONG> unseen_; // windows their app has hidden, since: closed, once they stay so
     std::unordered_map<HWND, SIZE> least_; // the smallest a window took when it was given less, px
     bool adjust_ = true;
     ULONGLONG overSince_ = 0, partedAt_ = 0; // PartWindows

@@ -487,11 +487,16 @@ bool StageHost::BringBack(HWND window)
     return owner >= 0 && stages_[static_cast<size_t>(owner)]->BringBack(window);
 }
 
-void StageHost::Release(HWND window)
+RECT StageHost::Release(HWND window)
 {
     const StageManager::BusyScope busy;
-    for (const auto& stage : stages_)
+    RECT own{};
+    for (const auto& stage : stages_) {
+        if (IsRectEmpty(&own))
+            own = stage->OwnPlace(window);
         stage->ReleaseWindow(window);
+    }
+    return own;
 }
 
 void StageHost::Update(const std::vector<TaskItem>& items)

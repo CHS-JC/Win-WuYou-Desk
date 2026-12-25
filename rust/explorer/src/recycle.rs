@@ -801,7 +801,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             if EDIT_BRUSH.get() == 0 { EDIT_BRUSH.set(CreateSolidBrush(ui::pill()) as isize); }
             EDIT_BRUSH.get()
         }
-        WM_SIZE => { layout(h); if IsWindowVisible(h) != 0 { RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_UPDATENOW | RDW_ALLCHILDREN); } 0 } // drawn with the size (main.rs)
+        WM_SIZE => { layout(h); if IsWindowVisible(h) != 0 { crate::ui::draw_sized(h); } 0 } // drawn with the size (main.rs)
         WM_ERASEBKGND => 1, // WM_PAINT covers it all, double buffered
         WM_PAINT => { paint(h); 0 }
         WM_GETMINMAXINFO => {

@@ -56,6 +56,7 @@ public:
     struct End {
         bool maximize = false;
         RECT normal{}; // WINDOWPLACEMENT's rcNormalPosition of the maximized one
+        std::optional<RECT> border; // of a maximized one, once it is an ordinary window again; none: as Windows gives them
     };
 
     static constexpr double kRevealMs = 60;
@@ -101,6 +102,8 @@ public:
     // theirs) draws itself again only once its size changes. Done by itself for those coming back unseen.
     void Nudge(HWND window);
     static bool Chromium(HWND window);
+    // It draws all of itself once more. Beside the screens Windows leaves out what no screen shows, and tells nobody.
+    static void Redraw(HWND window) { RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN); }
 
     // While the user sizes links[k]: the others follow each frame (StageResize).
     void Link(std::vector<Linked> links, size_t k, const RECT& from, const RECT& area, LONG gap);
@@ -108,6 +111,7 @@ public:
 
     void Learn(HWND window); // asks for the least size it accepts, once
     SIZE Least(HWND window) const;
+    bool OneSize(HWND window) const; // it accepts no other than it has, whatever border it shows (a sign-in box)
     void Forget(HWND window);
 
 private:
@@ -196,7 +200,11 @@ private:
     std::vector<Order> orders_;
     std::unordered_map<HWND, Push> nudges_;
     std::unordered_map<HWND, Back> backs_;
-    std::unordered_map<HWND, SIZE> least_;
+    struct Takes { // what it said (WM_GETMINMAXINFO)
+        SIZE least{};
+        bool one = false;
+    };
+    std::unordered_map<HWND, Takes> takes_;
     std::thread thread_;
 };
 

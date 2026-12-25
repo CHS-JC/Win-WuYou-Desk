@@ -6,6 +6,7 @@
 #include "shell/shell_taskbar.h"
 #include "shell/stage_order.h"
 #include "ui/draw_device.h"
+#include "ui/window_place.h"
 
 #include <shellapi.h>
 #include <windowsx.h>
@@ -376,6 +377,51 @@ void StageManager::ReleaseMovedOffWindows()
         ReleaseWindow(h);
 }
 
+// A window closed leaves nothing behind: opened again, it is one like any other, not in the set it was in. Closed is one that
+// is gone, and one its app keeps unseen (in the tray) once it stays so; some hide their window for a moment as they change it.
+void StageManager::NoteClosed(const std::vector<TaskItem>& before)
+{
+    const ULONGLONG now = GetTickCount64();
+    for (const TaskItem& t : before)
+        for (HWND h : t.windows) {
+            if (!IsWindow(h))
+                std::erase(stage_, t.key);
+            else if (!IsWindowVisible(h))
+                unseen_.try_emplace(h, now);
+        }
+}
+
+// Best while it is still unseen: it gets its own size back, where the set had given it another.
+void StageManager::TendClosed()
+{
+    const ULONGLONG now = GetTickCount64();
+    std::vector<HWND> closed;
+    std::erase_if(unseen_, [&](const auto& u) {
+        const auto& [h, since] = u;
+        const bool window = IsWindow(h);
+        if (window && now - since < kClosedMs) {
+            if (!IsWindowVisible(h))
+                return false;
+            if (InStage(h))
+                overSince_ = 1; // it only changed itself: the others make room for it again at once
+            return true;
+        }
+        if (window)
+            closed.push_back(h);
+        return true;
+    });
+    for (HWND h : closed) {
+        const auto own = own_.find(h);
+        const Own was = own != own_.end() ? own->second : Own{};
+        Log(L"stage: %p was closed, and is a window like any other the next time", h);
+        if (alone_.window == h)
+            alone_ = {};
+        ReleaseWindow(h);
+        if (!was.maximized && !IsRectEmpty(&was.frame))
+            PlaceHidden(h, was.frame, was.border);
+    }
+}
+
 void StageManager::ProcessOpenIntent()
 {
     Set opened, openedApps;
@@ -446,7 +492,10 @@ void StageManager::Update(const std::vector<TaskItem>& items)
     HWND fg = GetForegroundWindow();
     HWND root = fg ? GetAncestor(fg, GA_ROOTOWNER) : nullptr;
     UpdateIconVersions(items);
+    const std::vector<TaskItem> before = std::exchange(items_, {});
     BuildTaskItems(items, root);
+    NoteClosed(before);
+    TendClosed();
     coveredAt_ = 0; // windows moved: look again
     // A window put away that came back some other way (the bar, Alt+Tab, a notification) keeps its place
     // in its set for a moment: in front, it brings the rest of its set back with it.
@@ -481,7 +530,8 @@ void StageManager::Update(const std::vector<TaskItem>& items)
                 const std::unordered_map<HWND, Pose> from = CardPoses(keys, root);
                 if (onWindowClaimed)
                     onWindowClaimed(root);
-                const bool lay = join && arrange_ && adjust_; // beside the others, whatever place the app gave it
+                // Beside the others, whatever place the app gave it. Not beside its sign-in box, which goes as it comes.
+                const bool lay = join && arrange_ && adjust_ && std::ranges::any_of(WindowsOf(stage_), [&](HWND h) { return Sizable(h); });
                 if (join && !lay) { // the app opened it beside the others itself: where it put it
                     Set beside = stage_;
                     beside.push_back(active->key);
@@ -1225,9 +1275,8 @@ void StageManager::BeginCarry()
         WINDOWPLACEMENT wp{sizeof(wp)};
         if (GetWindowPlacement(h, &wp) && (IsZoomed(h) || (IsIconic(h) && (wp.flags & WPF_RESTORETOMAXIMIZED)))) {
             info.maximized = true;
-            const UINT dpi = GetDpiForWindow(h);
-            const LONG b = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
-            info.size = SIZE{wp.rcNormalPosition.right - wp.rcNormalPosition.left - 2 * b, wp.rcNormalPosition.bottom - wp.rcNormalPosition.top - b};
+            const RECT own = NormalOf(h, wp);
+            info.size = SIZE{own.right - own.left, own.bottom - own.top};
         } else {
             info.size = SIZE{frame.right - frame.left, frame.bottom - frame.top};
         }

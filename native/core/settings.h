@@ -204,7 +204,7 @@ struct Settings {
     // Apps Stage Manager leaves alone: their windows are never put away. Defaults cover the
     // screenshot tools whose own overlay/control bar must stay on screen while recording.
     std::vector<std::wstring> stageExcluded = DefaultStageExcluded();
-    std::vector<std::wstring> edgeDockApps; // docked at the screen's edge (ui/edge_dock.h); entries as in stageExcluded
+    std::vector<std::wstring> edgeDockApps; // docked at the screen's edge until closed (ui/edge_dock.h); entries as in stageExcluded
     // The widgets' material: glass (the bar's, its ink adapting) | dusk (the glass dimmed, white ink;
     // macOS's dimmed desktop widgets) | color (their own opaque faces, as macOS's full-colour widgets).
     std::wstring widgetMaterial = L"glass";

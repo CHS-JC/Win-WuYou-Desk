@@ -43,7 +43,6 @@ constexpr ULONGLONG kMostMs = 2500;          // besides its way: a picture there
 constexpr ULONGLONG kBackMs = 15'000;        // and one whose window is on its way back from beside the screens (StageGlide, kAsideBackMs)
 constexpr double kWayMs = 500;               // it waits for its app so long already: then it gives way to what comes in front
 constexpr LONG kWayPx = 24;                  // and lies over so much of it
-constexpr double kNarrowMs = 320, kDockLeaveMs = 280; // a docked window from maximized: as narrow as it is there, then away
 constexpr ULONGLONG kDockedOldMs = 20'000;   // a docked one's picture may be older: without any it jumped
 constexpr double kGuessMs = 200;             // unchanged for so long after the click: it was another button
 constexpr double kGoneMs = 260;              // hidden for so long: it was closed. Less: it hid while it changed
@@ -65,7 +64,7 @@ RECT StageManager::SlideRect(const Slide& s, double ahead) const
 {
     const double at = s.elapsed + ahead;
     if (s.by)
-        return DockLeaveAt(s.from, *s.by, s.to, at, s.byMs, s.ms);
+        return DockLeaveAt(s.from, *s.by, s.to, at, s.ms);
     const float e = StageSlideEase(float(std::clamp(at / s.ms, 0.0, 1.0)));
     return StageRectAt(s.from, s.to, e);
 }
@@ -135,6 +134,7 @@ bool StageManager::SlideTo(HWND h, const RECT& to, const StageGlide::End& end, d
     s.from = is;
     s.to = to;
     s.end = end;
+    s.end.border = BorderFor(h);
     s.ms = kSlideMs * (inMs_ / kStageInMs) * std::max(part, 0.75);
     s.elapsed = 0;
     s.revealed = s.fadeAt = -1;
@@ -143,7 +143,7 @@ bool StageManager::SlideTo(HWND h, const RECT& to, const StageGlide::End& end, d
         glide_.Home(h, to); // it goes on, too
     } else if (s.under) { // turned on its way: its picture goes on from where it is
         s.live.reset();
-        glide_.Under(h, to, end);
+        glide_.Under(h, to, s.end);
     }
     *old = std::move(s);
     if (!old->going) {
@@ -184,11 +184,9 @@ bool StageManager::SlideAway(HWND h, const RECT& docked, const RECT& away, std::
     if (release ? !SlideOver(h, away, false, release, true) : !SlideTo(h, away, {}, 1.0))
         return false;
     Slide& s = *SlideOf(h);
-    const double pace = inMs_ / kStageInMs;
     s.by = docked;
-    s.byMs = StageNearRect(s.from, docked, 2) ? 0 : kNarrowMs * pace;
-    s.ms = s.byMs * kDockLeaveFrom + kDockLeaveMs * pace;
-    Log(L"stage: %p, docked, %s and goes over the edge", h, s.byMs > 0 ? L"gets narrow" : L"is minimized");
+    s.ms = DockLeaveMs(s.from, docked, away) * (inMs_ / kStageInMs);
+    Log(L"stage: %p, docked, %s and goes over the edge", h, StageNearRect(s.from, docked, 2) ? L"is minimized" : L"gets narrow");
     return true;
 }
 
@@ -616,13 +614,11 @@ void StageManager::WentDown(Slide& s)
         return;
     }
     Log(L"stage: %p, docked, was minimized on its way", s.window);
-    const double pace = inMs_ / kStageInMs;
     s.live.reset();
     s.from = is;
     s.to = away;
     s.by = docked;
-    s.byMs = StageNearRect(is, docked, 2) ? 0 : kNarrowMs * pace;
-    s.ms = s.byMs * kDockLeaveFrom + kDockLeaveMs * pace;
+    s.ms = DockLeaveMs(is, docked, away) * (inMs_ / kStageInMs);
     s.elapsed = 0;
     s.moving = s.itself = true;
 }

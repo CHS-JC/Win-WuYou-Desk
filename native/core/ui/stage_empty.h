@@ -2,6 +2,7 @@
 // minimized as its bare background, its caption buttons still there (ui/stage_glide.h, Nudge).
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -25,6 +26,63 @@ inline bool StageEmptyPicture(const uint8_t* bgra, int width, int height, size_t
             other += std::abs(p[0] - mid[0]) > 6 || std::abs(p[1] - mid[1]) > 6 || std::abs(p[2] - mid[2]) > 6;
         }
     return seen > 0 && other * 2000 < seen;
+}
+
+// The same asked of what a window shows on its way to another size, every other frame: a few lines across it say enough, and
+// that little can be read back from the graphics card. An app does not always draw where no screen shows it, and one that did
+// a moment ago may have nothing there after the next size.
+struct StageLines {
+    static constexpr int kLines = 24;
+    int seen = 0;   // px looked at
+    int clear = 0;  // with nothing there
+    int black = 0;  // black, or nothing there
+    int loose = 0;  // with a colour, but not opaque enough for it: drawn without opacity, as GDI does; solid on the screen
+    int body = 0;   // below the title bar
+    int edges = 0;  // of those, unlike the one before: letters, pictures, lines
+
+    static int At(int line, int height) { return int(int64_t(height) * (2 * line + 1) / (2 * kLines)); }
+
+    void Add(const uint8_t* bgra, int width, bool below)
+    {
+        constexpr int kEdge = 8;
+        for (int x = kEdge; x < width - kEdge; ++x) {
+            const uint8_t* p = bgra + size_t(x) * 4;
+            const int most = std::max({p[0], p[1], p[2]});
+            ++seen;
+            clear += p[3] < 8;
+            black += most < 4;
+            loose += most > p[3] + 6;
+            if (!below)
+                continue;
+            ++body;
+            const uint8_t* q = p - 4;
+            edges += std::abs(p[0] - q[0]) + std::abs(p[1] - q[1]) + std::abs(p[2] - q[2]) > 24;
+        }
+    }
+    // bgra: `stride` bytes a row, the window from its first px on.
+    static StageLines Of(const uint8_t* bgra, int width, int height, size_t stride)
+    {
+        StageLines l;
+        if (bgra && width > 32 && height > kLines)
+            for (int i = 0; i < kLines; ++i)
+                l.Add(bgra + size_t(At(i, height)) * stride, width, At(i, height) >= height / kStageEmptyTop);
+        return l;
+    }
+    bool Loose() const { return loose * 200 > seen; }
+};
+
+// Nothing in it, going by what the window looked like before. dark: its background is nearly black.
+inline bool StageBlank(const StageLines& now, const StageLines& before, bool dark)
+{
+    if (now.seen == 0)
+        return false; // not known
+    if (now.black == now.seen && !dark)
+        return true;
+    if (now.clear * 2 > now.seen && now.loose * 4 < now.clear)
+        return true;
+    // Laid out for another size, a window has more in it, or less, but never next to nothing.
+    constexpr int kLeast = 60, kPart = 10;
+    return before.edges >= kLeast && int64_t(now.edges) * before.body * kPart < int64_t(before.edges) * now.body;
 }
 
 } // namespace wuyou

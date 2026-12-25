@@ -17,6 +17,22 @@ bool FrameOf(HWND h, RECT& r)
     return (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) || GetWindowRect(h, &r)) && r.right > r.left && r.bottom > r.top;
 }
 
+RECT BorderOf(HWND h)
+{
+    RECT window{}, frame{};
+    if (!GetWindowRect(h, &window) || !FrameOf(h, frame))
+        return RECT{};
+    return RECT{window.left - frame.left, window.top - frame.top, window.right - frame.right, window.bottom - frame.bottom};
+}
+
+void PlaceHidden(HWND h, const RECT& frame, const RECT& border)
+{
+    const RECT to{frame.left + border.left, frame.top + border.top, frame.right + border.right, frame.bottom + border.bottom};
+    if (IsWindow(h) && !IsIconic(h) && !IsZoomed(h))
+        SetWindowPos(h, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top,
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+}
+
 RECT MonitorRect(const RECT& r)
 {
     MONITORINFO mi{sizeof(mi)};

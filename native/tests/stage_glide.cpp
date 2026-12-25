@@ -249,6 +249,59 @@ TEST(StageEmptyTest, APictureWithNothingInItIsTold)
     EXPECT_FALSE(StageEmptyPicture(nullptr, kW, kH, kW * 4));
 }
 
+TEST(StageEmptyTest, WhatAWindowShowsOnItsWayIsTold)
+{
+    struct Look {
+        int w, h;
+        std::vector<uint8_t> px;
+        Look(int wide, int high, uint8_t v, uint8_t a = 255) : w(wide), h(high), px(size_t(wide) * size_t(high) * 4, v) { Fill(0, 0, w, h, v, a); }
+        void Fill(int left, int top, int right, int bottom, uint8_t v, uint8_t a = 255)
+        {
+            for (int y = top; y < bottom; ++y)
+                for (int x = left; x < right; ++x) {
+                    uint8_t* p = px.data() + (size_t(y) * size_t(w) + size_t(x)) * 4;
+                    p[0] = p[1] = p[2] = v, p[3] = a;
+                }
+        }
+        void Text(int left, int top, int right, int bottom)
+        {
+            for (int x = left; x + 2 < right; x += 6)
+                Fill(x, top, x + 2, bottom, 0xE0);
+        }
+        StageLines Lines() const { return StageLines::Of(px.data(), w, h, size_t(w) * 4); }
+    };
+    Look before(1200, 800, 0x26);
+    before.Text(1000, 0, 1190, 60); // its title bar
+    before.Text(40, 120, 1100, 760);
+    const StageLines was = before.Lines();
+    EXPECT_FALSE(StageBlank(was, was, false));
+
+    Look half(1200, 800, 0x26); // laid out for another size, less of it to be seen
+    half.Text(1000, 0, 1190, 60);
+    half.Text(40, 300, 500, 760);
+    EXPECT_FALSE(StageBlank(half.Lines(), was, false));
+
+    Look bare(1200, 800, 0x26); // its title bar only: it has not drawn itself
+    bare.Text(1000, 0, 1190, 60);
+    EXPECT_TRUE(StageBlank(bare.Lines(), was, false));
+    EXPECT_FALSE(StageBlank(bare.Lines(), bare.Lines(), false)) << "an empty document was empty before";
+    EXPECT_FALSE(StageBlank(bare.Lines(), {}, false)) << "no picture to go by";
+
+    EXPECT_TRUE(StageBlank(Look(1200, 800, 0, 0).Lines(), {}, false)) << "nothing there at all";
+    EXPECT_TRUE(StageBlank(Look(1200, 800, 0).Lines(), {}, false)) << "black, and it is not a dark one";
+    EXPECT_FALSE(StageBlank(Look(1200, 800, 0).Lines(), {}, true));
+    EXPECT_FALSE(StageBlank({}, was, false)) << "not known";
+
+    // Drawn without opacity (GDI): not empty, and to be drawn solid.
+    Look loose = before;
+    loose.Fill(0, 0, 1200, 60, 0x2D, 0);
+    EXPECT_TRUE(loose.Lines().Loose());
+    EXPECT_FALSE(StageBlank(loose.Lines(), was, false));
+    EXPECT_FALSE(was.Loose());
+    Look all(1200, 800, 0xF0, 0);
+    EXPECT_FALSE(StageBlank(all.Lines(), {}, false));
+}
+
 // A window of another process: this program again, with this test only.
 TEST(StageVeilTest, DISABLED_App)
 {

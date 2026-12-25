@@ -182,13 +182,9 @@ void StageManager::ActionWorker()
 
 // A window down comes back as an ordinary window with its frame at `to` (screen px): its placement is of the
 // whole window, the invisible resize borders on its sides and bottom included, in its work area's coordinates.
-RECT StageManager::PlacementOf(HWND window, const RECT& to)
+RECT StageManager::PlacementOf(HWND window, const RECT& to, const RECT& border)
 {
-    const UINT dpi = GetDpiForWindow(window);
-    const int b = (GetWindowLongPtrW(window, GWL_STYLE) & WS_THICKFRAME) ?
-                      GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) :
-                      0;
-    RECT r{to.left - b, to.top, to.right + b, to.bottom + b};
+    RECT r{to.left + border.left, to.top + border.top, to.right + border.right, to.bottom + border.bottom};
     MONITORINFO mi{sizeof(mi)};
     if (!(GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) && GetMonitorInfoW(MonitorFromRect(&to, MONITOR_DEFAULTTONEAREST), &mi))
         OffsetRect(&r, mi.rcMonitor.left - mi.rcWork.left, mi.rcMonitor.top - mi.rcWork.top);
@@ -200,7 +196,7 @@ void StageManager::PlaceDown(HWND window, const Action& a)
     WINDOWPLACEMENT wp{sizeof(wp)};
     if (!IsIconic(window) || !IsWindowEnabled(window) || !GetWindowPlacement(window, &wp))
         return;
-    wp.rcNormalPosition = a.maximize ? a.frame : PlacementOf(window, a.to);
+    wp.rcNormalPosition = a.maximize ? a.frame : PlacementOf(window, a.to, a.border);
     wp.showCmd = SW_SHOWMINNOACTIVE;
     wp.flags = a.maximize ? WPF_RESTORETOMAXIMIZED : 0;
     SetWindowPlacement(window, &wp);
@@ -212,7 +208,7 @@ void StageManager::PlaceUp(HWND window, const Action& a)
     if (!IsWindowEnabled(window) || !GetWindowPlacement(window, &wp))
         return;
     if (a.maximize || IsZoomed(window)) {
-        wp.rcNormalPosition = a.maximize ? a.frame : PlacementOf(window, a.to);
+        wp.rcNormalPosition = a.maximize ? a.frame : PlacementOf(window, a.to, a.border);
         wp.showCmd = a.maximize ? SW_SHOWMAXIMIZED : SW_SHOWNOACTIVATE;
         wp.flags = WPF_ASYNCWINDOWPLACEMENT;
         SetWindowPlacement(window, &wp);
@@ -228,12 +224,12 @@ void StageManager::PlaceUp(HWND window, const Action& a)
     SetWindowPos(window, nullptr, left, top, right - left, bottom - top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
 }
 
-void StageManager::SendHome(HWND window, const Own& own)
+void StageManager::SendHome(HWND window, const Own& own) const
 {
     WINDOWPLACEMENT wp{sizeof(wp)};
     if (!GetWindowPlacement(window, &wp))
         return;
-    wp.rcNormalPosition = own.maximized ? own.normal : PlacementOf(window, own.frame);
+    wp.rcNormalPosition = own.maximized ? own.normal : PlacementOf(window, own.frame, BorderFor(window));
     wp.showCmd = own.maximized ? SW_SHOWMAXIMIZED : SW_SHOWNOACTIVATE;
     wp.flags = WPF_ASYNCWINDOWPLACEMENT;
     SetWindowPlacement(window, &wp);
@@ -766,6 +762,8 @@ bool StageManager::CollectAdoptedForTask(const TaskItem& t, ULONGLONG now, std::
                 r = PlaceOf(h);
             else if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))))
                 GetWindowRect(h, &r);
+            else
+                NoteBorder(h, r);
             if (IsIconic(h)) // minimized this very moment: that is no place to come back to
                 r = seen != up_.end() ? seen->second : PlaceOf(h);
             up[h] = r;
@@ -808,6 +806,7 @@ bool StageManager::AdoptMinimized()
             gone.push_back(t.key);
     SyncUpTransitions(up);
     up_ = std::move(up);
+    std::erase_if(borders_, [](const auto& b) { return !IsWindow(b.first); });
     if (gone.empty())
         return false;
     for (const std::wstring& k : gone)

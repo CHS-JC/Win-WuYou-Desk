@@ -144,7 +144,7 @@ Für schmale Fenster wie WeChat oder WhatsApp: Zieh das Fenster mit der Maus an 
 - **Zwischen mehreren wechseln:** Neben dem Fenster stehen die Symbole aller angedockten Programme. Klick auf eines, oder dreh das Mausrad darüber.
 - **Ohne Ziehen:** Rechtsklick auf das Programm in der Leiste › **Am Bildschirmrand andocken**. Noch einmal geklickt, löst es sich.
 
-Bei mehreren angedockten Programmen kommt am Rand das zuletzt benutzte. WuYou merkt sich angedockte Programme: Startest du eines neu, ist es wieder angedockt. Einzustellen gibt es dafür nichts.
+Bei mehreren angedockten Programmen kommt am Rand das zuletzt benutzte. Schließt du ein angedocktes Programm mit **X**, ist das Andocken vorbei, auch wenn das Programm im Hintergrund weiterläuft: Beim nächsten Öffnen ist es wieder ein gewöhnliches Fenster in seiner eigenen Größe. Dasselbe gilt für Gruppen im Stage Manager. Einzustellen gibt es dafür nichts.
 
 Auf der Taskleiste stehen die angedockten Programme für sich: Start und Launchpad, dann die Programme des Stage Managers, dann die angedockten, dann der Rest, mit einer feinen Linie dazwischen. Wechselt der Stage Manager die Seite, tauschen die beiden Gruppen den Platz.
 

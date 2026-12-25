@@ -32,6 +32,8 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Eines von zweien maximieren | Es wächst, das andere fliegt gleichzeitig in die Leiste | S |
 | Wiederherstellen | Es schrumpft an seinen Platz, das andere kommt gleichzeitig zurück | S |
 | Eines schließen, minimieren oder dazuholen | Die übrigen füllen den Platz oder machen Platz, ohne sich zu überlappen | S |
+| Ein geschlossenes wieder öffnen, auch eines aus dem Infobereich | Es gehört zu keiner Gruppe mehr und erscheint in seiner eigenen Größe | S |
+| Ein Fenster kommt in einer anderen Größe zurück, als es auf seiner Karte aussieht | Schon unterwegs wird sein neues Aussehen eingeblendet; es landet auf den Pixel genau | S |
 | Ein Fenster verlangt mehr Platz, als seine Kachel hat | Die anderen werden schmaler, es überlappt nichts | S |
 | Drei Fenster: ein drittes kommt dazu, eines wird maximiert und wiederhergestellt, eines minimiert | Die anderen machen Platz, gehen und kommen gleichzeitig | S |
 | Win+Pfeil links, rechts (Explorer beendet) | Das Fenster tauscht den Platz mit dem auf dieser Seite; ist dort keines, bleibt es stehen | S |
@@ -45,8 +47,12 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Situation | Was zu sehen ist | Geprüft |
 | --- | --- | --- |
 | Maximieren, wiederherstellen, auch mit eigenen Knöpfen | Es wächst vom Rand aus und schrumpft dorthin zurück, nie leer | S |
-| Maximiert, dann minimieren | Zuerst so schmal wie vorher, dann in den Rand | S |
+| Maximiert oder breiter gezogen, dann minimieren | Es wird schmaler und gleitet dabei schon in den Rand, eine einzige Bewegung ohne Halt | S, T |
 | Maximieren und sofort minimieren | Von dort, wo es ist, in den Rand | S |
+| Mit X schließen, auch wenn das Programm im Infobereich weiterläuft | Das Andocken ist vergessen, auch auf der Taskleiste. Beim nächsten Öffnen ist es ein gewöhnliches Fenster in seiner eigenen Größe | S, T |
+| Das Programm öffnet sein Fenster wieder so schmal und hoch, wie es angedockt war | Es bekommt sofort seine eigene Größe zurück | S, T |
+| Das Programm versteckt sein Fenster nur für einen Augenblick (unter 0,4 Sekunden) | Es bleibt angedockt | S |
+| WuYou selbst startet neu, das Fenster ist noch offen | Es bleibt angedockt | S |
 
 ## Programme, die nicht mitspielen
 
@@ -58,6 +64,9 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Es reagiert schon beim Klick nicht | Sein Bild bleibt knapp eine Sekunde stehen. Danach ändert es seine Größe ohne Animation, sobald es wieder reagiert | S |
 | Es wird unterwegs geschlossen oder stürzt ab | Sein Bild blendet weich aus, die anderen füllen den Platz | S |
 | Es versteckt sich kurz, während es seine Größe ändert | Sein Bild überbrückt das | S |
+| Es zeichnet neben den Bildschirmen erst einmal nichts | Das letzte gute Bild bleibt stehen, bis wieder etwas zu sehen ist; das Programm wird einmal zum Neuzeichnen aufgefordert | S, T |
+| Es zeigt zuerst ein kleines Anmeldefenster (WeChat) und dann sein Hauptfenster | Beide erscheinen dort und so groß, wie das Programm sie öffnet; nichts wird gestreckt | S |
+| Es zeichnet seinen Rahmen selbst | Es landet genau an seinem Platz und wächst nicht bei jedem Zurückholen | S |
 | Es öffnet unterwegs einen Dialog | Der Dialog steht auf dem Bildschirm, notfalls holt WuYou ihn dorthin | S |
 | Es setzt sich unterwegs selbst woandershin oder verschwindet in den Infobereich | Es endet dort, wo das Programm es haben will | S |
 | Es maximiert oder minimiert sich unterwegs selbst, oder du tust es | Es ist sofort maximiert oder minimiert. WuYou prüft danach etwa eine Sekunde lang nach, dass es wirklich auf dem Bildschirm steht und sich seinen richtigen Platz gemerkt hat | S, T |

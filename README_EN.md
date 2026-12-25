@@ -144,7 +144,7 @@ For narrow windows such as WeChat or WhatsApp: drag the window with the mouse to
 - **Switch between several:** beside the window are the icons of all docked apps. Click one, or turn the wheel over them.
 - **Without dragging:** right-click the app on the bar › **Dock at the Screen's Edge**. Click it again to undock.
 
-With several docked apps, the one used last comes at the edge. WuYou remembers docked apps: started anew, an app is docked again. There is nothing to set up.
+With several docked apps, the one used last comes at the edge. Close a docked app with **X** and it is no longer docked, even if the app keeps running in the background: opened again, it is an ordinary window of its own size. The same goes for sets in Stage Manager. There is nothing to set up.
 
 On the taskbar, docked apps have a place of their own: Start and Launchpad, then Stage Manager's apps, then the docked ones, then the rest, with a soft line between them. When Stage Manager changes sides, the two groups swap places.
 

@@ -16,11 +16,12 @@ namespace wuyou {
 // How far it is on its way, 0..1. In: it comes at once and settles softly; out: it sets off softly.
 float DockSlideEase(float t, bool in);
 RECT DockSlideAt(const RECT& from, const RECT& to, float t, bool in);
-// Away from another size than it has at the edge (`from`): in byMs as large as it is there (`by`), and a little before that
-// is done it sets off to `to`, there at `ms`. The two run into each other, as one movement.
-inline constexpr double kDockLeaveFrom = 0.38; // of byMs
-float DockLeaveEase(float t); // sets off at once, so that nothing stands still in between
-RECT DockLeaveAt(const RECT& from, const RECT& by, const RECT& to, double elapsed, double byMs, double ms);
+// Away from another size than it has at the edge (`from`): the side towards the middle of the screen runs all the way to `to`
+// at one pace. Until it is where it is docked (`by`) the window gets narrower, from there on it is as large as that and goes
+// over the edge. One movement: with a pace of its own for each part it was seen to stop in between.
+float DockLeaveEase(float t);
+double DockLeaveMs(const RECT& from, const RECT& by, const RECT& to); // at normal speed
+RECT DockLeaveAt(const RECT& from, const RECT& by, const RECT& to, double elapsed, double ms);
 
 class DockSlide {
 public:

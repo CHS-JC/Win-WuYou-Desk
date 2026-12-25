@@ -594,7 +594,7 @@ void StageManager::SyncWatchTimer(ULONGLONG now)
 {
     if (!Active())
         return;
-    if (entries_.empty() && !minimizeToStrip_ && leaving_.empty() && flights_.empty() && dragWindow_ == nullptr && tiles_.empty()) {
+    if (entries_.empty() && !minimizeToStrip_ && leaving_.empty() && flights_.empty() && dragWindow_ == nullptr && tiles_.empty() && unseen_.empty()) {
         if (watchMs_ != 0) {
             KillTimer(surface_.Hwnd(), kWatchTimer);
             watchMs_ = 0;
@@ -729,6 +729,8 @@ void StageManager::Watch()
             stage_order::SinkDesktop(), sunkAt_ = now;
         if (now - snapAt_ >= kWatchIdleMs)
             window_snap::Look(), snapAt_ = now;
+        if (!unseen_.empty())
+            TendClosed();
         // A window minimized on the stage goes to the strip even when nothing else told of it.
         if (NeedsAdopt(now) && AdoptMinimized())
             Rebuild();

@@ -62,7 +62,7 @@ public:
     // The picture a stage keeps of `window`, if any (StageManager::KeptPicture).
     std::shared_ptr<const WindowPicture> KeptPicture(HWND window) const;
     void Update(const std::vector<TaskItem>& items);
-    void Release(HWND window); // it is docked at the screen's edge now (ui/edge_dock.h)
+    RECT Release(HWND window); // it is docked at the screen's edge now (ui/edge_dock.h). OwnPlace
     void OpenInCurrentGroup(const std::wstring& app, const std::function<void()>& launch = nullptr, HMONITOR targetMonitor = nullptr);
     void ToggleGroup(); // the shortcut: the window in front alone on its stage, or grouped again (StageManager::ToggleGroup)
     int StageSideOnMonitor(HMONITOR monitor) const;

@@ -218,6 +218,20 @@ pub unsafe fn paint_whole(h: HWND, draw: impl FnOnce(HDC, RECT)) {
     EndPaint(h, &ps);
 }
 
+/// The window in its new size, drawn at once: what that left out of date, or all of it where part of the window lies beside the
+/// screens (Stage Manager sizes it there and shows what it draws). Windows keeps what is on a screen only, and tells nobody that
+/// the rest is gone: tabs, address and files whose own size stays were missing until it was back.
+pub unsafe fn draw_sized(h: HWND) {
+    let mut r: RECT = std::mem::zeroed();
+    GetWindowRect(h, &mut r);
+    let (x, y) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
+    let all = RECT { left: x, top: y, right: x + GetSystemMetrics(SM_CXVIRTUALSCREEN), bottom: y + GetSystemMetrics(SM_CYVIRTUALSCREEN) };
+    let whole = if IsZoomed(h) != 0 || on_screen(&r, &all) { 0 } else { RDW_INVALIDATE | RDW_NOERASE };
+    RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_UPDATENOW | RDW_ALLCHILDREN | whole);
+}
+
+fn on_screen(r: &RECT, all: &RECT) -> bool { r.left >= all.left && r.top >= all.top && r.right <= all.right && r.bottom <= all.bottom }
+
 /// Dark title bar in the bar's colours, rounded corners.
 pub fn dark_title(h: HWND) {
     unsafe {

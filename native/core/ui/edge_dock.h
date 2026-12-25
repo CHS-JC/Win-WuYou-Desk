@@ -3,10 +3,14 @@
 // stays while it is used, and slides out again.
 //
 // A window is docked by dragging it to that edge (a hint shows as it comes near, ui/edge_dock_hint.h), or in its app's
-// menu on the bar. Its app is remembered (edgeDockApps): started anew, it is docked again. Each app has one window docked,
-// its others stay ordinary ones. Several docked at one edge take turns there: the one used last comes, and the icons of
-// all of them beside it bring another one (ui/edge_dock_tabs.h). Stage Manager leaves a docked window out (EdgeDocked). It carries a mark, so that one left
-// outside by a WuYou that ended just then is brought back at the next start.
+// menu on the bar, and stays docked until it is closed (EdgeDockGone): its app has no window any more, or has hidden it in
+// the tray. Nothing is kept of it then. Opened again, it is an ordinary window, as large as it was before it was docked.
+// edgeDockApps are the apps with a docked window now; WuYou started anew docks those windows again that have been up all
+// the while (they carry a mark, kStays), not one that has been opened since.
+//
+// Each app has one window docked, its others stay ordinary ones. Several docked at one edge take turns there: the one used
+// last comes, and the icons of all of them beside it bring another one (ui/edge_dock_tabs.h). Stage Manager leaves a docked
+// window out (EdgeDocked: another mark, by which one left outside by a WuYou that ended just then is brought back).
 #pragma once
 
 #include "shell/task_model.h"
@@ -64,7 +68,7 @@ public:
 
     std::function<bool(HMONITOR)> onRight;       // the side they are docked at there
     std::function<RECT(HMONITOR)> freeArea;      // what the bars leave of a screen
-    std::function<void(HWND)> taken;             // docked from now on: Stage Manager lets go of it
+    std::function<RECT(HWND)> taken;             // docked from now on: Stage Manager lets go of it. Its own place, had a set given it another
     std::function<bool()> staged;                // Stage Manager finds a place for one no longer docked
     std::function<IconImage(const std::wstring& key, int px)> icon; // an app's
     std::function<void(HWND)> focus;             // gives a window of an app the keys
@@ -74,7 +78,7 @@ public:
     std::function<void(HWND)> arrived;           // it is out and stands
     std::function<bool(HWND)> sliding;           // its picture is on its way there, or over it as it changes its size
     std::function<RECT(HWND)> stopAway;          // it is called back: where it is seen, or empty
-    std::function<void(const std::wstring&)> undocked; // the user dragged this app's window away from the edge
+    std::function<void(const std::wstring&)> undocked; // the user dragged this app's window away from the edge, or closed it
     std::function<bool(HWND, const RECT&)> grow; // Stage Manager lets it grow to that frame; false: it is none of its windows
     std::function<void(const std::wstring&)> dock;     // or one to it: its app is to be remembered, and Update to follow
 
@@ -84,11 +88,14 @@ private:
         HWND window = nullptr;
         std::wstring key;
         RECT before{};     // where it was as an ordinary window
+        RECT border{};     // its invisible one, as it was seen
         POINT at{};        // a point of the screen it is docked at
         RECT from{};       // where it was let go at the edge: its first way starts there
         EdgeDockSize size;
         bool out = false, here = false; // here: among the windows of the last Update
-        bool hidden = false; // it was not, as its app had hidden it
+        bool closed = false; // forgotten: it goes with the next Update
+        bool hidden = false; // it was, for a moment: it is put back at its edge
+        ULONGLONG unseenAt = 0; // its app hides it since
         bool fitted = false, held = false, wasTop = false, leave = false;
         bool sent = false; // away by the user's will though it still has the keys, until another window has them
         bool keys = false; // it is to have them once it is up again
@@ -122,6 +129,9 @@ private:
     void StepDrag(ULONGLONG now);
     void DockDragged();
     void Undock(Docked& d, bool leave);
+    void Forget(const std::wstring& key);
+    void TendClosed(ULONGLONG now);
+    void TendOpened(HWND window, const std::wstring& key);
     bool InUse(const Docked& d) const;
     bool PointerOn(const Docked& d, POINT p) const;
     bool OwnPopup(const Docked& d, HWND root) const;
@@ -163,10 +173,13 @@ private:
     ULONGLONG tabSince_ = 0;
     Dragged drag_, wanted_; // wanted_: let go at the edge, docked with the next Update
     std::vector<std::wstring> apps_;
+    std::vector<std::wstring> asked_;    // of those: the user has just docked it, with whichever window it has
+    std::vector<std::wstring> forgotten_; // their window was closed: to be told (WM_LEFT)
+    bool told_ = false, looked_ = false; // the apps have been told once: those of the settings, as WuYou starts; and the windows
     std::vector<std::unique_ptr<Docked>> docked_;
     std::unordered_map<HWND, std::wstring> windows_; // the ordinary windows of all apps, and whose they are
     std::unordered_set<HWND> refused_; // ordinary windows of docked apps
-    std::map<std::wstring, EdgeDockSize> sizes_;
+    std::map<std::wstring, EdgeDockKept> kept_;
     EdgeDockCall call_;
     ULONGLONG restSince_ = 0; // the pointer at the edge, and none came: why not is said once (core.log)
     bool restNoted_ = false;

@@ -24,6 +24,7 @@ constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150, kEdgeTurnMs = 140;
 constexpr float kRestoreAt = 0.8f; // of its time: as good as there (StageEase)
 constexpr float kSeenAt = 0.62f;   // one that came up unseen is seen from here, if it has been up kDrawnMs
 constexpr double kDrawnMs = 150, kSeenLateMs = 200;
+constexpr double kNewLookMs = 70, kNewLookInMs = 120; // up so long it is pictured in its new size; that comes over the old one
 constexpr float kFanOut = 0.6f;     // the windows behind on a card step out by this under the pointer
 constexpr UINT kFlightIdleMs = 60000, kFlightLeanMs = 10000, kFlightOffMs = 500;
 // Into the strip: a window is minimized at the latest kDownWaitMs after its picture was first drawn,
@@ -346,6 +347,7 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
         return true;
     if (f.unseen && f.up < 0 && IsWindow(f.window) && !IsIconic(f.window) && IsWindowVisible(f.window))
         f.up = std::max(0.0, f.elapsed);
+    LookAhead(now, f);
     if (f.unseen && !f.restored && glide_.Veiled(f.window)) {
         // Up under its picture and drawn: the picture fades as it lands, nothing to wait for.
         if (f.elapsed >= kSeenAt * inMs_ && f.up >= 0 && (f.elapsed - f.up >= kDrawnMs || f.elapsed >= inMs_ + kSeenLateMs)) {
@@ -380,6 +382,27 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
     return true;
 }
 
+// One that lands in another size than it was pictured in: the window is there already, unseen, and laid out for it. That comes
+// over the old picture on the way, where all of it moves, not as it lands, where everything else stands still.
+void StageManager::LookAhead(double now, Flight& f)
+{
+    if (!f.unseen || !f.other || f.after || f.up < 0)
+        return;
+    const auto p = pictures_.find(f.window);
+    if (!f.looked) {
+        if (f.elapsed - f.up < kNewLookMs || !glide_.Veiled(f.window))
+            return;
+        f.looked = true;
+        f.lookGen = p != pictures_.end() ? p->second.gen : 0;
+        RequestPicture(f.window, true, kUnseenLook);
+    } else if (p != pictures_.end() && p->second.gen != f.lookGen && p->second.large && p->second.large->ok &&
+               std::abs(p->second.large->width - int(f.to.right - f.to.left)) <= 2 && std::abs(p->second.large->height - int(f.to.bottom - f.to.top)) <= 2) {
+        f.after = p->second.large;
+        f.afterKey = L"stage|w|" + std::to_wstring(reinterpret_cast<uintptr_t>(f.window)) + L"|" + std::to_wstring(p->second.gen) + L"|L";
+        f.afterAt = now;
+    }
+}
+
 // The flight drawn where it is now, its picture faded from `fadeAt` (back) unless `layered` (the layer
 // it is drawn in fades). True: it has landed (and faded).
 bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
@@ -412,9 +435,12 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
     // takes over, gone by the landing: cut at once it was a shadow that vanished; kept while the
     // picture fades it would darken the window under it for a moment.
     const float shade = (f.toStrip ? 1.f : 1.f - SmoothStep(kRestoreAt - 0.04f, 1.f, t)) * (1 + 0.5f * step.lean); // lifted on its way
-    DrawPicture(c, *f.picture, f.key, p, opacity, shade, large < 0.999f);
-    if (large > 0)
+    const float after = f.after ? SmoothStep(0.f, 1.f, float((c.now - f.afterAt) / kNewLookInMs)) : 0.f;
+    DrawPicture(c, *f.picture, f.key, p, opacity, shade, large < 0.999f && after < 0.999f);
+    if (large > 0 && after < 0.999f)
         DrawPicture(c, *f.large, f.largeKey, p, opacity * large, 0.f);
+    if (after > 0)
+        DrawPicture(c, *f.after, f.afterKey, p, opacity * after, 0.f);
     return f.toStrip ? t >= 1 : over >= kFlightFadeMs;
 }
 
