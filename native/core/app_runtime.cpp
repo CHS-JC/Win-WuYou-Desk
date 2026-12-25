@@ -757,6 +757,10 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
         if (g_app.edgeDock)
             g_app.edgeDock->WentDown(window);
     };
+    g_app.stage->bringDown = g_app.edgeDock->bringDown = [](HWND window, std::function<void()> minimize) {
+        if (!g_app.genie || !g_app.genie->Minimize(window, minimize))
+            minimize();
+    };
     g_app.edgeDock->welcome = [](HWND window, POINT at) { return g_app.stage->Welcome(window, at); };
     g_app.edgeDock->join = [](HWND window, POINT at) { g_app.stage->Join(window, at); };
     g_app.edgeDock->sliding = [](HWND window) { return g_app.stage->Sliding(window); };

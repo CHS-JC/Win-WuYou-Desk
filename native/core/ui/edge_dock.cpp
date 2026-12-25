@@ -37,7 +37,7 @@ constexpr wchar_t kStays[] = L"WuYou.DockedSince"; // on it, too, also once WuYo
 constexpr INT_PTR kIn = 1, kOnTop = 2;
 constexpr INT_PTR kStood = 1, kFree = 2; // of kStays; kFree: it has been an ordinary one meanwhile, put where the user wants it
 constexpr UINT WM_GLIDED = WM_APP + 1, WM_LEFT = WM_APP + 2, WM_DROPPED = WM_APP + 3;
-constexpr UINT_PTR kTimer = 1;
+constexpr UINT_PTR kTimer = 1, kDownsTimer = 2; // kDownsTimer: downs_
 constexpr UINT kIdleMs = 50, kBusyMs = 15, kRestMs = 200, kAsleepMs = 1000;
 constexpr DWORD kRestAfterMs = 3000; // no one has touched anything for so long
 constexpr double kInMs = 340, kAwayMs = 260;
@@ -135,7 +135,7 @@ bool SwitcherOf(HWND h)
 }
 
 // Of one that is minimized or maximized: where it is as an ordinary window.
-void PlaceNormal(HWND h, const RECT& frame, const std::optional<RECT>& seen)
+void PlaceNormal(HWND h, const RECT& frame, const std::optional<RECT>& seen, bool down = false)
 {
     WINDOWPLACEMENT wp{sizeof(wp)};
     MONITORINFO mi{sizeof(mi)};
@@ -150,8 +150,8 @@ void PlaceNormal(HWND h, const RECT& frame, const std::optional<RECT>& seen)
     wp.rcNormalPosition = RECT{frame.left + border.left, frame.top + border.top, frame.right + border.right, frame.bottom + border.bottom};
     if (!(GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOOLWINDOW))
         OffsetRect(&wp.rcNormalPosition, mi.rcMonitor.left - mi.rcWork.left, mi.rcMonitor.top - mi.rcWork.top);
-    wp.showCmd = IsIconic(h) ? SW_SHOWMINNOACTIVE : SW_SHOWMAXIMIZED;
-    wp.flags = (wp.flags & WPF_RESTORETOMAXIMIZED) | WPF_ASYNCWINDOWPLACEMENT;
+    wp.showCmd = down || IsIconic(h) ? SW_SHOWMINNOACTIVE : SW_SHOWMAXIMIZED; // down: told to minimize just now
+    wp.flags = (down ? 0 : wp.flags & WPF_RESTORETOMAXIMIZED) | WPF_ASYNCWINDOWPLACEMENT;
     SetWindowPlacement(h, &wp);
 }
 
@@ -292,6 +292,17 @@ EdgeDock::~EdgeDock()
 LRESULT CALLBACK EdgeDock::Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
 {
     auto* self = reinterpret_cast<EdgeDock*>(GetWindowLongPtrW(h, GWLP_USERDATA));
+    if (self && msg == WM_TIMER && w == kDownsTimer) {
+        std::erase_if(self->downs_, [](const auto& down) {
+            const bool there = !IsWindow(down.first) || IsIconic(down.first) || GetTickCount64() - down.second > 1500;
+            if (there && IsWindow(down.first) && !EdgeDocked(down.first))
+                Transitions(down.first, true);
+            return there;
+        });
+        if (self->downs_.empty())
+            KillTimer(h, kDownsTimer);
+        return 0;
+    }
     if (self && (msg == WM_TIMER || msg == WM_GLIDED)) {
         self->Watch();
         return 0;
@@ -526,7 +537,38 @@ void EdgeDock::Update(const std::vector<TaskItem>& items)
             if (std::ranges::none_of(docked_, [&](const auto& d) { return StageAppExcluded({app}, d->key); }) && !wanted_.window && !Stays())
                 Forget(app);
     }
+    tidy_ = false;
     SyncTimer();
+}
+
+// No window is open once Stage Manager is off: one in sight goes into the taskbar, one that is away has nothing to show.
+void EdgeDock::SendDown(Docked& d)
+{
+    const HWND h = d.window;
+    RemovePropW(h, kMark);
+    SetPropW(h, kStays, reinterpret_cast<HANDLE>(kFree));
+    glide_->Stop(h);
+    slide_->Stop(h);
+    if (d.way == Way::Away && stopAway)
+        stopAway(h);
+    const auto minimize = [h, before = d.before, border = d.border] {
+        if (!IsIconic(h))
+            ShowWindowAsync(h, GetForegroundWindow() == h ? SW_MINIMIZE : SW_SHOWMINNOACTIVE);
+        PlaceNormal(h, before, border, true);
+    };
+    const bool seen = d.out && !Gone(h);
+    Transitions(h, seen);
+    if (seen && bringDown) {
+        bringDown(h, minimize);
+    } else {
+        minimize();
+        if (!seen)
+            downs_.emplace_back(h, GetTickCount64()), SetTimer(host_, kDownsTimer, 60, nullptr);
+    }
+    glide_->Reveal(h, true);
+    if (!d.wasTop)
+        SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, kPutFlags);
+    Log(L"edge dock: %s undocked, minimized as long as Stage Manager is off", d.key.c_str());
 }
 
 bool EdgeDock::Pause(bool on)
@@ -535,11 +577,12 @@ bool EdgeDock::Pause(bool on)
         return false;
     if (!on) {
         refused_.clear();
+        tidy_ = true;
         return true;
     }
     for (const auto& d : docked_)
         if (IsWindow(d->window))
-            Undock(*d, false, !d->closed);
+            d->closed ? Undock(*d, false, false) : SendDown(*d);
     docked_.clear();
     asked_.clear();
     drag_ = wanted_ = {};
@@ -601,8 +644,9 @@ void EdgeDock::Dock(const TaskItem& item, HWND window)
         d.tuckAt = now;
         return;
     }
-    d.showUntil = now + kIntroMs; // the user sees where it goes
-    Go(d, true);
+    if (!tidy_)
+        d.showUntil = now + kIntroMs; // the user sees where it goes
+    Go(d, !tidy_);
 }
 
 // leave: where it is (the user put it there), as large as it was. pause: to be docked again.

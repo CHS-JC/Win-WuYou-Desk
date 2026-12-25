@@ -1250,22 +1250,9 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
     }
 }
 
-void StageManager::RestoreAll(bool fly)
+void StageManager::RestoreAll(bool down)
 {
     LetMinimize();
-    // Where the windows put away are seen, before the model goes: their pictures fly back from there,
-    // from their cards, or from the screen's edge while the strip is in.
-    std::unordered_map<HWND, Pose> from;
-    if (fly)
-        for (const auto& [h, p] : parked_) {
-            BOOL here = TRUE;
-            if (!IsWindow(h) || !IsIconic(h) || !HasPicture(h) || (desktops_ && SUCCEEDED(desktops_->IsWindowOnCurrentVirtualDesktop(h, &here)) && !here))
-                continue;
-            if (Pose pose; StripPose(h, pose))
-                from[h] = pose;
-            else if (!shown_)
-                from[h] = EdgePose();
-        }
     suspendedState_ = {};
     openIntent_.Cancel();
     std::unique_lock lk(actionLock_);
@@ -1284,56 +1271,38 @@ void StageManager::RestoreAll(bool fly)
     left_.clear();
     asIs_.clear();
     alone_ = {};
-    for (const auto& [h, own] : homes) {
-        if (parked_.contains(h))
-            fly ? PlaceParked(h, own.frame, &own) : void();
-        else if (!IsIconic(h) || Flying(h))
-            SendHome(h, own);
-    }
+    if (!down)
+        for (const auto& [h, own] : homes)
+            if (!parked_.contains(h) && (!IsIconic(h) || Flying(h)))
+                SendHome(h, own);
     ReleaseUp();
+    if (down)
+        AllDown(homes);
     items_.clear();
     excludedWindows_.clear();
     higherIntegrityLogged_.clear();
     shrinkAfterFlight_ = false;
-    const unsigned batch = ++batch_;
-    if (fly) {
-        // Pictures on their way back fly on; those on their way to the strip are let go (a window not
-        // down yet stays up; one down comes back below; a minimize held for its cover goes on).
-        DropFlights([](const Flight& f) { return f.toStrip; });
-    } else {
-        // Pictures on their way back: their windows come up now.
-        for (Flight& f : flights_)
-            if (!f.toStrip && !f.restored && IsWindow(f.window)) {
-                SetTransitions(f.window, true);
-                ShowQuietly(f.window);
-            }
-        DropFlights([](const Flight&) { return true; });
-        flight_.Hide(false);
-    }
+    ++batch_;
+    // Pictures on their way back: their windows come up now.
+    for (Flight& f : flights_)
+        if (!down && !f.toStrip && !f.restored && IsWindow(f.window)) {
+            SetTransitions(f.window, true);
+            ShowQuietly(f.window);
+        }
+    DropFlights([](const Flight&) { return true; });
+    flight_.Hide(false);
     for (HWND h : ParkedInOrder()) {
         if (!IsWindow(h))
             continue;
-        std::wstring key;
-        const auto pose = from.find(h);
-        auto picture = pose != from.end() ? PictureOf(h, parked_[h].key, key) : nullptr;
-        if (picture && picture->ok && key.starts_with(L"stage|w|")) {
-            // Up as its picture lands (StepFlight), without Windows' own animation, which it gets back then.
-            Flight f{h, picture, key, {}, {}, false, pose->second, PlacePose(parked_[h].frame), 0, 0, false, false};
-            f.batch = batch;
-            f.at = f.from;
-            f.to = parked_[h].frame;
-            SetLarge(f, f.to);
-            flights_.push_back(std::move(f));
-            continue;
-        }
         SetTransitions(h, true);
-        if (const auto own = homes.find(h); own != homes.end())
+        const auto own = homes.find(h);
+        if (down)
+            SendDown(h, own != homes.end() ? &own->second : nullptr);
+        else if (own != homes.end())
             SendHome(h, own->second);
         else if (IsIconic(h))
             ShowQuietly(h);
     }
-    if (fly && !flights_.empty())
-        Launch();
     parked_.clear();
     recent_.clear();
     stage_.clear();

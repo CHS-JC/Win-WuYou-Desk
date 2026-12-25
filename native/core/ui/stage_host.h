@@ -83,6 +83,7 @@ public:
     void OnMoveSize(HWND window, bool start);
     void RunDeferredSync(); // a SyncDisplays that came while a stage was busy (its thread timer)
 
+    std::function<void(HWND, std::function<void()> minimize)> bringDown; // StageManager::bringDown
     std::function<void(HMONITOR)> onCoverSoon;
     // The window Stage Manager's flight layer goes right under (the lowest bar): see StageManager::underBars.
     std::function<HWND()> underBars;

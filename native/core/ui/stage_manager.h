@@ -203,6 +203,7 @@ public:
     void SetAdjust(bool on); // stageAdjust: windows laid out keep the borders between them as one is sized or moved
     void SetPace(float in, float out) { inMs_ = kStageInMs * in, outMs_ = kStageOutMs * out; } // stageInSpeed, stageOutSpeed
     // A window coming back from the strip will fill this monitor (maximized): the bar may go at once.
+    std::function<void(HWND, std::function<void()> minimize)> bringDown; // turned off: a window goes into the taskbar
     std::function<void(HMONITOR)> onCoverSoon;
     // The window the flight layer goes right under (the lowest of the bars), so a window flying to its place
     // passes behind the bars as it then lies; HWND_TOPMOST: over everything.
@@ -216,7 +217,7 @@ public:
     void Update(const std::vector<TaskItem>& items);
     // Everything put away comes back: at once (on exit), or with `fly` (Stage Manager turned off) their
     // pictures flying from the cards to the windows' places, as when a card is picked.
-    void RestoreAll(bool fly = false);
+    void RestoreAll(bool down = false); // down: none comes up, all go to the taskbar (SetEnabled)
     void SignalSnapshotStop() { snapshots_.SignalStop(), moreSnapshots_.SignalStop(); }
     bool WaitSnapshotStop(DWORD timeoutMs) const { return snapshots_.WaitStop(timeoutMs) && moreSnapshots_.WaitStop(timeoutMs); }
     static std::wstring WindowKey(const std::wstring& app, HWND h);
@@ -405,7 +406,7 @@ private:
                               kHeldTimer = 0x5C07, kSoonTimer = 0x5C08, kPaceTimer = 0x5C09;
     static constexpr UINT kGlidedMessage = WM_APP + 0x5D; // windows gliding or sliding on the stage are there
     static constexpr UINT kZoomedMessage = WM_APP + 0x5E; // one of them has just been maximized or restored: TendAlone
-    static constexpr UINT kWatchActiveMs = 30, kWatchHandMs = 33, kWatchIdleMs = 250, kDownMs = 700, kRaiseMs = 220, kHeldMs = 160;
+    static constexpr UINT kWatchActiveMs = 30, kWatchHandMs = 33, kWatchIdleMs = 250, kDownMs = 700, kClearedMs = 1000, kRaiseMs = 220, kHeldMs = 160;
     static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kFreshDockedMs = 20'000, kSettleMs = 2000, kDownLateMs = 400,
                                kClosedMs = 400; // unseen for so long: its app has closed it (as kEdgeDockClosedMs)
     double inMs_ = kStageInMs, outMs_ = kStageOutMs; // a flight onto the stage, into the strip
@@ -481,6 +482,9 @@ private:
     void LeaveAlone(HWND h);
     void BackTogether(const Alone& was);
     void LookAgain(ULONGLONG now); // looks_
+    void TakeMinimized(); // turned on: those minimized already wait on cards too, so that they come back out of these
+    void AllDown(const std::unordered_map<HWND, Own>& homes); // turned off: each into the taskbar, its own place in mind
+    static void SendDown(HWND window, const Own* own);
     void TendZoomed(ULONGLONG now); // maximized, but not as large as that is: put right (the button only made it small)
     bool Empty(const WindowSnapshots::Result& r); // a picture of a window with nothing in it: nudged, the picture not kept
     std::vector<HWND> WindowsOf(const Set& keys) const; // those to lay out, the front one first
@@ -897,6 +901,8 @@ private:
     std::vector<TaskItem> items_;
     Set stage_;                        // the apps on the stage
     std::vector<Set> recent_;          // waiting sets, most recent first
+    bool clearing_ = false;           // SetEnabled: no window takes the stage
+    ULONGLONG goneUntil_ = 0;         // all put away (SetEnabled, Win+D): the one in front till then is no window asked for
     Set went_, beforeDesktop_;         // minimized last, all at once; on the stage before Win+D
     ULONGLONG wentAt_ = 0;
     std::unordered_map<HWND, Parked> parked_;

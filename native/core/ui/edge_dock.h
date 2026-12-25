@@ -48,8 +48,8 @@ public:
 
     bool SetApps(std::vector<std::wstring> apps); // true: others than before (Update is to follow)
     void Update(const std::vector<TaskItem>& items);
-    // On: those docked are ordinary windows, where they were before, until it is off again; then the ones still there are
-    // docked with the next Update. True: it changed.
+    // On: those docked are ordinary windows, minimized, until it is off again; then the ones still there are docked with the
+    // next Update, straight at the edge. True: it changed.
     bool Pause(bool on);
     void SyncDisplays();
     void Foreground(); // another window is in front: seen at once, not on the next watch
@@ -78,6 +78,7 @@ public:
     std::function<bool(HMONITOR)> onRight;       // the side they are docked at there
     std::function<RECT(HMONITOR)> freeArea;      // what the bars leave of a screen
     std::function<RECT(HWND)> taken;             // docked from now on: Stage Manager lets go of it. Its own place, had a set given it another
+    std::function<void(HWND, std::function<void()> minimize)> bringDown; // paused: one in sight goes into the taskbar
     std::function<bool()> staged;                // Stage Manager finds a place for one no longer docked
     std::function<IconImage(const std::wstring& key, int px)> icon; // an app's
     std::function<void(HWND)> focus;             // gives a window of an app the keys
@@ -192,7 +193,9 @@ private:
     };
     std::vector<Freed> freed_;
     std::vector<Freed> back_; // no longer docked, on their way to where they were
-    bool paused_ = false;
+    bool paused_ = false, tidy_ = false; // tidy_: docked anew, at once away
+    void SendDown(Docked& d);
+    std::vector<std::pair<HWND, ULONGLONG>> downs_; // minimized unseen since: their own animations are back on once they are
     HWND tabHeld_ = nullptr; // something is dragged onto this tab
     ULONGLONG tabSince_ = 0;
     Dragged drag_, wanted_; // wanted_: let go at the edge, docked with the next Update

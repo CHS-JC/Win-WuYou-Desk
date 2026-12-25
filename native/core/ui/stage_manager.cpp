@@ -202,7 +202,7 @@ void StageManager::SetEnabled(bool on)
 {
     if (on == enabled_ && applied_)
         return;
-    applied_ = true;
+    const bool turned = std::exchange(applied_, true); // not as WuYou starts, or a screen comes
     enabled_ = on;
     laidArea_ = {};
     if (suspended_) {
@@ -222,22 +222,22 @@ void StageManager::SetEnabled(bool on)
         watchMs_ = 0;
         Log(L"stage: on (%s, %s), %zu window(s) waiting from before", onRight_ ? L"right" : L"left", autoHide_ ? L"auto-hidden" : L"always shown",
             parked_.size());
+        // Turned on by the user, it begins with a clean screen: every window goes to a card, once, and none takes the stage first.
+        clearing_ = turned;
         Update(tasks_.Snapshot(true));
+        TakeMinimized();
+        if (std::exchange(clearing_, false)) {
+            Stage(Set{}, false, nullptr, false);
+            goneUntil_ = GetTickCount64() + kClearedMs;
+        }
         Rebuild(); // its place at the screen's edge, also with no card yet
         SyncWatchTimer(GetTickCount64());
     } else {
         KillTimer(surface_.Hwnd(), kWatchTimer);
         watchMs_ = 0;
-        size_t n = parked_.size();
-        HWND front = GetForegroundWindow();
-        RestoreAll(true); // the pictures fly back out of the cards, as when one is picked
-        // The windows coming back must not cover the one in front (they come up as their pictures land).
-        if (n && front) {
-            raise_ = front;
-            raiseActivate_ = false;
-            SetTimer(surface_.Hwnd(), kRaiseTimer, flights_.empty() ? kRaiseMs : UINT(inMs_) + 80, nullptr);
-        }
-        Log(L"stage: off, %zu window(s) back", n);
+        const size_t n = parked_.size();
+        RestoreAll(true); // and it ends with one: what waits on cards stays minimized, the rest goes into the taskbar
+        Log(L"stage: off, %zu window(s) of its cards minimized", n);
         UpdateReserve();
     }
 }
@@ -518,7 +518,8 @@ void StageManager::Update(const std::vector<TaskItem>& items)
     auto active = std::ranges::find_if(items_, [](const TaskItem& t) { return t.active; });
     // A window in front, on this screen, of an app not on the stage: its set takes the stage. Not
     // while a set picked in the strip is on its way to the front.
-    if (active != items_.end() && root && root != dragWindow_ && !IsIconic(root) && OnMonitor(root, monitor_) && !Transient(root)) {
+    const bool leaving = clearing_ || (root && GetTickCount64() < goneUntil_ && parked_.contains(root)); // put away just now, not down yet
+    if (!leaving && active != items_.end() && root && root != dragWindow_ && !IsIconic(root) && OnMonitor(root, monitor_) && !Transient(root)) {
         if (pending_.empty() || HasKey(pending_, active->key)) {
             pending_.clear();
             if (!HasKey(stage_, active->key)) {

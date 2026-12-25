@@ -469,6 +469,61 @@ bool StageManager::Empty(const WindowSnapshots::Result& r)
 }
 
 // Win+D, Win+M: the stage's windows into the strip, on one card. Those of `open` that are looked after so are taken out of it.
+void StageManager::SendDown(HWND window, const Own* own)
+{
+    if (!IsIconic(window)) // the keys go on with the one in front
+        ShowWindowAsync(window, GetForegroundWindow() == window ? SW_MINIMIZE : SW_SHOWMINNOACTIVE);
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    if (!own || !GetWindowPlacement(window, &wp))
+        return;
+    wp.rcNormalPosition = own->maximized ? own->normal : PlacementOf(window, own->frame, OrdinaryBorderOf(window));
+    wp.showCmd = SW_SHOWMINNOACTIVE;
+    wp.flags = WPF_ASYNCWINDOWPLACEMENT | (own->maximized ? WPF_RESTORETOMAXIMIZED : 0);
+    SetWindowPlacement(window, &wp); // told after it was minimized: its app gets the one after the other
+}
+
+void StageManager::AllDown(const std::unordered_map<HWND, Own>& homes)
+{
+    std::unordered_map<HWND, std::wstring> mine;
+    for (const TaskItem& t : items_)
+        for (HWND h : t.windows)
+            mine.emplace(h, t.key);
+    for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT)) { // the one in front first
+        if (!mine.contains(h) || !ShouldParkStageWindow(parked_.contains(h), IsWindowVisible(h) != FALSE, IsIconic(h) != FALSE, OnMonitor(h, monitor_),
+                                                        Transient(h), FillsScreen(h), IsWindowEnabled(h) != FALSE, IsAuxiliaryUpdaterWindow(h)))
+            continue;
+        const auto home = homes.find(h);
+        const std::optional<Own> own = home != homes.end() ? std::optional(home->second) : std::nullopt;
+        const auto minimize = [h, own] { SendDown(h, own ? &*own : nullptr); };
+        bringDown ? bringDown(h, minimize) : minimize();
+    }
+}
+
+void StageManager::TakeMinimized()
+{
+    if (!minimizeToStrip_ || !Active())
+        return;
+    const ULONGLONG now = GetTickCount64();
+    size_t n = 0;
+    for (const TaskItem& t : items_) {
+        bool any = false;
+        const bool up = std::ranges::any_of(t.windows, [](HWND h) { return IsWindowVisible(h) && !IsIconic(h); });
+        for (HWND h : t.windows) {
+            if (up || parked_.contains(h) || !IsWindowVisible(h) || !IsIconic(h) || !OnMonitor(h, monitor_) || GetPropW(h, detail::kDockedMark))
+                continue;
+            parked_[h] = Parked{t.key, ++seq_, now, true, PlaceOf(h)};
+            SetTransitions(h, !HasPicture(h));
+            any = true;
+        }
+        if (any && std::ranges::none_of(recent_, [&](const Set& set) { return HasKey(set, t.key); }))
+            recent_.push_back(Set{t.key}), ++n;
+    }
+    if (oneAtATime_)
+        StageJoinSameApps(recent_);
+    if (n)
+        Log(L"stage: %zu minimized before, on cards now", n);
+}
+
 bool StageManager::ToDesktop(std::vector<HWND>& open)
 {
     if (!Active() || carrying_)
@@ -478,6 +533,7 @@ bool StageManager::ToDesktop(std::vector<HWND>& open)
         beforeDesktop_ = stage_;
         pending_.clear();
         Stage(Set{}, false, nullptr, false);
+        goneUntil_ = GetTickCount64() + kClearedMs;
         Rebuild();
     }
     std::erase_if(open, [this](HWND h) { return parked_.contains(h); });
