@@ -118,7 +118,7 @@ WuYou gibt es auf Deutsch, Englisch, Chinesisch, Russisch und Türkisch. Tasklei
 
 Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als kleine Karten am Rand.
 
-- **Wechseln:** Klick auf eine Karte.
+- **Wechseln:** Klick auf eine Karte. Jedes Fenster hat seine eigene, auch wenn mehrere zum selben Programm gehören. Zwei kleine Punkte unter dem Symbol heißen: Dieses Programm hat noch mehr Fenster offen.
 - **Gruppe bilden:** Ziehe eine Karte in die Mitte oder ein Fenster auf eine Karte. Umschalt+Klick auf eine Karte geht auch. Die Fenster ordnen sich nebeneinander an; übereinander liegen sie nur, wenn der Platz für alle nicht reicht. Beim Ziehen tritt der Rest in den Hintergrund: Blau umrandet ist der Platz, den das Fenster bekommt, und an den anderen Plätzen zeigt ein Symbol, welches Programm dorthin rückt. Eine Karte zeigt bis zu vier ihrer Fenster; geholt werden immer alle.
 - **Einzelnes Fenster umhängen:** Unter einer Karte mit mehreren Fenstern hat jedes sein Symbol. Zieh das Symbol auf eine andere Karte, und das Fenster gehört zu dieser Gruppe; in die Mitte, und es kommt zu den Fenstern dort; auf eine freie Stelle neben den Karten, und es bekommt eine eigene.
 - **Größe ändern:** Mach ein Fenster der Gruppe größer oder kleiner, die anderen passen sich sofort an. Wird dabei neben einem Fenster Platz frei, wächst es von selbst hinein, sobald du loslässt. Schließt du eines, füllen die übrigen den Platz.

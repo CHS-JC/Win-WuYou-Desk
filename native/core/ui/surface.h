@@ -13,6 +13,7 @@
 #include "render/round_stroke.h"
 #include "render/wifi_glyph.h"
 #include "ui/popup_theme.h"
+#include "ui/stage_calm.h"
 #include "ui/touch_gestures.h"
 
 #include <windows.h>
@@ -157,6 +158,9 @@ public:
     std::vector<D2D1_RECT_F> TextRange(const std::wstring& s, D2D1_RECT_F r, float size, DWRITE_FONT_WEIGHT w, size_t from, size_t to);
     // An icon by a stable cache key; `image` is only read the first time.
     void Image(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, float opacity = 1);
+    // An app's icon, made about twice as large as it is drawn: sharp at that size, on whole px once it stands still, and as it
+    // grows under the pointer. Its shadow has its own shape.
+    void AppIcon(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, float opacity = 1);
     void ImageCircle(const std::wstring& key, const IconImage& image, D2D1_RECT_F r);
     // Part of an image (`source`, px of the image) stretched over `r` (DIP), cached as Image caches it.
     void ImagePart(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, D2D1_RECT_F r, float opacity = 1);
@@ -168,11 +172,13 @@ public:
     void Plain(D2D1_RECT_F r, float corner, D2D1_COLOR_F c); // `corner` px, as a window's
     // `image` at its own size, the px `pad` of its margin outside r's corner: cut at r, softly ending where r is larger.
     // across: px it lies further right in r than at its corner; there, too, it begins softly.
-    void ImageWithin(const std::wstring& key, const IconImage& image, float pad, D2D1_RECT_F r, float corner, float opacity = 1, float across = 0);
+    void ImageWithin(const std::wstring& key, const IconImage& image, float pad, D2D1_RECT_F r, float corner, float opacity = 1, float across = 0,
+                     const StageCalm* calm = nullptr); // calm: it gives way there to be as large as r
     // What a window shows right now (ui/live_window.h), its px one for one: `size` of them from `origin` on, cut and ending
     // as ImageWithin does. loose: some of its px have a colour, but not the opacity for it (GDI leaves that out). Windows shows
     // those solid; drawn as they are, what lies below would be added to them, a light that comes and goes with the movement.
-    void Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity = 1, bool loose = false);
+    void Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity = 1, bool loose = false,
+              const StageCalm* calm = nullptr);
     winrt::com_ptr<ID2D1Bitmap1> Copied(ID2D1Bitmap* bitmap, D2D1_POINT_2U origin, D2D1_SIZE_U size); // a part of it, to keep. Null: it cannot be
     // The same on a plain `tone`, `size` px large with a margin of `pad`, as the image `made` (drawn by its key from then on).
     // of: how large what is in it is drawn there, 1 at its own size; made anew where that is another than `madeOf`, what it
@@ -207,7 +213,7 @@ private:
     // `size` of b's px from `origin` on, laid at px's corner.
     void SolidPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity);
     void WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity, bool loose = false,
-                  float across = 0); // px of the target
+                  float across = 0, const StageCalm* calm = nullptr); // px of the target
     IDWriteTextFormat* Format(float px, DWRITE_FONT_WEIGHT w, bool glyph, int align, bool wrap);
     IDWriteTextLayout* Layout(const std::wstring& s, IDWriteTextFormat* f, float width, float height); // px, kept
     D2D1_COLOR_F InkAt(D2D1_RECT_F r, D2D1_COLOR_F c, D2D1_COLOR_F& haloInk) const; // c, and its halo, for what is under r
@@ -417,6 +423,7 @@ private:
     std::array<float, 7> calloutMaskKey_{};
     winrt::com_ptr<ID2D1Effect> blur_; // Canvas::EndBlur; of the current device context only
     winrt::com_ptr<ID2D1Effect> loose_, looseWide_; // Canvas::SolidPx; as well
+    winrt::com_ptr<ID2D1Effect> iconShadow_;        // Canvas::AppIcon; as well
     int failedFrames_ = 0;             // in a row, each on a fresh device (RetryFrame)
     winrt::com_ptr<ID2D1CommandList> roundedMask_;
     D2D1_RECT_F roundedMaskRect_{};

@@ -27,6 +27,16 @@ inline float EaseOutBack(float t, float overshoot)
     return 1 + (overshoot + 1) * t * t * t + overshoot * t * t;
 }
 
+// The taskbar on its way off the screen and back, and every window whose edge goes along with it: the same time, the same
+// way, so that the gap between them stays as it is. Off at once, a long soft landing, never past it.
+constexpr double kBarOutMs = 340, kBarInMs = 400;
+inline float BarSlide(float t)
+{
+    t = std::clamp(t, 0.f, 1.f);
+    const float left = (1 - t) * (1 - t);
+    return 1 - left * left * (1 + 4 * t);
+}
+
 // Moves v towards target by the share `rate` per second closes, whatever the frame time.
 inline float Approach(float v, float target, double dtMs, float rate) { return v + (target - v) * (1 - std::exp(-float(dtMs) / 1000.f * rate)); }
 

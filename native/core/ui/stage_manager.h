@@ -370,6 +370,7 @@ private:
         RECT from{}, to{};
         StageWay way;       // set as it sets off, with those it goes with (`fresh`: not yet)
         bool fresh = false;
+        bool bar = false; // the taskbar goes or comes: in its time, and as it does (motion::BarSlide)
         StageGlide::End end;
         double ms = 1, elapsed = 0, last = 0, held = 0, revealed = -1, fadeAt = -1;
         ULONGLONG since = 0; // told to go: it waits for its picture
@@ -423,7 +424,10 @@ private:
                                kClosedMs = 400; // unseen for so long: its app has closed it (as kEdgeDockClosedMs)
     double inMs_ = kStageInMs, outMs_ = kStageOutMs; // a flight onto the stage, into the strip
     double FlightMs(const Flight& f) const { return f.toStrip ? outMs_ : inMs_; }
-    static constexpr float kBoxW = 172, kBoxH = 112, kTilt = 22, kPictureScale = 1.25f, kPictureRadius = 8, kIcon = 34;
+    static constexpr float kBoxW = 172, kBoxH = 112, kTilt = 22, kPictureScale = 1.25f, kPictureRadius = 8, kIcon = 38;
+    // Made twice as large as it is drawn: sharp as it grows, too.
+    static int IconPx(float scale) { return std::min(256, 2 * int(std::lround(kIcon * scale))); }
+    static float IconSize(float scale) { return float(std::lround(kIcon * scale)) / scale; } // whole px of the screen
     static constexpr uint64_t kUnseenLook = 1; // WindowSnapshots::Request: of a window that is unseen (Slide::after)
     static constexpr int kLargeOld = 1440, kLargeMax = 4096;
     static constexpr size_t kLargeKept = 4, kStack = 4;
@@ -476,6 +480,8 @@ private:
         return keys;
     }
     bool Sizable(HWND h) const;
+    bool StandsAlone(HWND h) const;
+    bool SeveralWindows(const std::wstring& app) const;
     bool BoxOf(HWND h) const;
     RECT ArrangeArea() const;
     RECT FreeArea() const; // as it is right now
@@ -562,6 +568,9 @@ private:
     static void PaintLooks(Canvas& c, const D2D1_RECT_F& at, float corner, const D2D1_COLOR_F& tone, const Look& was, const Look& now, const SIZE& to, float in,
                            bool loose);
     static SIZE LookSize(const Slide& s);
+    const StageCalm* CalmOf(const Slide& s) const; // where how it looked can give way, none: nowhere
+    static bool GivesWay(const StageCalm* calm, SIZE is, SIZE want);
+    static SIZE SeenSize(const Canvas& c, const Slide& s, const StageCalm* calm, const D2D1_RECT_F& at);
     bool NewLookDue(const Slide& s) const;
     void SetWays();
     void Leaves(Slide& s, const RECT& docked);
@@ -587,6 +596,10 @@ private:
     void CatchClicks();
     void Pace(bool on);
     void PaceAhead();
+    static double BarMs(const RECT& had, const RECT& has);
+    void ZoomedAhead();
+    double barAt_ = 0; // ClockMs: it set off
+    double barMs_ = 0; // while the windows are told to go along with the taskbar: how long it takes
     bool Moving(HWND h) const;           // gliding or sliding
     LONG Gap() const;                    // between them, px
     SIZE LeastOf(HWND h) const;

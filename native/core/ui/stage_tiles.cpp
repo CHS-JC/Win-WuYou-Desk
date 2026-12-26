@@ -66,6 +66,16 @@ POINT PlacementOffset(HWND h, const RECT& place)
 
 bool StageManager::Sizable(HWND h) const { return (GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME) != 0 && !glide_.OneSize(h); }
 
+// As large as an app's own window, and to be made larger: not a box or a chat beside it (StageOwnWindow).
+bool StageManager::StandsAlone(HWND h) const
+{
+    const LONG_PTR style = GetWindowLongPtrW(h, GWL_STYLE);
+    if (!Sizable(h) || !(style & WS_MAXIMIZEBOX) || GetWindow(h, GW_OWNER))
+        return false;
+    RECT is{};
+    return IsZoomed(h) || (SeenFrame(h, is) && StageOwnWindow(is, WorkArea()));
+}
+
 // A box of an app that has its window on the stage as well (its sign-in, a splash screen): it lies over that.
 bool StageManager::BoxOf(HWND h) const
 {

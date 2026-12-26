@@ -37,7 +37,9 @@ constexpr double kAfterMs = 65;              // that picture coming over the old
 constexpr float kNarrowFrom = 0.5f, kNarrowTo = 0.85f; // of a docked one getting narrow: how it looks so comes over how it was
 constexpr double kDrawnMs = 110;             // a window in its new size this long has drawn itself
 constexpr double kLateMs = 500;              // after landing: seen, drawn or not
-constexpr double kRevealPart = 0.72, kFadePart = 0.82; // of the way: the window seen again under its picture; the picture fades
+constexpr double kRevealPart = 0.9, kFadePart = 0.96; // of the way: it is there, and seen again under its picture; the picture fades
+constexpr double kBentPart = 0.68;           // of the way: a picture that gave way (ui/stage_calm.h) becomes how it looks now
+constexpr double kCatchUp = 1.7;             // so much faster, until it is where the taskbar is
 constexpr double kSlideFadeMs = 140;
 constexpr double kLetMs = 120;               // the longest a window waits to be let change itself, its picture over it
 constexpr ULONGLONG kMostMs = 2500;          // besides its way: a picture there longer hides a window the user cannot see any more
@@ -78,7 +80,8 @@ bool Fits(const WindowPicture& p, const RECT& frame, bool about)
 RECT StageManager::SlideRect(const Slide& s, double ahead) const
 {
     const double at = s.elapsed + ahead;
-    return s.by ? DockLeaveAt(s.from, *s.by, s.to, at, s.ms).at : StageWayAt({s.from, s.to}, s.way, float(std::clamp(at / s.ms, 0.0, 1.0)));
+    const float t = float(std::clamp(at / s.ms, 0.0, 1.0));
+    return s.by ? DockLeaveAt(s.from, *s.by, s.to, at, s.ms).at : s.bar ? StageRectAt(s.from, s.to, motion::BarSlide(t)) : StageWayAt({s.from, s.to}, s.way, t);
 }
 
 void StageManager::TurnTo(Slide& s, const RECT& to)
@@ -113,8 +116,37 @@ void StageManager::SetWays()
 // How large what is seen of it was drawn: its picture, or what it showed as it was turned on its way.
 SIZE StageManager::LookSize(const Slide& s) { return s.live && s.live->base ? s.live->baseSize : s.large ? SIZE{s.large->width, s.large->height} : SIZE{}; }
 
+// Its picture gives way (ui/stage_calm.h), so nothing is missing while its app lays itself out: one of the same size does for
+// what was seen of it as it was turned on its way, too.
+const StageCalm* StageManager::CalmOf(const Slide& s) const
+{
+    const SIZE is = LookSize(s);
+    const auto same = [&](const std::shared_ptr<const WindowPicture>& p) { return p && std::abs(p->width - is.cx) <= 2 && std::abs(p->height - is.cy) <= 2; };
+    if (s.live && s.live->base && s.live->loose)
+        return nullptr;
+    if (same(s.large))
+        return &s.large->calm;
+    const auto p = pictures_.find(s.window);
+    return p != pictures_.end() && same(p->second.large) ? &p->second.large->calm : nullptr;
+}
+
+bool StageManager::GivesWay(const StageCalm* calm, SIZE is, SIZE want)
+{
+    return calm && (want.cx <= is.cx + 1 || calm->columns) && (want.cy <= is.cy + 1 || calm->rows);
+}
+
 // Is it time for how it looks in its new size? (ui/stage_way.h)
-bool StageManager::NewLookDue(const Slide& s) const { return s.elapsed >= s.ms || StageLookDue(LookSize(s), SizeOf(SlideRect(s)), SizeOf(s.to)); }
+bool StageManager::NewLookDue(const Slide& s) const
+{
+    // Its picture gives way and shows the same: what stands at its edge goes along with that. The new look, as large as it will
+    // be, would have it past the edge, or not there yet; so that comes when the edge is nearly there.
+    if (const StageCalm* calm = CalmOf(s)) {
+        const SIZE is = LookSize(s), to = SizeOf(s.to);
+        if (StageBends(calm->columns, int(is.cx), int(to.cx)) && StageBends(calm->rows, int(is.cy), int(to.cy)))
+            return s.elapsed >= kBentPart * s.ms;
+    }
+    return s.elapsed >= s.ms || StageLookDue(LookSize(s), SizeOf(SlideRect(s)), SizeOf(s.to));
+}
 
 // The time of a picture on its way goes on only while it is seen. Windows can take a tenth of a second and more to bring
 // the layer up, or stop showing its frames for a moment: what moved on meanwhile was then seen to jump.
@@ -171,7 +203,10 @@ bool StageManager::SlideTo(HWND h, const RECT& to, const StageGlide::End& end, d
     s.end.border = OrdinaryBorderOf(h);
     s.ms = kSlideMs * (inMs_ / kStageInMs) * std::max(part, 0.75);
     s.way = {};
-    s.fresh = true;
+    s.bar = barMs_ > 0;
+    if (s.bar)
+        s.ms = barMs_;
+    s.fresh = !s.bar;
     s.elapsed = 0;
     s.revealed = s.fadeAt = -1;
     if (s.live && s.live->aside && !s.live->over && !end.maximize && !s.live->zoomed && glide_.Away(h)) {
@@ -593,6 +628,13 @@ void StageManager::PaintLeaving(Canvas& c, const Slide& s, const D2D1_RECT_F& at
         c.ImageWithin(s.narrow ? s.narrowKey : s.afterKey, look->image, float(kPicturePad), at, corner, in, float(s.by->left + now.over - now.at.left));
 }
 
+// How far what is seen of it reaches.
+SIZE StageManager::SeenSize(const Canvas& c, const Slide& s, const StageCalm* calm, const D2D1_RECT_F& at)
+{
+    const SIZE is = LookSize(s), want{LONG(std::ceil((at.right - at.left) * c.scale)), LONG(std::ceil((at.bottom - at.top) * c.scale))};
+    return GivesWay(calm, is, want) ? SIZE{std::max(is.cx, want.cx), std::max(is.cy, want.cy)} : is;
+}
+
 void StageManager::PaintSlide(Canvas& c, const Slide& s, const D2D1_RECT_F& at, float opacity)
 {
     if (opacity < 0.004f)
@@ -606,7 +648,8 @@ void StageManager::PaintSlide(Canvas& c, const Slide& s, const D2D1_RECT_F& at, 
     } else {
         const float in = s.after && s.afterAt >= 0 ? float(std::clamp((c.now - s.afterAt) / kAfterMs, 0.0, 1.0)) : 0.f;
         const float corner = s.large->corner + (in > 0 ? (s.after->corner - s.large->corner) * in : 0.f);
-        const Look was{[&](float o) { c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, o); }, LookSize(s)};
+        const StageCalm* calm = CalmOf(s);
+        const Look was{[&](float o) { c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, o, 0, calm); }, SeenSize(c, s, calm, at)};
         const Look now{[&](float o) { c.ImageWithin(s.afterKey, s.after->image, float(kPicturePad), at, corner, o); },
                        s.after ? SIZE{s.after->width, s.after->height} : SIZE{}};
         PaintLooks(c, at, corner, s.tone, was, now, SizeOf(s.to), in, false);
@@ -628,6 +671,8 @@ void StageManager::PaintSlides(Canvas& c)
         if (!s.tried)
             Follow(s);
         step = SeenStep(s.drawn, s.shown, s.unseen, step);
+        if (s.bar && s.moving) // the bar did not wait for its picture
+            step = std::clamp(c.now - barAt_ - s.elapsed, step, step * kCatchUp);
         if (!std::exchange(s.drawn, true))
             s.shown = flight_.Presents() + 1; // this frame
         if (!s.release && !s.by && !s.adopts && s.fadeAt < 0 && IsIconic(s.window))

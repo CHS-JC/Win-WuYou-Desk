@@ -19,8 +19,7 @@ constexpr float kHoverTilt = 0.7f, kDepth = 340, kComeTilt = 34, kKeystone = 0.4
 constexpr float kStackDx = 9, kStackDy = 8, kStackZ = 26;
 constexpr float kShadowDrop = 6, kShadowAlpha = 0.5f;
 constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150, kEdgeTurnMs = 140;
-constexpr float kRestoreAt = 0.8f; // of its time: as good as there (StageEase)
-constexpr float kSeenAt = 0.62f;   // one that came up unseen is seen from here, if it has been up kDrawnMs
+constexpr float kRestoreAt = kStageLanded; // of its time: it is there (its window is seen under it: not before, or that is seen round it)
 constexpr double kDrawnMs = 150, kSeenLateMs = 200;
 constexpr double kPlacedMs = 220; // on its way it turns to another place
 constexpr double kLookAgainMs = 60;
@@ -210,8 +209,7 @@ void StageManager::PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_
     const float up = e.icons.Step(true, c.now);
     if (e.icons.moving)
         c.Continue();
-    const int iconPx = int(std::lround(kIcon * s));
-    static const IconImage kShadow = SoftShadow(96, 96);
+    const int iconPx = IconPx(s);
     const std::vector<Set> sets = icons ? IconSets(e) : std::vector<Set>{};
     e.spots.clear();
     // The pointer on them: further apart, so that each can be taken hold of.
@@ -226,14 +224,19 @@ void StageManager::PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_
         const float come = up >= 1 ? 1.f : SmoothStep(0.18f * float(j), 0.64f + 0.18f * float(j), up);
         if (come < 0.01f)
             continue;
-        const float size = kIcon * (0.55f + 0.45f * motion::EaseOutBack(come, 1.4f)) * (sets[j] == iconHot_ ? 1.14f : 1.f);
+        const float size = IconSize(s) * (0.55f + 0.45f * motion::EaseOutBack(come, 1.4f)) * (sets[j] == iconHot_ ? 1.14f : 1.f);
         const float ix = (onRight_ ? box.right : box.left) + dir * (10 + apart * float(j)), iy = bottom - 6 + 8 * (1 - come);
         if (live && sets.size() > 1)
             e.spots.emplace_back(sets[j], D2D1::Point2F(cx + (ix - cx) * k + slide, cy + (iy - cy) * k));
         const D2D1_RECT_F ir = D2D1::RectF(ix - size / 2, iy - size / 2, ix + size / 2, iy + size / 2);
-        const float sp = size * float(kShadowPad) / 96;
-        c.Image(L"stage|shadow", kShadow, D2D1::RectF(ir.left - sp, ir.top - sp + 2, ir.right + sp, ir.bottom + sp + 2), 0.45f * come);
-        c.Image(L"stage|" + app + L"|" + std::to_wstring(iconPx), icon, ir, come);
+        c.AppIcon(L"stage|" + app + L"|" + std::to_wstring(iconPx), icon, ir, come);
+        // Two dots, as below its icon in the taskbar: this app has more windows than the one here.
+        if (SeveralWindows(app))
+            for (const float side : {-1.f, 1.f}) {
+                const float x = ix + side * 3.4f, y = ir.bottom + 5;
+                c.Circle(x, y + 0.6f, 2.9f, D2D1::ColorF(0, 0, 0, 0.20f * come));
+                c.Circle(x, y, 2, D2D1::ColorF(1, 1, 1, 0.92f * come));
+            }
     }
     const D2D1_POINT_2F corner = Project(m, front.rect.right * s, front.rect.top * s);
     const D2D1_POINT_2F at{corner.x / s, corner.y / s};
@@ -351,7 +354,7 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
     LookAhead(now, f);
     if (f.unseen && !f.restored && glide_.Veiled(f.window)) {
         // Up under its picture and drawn: the picture fades as it lands, nothing to wait for.
-        if (f.elapsed >= kSeenAt * inMs_ && f.up >= 0 &&
+        if (f.elapsed >= kRestoreAt * inMs_ && f.up >= 0 &&
             ((f.elapsed - f.up >= kDrawnMs && glide_.SizedFor(f.window) >= 0) || f.elapsed >= inMs_ + kSeenLateMs)) {
             f.restored = true;
             f.up = f.elapsed;
@@ -360,11 +363,11 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
             if (f.activate)
                 EnqueueAction({Action::Kind::Activate, f.window});
         }
-        f.fadeAt = std::max(0.78 * inMs_, f.elapsed + StageGlide::kRevealMs);
+        f.fadeAt = std::max(kRestoreAt * inMs_, f.elapsed + StageGlide::kRevealMs);
         return true;
     }
     if (f.unseen && f.restored) {
-        f.fadeAt = std::max(0.78 * inMs_, f.up + StageGlide::kRevealMs);
+        f.fadeAt = std::max(kRestoreAt * inMs_, f.up + StageGlide::kRevealMs);
         return true;
     }
     if (f.elapsed >= kRestoreAt * inMs_ && !f.restored) {
@@ -516,7 +519,7 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
     const Pose& p = f.at;
     const float toPlace = f.toStrip ? 1 - step.size : step.size;
     const bool there = f.large && (!f.other || c.Cached(f.largeKey));
-    const float large = there ? (f.other ? SmoothStep(0.f, 0.3f, toPlace) : SmoothStep(0.15f, 0.8f, toPlace)) : 0.f;
+    const float large = !there ? 0.f : f.stand ? SmoothStep(0.15f, 0.8f, toPlace) : StageSharp((p.rect.right - p.rect.left) * c.scale, float(f.picture->width));
     // Once the window is up under it (kRestoreAt), the picture's shadow fades as the window's own
     // takes over, gone by the landing: cut at once it was a shadow that vanished; kept while the
     // picture fades it would darken the window under it for a moment.
@@ -617,7 +620,7 @@ void StageManager::PaintCarry(Canvas& c)
         const Pose pose = CarryPose(j, *p);
         const auto pic = pictures_.find(h);
         const bool hasLarge = key.starts_with(L"stage|w|") && pic != pictures_.end() && pic->second.large && pic->second.large->ok;
-        const float large = hasLarge ? SmoothStep(0.25f, 0.8f, CarryLift()) : 0.f;
+        const float large = hasLarge ? StageSharp((pose.rect.right - pose.rect.left) * c.scale, float(p->width)) : 0.f;
         DrawPicture(c, *p, key, pose, 1, 1 + 0.6f * CarryLift(), large < 0.999f); // lifted: a deeper shadow
         if (large > 0)
             DrawPicture(c, *pic->second.large, key + L"|L", pose, large, 0.f);

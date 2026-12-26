@@ -334,8 +334,8 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
     const auto paced = [&] {
         if (!s.moving || l.landing >= 0)
             return step;
-        const SIZE next = SizeOf(SlideRect(s, step));
-        return l.elastic.Step(step, Covers(Larger(LookSize(s), SizeOf(s.from)), next) || (l.good && Covers(l.drawn.drawn, next)));
+        const SIZE next = SizeOf(SlideRect(s, step)), is = LookSize(s);
+        return l.elastic.Step(step, GivesWay(CalmOf(s), is, next) || Covers(Larger(is, SizeOf(s.from)), next) || (l.good && Covers(l.drawn.drawn, next)));
     };
     const bool changed = s.itself || s.end.maximize || l.unzoom;
     if (!l.aside) {
@@ -431,13 +431,15 @@ void StageManager::PaintLive(Canvas& c, const Slide& s, const D2D1_RECT_F& at)
     const float round = kWindowCorner * PopupScale(MonitorInfo().rcWork), first = s.large->corner;
     const float last = l.zoomed || s.end.maximize ? 0.f : first > 0 ? first : round;
     const float corner = first + (last - first) * float(std::clamp(s.elapsed / s.ms, 0.0, 1.0));
+    const StageCalm* calm = CalmOf(s);
     const Look was{[&](float opacity) {
                        if (l.base)
-                           c.Live(l.base.get(), D2D1::Point2F(0, 0), D2D1::SizeF(float(l.baseSize.cx), float(l.baseSize.cy)), at, corner, opacity, l.loose);
+                           c.Live(l.base.get(), D2D1::Point2F(0, 0), D2D1::SizeF(float(l.baseSize.cx), float(l.baseSize.cy)), at, corner, opacity, l.loose,
+                                  calm);
                        else
-                           c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, opacity);
+                           c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, opacity, 0, calm);
                    },
-                   LookSize(s)};
+                   SeenSize(c, s, calm, at)};
     const SIZE drawn = l.drawn.drawn;
     const Look now{[&](float opacity) {
                        c.Live(l.frame.bitmap.get(), D2D1::Point2F(float(from.x), float(from.y)), D2D1::SizeF(float(drawn.cx), float(drawn.cy)), at, corner,

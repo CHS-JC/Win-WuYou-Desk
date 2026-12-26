@@ -117,6 +117,21 @@ TEST(StageSetsTest, AllAtOnceKeepsTheSetsTheUserMade)
     StageApplyReplacedGroups(recent, stage, {L"c.exe|3"}, {L"a.exe|1", L"b.exe|2"}, {}, false);
     EXPECT_EQ(stage, (Set{L"c.exe|3"}));
     EXPECT_EQ(recent, (std::vector<Set>{{L"a.exe|1", L"b.exe|2"}, {L"b.exe|8"}}));
+
+    // Windows that were not together: a card for each, those of one app, too.
+    stage = {};
+    recent = {};
+    added = StageApplyReplacedGroups(recent, stage, {L"a.exe|1"}, {}, {L"code.exe|2", L"c.exe|3", L"code.exe|4", L"code.exe|2"}, false);
+    EXPECT_EQ(added, (std::vector<Set>{{L"code.exe|2"}, {L"c.exe|3"}, {L"code.exe|4"}}));
+    EXPECT_EQ(recent, added);
+}
+
+TEST(StageSetsTest, AWindowOfItsOwn)
+{
+    const RECT work{0, 0, 3840, 2010};
+    EXPECT_TRUE(StageOwnWindow(RECT{300, 200, 2500, 1700}, work));
+    EXPECT_FALSE(StageOwnWindow(RECT{300, 200, 1500, 1500}, work)) << "a chat";
+    EXPECT_FALSE(StageOwnWindow(RECT{}, work));
 }
 
 } // namespace

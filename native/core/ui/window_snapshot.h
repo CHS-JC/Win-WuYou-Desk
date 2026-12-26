@@ -5,6 +5,7 @@
 #pragma once
 
 #include "icon_image.h"
+#include "ui/stage_calm.h"
 
 #include <windows.h>
 #include <d2d1.h>
@@ -25,6 +26,7 @@ struct WindowPicture {
     IconImage shadow; // its shadow at half the size, kShadowPad of the picture's px around it
     int width = 0, height = 0; // the window's part of `image`, px
     float corner = 0; // its corner radius, px
+    StageCalm calm;   // of a large one: where it can give way
     bool ok = false;
 };
 

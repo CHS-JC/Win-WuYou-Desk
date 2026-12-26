@@ -14,17 +14,21 @@ namespace wuyou {
 constexpr double kStageInMs = 480, kStageOutMs = 440, kStageStaggerMs = 34;
 constexpr int kStageStaggerMost = 4;
 
-// A critically damped spring let go at rest, run to where it is as good as still: 0 at 0, 1 at 1, never past it.
+// From this part of its time on a flight is where it goes, to less than half a px on the largest screen, and does not move any
+// more. Its window is seen again under it only then, and the picture goes only then: a hundredth too small a moment before, it
+// was seen to lie beside itself, blurred, and to jump into place.
+inline constexpr float kStageLanded = 0.8f;
+
+// Off softly like a spring let go at rest, 0 at 0 and never past 1; other than a spring it does arrive.
 inline float StageEase(float t)
 {
-    constexpr float kW = 9;
     t = std::clamp(t, 0.f, 1.f);
-    const auto at = [](float x) { return 1 - (1 + kW * x) * std::exp(-kW * x); };
-    return at(t) / at(1.f);
+    const float left = 1 - t, two = left * left;
+    return 1 - two * two * two * left * (1 + 7 * t);
 }
 
 // A window on the stage going to another size there. Its new look comes over the old one on the way: that takes a way that is
-// still seen by then (StageEase is as good as there before half of the time).
+// still seen by then (StageEase is as good as there at half of the time).
 inline float StageSlideEase(float t)
 {
     t = std::clamp(t, 0.f, 1.f);
@@ -40,6 +44,8 @@ struct StageStep {
 inline StageStep StageFlightStep(float t, bool toStrip)
 {
     t = std::clamp(t, 0.f, 1.f);
+    if (t >= kStageLanded)
+        return {1, 1, 1, 1, 0};
     StageStep s;
     s.x = StageEase(t);
     s.y = StageEase(std::pow(t, 1.22f));
@@ -47,6 +53,17 @@ inline StageStep StageFlightStep(float t, bool toStrip)
     s.turn = StageEase(std::pow(t, toStrip ? 1.12f : 0.92f));
     s.lean = 4 * s.x * (1 - s.x);
     return s;
+}
+
+// How much is seen of a window's picture near its own size, over the small one of its card: `wide` px are drawn, the small one
+// has `small_`. It takes over as soon as the small one would have to be drawn larger than it is: drawn out, that is a blur, and
+// what came over it later was seen to get sharp all at once.
+inline float StageSharp(float wide, float small_)
+{
+    if (small_ <= 0)
+        return 1;
+    const float t = std::clamp((wide / small_ - 0.95f) / 0.5f, 0.f, 1.f);
+    return t * t * (3 - 2 * t);
 }
 
 // A length on its way from a to b: half as a length, half as a ratio, so that a window ten times its card

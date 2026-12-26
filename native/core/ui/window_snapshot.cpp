@@ -225,6 +225,8 @@ WindowPicture BuildPictures(HWND window, const uint8_t* src, int pw, int ph, int
         const float cr = CornerRadius(window) * g;
         *large = BuildWindowPictureFromBgra(src, pw, ph, stride, lw, lh, cr, false);
         large->corner = cr;
+        if (lw == pw && lh == ph)
+            large->calm = StageCalmOf(src, pw, ph, size_t(stride));
     }
     return result;
 }

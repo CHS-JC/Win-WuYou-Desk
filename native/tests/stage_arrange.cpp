@@ -1,4 +1,5 @@
 #include "ui/stage_arrange.h"
+#include "ui/stage_calm.h"
 #include "ui/stage_motion.h"
 #include "ui/stage_way.h"
 
@@ -440,7 +441,7 @@ TEST(StageMotionTest, EaseLandsSoftlyAndNeverPasses)
     for (int i = 1; i <= 100; ++i)
         EXPECT_GE(StageSlideEase(float(i) / 100), StageSlideEase(float(i - 1) / 100));
     EXPECT_LT(StageSlideEase(0.4f), 0.72f) << "the new look comes over it while it still moves";
-    EXPECT_GT(StageSlideEase(0.72f), 0.97f) << "as good as there as the window is seen again";
+    EXPECT_GT(StageSlideEase(0.9f), 0.9995f) << "there as the window is seen again";
     EXPECT_FLOAT_EQ(StageEase(0), 0);
     EXPECT_FLOAT_EQ(StageEase(1), 1);
     float last = 0;
@@ -452,7 +453,7 @@ TEST(StageMotionTest, EaseLandsSoftlyAndNeverPasses)
     }
     EXPECT_LT(StageEase(0.02f), 0.02f) << "off softly";
     EXPECT_GT(StageEase(0.45f), 0.9f) << "most of the way quickly";
-    EXPECT_GT(StageEase(0.8f), 0.99f) << "as good as there when the window comes up under it";
+    EXPECT_GT(StageEase(std::pow(kStageLanded, 1.22f)), 1 - 0.5f / 1800) << "there, to half a px of a 4K screen, when the window comes up under it";
 }
 
 // One that takes more than its place is never over the edge of the area.
@@ -498,9 +499,99 @@ TEST(StageMotionTest, StepsAndLengths)
         EXPECT_LT(mid.y, mid.x);
         EXPECT_EQ(mid.size > mid.x, toStrip);
     }
+    for (const bool toStrip : {false, true}) {
+        const StageStep there = StageFlightStep(kStageLanded, toStrip), near_ = StageFlightStep(kStageLanded - 0.001f, toStrip);
+        EXPECT_EQ(there.x + there.y + there.size + there.turn, 4);
+        EXPECT_LT((1 - near_.size) * 3800 / 2, 0.75f) << "it does not jump onto its place";
+        EXPECT_LT((1 - near_.x) * 2000, 1.f);
+    }
+    EXPECT_EQ(StageSharp(400, 484), 0) << "on its card the small one";
+    EXPECT_EQ(StageSharp(1.5f * 484, 484), 1) << "never drawn out";
     EXPECT_FLOAT_EQ(StageLength(2000, 172, 0), 2000);
     EXPECT_NEAR(StageLength(2000, 172, 1), 172, 0.01);
     EXPECT_LT(StageLength(2000, 172, 0.5f), (2000 + 172) / 2);
+}
+
+// A window as apps draw them: a title bar, lines of text with a side bar beside them, and a bar at the bottom.
+struct Drawn {
+    int w, h;
+    std::vector<uint8_t> px;
+    Drawn(int wide, int tall) : w(wide), h(tall), px(size_t(wide) * size_t(tall) * 4, 250) {}
+    void Fill(int l, int t, int r, int b, uint8_t c)
+    {
+        for (int y = t; y < b; ++y)
+            for (int x = l; x < r; ++x)
+                for (size_t k = 0; k < 3; ++k)
+                    px[(size_t(y) * size_t(w) + size_t(x)) * 4 + k] = c;
+    }
+    StageCalm Calm() const { return StageCalmOf(px.data(), w, h, size_t(w) * 4); }
+};
+
+TEST(StageCalmTest, BetweenTheTextAndTheBarBelow)
+{
+    Drawn d(1200, 800);
+    d.Fill(0, 0, 1200, 40, 40);     // the title bar
+    d.Fill(0, 40, 200, 760, 90);    // the side bar goes through
+    d.Fill(0, 760, 1200, 800, 60);  // what is at the bottom
+    for (int y = 60; y < 500; y += 24)
+        for (int x = 230; x < 900; x += 14)
+            d.Fill(x, y, x + 8, y + 12, 20);
+    const StageCalm calm = d.Calm();
+    ASSERT_TRUE(calm.rows);
+    EXPECT_GE(calm.rows.at, 500);
+    EXPECT_LE(calm.rows.at + calm.rows.length, 760);
+    EXPECT_GT(calm.rows.length, 200);
+    ASSERT_TRUE(calm.columns);
+    EXPECT_GE(calm.columns.at, 890);
+    // Text all the way down: between two lines of it.
+    for (int y = 60; y < 750; y += 24)
+        for (int x = 230; x < 900; x += 14)
+            d.Fill(x, y, x + 8, y + 12, 20);
+    const StageCalm dense = d.Calm();
+    ASSERT_TRUE(dense.rows);
+    EXPECT_GE((dense.rows.at + dense.rows.length / 2 - 60) % 24, 12) << "no line of text is drawn out";
+}
+
+TEST(StageCalmTest, NowhereInAPhoto)
+{
+    Drawn d(900, 700);
+    for (int y = 0; y < 700; ++y)
+        for (int x = 0; x < 900; ++x)
+            d.Fill(x, y, x + 1, y + 1, uint8_t((x * 7 + y * 31 + x * y / 5) & 255));
+    const StageCalm calm = d.Calm();
+    EXPECT_FALSE(calm.rows);
+    EXPECT_FALSE(calm.columns);
+    EXPECT_FALSE(StageCalmOf(nullptr, 900, 700, 3600).rows);
+}
+
+TEST(StageCalmTest, TheParts)
+{
+    const StageRun run{500, 200};
+    const auto whole = [](const StageParts& p, float want) {
+        float at = 0;
+        for (size_t i = 0; i < p.count; ++i) {
+            EXPECT_FLOAT_EQ(p.parts[i].at, at) << "no gap";
+            at = p.parts[i].end;
+        }
+        EXPECT_FLOAT_EQ(at, want);
+    };
+    const StageParts more = StagePartsOf(run, 800, 900);
+    whole(more, 900);
+    ASSERT_EQ(more.count, 3u);
+    EXPECT_FLOAT_EQ(more.parts[2].to - more.parts[2].from, more.parts[2].end - more.parts[2].at) << "what is at the bottom as large as it is";
+    EXPECT_FLOAT_EQ(more.parts[2].to, 800);
+    const StageParts less = StagePartsOf(run, 800, 700);
+    whole(less, 700);
+    EXPECT_FLOAT_EQ(less.parts[1].to, 800) << "it stays at the edge that moves";
+    whole(StagePartsOf(run, 800, 400), 400);
+    whole(StagePartsOf(run, 800, 800), 800);
+    whole(StagePartsOf(StageRun{}, 800, 700), 700);
+    whole(StagePartsOf(StageRun{}, 800, 900), 800); // nowhere: it does not reach
+    EXPECT_TRUE(StageBends(run, 2000, 2200)) << "the taskbar goes";
+    EXPECT_TRUE(StageBends(run, 2200, 2010));
+    EXPECT_FALSE(StageBends(StageRun{500, 60}, 2200, 2010)) << "not so much to leave out";
+    EXPECT_FALSE(StageBends(run, 1000, 2000)) << "laid out anew";
+    EXPECT_FALSE(StageBends(StageRun{}, 2000, 2200));
 }
 
 } // namespace

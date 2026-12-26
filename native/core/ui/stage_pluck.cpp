@@ -12,7 +12,7 @@ namespace wuyou {
 
 namespace {
 
-constexpr float kIconReach = 18; // DIP from an icon's middle: on it
+constexpr float kIconReach = 20; // DIP from an icon's middle: on it
 
 } // namespace
 
@@ -35,6 +35,16 @@ std::vector<StageManager::Set> StageManager::IconSets(const Entry& e) const
         if (const auto parked = parked_.find(h); parked != parked_.end())
             sets.push_back(Set{parked->second.key});
     return sets;
+}
+
+// More than one window to go to, wherever they are: on the stage, in the strip, docked.
+bool StageManager::SeveralWindows(const std::wstring& app) const
+{
+    size_t windows = 0;
+    for (const TaskItem& t : items_)
+        if (AppKeyOf(t.key) == app)
+            windows += size_t(std::ranges::count_if(t.windows, [](HWND h) { return IsWindowVisible(h) && !Transient(h); }));
+    return windows > 1;
 }
 
 StageManager::Set StageManager::IconAt(POINT pt) const
@@ -85,13 +95,13 @@ void StageManager::PaintPlucked(Canvas& c)
     if (carryKeys_.empty() || carryKeys_ == carryFrom_ || shown < 0.01f)
         return;
     const std::wstring app = AppKeyOf(carryKeys_.front());
-    const int px = int(std::lround(kIcon * c.scale));
+    const int px = IconPx(c.scale);
     const IconImage icon = tasks_.Icon(app, px);
     if (icon.Empty())
         return;
     const MONITORINFO mi = MonitorInfo();
     const float x = float(carryAt_.x - mi.rcMonitor.left) / c.scale, y = float(carryAt_.y - mi.rcMonitor.top) / c.scale, half = kIcon * 0.57f;
-    c.Image(L"plucked|" + app + L"|" + std::to_wstring(px), icon, D2D1::RectF(x - half, y - half, x + half, y + half), shown);
+    c.AppIcon(L"plucked|" + app + L"|" + std::to_wstring(px), icon, D2D1::RectF(x - half, y - half, x + half, y + half), shown);
 }
 
 void StageManager::DropPlucked(const Set& keys, int onto, bool alone)

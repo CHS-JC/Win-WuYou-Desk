@@ -4,7 +4,10 @@
 // on the app's card. Keys are StageManager::WindowKey(app, window): the app's key, '|', the window.
 #pragma once
 
+#include <windows.h>
+
 #include <algorithm>
+#include <cstdint>
 #include <ranges>
 #include <string>
 #include <vector>
@@ -22,6 +25,13 @@ inline std::wstring StageAppOf(const std::wstring& key)
 inline bool StageHasApp(const StageKeys& keys, const std::wstring& app)
 {
     return std::ranges::any_of(keys, [&](const std::wstring& k) { return StageAppOf(k) == app; });
+}
+
+// Is a window that an app opens beside its first one as large as those people work in? A chat, a call, a sign-in are smaller.
+inline bool StageOwnWindow(const RECT& frame, const RECT& work)
+{
+    const auto room = [](const RECT& r) { return int64_t(std::max<LONG>(0, r.right - r.left)) * int64_t(std::max<LONG>(0, r.bottom - r.top)); };
+    return room(frame) * 10 >= room(work) * 3;
 }
 
 // Windows going to the strip that were not together on the stage: a card for each app, its windows in

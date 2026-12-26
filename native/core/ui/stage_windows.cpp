@@ -943,7 +943,7 @@ void StageManager::UpdateIconVersions(const std::vector<TaskItem>& items)
 
 void StageManager::RecordActiveIconKeys()
 {
-    const int iconPx = int(std::lround(kIcon * surface_.Scale()));
+    const int iconPx = IconPx(surface_.Scale());
     for (const auto* list : {&entries_, &leaving_})
         for (const Entry& e : *list)
             CollectEntryIconKeys(e.keys, iconPx, kStack, issuedIconKeys_);
@@ -985,15 +985,13 @@ void StageManager::PruneSurfaceCaches()
     PruneStringSet(issuedPlaceholderApps_, liveApps, [this](const std::wstring& app) { ForgetImages(L"stage|p|" + app, false); });
 
     std::unordered_set<std::wstring> liveIcons;
-    const int iconPx = int(std::lround(kIcon * surface_.Scale()));
+    const int iconPx = IconPx(surface_.Scale());
     if (Active()) {
         for (const auto* list : {&entries_, &leaving_})
             for (const Entry& e : *list)
                 CollectEntryIconKeys(e.keys, iconPx, kStack, liveIcons);
     }
     PruneStringSet(issuedIconKeys_, liveIcons, [this](const std::wstring& key) { surface_.ForgetImage(key); });
-    if (!Active() || (entries_.empty() && leaving_.empty()))
-        surface_.ForgetImage(L"stage|shadow");
 }
 
 // Windows that went (closed, hidden to the tray) or came back some other way are no longer waiting.
@@ -1215,7 +1213,8 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
             SetLarge(f, f.to);
         else
             MakeStand(f);
-        f.look = f.stand || !f.large || pictures_[h].old;
+        const Picture& pic = pictures_[h]; // kept smaller than the window (kLargeOld): it would be seen to get sharp as it lands
+        f.look = f.stand || !f.large || pic.old || (pic.large && pic.full.cx > pic.large->width + 2);
         flights_.push_back(std::move(f));
         flying = true;
     }
@@ -1406,7 +1405,11 @@ void StageManager::ScheduleOldLargeShrinks()
         if (q.large && std::max(q.large->width, q.large->height) > kLargeOld)
             full.emplace_back(q.taken, h);
     std::ranges::sort(full, std::greater<>());
-    for (size_t i = Lean() ? kLargeKept / 2 : kLargeKept; i < full.size(); ++i) {
+    static const size_t kept = [] {
+        MEMORYSTATUSEX ms{sizeof(ms)};
+        return GlobalMemoryStatusEx(&ms) && ms.ullTotalPhys >= (12ull << 30) ? kLargeKept + 2 : kLargeKept;
+    }();
+    for (size_t i = Lean() ? kLargeKept / 2 : kept; i < full.size(); ++i) {
         Picture& q = pictures_[full[i].second];
         if (!q.large || q.shrinkingGen == q.gen)
             continue;

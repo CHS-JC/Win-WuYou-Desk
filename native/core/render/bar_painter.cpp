@@ -388,7 +388,7 @@ bool BarPainter::StepSingleItemMotion(const BarScene& scene, const std::wstring&
     const bool lit = asks && scene.alertLight && scene.hoverKey != key && scene.dragKey != key;
     const float al = Approach(m.alert, lit ? 1.f : 0.f, dt, 8);
     // Several windows: layers slide out from behind the icon as they open, back in as they close.
-    const float st = Approach(m.stack, item ? float(std::clamp(item->windows - 1, 0, 2)) : 0.f, dt, 12);
+    const float pr = Approach(m.pair, item && item->windows > 1 ? 1.f : 0.f, dt, 12);
     // A window pouring into the icon or out of it: the icon rises a little until it has landed.
     const bool pouring = item && nowMs < item->pourUntilMs;
     const float po = Approach(m.pour, pouring ? 1.f : 0.f, dt, pouring ? 16.f : 10.f);
@@ -398,10 +398,10 @@ bool BarPainter::StepSingleItemMotion(const BarScene& scene, const std::wstring&
         m.alertSince = -1;
     // The lit plate pulses softly for its first seconds, then stays lit until the app is opened.
     bool moving = lit && nowMs - m.alertSince < kAlertPulseMs;
-    moving |= h != m.hover || p != m.press || a != m.appear || l != m.lift || d != m.dot || al != m.alert || st != m.stack || po != m.pour;
+    moving |= h != m.hover || p != m.press || a != m.appear || l != m.lift || d != m.dot || al != m.alert || pr != m.pair || po != m.pour;
     moving |= pouring; // its end is a moment no other frame may come at
     m.alert = al;
-    m.stack = st;
+    m.pair = pr;
     m.pour = po;
     m.hover = h;
     m.press = p;
@@ -607,13 +607,7 @@ bool BarPainter::AnimateSlide(const BarScene& scene, double nowMs)
         if (slide_ != target) {
             double length = slideDown_ ? kSlideOutMs : kSlideInMs;
             float u = float(std::clamp((nowMs - slideStartMs_) / length, 0.0, 1.0));
-            float e;
-            if (slideDown_) {
-                e = 0.5f - 0.5f * std::cos(std::numbers::pi_v<float> * u); // eases in and out
-            } else {
-                e = motion::EaseOutBack(u, 1.2f); // a slight overshoot
-            }
-            slide_ = u >= 1 ? target : slideFrom_ + (target - slideFrom_) * e;
+            slide_ = u >= 1 ? target : slideFrom_ + (target - slideFrom_) * motion::BarSlide(u); // the windows go along with it (ui/stage_slide.cpp)
             moving = true;
         }
     }
@@ -833,28 +827,6 @@ void BarPainter::DrawContent(ID2D1DeviceContext2* d2d, const BarScene& scene, In
     }
 }
 
-// An app with several windows: copies of its icon behind it, a little smaller and fainter each, up and to
-// the side by a few px (away from the bar's edge, wherever the bar is), one for a second window and two
-// for more, as a stack of cards; they slide out from behind it as windows open.
-void BarPainter::DrawStackLayers(ID2D1DeviceContext2* d2d, const EdgeFrame& frame, ID2D1Bitmap1* bmp, D2D1_RECT_F iconArea, float size, float s,
-                                 const Motion& m)
-{
-    if (m.stack < 0.01f || m.leaving)
-        return;
-    const D2D1_POINT_2F mid{(iconArea.left + iconArea.right) / 2, (iconArea.top + iconArea.bottom) / 2};
-    for (int layer = 2; layer >= 1; --layer) {
-        const float shown = std::clamp(m.stack - float(layer - 1), 0.f, 1.f);
-        if (shown < 0.01f)
-            continue;
-        const float e = motion::EaseOut(shown);
-        const float step = std::max(2.f, 3.f * s) * float(layer) * e;
-        const D2D1_POINT_2F off = BarVectorToArea(frame, 0.55f * step, -step);
-        const float half = size / 2 * (1 - 0.07f * float(layer));
-        const D2D1_RECT_F r = D2D1::RectF(mid.x - half + off.x, mid.y - half + off.y, mid.x + half + off.x, mid.y + half + off.y);
-        d2d->DrawBitmap(bmp, r, (layer == 1 ? 0.55f : 0.30f) * e * m.appear, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
-    }
-}
-
 void BarPainter::DrawItem(ID2D1DeviceContext2* d2d, const BarScene& scene, const SceneItem& it, ID2D1SolidColorBrush* brush, D2D1_COLOR_F ink,
                           D2D1_COLOR_F wash)
 {
@@ -917,7 +889,6 @@ void BarPainter::DrawItem(ID2D1DeviceContext2* d2d, const BarScene& scene, const
         }
     } else if (ID2D1Bitmap1* bmp = BitmapFor(d2d, it)) {
         usedBitmaps_.push_back(it.imageId);
-        DrawStackLayers(d2d, frame, bmp, iconArea, size, s, m);
         shadow_->SetInput(0, bmp);
         shadow_->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION, (1.6f + 1.6f * lift + 1.2f * m.hop) * s);
         shadow_->SetValue(D2D1_SHADOW_PROP_COLOR, D2D1::Vector4F(0, 0, 0, (0.38f + 0.12f * lift) * m.appear));
@@ -960,9 +931,15 @@ void BarPainter::DrawItem(ID2D1DeviceContext2* d2d, const BarScene& scene, const
             c.a *= 0.45f;
         c.a *= (1 - lift) * m.appear * m.dot;
         brush->SetColor(c);
-        auto dot = RunningDot(scene, it, m);
-        dot.point = frame.ToArea(dot.point);
-        d2d->FillEllipse(dot, brush);
+        // One for a window; two for two and more: more than that nobody counts at a glance. The one parts into two as a second
+        // window opens.
+        const auto dot = RunningDot(scene, it, m);
+        const float apart = kDotsApart * s * motion::EaseOut(m.pair);
+        for (const float side : {-1.f, 1.f}) {
+            d2d->FillEllipse(D2D1::Ellipse(frame.ToArea(D2D1::Point2F(dot.point.x + side * apart, dot.point.y)), dot.radiusX, dot.radiusY), brush);
+            if (apart < 0.05f)
+                break;
+        }
     }
 }
 

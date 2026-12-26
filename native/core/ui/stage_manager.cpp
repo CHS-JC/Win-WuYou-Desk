@@ -524,15 +524,16 @@ void StageManager::Update(const std::vector<TaskItem>& items)
         if (pending_.empty() || HasKey(pending_, active->key)) {
             pending_.clear();
             if (!HasKey(stage_, active->key)) {
-                // A new window of an app on the stage (a chat opened from the main window): all at once
-                // it joins the stage; one at a time it takes the place of the app's window there, which
+                // A new window of an app on the stage: all at once a small one (a chat opened from the main
+                // window, a sign-in box) joins the stage, one as large as an app's own (a second document,
+                // another folder) is a card of its own, as any other window; one at a time it takes the place of the app's window there, which
                 // goes back to the app's card. A window waiting in the strip, or of another app: its set
                 // takes the stage (an app's windows may be in different sets).
                 const std::wstring app = AppKeyOf(active->key);
                 const bool sameApp = StageHasApp(stage_, app);
                 const bool waiting = std::ranges::any_of(recent_, [&](const Set& set) { return HasKey(set, active->key); });
                 const bool guest = guest_.window == root && GetTickCount64() < guest_.until && arrange_ && StageHasWindows();
-                const bool join = guest || (sameApp && !oneAtATime_ && !waiting);
+                const bool join = guest || (sameApp && !oneAtATime_ && !waiting && !StandsAlone(root));
                 const Set keys = join ? Set{active->key} : sameApp && oneAtATime_ ? StageInPlaceOf(stage_, active->key) : SetOf(active->key);
                 // The rest of its set flies out of its card, as if the card had been clicked.
                 const std::unordered_map<HWND, Pose> from = CardPoses(keys, root);

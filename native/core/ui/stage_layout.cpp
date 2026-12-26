@@ -900,10 +900,11 @@ std::shared_ptr<const WindowPicture> StageManager::PictureOf(HWND window, const 
     const bool dark = AppsDark();
     auto& ph = placeholders_[appKey];
     if (!ph.picture || !ph.hasIcon || ph.scale != s || ph.dark != dark) {
-        const int w = int(std::lround(kBoxW * s)), h = int(std::lround(kBoxW * s / 1.6f));
-        // The largest icon the app has, up to 52 DIP.
+        const float fine = s * kPictureScale; // as the windows' own small pictures
+        const int w = int(std::lround(kBoxW * fine)), h = int(std::lround(kBoxW * fine / 1.6f));
+        // The largest icon the app has, up to 60 DIP.
         IconImage icon;
-        for (int px : {int(std::lround(52 * s)), 64, 48, 32}) {
+        for (int px : {std::min(256, int(std::lround(60 * fine))), 64, 48, 32}) {
             icon = tasks_.Icon(appKey, px);
             if (!icon.Empty())
                 break;

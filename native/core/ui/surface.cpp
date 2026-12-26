@@ -728,7 +728,7 @@ void Surface::ResetDevice()
     brush_ = nullptr;
     calloutMask_ = nullptr;
     roundedMask_ = nullptr;
-    loose_ = looseWide_ = nullptr;
+    loose_ = looseWide_ = iconShadow_ = nullptr;
     blur_ = nullptr; // an effect belongs to the device context that made it
     bitmaps_.clear();
     bitmapBytes_ = 0;

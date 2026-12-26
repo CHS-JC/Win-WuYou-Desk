@@ -21,6 +21,7 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Mit der Maus an der Titelleiste ziehen, auch aus dem maximierten Zustand | Es hängt am Mauszeiger, Windows bewegt es selbst. WuYou ordnet erst wieder, wenn du loslässt; wartende Fenster der Gruppe kommen dann zurück | C |
 | Minimieren | Das Bild fliegt vom Platz des Fensters in die Kartenleiste; das Fenster geht erst, wenn das Bild zu sehen ist | S |
 | Minimieren, während es noch wächst | Es fliegt von dort weiter, wo es gerade ist, und kommt später an seinen richtigen Platz zurück | S |
+| Zwei Fenster desselben Programms (zwei VS Code) | Jedes ist eine eigene Karte. Kleine Fenster, die ein Programm zusätzlich öffnet (Chat, Anmeldung), bleiben bei dem Fenster, zu dem sie gehören | S, T |
 | Eigene Knöpfe des Programms (WeChat, Electron) | Wie mit den Knöpfen von Windows. War es ein anderer Knopf und nichts ändert sich, bleibt das Fenster stehen | S |
 | Eine andere Karte oder der Desktop, während es noch wächst | Es fliegt von dort in die Leiste; beim Zurückholen ist es so groß, wie es werden sollte | S |
 | Dasselbe, und gleich wieder zurück, bevor es minimiert ist | Sein Bild kehrt um und fliegt an seinen Platz | S |

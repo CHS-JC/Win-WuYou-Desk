@@ -9,6 +9,7 @@
 // And windows that come back empty (ui/stage_empty.h): found by their picture, and made to draw themselves.
 #include "ui/stage_manager.h"
 
+#include "clock.h"
 #include "log.h"
 #include "shell/displays.h"
 #include "shell/own_app_bars.h"
@@ -128,7 +129,10 @@ void StageManager::FitAgain(ULONGLONG now)
 // was a movement.
 void StageManager::RefitAhead(std::function<void()> release)
 {
+    barMs_ = BarMs(laidArea_, FreeArea());
+    barAt_ = ClockMs();
     Refit(true, true);
+    barMs_ = 0;
     if (areaRelease_) // the bars turned round before
         areaRelease_ = [first = std::move(areaRelease_), then = std::move(release)] {
             first();
@@ -138,6 +142,28 @@ void StageManager::RefitAhead(std::function<void()> release)
         areaRelease_ = std::move(release), areaSince_ = GetTickCount64();
     if (std::ranges::all_of(slides_, [](const Slide& s) { return s.under; }))
         LetArea();
+}
+
+// The taskbar goes, or comes: how long that takes (motion::BarSlide).
+double StageManager::BarMs(const RECT& had, const RECT& has)
+{
+    const auto room = [](const RECT& r) { return int64_t(r.right - r.left) * int64_t(r.bottom - r.top); };
+    return room(has) < room(had) ? motion::kBarInMs : motion::kBarOutMs;
+}
+
+// A maximized window under its picture, the bars having just been told to leave another area: where it will be is known, and
+// its picture sets off with the bar. Waited for until Windows had fitted the window, it came a tenth of a second after it.
+void StageManager::ZoomedAhead()
+{
+    const RECT work = WorkArea();
+    for (Slide& s : slides_)
+        if (s.going && s.itself && s.waits && !s.release && !s.by && !s.moving && IsZoomed(s.window) && !StageNearRect(s.from, work, 2)) {
+            s.ms = BarMs(s.from, work);
+            barAt_ = ClockMs();
+            s.to = work;
+            s.bar = true;
+            s.waits = false;
+        }
 }
 
 void StageManager::LetArea()
@@ -161,8 +187,10 @@ bool StageManager::AreaWaits(ULONGLONG now)
 // `ahead`: Windows does not know of the area yet.
 void StageManager::Refit(bool now, bool ahead)
 {
-    if (now)
+    if (now) {
         fitAt_ = GetTickCount64() + kFitAgainMs;
+        ZoomedAhead();
+    }
     const MONITORINFO mi = MonitorInfo();
     const RECT area = FreeArea();
     const RECT comes = screen_air::Ahead(monitor_, mi.rcWork, GetTickCount64());
