@@ -118,10 +118,10 @@ WuYou speaks English, German, Chinese, Russian and Turkish. The taskbar, the men
 
 The window you work with is in the middle. All others wait as small cards at the edge.
 
-- **Switch:** click a card. Every window has its own, also when several belong to the same app. Two small dots below the icon mean that this app has more windows open.
-- **Pick a window:** click the icon below a card and the windows spread out side by side, each with its picture and title: those of the group, or all of that app. Click the one you want. With the keyboard: arrow keys and Enter; Esc closes.
+- **Switch:** click a card. The window you see on it comes. Every app has only one card, however many windows it has; two small dots below the icon mean that there are several. A window you have put together with other apps is on that group's own card.
+- **Pick a window:** click the icon below a card and all windows of that app spread out side by side, each with its picture and title. Click the one you want, or drag it straight out: to the middle, and it lines up beside the windows there; onto another card, and it belongs to that group. With the keyboard: arrow keys and Enter; Esc closes.
 - **Make a group:** drag a card to the middle, or a window onto a card. Shift-clicking a card works too. The windows line up side by side; they overlap only where there is no room for all. While you drag, the rest steps back: the place the window will get has a blue border, and an icon in each of the other places shows which app moves there. A card shows up to four of its windows; all of them come.
-- **Move one window:** under a card with several windows, each has its icon. Drag the icon onto another card, and the window belongs to that group; to the middle, and it joins the windows there; to a free spot beside the cards, and it gets a card of its own.
+- **Move one window:** under a group's card, each app has its icon. Drag the icon onto another card, and the window belongs to that group; to the middle, and it joins the windows there; to a free spot beside the cards, and it gets a card of its own.
 - **Resize:** make one window of the group larger or smaller and the others adapt at once. If that leaves room beside a window, it grows into it by itself as you let go. Close one and the rest fill the space.
 - **Set the pace:** Settings › Work&Flow has one speed for windows coming in and one for windows going to the side.
 - **Content in real time:** As a window grows or shrinks, its content is laid out for the new size while it is still on its way, not only at the end. If it also comes to another place, it moves there first and then opens up. This needs Windows 11. You can turn it off under Settings › Work&Flow.

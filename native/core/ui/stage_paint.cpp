@@ -219,8 +219,8 @@ void StageManager::PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_
     for (size_t j = sets.size(); j-- > 0;) {
         const std::wstring app = AppKeyOf(sets[j].front());
         IconImage icon = tasks_.Icon(app, iconPx);
-        if (icon.Empty() || (carrying_ && sets[j] == carryKeys_ && carryFrom_ != carryKeys_))
-            continue; // taken out
+        if (icon.Empty())
+            continue;
         const float come = up >= 1 ? 1.f : SmoothStep(0.18f * float(j), 0.64f + 0.18f * float(j), up);
         if (come < 0.01f)
             continue;
@@ -580,9 +580,17 @@ StageManager::Pose StageManager::CarryPose(size_t j, const WindowPicture& p) con
 {
     const Pose card = CardCarryPose(j, p);
     const std::vector<RECT> targets = CarryTargets();
-    if (j >= targets.size() || IsRectEmpty(&targets[j]))
-        return card;
-    return Between(card, PlacePose(targets[j]), SmoothStep(0.f, 1.f, CarryLift()));
+    const Pose held = j >= targets.size() || IsRectEmpty(&targets[j]) ? card : Between(card, PlacePose(targets[j]), SmoothStep(0.f, 1.f, CarryLift()));
+    if (!carrySeen_ || plucked_.value >= 1)
+        return held;
+    // Out of the fan: from where it lay there, on under the pointer.
+    const MONITORINFO mi = MonitorInfo();
+    const float s = PopupScale(mi.rcWork), x = float(carryAt_.x - mi.rcMonitor.left) / s, y = float(carryAt_.y - mi.rcMonitor.top) / s;
+    Pose seen;
+    seen.rect = D2D1::RectF(x + carrySeen_->left, y + carrySeen_->top, x + carrySeen_->right, y + carrySeen_->bottom);
+    seen.cx = seen.ox = (seen.rect.left + seen.rect.right) / 2;
+    seen.cy = seen.oy = (seen.rect.top + seen.rect.bottom) / 2;
+    return Between(seen, held, plucked_.value);
 }
 
 StageManager::Pose StageManager::CardCarryPose(size_t j, const WindowPicture& p) const

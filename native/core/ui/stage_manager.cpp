@@ -77,6 +77,8 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
         return true;
     };
     fan_.onPick = [this](HWND window, const RECT& picture, bool add) { PickFromFan(window, picture, add); };
+    fan_.onDrag = [this](HWND window, const RECT& picture) { return CarryFromFan(window, picture); };
+    fan_.onCarry = [this](UINT m, WPARAM w) { return CarryByFan(m, w); };
     surface_.paint = [this](Canvas& c) { Paint(c); };
     surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT& r) { return Message(m, w, l, r); };
     if (FAILED(CoCreateInstance(CLSID_VirtualDesktopManager, nullptr, CLSCTX_ALL, IID_PPV_ARGS(desktops_.put()))))
@@ -97,6 +99,8 @@ StageManager::~StageManager()
     flight_.paint = nullptr;
     flight_.message = nullptr;
     fan_.onPick = nullptr;
+    fan_.onDrag = nullptr;
+    fan_.onCarry = nullptr;
     std::unique_lock lk(actionLock_);
     actionStop_ = true;
     lk.unlock();
@@ -916,13 +920,13 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
         pressed_ = -1;
         surface_.Invalidate();
         if (same) {
-            Set keys = entries_[size_t(i)].keys;
+            const Set keys = LeadSet(entries_[size_t(i)]);
             if (!icon.empty() && !(w & MK_SHIFT) && icon == IconAt(pt) && (icon == std::exchange(fanAgain_, {}) || OpenFan(icon, pt))) {
                 SyncWatchTimer(GetTickCount64());
                 return true;
             }
             Log(L"stage: %s picked in the strip%s", keys.front().c_str(), (w & MK_SHIFT) ? L" (added)" : L"");
-            Pick(keys, (w & MK_SHIFT) != 0);
+            Pick(keys, (w & MK_SHIFT) != 0, icon.empty() ? nullptr : WindowOfKey(icon.front()));
             POINT screen{};
             if (!(w & MK_SHIFT) && GetCursorPos(&screen))
                 SpendStagePeek(peek_, screen); // the card has gone to the stage: the strip need not wait for the pointer to go
@@ -1054,8 +1058,9 @@ bool StageManager::FinishDrag(HWND window)
     }
     if (size_t(hit) >= entries_.size())
         return false;
-    if (CanLeave(key)) { // the stage keeps its other windows: the window goes into the card (a copy: Stage rebuilds the cards)
-        JoinCard(window, key, entries_[size_t(hit)].keys, startRect, nowRect);
+    const Set card = LeadSet(entries_[size_t(hit)]);
+    if (CanLeave(key)) { // the stage keeps its other windows: the window goes into the card
+        JoinCard(window, key, card, startRect, nowRect);
         return true;
     }
     // The stage's only window: it and the card's set take the stage together.
@@ -1063,7 +1068,7 @@ bool StageManager::FinishDrag(HWND window)
     Prune();
     Set nextStage = stage_;
     std::vector<Set> nextRecent = recent_;
-    if (!StageMergeGroups(nextStage, nextRecent, excluded_, key, entries_[size_t(hit)].keys))
+    if (!StageMergeGroups(nextStage, nextRecent, excluded_, key, card))
         return false;
     std::unordered_map<HWND, Pose> from;
     for (HWND w : entries_[size_t(hit)].windows)
@@ -1235,8 +1240,8 @@ bool StageManager::CarryInput(UINT m, WPARAM w, POINT pt)
         const RECT zone = Zone();
         const bool strip = PtInRect(&zone, screen) && surface_.Visible();
         int onto = strip ? EntryAt(surface_.ScreenToContent(screen)) : -1;
-        const bool own = onto >= 0 && (size_t(onto) >= entries_.size() || entries_[size_t(onto)].keys == carryFrom_);
-        const bool alone = strip && onto < 0 && carryFrom_ != carryKeys_; // one window of a card: a card of its own there
+        const bool own = onto >= 0 && (size_t(onto) >= entries_.size() || HasKey(entries_[size_t(onto)].keys, carryKeys_.front()));
+        const bool alone = strip && onto < 0 && carryKeys_.size() < SetOf(carryKeys_.front()).size(); // one of a set: by itself there
         if (own)
             onto = -1;
         if (onto != dragHover_ || alone != dragOut_) {
@@ -1268,8 +1273,11 @@ void StageManager::BeginCarry()
     carryWindows_ = e.windows;
     carryDepth_ = 0;
     plucked_ = {};
-    if (!iconPressed_.empty())
-        carryWindows_ = Pluck();
+    carrySeen_.reset();
+    // By an icon, that window; a card of one app's windows, the front one (with the set it is in).
+    const Set lead = iconPressed_.empty() ? LeadSet(e) : iconPressed_;
+    if (lead.size() < e.keys.size())
+        carryWindows_ = Pluck(lead);
     iconHot_.clear();
     iconPressed_.clear();
     GetCursorPos(&carryAt_);
@@ -1284,6 +1292,11 @@ void StageManager::BeginCarry()
     carryGrabFrac_ = onCard ? D2D1::Point2F(std::clamp((at.x - (front.rect.left + front.rect.right) / 2) / fw, -0.5f, 0.5f),
                                             std::clamp((at.y - (front.rect.top + front.rect.bottom) / 2) / fh, -0.5f, 0.5f)) :
                               D2D1::Point2F(0, 0);
+    HoldCarry();
+}
+
+void StageManager::HoldCarry()
+{
     // Each window as it would join the stage: its own size (maximized: the one it comes back to), its place
     // beside the front one's.
     carryInfo_.clear();
@@ -1406,6 +1419,7 @@ void StageManager::DropCarry(POINT screen, bool cancel)
                     home_.erase(carried[j]);
                     EnqueueAction({Action::Kind::Place, carried[j], {}, {}, {}, false, targets[j]});
                 }
+        fan_.Leave(); // the keyboard goes to it
         Log(L"stage: %s dragged onto the stage%s", keys.front().c_str(), beside ? L", beside its windows" : L"");
         Pick(keys, true, carried.empty() ? nullptr : carried.front(), &at);
         dropped_.clear();
@@ -1414,7 +1428,7 @@ void StageManager::DropCarry(POINT screen, bool cancel)
         if (!cancel && Active() && plucked)
             DropPlucked(keys, onto, alone);
         else if (!cancel && Active() && onto >= 0 && size_t(onto) < entries_.size() && entries_[size_t(onto)].keys != keys)
-            MergeCards(keys, entries_[size_t(onto)].keys);
+            MergeCards(keys, LeadSet(entries_[size_t(onto)]));
         for (const auto& [h, pose] : at) {
             std::wstring key;
             auto picture = PictureOf(h, parked_[h].key, key);
@@ -1447,6 +1461,7 @@ void StageManager::CancelCarry()
     carryWindows_.clear();
     carryInfo_.clear();
     carryPlan_.clear();
+    fan_.Close();
     if (GetCapture() == surface_.Hwnd())
         ReleaseCapture();
     flight_.Invalidate();
@@ -1505,7 +1520,7 @@ void StageManager::CloseEntry(int index)
 {
     if (index < 0 || index >= int(entries_.size()))
         return;
-    const Set keys = entries_[size_t(index)].keys;
+    const Set keys = LeadSet(entries_[size_t(index)]); // the one that is seen, not all of the app's
     int closed = 0;
     for (const TaskItem& t : items_)
         if (std::ranges::find(keys, t.key) != keys.end())

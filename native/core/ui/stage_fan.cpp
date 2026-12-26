@@ -16,7 +16,7 @@ constexpr double kSpreadMs = 300, kSpreadStaggerMs = 26; // each a little after 
 constexpr int kStaggerMost = 6;
 constexpr float kShadowFall = 5, kFanShadow = 0.42f;
 constexpr float kFanDim = 0.30f, kFanGrow = 0.035f, kFanPress = 0.03f;
-constexpr float kFanIcon = 22;
+constexpr float kFanIcon = 22, kFanDrag = 8; // DIP the pointer moves before it is a drag, as from a card
 
 float Mix(float a, float b, float t) { return a + (b - a) * t; }
 
@@ -50,6 +50,7 @@ void StageFan::Open(std::vector<Item> items, POINT from, const RECT& area, bool 
     onRight_ = onRight;
     hover_ = pressed_ = sel_ = -1;
     gone_ = nullptr;
+    carried_ = false;
     openAt_ = 0;
     if (const HWND front = GetForegroundWindow(); front != surface_.Hwnd())
         before_ = front;
@@ -64,12 +65,15 @@ void StageFan::Open(std::vector<Item> items, POINT from, const RECT& area, bool 
 void StageFan::Close()
 {
     hover_ = pressed_ = sel_ = -1;
-    if (!surface_.Visible())
+    if (!surface_.Visible() && !carried_)
         return;
     // Nothing chosen: the keyboard goes back to where it was. (Hidden, it is told at once that it is in front no more.)
     const HWND back = std::exchange(before_, nullptr);
-    const bool active = !gone_ && GetForegroundWindow() == surface_.Hwnd();
+    const bool active = (!gone_ || carried_) && GetForegroundWindow() == surface_.Hwnd();
+    carried_ = false;
     surface_.Hide();
+    if (GetCapture() == surface_.Hwnd())
+        ReleaseCapture();
     if (active && IsWindow(back) && IsWindowVisible(back) && !IsIconic(back))
         SetForegroundWindow(back);
 }
@@ -142,15 +146,47 @@ void StageFan::Choose(int index)
     if (index < 0 || size_t(index) >= items_.size() || gone_)
         return;
     const HWND window = items_[size_t(index)].window;
-    const D2D1_RECT_F& p = layout_.cards[size_t(index)].picture;
-    const float s = surface_.Scale();
-    const POINT a = surface_.ContentToScreen(POINT{LONG(std::lround(p.left * s)), LONG(std::lround(p.top * s))});
-    const POINT b = surface_.ContentToScreen(POINT{LONG(std::lround(p.right * s)), LONG(std::lround(p.bottom * s))});
+    const RECT picture = PictureAt(size_t(index));
     gone_ = window;
     surface_.Invalidate();
     if (onPick)
-        onPick(window, RECT{a.x, a.y, b.x, b.y}, GetKeyState(VK_SHIFT) < 0);
+        onPick(window, picture, GetKeyState(VK_SHIFT) < 0);
     Close();
+}
+
+RECT StageFan::PictureAt(size_t index) const
+{
+    const D2D1_RECT_F& p = layout_.cards[index].picture;
+    const float s = surface_.Scale();
+    const POINT a = surface_.ContentToScreen(POINT{LONG(std::lround(p.left * s)), LONG(std::lround(p.top * s))});
+    const POINT b = surface_.ContentToScreen(POINT{LONG(std::lround(p.right * s)), LONG(std::lround(p.bottom * s))});
+    return RECT{a.x, a.y, b.x, b.y};
+}
+
+// Pressed on one and moved past a few DIP: it is taken out.
+bool StageFan::Drag(WPARAM w, POINT pt)
+{
+    if (pressed_ < 0 || size_t(pressed_) >= items_.size() || !(w & MK_LBUTTON) || GetCapture() != surface_.Hwnd() || !onDrag || !onCarry ||
+        std::hypot(float(pt.x - pressAt_.x), float(pt.y - pressAt_.y)) < kFanDrag * surface_.Scale())
+        return false;
+    const HWND window = items_[size_t(pressed_)].window;
+    if (!onDrag(window, PictureAt(size_t(pressed_)))) {
+        pressed_ = -1; // it stays where it is
+        surface_.Invalidate();
+        return false;
+    }
+    gone_ = window;
+    carried_ = true;
+    hover_ = pressed_ = sel_ = -1;
+    surface_.Invalidate(); // without it, while the others go
+    surface_.Vanish();     // with the mouse still its own
+    return true;
+}
+
+void StageFan::Carry(UINT m, WPARAM w)
+{
+    if (!carried_ || !onCarry || !onCarry(m, w))
+        Close();
 }
 
 bool StageFan::Message(UINT m, WPARAM w, LPARAM l)
@@ -160,10 +196,22 @@ bool StageFan::Message(UINT m, WPARAM w, LPARAM l)
     case WM_ACTIVATE:
         if (LOWORD(w) == WA_INACTIVE) {
             before_ = nullptr; // another window was clicked: the keyboard is that one's
-            Close();
+            carried_ ? Carry(m, w) : Close();
         }
         return false;
+    case WM_CAPTURECHANGED:
+        if (carried_)
+            Carry(m, w);
+        else if (std::exchange(pressed_, -1) >= 0)
+            surface_.Invalidate();
+        return true;
     case WM_MOUSEMOVE: {
+        if (carried_) {
+            Carry(m, w);
+            return true;
+        }
+        if (Drag(w, pt))
+            return true;
         if (!tracking_) {
             TRACKMOUSEEVENT tme{sizeof(tme), TME_LEAVE, surface_.Hwnd(), 0};
             tracking_ = TrackMouseEvent(&tme) != FALSE;
@@ -182,10 +230,19 @@ bool StageFan::Message(UINT m, WPARAM w, LPARAM l)
         return true;
     case WM_LBUTTONDOWN:
         pressed_ = CardAt(pt);
+        pressAt_ = pt;
+        if (pressed_ >= 0)
+            SetCapture(surface_.Hwnd()); // dragged out of it, it is still told
         surface_.Invalidate();
         return true;
     case WM_LBUTTONUP: {
+        if (carried_) {
+            Carry(m, w);
+            return true;
+        }
         const int at = CardAt(pt), was = std::exchange(pressed_, -1);
+        if (GetCapture() == surface_.Hwnd())
+            ReleaseCapture();
         surface_.Invalidate();
         if (at >= 0 && at == was)
             Choose(at);
@@ -198,6 +255,11 @@ bool StageFan::Message(UINT m, WPARAM w, LPARAM l)
 
 bool StageFan::Key(WPARAM key)
 {
+    if (carried_) {
+        if (key == VK_ESCAPE)
+            Carry(WM_KEYDOWN, key);
+        return true;
+    }
     const int n = int(items_.size()), on = onRight_ ? -1 : 1, from = sel_ >= 0 ? sel_ : hover_;
     switch (key) {
     case VK_ESCAPE: Close(); return true;

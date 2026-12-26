@@ -17,10 +17,13 @@ public sealed partial class MainWindow
     private struct MonitorInfo { public int Size; public MonitorRect Bounds, Work; public uint Flags; }
 
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
-    [DllImport("user32.dll")] private static extern IntPtr MonitorFromRect(IntPtr rect, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
     [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SetProp(IntPtr hwnd, string name, IntPtr data);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr RemoveProp(IntPtr hwnd, string name);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")] private static extern bool PostMessage(IntPtr hwnd, uint message, UIntPtr wparam, IntPtr lparam);
     private delegate IntPtr SubclassProc(IntPtr hwnd, uint message, UIntPtr wparam, IntPtr lparam, UIntPtr id, UIntPtr data);
     [DllImport("comctl32.dll")] private static extern bool SetWindowSubclass(IntPtr hwnd, SubclassProc proc, UIntPtr id, UIntPtr data);
     [DllImport("comctl32.dll")] private static extern bool RemoveWindowSubclass(IntPtr hwnd, SubclassProc proc, UIntPtr id);
@@ -31,35 +34,39 @@ public sealed partial class MainWindow
     // always in reach.
     private const double MinWidthDip = 520, MinHeightDip = 440;
 
-    private void UpdateWindowMinimumSize(uint dpi = 0, IntPtr suggestedRect = 0)
+    // Asked for at every change of the window's size or place (WM_GETMINMAXINFO), never told ahead: the presenter's own
+    // PreferredMinimumWidth, set while the window was just being maximized or moved, set it going anew each time.
+    private static void KeepMinimumSize(IntPtr hwnd, IntPtr minMaxInfo)
     {
-        if (AppWindow.Presenter is not OverlappedPresenter presenter) return;
-        if (dpi == 0) dpi = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        const int MinTrackX = 24, MinTrackY = 28; // MINMAXINFO.ptMinTrackSize
+        uint dpi = GetDpiForWindow(hwnd);
         double scale = (dpi > 0 ? dpi : 96) / 96.0;
-        int minWidth = (int)(MinWidthDip * scale), minHeight = (int)(MinHeightDip * scale);
-        int workW = 0, workH = 0;
-        if (suggestedRect != IntPtr.Zero)
+        int width = (int)(MinWidthDip * scale), height = (int)(MinHeightDip * scale);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        nint monitor = MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
+        if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
         {
-            nint monitor = MonitorFromRect(suggestedRect, 2 /* MONITOR_DEFAULTTONEAREST */);
-            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-            if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
-            {
-                workW = info.Work.Right - info.Work.Left;
-                workH = info.Work.Bottom - info.Work.Top;
-            }
+            width = Math.Min(width, info.Work.Right - info.Work.Left);
+            height = Math.Min(height, info.Work.Bottom - info.Work.Top);
         }
-        else if (DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary) is { } area)
-        {
-            workW = area.WorkArea.Width;
-            workH = area.WorkArea.Height;
-        }
-        if (workW > 0 && workH > 0)
-        {
-            minWidth = Math.Min(minWidth, workW);
-            minHeight = Math.Min(minHeight, workH);
-        }
-        presenter.PreferredMinimumWidth = minWidth;
-        presenter.PreferredMinimumHeight = minHeight;
+        Marshal.WriteInt32(minMaxInfo, MinTrackX, Math.Max(width, Marshal.ReadInt32(minMaxInfo, MinTrackX)));
+        Marshal.WriteInt32(minMaxInfo, MinTrackY, Math.Max(height, Marshal.ReadInt32(minMaxInfo, MinTrackY)));
+    }
+
+    private int _maximizeClicks;
+    private bool? _maximizedAtPress;
+
+    // The maximize button was let go: if the window is still as it was a moment later, whatever kept it so, it is asked once
+    // more the plain way.
+    private async void SeeMaximized(IntPtr hwnd, bool letGo)
+    {
+        int click = ++_maximizeClicks;
+        if (!letGo) _maximizedAtPress = IsZoomed(hwnd); // as it is let go it may be on its way already
+        if (!letGo || _maximizedAtPress is not bool before) return;
+        _maximizedAtPress = null;
+        await Task.Delay(700);
+        if (_session.Closed || click != _maximizeClicks || IsIconic(hwnd) || IsZoomed(hwnd) != before) return;
+        PostMessage(hwnd, 0x0112 /* WM_SYSCOMMAND */, before ? 0xF120u /* SC_RESTORE */ : 0xF030u /* SC_MAXIMIZE */, IntPtr.Zero);
     }
 
     // ---- Pages ----

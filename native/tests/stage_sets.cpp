@@ -31,6 +31,15 @@ TEST(StageSetsTest, KeptCardsOfAnAppComeApart)
         << "each window can be picked; windows of different apps stay as the user put them together";
 }
 
+TEST(StageSetsTest, TheStripShowsAnAppOnce)
+{
+    const Cards sets{{L"code|1"}, {L"a|2"}, {L"code|3"}, {L"code|4", L"b|5"}, {}, {L"code|6", L"code|7"}, {L"a|8"}};
+    EXPECT_EQ(StageFoldApps(sets), (Cards{{L"code|1", L"code|3", L"code|6", L"code|7"}, {L"a|2", L"a|8"}, {L"code|4", L"b|5"}}))
+        << "one card where the most recent is; a set with another app stays as the user made it";
+    EXPECT_TRUE(StageFoldApps({}).empty());
+    EXPECT_EQ(StageFoldApps({{L"a|1"}, {L"b|2"}}), (Cards{{L"a|1"}, {L"b|2"}}));
+}
+
 TEST(StageSetsTest, KeepsTheSetsTheUserMade)
 {
     using Set = std::vector<std::wstring>;

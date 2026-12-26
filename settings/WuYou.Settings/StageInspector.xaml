@@ -71,7 +71,7 @@
             <local:ToggleTile x:Name="StageMinimizeSwitch" Title="Minimize to Work&amp;Flow" SwitchName="Minimize to Work&amp;Flow"
                               Toggled="OnStageMinimizeToggled" Flat="True" />
             <local:ToggleTile x:Name="StageDragMergeSwitch" Title="Drag a window onto a card" SwitchName="Drag a window onto a card"
-                              Note="Release a window over a card in the strip: it joins that card's group. Alone on the stage, it takes the stage with the card's windows instead. Release it beside the cards: it leaves the stage for a card of its own."
+                              Note="Release a window over a card in the strip: it joins that card's group. Alone on the stage, it takes the stage with the card's windows instead. Release it beside the cards: it leaves the stage for its app's card."
                               Toggled="OnStageDragMergeToggled" Flat="True" />
             <local:ToggleTile x:Name="StageReserveSwitch" Title="Maximized windows end at the strip" SwitchName="Maximized windows end at the strip"
                               Note="The cards keep their edge of the screen, so they stay in view beside a maximized window. Off, a maximized window covers them."
@@ -104,7 +104,7 @@
             </StackPanel>
             <StackPanel Style="{StaticResource FlatRowStyle}" Spacing="2">
                 <TextBlock Text="Click an icon below a card" Style="{StaticResource RowTitleStyle}" />
-                <TextBlock Text="Its windows spread out side by side: a group's, or all of the app's. Click the one you want."
+                <TextBlock Text="The app's windows spread out side by side. Click one, or drag it out: beside the windows in the middle, or onto another card."
                            Style="{StaticResource RowNoteStyle}" TextWrapping="Wrap" />
             </StackPanel>
             <StackPanel Style="{StaticResource FlatRowStyle}" Spacing="2">
@@ -124,7 +124,7 @@
             </StackPanel>
             <StackPanel Style="{StaticResource FlatRowStyle}" Spacing="2">
                 <TextBlock Text="Drag a window beside the cards" Style="{StaticResource RowTitleStyle}" />
-                <TextBlock Text="It leaves the group on the stage for a card of its own; the cards light up where it can go."
+                <TextBlock Text="It leaves the group on the stage for its app's card; the cards light up where it can go."
                            Style="{StaticResource RowNoteStyle}" TextWrapping="Wrap" />
             </StackPanel>
             <StackPanel Style="{StaticResource FlatRowStyle}" Spacing="2">

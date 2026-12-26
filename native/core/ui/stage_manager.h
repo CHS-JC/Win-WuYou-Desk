@@ -1,8 +1,9 @@
 // Work&Flow, after macOS's: the window in front stays on the stage, the others wait in a strip at the side of the screen,
-// each on a card of its own, standing at an angle in perspective, with its shadow and its app's icon, nothing behind it.
-// Several windows of one app are several cards: each can be picked. Only the user puts windows together on one card
-// (ui/stage_sets.h). A click on a card swaps the sets, a click on one of the icons below it with that window in front; Shift and a
-// click, or the card dragged out onto the stage, brings a set onto the stage beside the one there. A window dragged onto a
+// on cards standing at an angle in perspective, with their shadows and their apps' icons, nothing behind them. Each app is
+// there once: its windows share a card, unless the user has put them together with another app's (ui/stage_sets.h). A click
+// on a card brings the window seen on it, with its set; a click on the icon spreads the app's windows side by side
+// (ui/stage_fan.h), to click one or to drag it out. Shift and a click, or
+// the card dragged out onto the stage, brings it onto the stage beside the windows there. A window dragged onto a
 // card joins its set (they come back together); dragged onto the strip anywhere else, it leaves the stage's set and waits on a
 // card of its own. Activating a window any other way (the bar, Alt+Tab, a notification) changes the stage too.
 //
@@ -634,19 +635,24 @@ private:
     // over another card, the two become one set; anywhere else on the strip (or Esc), it falls back.
     bool CarryInput(UINT m, WPARAM w, POINT pt);
     void BeginCarry();
+    void HoldCarry(); // carryWindows_ in hand: how each would lie on the stage
     void DropCarry(POINT screen, bool cancel);
     void CancelCarry();
     // One window of a card taken out by its icon (ui/stage_pluck.cpp): carried as a card is, onto another card it joins
     // that one, elsewhere on the strip it gets a card of its own.
-    std::vector<Set> IconSets(const Entry& e) const; // what each icon under a card stands for, the front one first
+    std::vector<Set> IconSets(const Entry& e) const; // an icon for each app of a card, the front one first: its front window
+    Set LeadSet(const Entry& e) const;               // what a click on it brings: the window seen on it, with its set
+    HWND WindowOfKey(const std::wstring& key) const; // of those waiting; none: null
     Set IconAt(POINT pt) const;                      // the icon under the pointer (none: empty)
     void HoverIcon(POINT pt);
-    // An icon clicked: its windows side by side (ui/stage_fan.h), those of the card, or all of the app's where the card is one of
-    // several. False: there is only this one.
+    // An icon clicked: all of its app's windows side by side (ui/stage_fan.h). False: there is only this one.
     bool OpenFan(const Set& icon, POINT pt);
     std::vector<std::pair<HWND, std::wstring>> FanWindows(const Set& icon) const; // with their keys, the card's own first
     void PickFromFan(HWND window, const RECT& picture, bool add);
-    std::vector<HWND> Pluck();                       // carryKeys_ set to what is taken out; its windows, the front one first
+    // One dragged out of them, carried as a card is; the mouse stays the fan's until it is let go.
+    bool CarryFromFan(HWND window, const RECT& picture);
+    bool CarryByFan(UINT m, WPARAM w);        // false: let go
+    std::vector<HWND> Pluck(const Set& keys); // carryKeys_ set to them; their windows, the front one first
     void PaintPlucked(Canvas& c);
     void DropPlucked(const Set& keys, int onto, bool alone); // onto a card, or a card of its own
     float CarryLift() const; // 0 over the strip, 1 well off it
@@ -923,6 +929,7 @@ private:
     Set fanIcon_, fanAgain_;              // the icon it is open for; pressed again meanwhile: that closes it
     motion::Follow plucked_;              // taken out: from its place in the card to under the pointer
     float carryDepth_ = 0;                // how far back it lay in the card
+    std::optional<D2D1_RECT_F> carrySeen_; // taken out of the fan: its picture there, from the pointer, flight DIP
     std::vector<HWND> carryWindows_;      // front first, as on the card
     POINT pressAt_{};                     // where the card was pressed, content px
     POINT carryAt_{};                     // the pointer, screen px

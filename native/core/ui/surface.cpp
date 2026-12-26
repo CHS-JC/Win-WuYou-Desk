@@ -299,7 +299,7 @@ bool Surface::HandleMouse(UINT m, LPARAM& l)
             onDismiss();
         return true;
     }
-    if (hiding_)
+    if (hiding_ && !vanished_)
         return true;
     l = MAKELPARAM(x, y);
     return false;
@@ -543,6 +543,8 @@ void Surface::ApplyRegion()
 void Surface::Show(RECT rect, bool activate, POINT anchor, bool pop, bool raiseTopmost)
 {
     KillTimer(hwnd_, kHideTimer);
+    if (std::exchange(vanished_, false))
+        SetRegion(region_);
     Place(rect, !raiseTopmost);
     anchor_ = anchor;
     const bool wasVisible = visible_;
@@ -633,10 +635,21 @@ void Surface::ReserveResize(D2D1_SIZE_F sizeDip)
     }
 }
 
+void Surface::Vanish()
+{
+    vanished_ = visible_;
+    Hide();
+}
+
 void Surface::Hide(bool animate)
 {
     KillTimer(hwnd_, kGlassWaitTimer);
     KillTimer(hwnd_, kPresentFallbackTimer);
+    if (!visible_ && std::exchange(vanished_, false)) {
+        FinishHide();
+        SetRegion(region_);
+        return;
+    }
     if (!visible_)
         return;
     visible_ = false;
@@ -666,7 +679,10 @@ void Surface::FinishHide()
     hiding_ = false;
     visible_ = false;
     glassReady_ = false;
-    ShowWindow(hwnd_, SW_HIDE);
+    if (vanished_)
+        SetRegionNone();
+    else
+        ShowWindow(hwnd_, SW_HIDE);
     PublishPanel(); // not visible: the glass layer goes too
     if (painting_) {
         // Hidden from its own paint callback (an animation ending on its last frame): that frame is still

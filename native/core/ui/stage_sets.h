@@ -1,5 +1,6 @@
-// Work&Flow's sets of windows: a card is a window, or the set the user made of several, whatever their apps. An app's
-// windows wait on cards of their own. Keys are StageManager::WindowKey(app, window): the app's key, '|', the window.
+// Work&Flow's sets of windows: each window by itself, or the set the user made of several, whatever their apps. The strip
+// shows each app once: its windows that are in no set with another app's share a card (StageFoldApps). Keys are StageManager::WindowKey(app, window): the app's
+// key, '|', the window.
 #pragma once
 
 #include <windows.h>
@@ -9,6 +10,7 @@
 #include <iterator>
 #include <ranges>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace wuyou {
@@ -38,6 +40,32 @@ inline bool StageLikeWindow(const RECT& frame, const RECT& first)
 {
     const LONG w = first.right - first.left, h = first.bottom - first.top;
     return w > 0 && h > 0 && (frame.right - frame.left) * 10 >= w * 7 && (frame.bottom - frame.top) * 10 >= h * 7;
+}
+
+// What the strip shows of the sets (`cards`, the most recent first): those of one app's windows alone are one card, where the
+// most recent of them is; a set of several apps is a card of its own.
+inline std::vector<StageKeys> StageFoldApps(const std::vector<StageKeys>& cards)
+{
+    std::vector<StageKeys> out;
+    std::vector<std::pair<std::wstring, size_t>> apps; // and the card of each
+    for (const StageKeys& card : cards) {
+        if (card.empty())
+            continue;
+        const std::wstring app = StageAppOf(card.front());
+        if (std::ranges::any_of(card, [&](const std::wstring& k) { return StageAppOf(k) != app; })) {
+            out.push_back(card);
+            continue;
+        }
+        const auto there = std::ranges::find_if(apps, [&](const auto& a) { return a.first == app; });
+        if (there == apps.end()) {
+            apps.emplace_back(app, out.size());
+            out.push_back(card);
+        } else {
+            StageKeys& onto = out[there->second];
+            onto.insert(onto.end(), card.begin(), card.end());
+        }
+    }
+    return out;
 }
 
 // Cards kept by a version that put an app's windows on one card: each window but the first of its app gets its own, right

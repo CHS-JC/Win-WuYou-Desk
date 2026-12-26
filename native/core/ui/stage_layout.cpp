@@ -95,6 +95,8 @@ void StageManager::Launch(bool shown)
     SetWindowPos(flight_.Hwnd(), underBars ? underBars() : HWND_TOPMOST, 0, 0, 0, 0, kZOnly);
     if (surface_.Visible() && !sunk_)
         SetWindowPos(surface_.Hwnd(), flight_.Hwnd(), 0, 0, 0, 0, kZOnly);
+    if (fan_.Visible()) // what was taken out of it is over it
+        SetWindowPos(fan_.Hwnd(), flight_.Hwnd(), 0, 0, 0, 0, kZOnly);
     flight_.Invalidate();
     SyncWatchTimer(GetTickCount64());
 }
@@ -274,8 +276,8 @@ std::vector<StageManager::Entry> StageManager::BuildStripEntries() const
         BOOL here = TRUE; // windows put away on another virtual desktop wait there
         return desktops_ && SUCCEEDED(desktops_->IsWindowOnCurrentVirtualDesktop(w.h, &here)) && !here;
     });
-    const std::vector<Set> recent = recent_;
-    for (const Set& set : recent) {
+    const std::vector<Set> cards = StageFoldApps(recent_); // each app once
+    for (const Set& set : cards) {
         std::vector<std::pair<uint64_t, const ParkedWindow*>> mine;
         for (const ParkedWindow& w : parked)
             if (HasKey(set, w.key))
@@ -692,7 +694,8 @@ void StageManager::LetGoStale(POINT p, bool dragging, ULONGLONG now)
 {
     if (dragging)
         buttonAt_ = now;
-    const bool captured = GetCapture() == surface_.Hwnd(), let = !dragging && now - buttonAt_ >= kStaleMs;
+    const HWND holds = GetCapture();
+    const bool captured = holds == surface_.Hwnd() || (fan_.Carrying() && holds == fan_.Hwnd()), let = !dragging && now - buttonAt_ >= kStaleMs;
     if (carrying_ && (!captured || let))
         DropCarry(p, true);
     if (let && captured)

@@ -146,7 +146,6 @@ public sealed partial class MainWindow : Window, IDisposable
             int width = Math.Min((int)(1440 * scale), work.Width * 92 / 100), height = Math.Min((int)(920 * scale), work.Height * 92 / 100);
             AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
         }
-        UpdateWindowMinimumSize();
         AppWindow.Closing += OnClosing;
         AppWindow.Changed += OnAppWindowChanged;
         VisibilityChanged += OnWindowVisibilityChanged;
@@ -154,14 +153,19 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             if (message == App.OpenPageMessage) { if (wparam.ToUInt64() < (ulong)_mains.Length) SelectPage((int)wparam.ToUInt64()); return IntPtr.Zero; }
             if (message == App.CloseForUninstallMessage) { _client.Dispose(); Close(); return IntPtr.Zero; }
-            if (message == 0x02E0) UpdateWindowMinimumSize((uint)(wparam.ToUInt64() & 0xFFFF), lparam);
+            if (message == 0x0024) // WM_GETMINMAXINFO
+            {
+                IntPtr answer = DefSubclassProc(handle, message, wparam, lparam);
+                KeepMinimumSize(handle, lparam);
+                return answer;
+            }
+            if (message is 0x00A1 or 0x00A2 && wparam.ToUInt64() == 9) SeeMaximized(handle, message == 0x00A2); // WM_NCLBUTTONDOWN, -UP on HTMAXBUTTON
             if (message is 0x007E or 0x02E0 || (message == 0x001A && wparam.ToUInt64() == 0x002F))
             {
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     if (_session.Closed) return;
                     RefreshDisplays();
-                    UpdateWindowMinimumSize();
                 }); // hotplug, DPI or work-area changed
             }
 

@@ -275,6 +275,9 @@ public:
     void ReserveResize(D2D1_SIZE_F sizeDip);
     // Plays the closing animation, then hides the window. Visible() is false at once.
     void Hide(bool animate = true);
+    // The same, but the window stays, unseen and out of the way, with the mouse and the keyboard it holds (what was taken out
+    // of it is still being dragged), until Hide.
+    void Vanish();
     bool Visible() const { return visible_; }
     // Frames handed to Windows so far, and how many of them the graphics card has finished: only those can be on the screen.
     unsigned Presents() const { return presents_; }
@@ -357,6 +360,7 @@ private:
     float insetDip_;
     bool visible_ = false;
     bool hiding_ = false;    // closing animation running
+    bool vanished_ = false;  // Vanish: closed but for the window itself
     bool firstPaint_ = false;
     bool glassReady_ = false;
     bool frameWanted_ = false;
