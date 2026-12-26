@@ -468,6 +468,26 @@ TEST(StageArrangeTest, ShiftKeepsWhatTakesMoreInside)
     EXPECT_TRUE(same(StageShift(RECT{0, 0, 900, 900}, to, RECT{}), RECT{0, 0, 900, 900}));
 }
 
+TEST(StageArrangeTest, ItsOwnSizeInTheMiddle)
+{
+    const RECT r = StageMiddle({1400, 1000}, kArea, {400, 300}, {}, true);
+    EXPECT_EQ(W(r), 1400);
+    EXPECT_EQ(H(r), 1000);
+    EXPECT_EQ((r.left + r.right) / 2, kMiddle.x);
+    EXPECT_EQ((r.top + r.bottom) / 2, kMiddle.y);
+    // Left over from a set: half as wide as the screen, and as tall.
+    const RECT part = StageMiddle({1680, 1936}, kArea, {400, 300}, {}, true);
+    EXPECT_EQ(W(part), W(kArea) * 5 / 8);
+    EXPECT_EQ(H(part), H(kArea) * 4 / 5);
+    EXPECT_EQ(W(StageMiddle({600, 1936}, kArea, {400, 300}, {900, 0}, true)), 900) << "no larger than it takes";
+    EXPECT_EQ(H(StageMiddle({600, 1936}, kArea, {400, 1700}, {}, true)), 1700) << "nor smaller";
+    EXPECT_TRUE(StageNearRect(StageMiddle({3376, 1936}, kArea, {}, {}, true), kArea, 0)) << "all of it is a size of its own";
+    EXPECT_TRUE(StageNearRect(StageMiddle({9000, 9000}, kArea, {}, {}, true), kArea, 0)) << "from a larger screen";
+    const RECT fixed = StageMiddle({500, 2400}, kArea, {}, {}, false);
+    EXPECT_EQ(H(fixed), 2400) << "it cannot be sized";
+    EXPECT_EQ(fixed.top, kArea.top) << "its title bar is on the screen";
+}
+
 TEST(StageMotionTest, StepsAndLengths)
 {
     for (const bool toStrip : {false, true}) {

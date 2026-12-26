@@ -42,6 +42,8 @@ WindowPicture PlaceholderPicture(const IconImage& icon, int width, int height, b
 
 // `picture` (a large one, no shadow) at most `largeMax` px either way.
 WindowPicture Smaller(const WindowPicture& picture, int largeMax);
+// ... at most maxWidth x maxHeight px, with corners of `radius` px and a shadow of its own.
+WindowPicture CardOf(const WindowPicture& large, int maxWidth, int maxHeight, float radius);
 
 // Builds a premultiplied rounded snapshot from BGRA pixels (`sw` x `sh`, byte `stride`)
 // at size `tw` x `th`, preserving legacy area-average math without full-image temp buffers.
@@ -111,6 +113,8 @@ public:
     void Request(HWND window, int maxWidth, int maxHeight, float radius, int largeMax = 0, bool urgent = false, uint64_t requestId = 0);
     // Downsamples an existing `large` snapshot on the worker thread, announcing completion with `shrinkGen == gen`.
     void RequestShrink(HWND window, unsigned gen, std::shared_ptr<const WindowPicture> large, int largeMax);
+    // A picture as Request's, made of an existing `large` one, on the worker thread too: announced with `shrinkGen == gen`.
+    void RequestCard(HWND window, unsigned gen, std::shared_ptr<const WindowPicture> large, int maxWidth, int maxHeight, float radius);
     void SignalStop();
     bool WaitStop(DWORD timeoutMs) const;
     struct Result {
@@ -136,7 +140,10 @@ private:
         unsigned gen = 0;
         std::shared_ptr<const WindowPicture> large;
         int largeMax = 0;
+        int maxWidth = 0, maxHeight = 0; // RequestCard
+        float radius = 0.0f;
     };
+    void QueueShrink(ShrinkJob job);
     void Worker();
 
     std::mutex lock_;

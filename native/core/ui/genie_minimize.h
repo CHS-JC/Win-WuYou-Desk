@@ -204,6 +204,18 @@ public:
         const auto hit = window ? LookupCachedPicture(window) : std::nullopt;
         return hit ? hit->picture : nullptr;
     }
+    // ... if it is newer than `than` (GetTickCount64). `full`: the window's size then, px.
+    std::shared_ptr<const WindowPicture> KeptPicture(HWND window, ULONGLONG than, SIZE& full)
+    {
+        const auto meta = pictureMeta_.find(window);
+        if (meta == pictureMeta_.end() || meta->second.taken <= than)
+            return nullptr;
+        const auto hit = LookupCachedPicture(window);
+        if (!hit)
+            return nullptr;
+        full = SIZE{hit->frame.right - hit->frame.left, hit->frame.bottom - hit->frame.top};
+        return hit->picture;
+    }
 
 private:
     friend struct GenieMinimizeTestAccess;

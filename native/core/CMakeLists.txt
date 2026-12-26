@@ -192,6 +192,7 @@ add_library(wuyou_core_lib STATIC
     ui/stage_follow.cpp
     ui/stage_slide.cpp
     ui/stage_tiles.cpp
+    ui/stage_turn.cpp
     ui/stage_zoom.cpp
     shell/stage_order.cpp
     shell/stage_aside.cpp

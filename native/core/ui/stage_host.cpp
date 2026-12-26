@@ -188,6 +188,7 @@ void StageHost::ConfigureStage(StageManager& stage, const StageDisplayTarget& ta
     stage.underBars = [this] { return underBars ? underBars() : HWND_TOPMOST; };
     stage.freeArea = [this](HMONITOR monitor) { return freeArea ? freeArea(monitor) : RECT{}; };
     stage.bringDown = [this](HWND window, std::function<void()> minimize) { bringDown ? bringDown(window, std::move(minimize)) : minimize(); };
+    stage.keptElsewhere = [this](HWND window, ULONGLONG than, SIZE& full) { return keptElsewhere ? keptElsewhere(window, than, full) : nullptr; };
     stage.docking = [this](HWND window) { return docking && docking(window); };
     stage.onStateChanged = [this] {
         if (!suppressSave_)

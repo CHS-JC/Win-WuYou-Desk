@@ -84,6 +84,7 @@ public:
     void RunDeferredSync(); // a SyncDisplays that came while a stage was busy (its thread timer)
 
     std::function<void(HWND, std::function<void()> minimize)> bringDown; // StageManager::bringDown
+    std::function<std::shared_ptr<const WindowPicture>(HWND, ULONGLONG than, SIZE& full)> keptElsewhere; // StageManager::keptElsewhere
     std::function<void(HMONITOR)> onCoverSoon;
     // The window Work&Flow's flight layer goes right under (the lowest bar): see StageManager::underBars.
     std::function<HWND()> underBars;

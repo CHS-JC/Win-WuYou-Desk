@@ -131,7 +131,7 @@ Die Taskleiste bleibt dabei stehen, wie auf dem Mac: Maximierte Fenster enden da
 
 Solange Work&Flow an ist, teilt Windows den Bildschirm nicht selbst auf: Die Leiste am oberen Rand und das Einrasten an den Seiten (auch mit Win+Pfeiltaste) sind aus, damit sie dir beim Ziehen nicht in die Quere kommen. Schaltest du Work&Flow aus oder beendest WuYou, gilt wieder, was in Windows eingestellt ist. Ausnahme: Solange ein maximiertes Fenster zu sehen ist, reagiert Windows auf Win+Pfeiltaste, weil du das Fenster sonst nicht am Titel herunterziehen könntest.
 
-**Ein- und ausschalten** beginnt immer mit einem leeren Desktop: Schaltest du Work&Flow ein, warten alle Fenster als Karten am Rand. Schaltest du es aus, sind alle in die Taskleiste minimiert und kommen von dort in ihrer alten Größe an ihren alten Platz zurück. Beendest du WuYou, stehen alle Fenster gleich wieder dort, wo sie waren.
+**Ein- und ausschalten** beginnt immer mit einem leeren Desktop: Schaltest du Work&Flow ein, warten alle Fenster als Karten am Rand. Schaltest du es aus, sind alle in die Taskleiste minimiert und kommen von dort in ihrer eigenen Größe zurück. Fenster, die in einer Gruppe waren, kommen dabei in die Mitte des Bildschirms, alle anderen an ihren alten Platz. Beendest du WuYou, stehen alle Fenster gleich wieder dort, wo sie waren.
 
 ### Chats am Bildschirmrand
 

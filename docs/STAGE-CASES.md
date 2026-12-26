@@ -94,7 +94,10 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Situation | Was zu sehen ist | Geprüft |
 | --- | --- | --- |
 | Work&Flow wird eingeschaltet, egal wie viele Fenster offen, maximiert oder minimiert sind | Der Desktop ist leer, jedes Fenster hat eine Karte. Kein Genie-Effekt, kein Fenster holt sich die Mitte von selbst zurück | S |
-| Work&Flow wird ausgeschaltet, mit Gruppe in der Mitte, Karten und angedockten Fenstern | Alles ist in die Taskleiste minimiert. Jedes Fenster kommt von dort an seinen alten Platz in seiner alten Größe | S |
+| Work&Flow wird ausgeschaltet, mit Gruppe in der Mitte, Karten und angedockten Fenstern | Alles ist in die Taskleiste minimiert. Jedes Fenster kommt von dort in seiner eigenen Größe zurück: eines, das allein war, an seinen alten Platz, eines aus einer Gruppe in die Mitte | S |
+| Nach dem Einschalten wird ein Fenster zum ersten Mal geholt, egal ob es vorher offen, minimiert oder schon vor WuYou minimiert war | Es wächst aus seiner Karte an seinen Platz, wie jedes Mal danach. Gibt es noch kein Bild von ihm, wächst die Karte mit dem Symbol des Programms, und unterwegs blendet sein Inhalt darüber | S |
+| Work&Flow aus und wieder ein, auch sofort und mehrmals hintereinander, danach wird ein Fenster aus einer früheren Gruppe einzeln geholt | Es kommt in seiner eigenen Größe in die Mitte des Bildschirms. War es vor der Gruppe maximiert, kommt es maximiert | S, T |
+| Eine halbe Bildschirmbreite von ganz oben bis ganz unten, übrig geblieben aus einer Gruppe oder vom Einrasten | Das gilt nicht als eigene Größe: Das Fenster bekommt 5/8 der Breite und 4/5 der Höhe | T |
 | Angedocktes Fenster ins linke oder rechte Drittel ziehen und loslassen | Es stellt sich auf dieser Seite neben die Fenster, die gerade da sind | S, T |
 | Angedocktes Fenster in die Mitte ziehen und loslassen | Es öffnet sich allein, in seiner alten Größe | S |
 | Ein maximiertes Fenster hat nur die Größe seines Platzes in der Gruppe | WuYou bemerkt es nach etwa einer halben Sekunde und setzt es richtig | S, T |

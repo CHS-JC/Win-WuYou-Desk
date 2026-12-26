@@ -131,7 +131,7 @@ The taskbar stays where it is, as on the Mac: maximized windows end before it an
 
 While Work&Flow is on, Windows does not split the screen itself: the bar at the top edge and snapping at the sides (with Win+arrow keys, too) are off, so that they do not get in your way while you drag. When you turn Work&Flow off or quit WuYou, whatever is set in Windows holds again. One exception: while a maximized window is in sight, Windows does react to Win+arrow keys, as you could not drag that window down by its title otherwise.
 
-**Turning it on or off** always begins with an empty desktop: turn Work&Flow on, and all windows wait as cards at the edge. Turn it off, and all are minimized to the taskbar; from there they come back to their old place in their old size. When you quit WuYou, all windows are right back where they were.
+**Turning it on or off** always begins with an empty desktop: turn Work&Flow on, and all windows wait as cards at the edge. Turn it off, and all are minimized to the taskbar; from there they come back in their own size. Windows that were in a group come back in the middle of the screen, all others in their old place. When you quit WuYou, all windows are right back where they were.
 
 ### Chats at the screen's edge
 

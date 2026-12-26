@@ -70,8 +70,6 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
         if (flights_.empty() && slides_.empty()) {
             flight_.Hide(false); // idle for a while: its buffers go
             flight_.ForgetImages();
-            if (!enabled_)
-                ForgetPictures(false); // the last pictures flown back as Work&Flow was turned off
             PruneSurfaceCaches();
         }
         SyncWatchTimer(GetTickCount64());
@@ -231,6 +229,7 @@ void StageManager::SetEnabled(bool on)
             Stage(Set{}, false, nullptr, false);
             goneUntil_ = GetTickCount64() + kClearedMs;
         }
+        TendMiddle();
         Rebuild(); // its place at the screen's edge, also with no card yet
         SyncWatchTimer(GetTickCount64());
     } else {
@@ -608,10 +607,12 @@ void StageManager::Pick(const Set& picked, bool add, HWND front, const std::unor
             from[h] = pose;
     // A card not out (the strip tucked away, the bar's click): from the screen's edge on the strip's side.
     for (const auto& [h, p] : parked_)
-        if (auto pic = pictures_.find(h);
-            HasKey(keys, p.key) && !from.contains(h) && pic != pictures_.end() && pic->second.picture && pic->second.picture->ok) {
+        if (std::wstring key; HasKey(keys, p.key) && !from.contains(h)) {
+            const auto picture = PictureOf(h, p.key, key);
+            if (!picture || !picture->ok)
+                continue;
             Pose edge = EdgePose();
-            const WindowPicture& w = *pic->second.picture;
+            const WindowPicture& w = *picture;
             const float k = std::min(kBoxW / float(std::max(1, w.width)), kBoxH / float(std::max(1, w.height)));
             const float hw = float(w.width) * k / 2, hh = float(w.height) * k / 2;
             edge.rect = D2D1::RectF(edge.cx - hw, edge.cy - hh, edge.cx + hw, edge.cy + hh);
@@ -773,6 +774,10 @@ bool StageManager::OnTimerMessage(WPARAM w)
     }
     if (w == kHeldTimer) {
         LetMinimize();
+        return true;
+    }
+    if (w == kKeptTimer) {
+        ThinPictures();
         return true;
     }
     if (w == kSlideTimer) {
@@ -1415,7 +1420,7 @@ void StageManager::DropCarry(POINT screen, bool cancel)
         for (const auto& [h, pose] : at) {
             std::wstring key;
             auto picture = PictureOf(h, parked_[h].key, key);
-            if (!picture || !picture->ok || !key.starts_with(L"stage|w|"))
+            if (!picture || !picture->ok)
                 continue;
             DropFlights([&](const Flight& f) { return f.window == h; });
             Flight f;

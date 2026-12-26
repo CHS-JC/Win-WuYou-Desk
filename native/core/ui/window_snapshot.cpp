@@ -446,6 +446,17 @@ WindowPicture Smaller(const WindowPicture& picture, int largeMax)
     return out;
 }
 
+WindowPicture CardOf(const WindowPicture& large, int maxWidth, int maxHeight, float radius)
+{
+    if (!large.ok || large.width <= 0 || large.height <= 0 || large.image.Empty())
+        return {};
+    const float g = std::min({1.f, float(maxWidth) / float(large.width), float(maxHeight) / float(large.height)});
+    const int w = std::max(1, int(std::lround(large.width * g))), h = std::max(1, int(std::lround(large.height * g)));
+    const int stride = large.image.width * 4;
+    const uint8_t* src = large.image.Data() + size_t(kPicturePad) * stride + size_t(kPicturePad) * 4;
+    return BuildWindowPictureFromBgra(src, large.width, large.height, stride, w, h, radius);
+}
+
 WindowPicture PlaceholderPicture(const IconImage& icon, int width, int height, bool dark)
 {
     std::vector<uint8_t> px(size_t(width) * height * 4);
@@ -541,13 +552,22 @@ void WindowSnapshots::Request(HWND window, int maxWidth, int maxHeight, float ra
 
 void WindowSnapshots::RequestShrink(HWND window, unsigned gen, std::shared_ptr<const WindowPicture> large, int largeMax)
 {
-    if (!window || gen == 0 || !large || !large->ok || largeMax <= 0)
-        return;
+    if (window && gen != 0 && large && large->ok && largeMax > 0)
+        QueueShrink(ShrinkJob{window, gen, std::move(large), largeMax});
+}
+
+void WindowSnapshots::RequestCard(HWND window, unsigned gen, std::shared_ptr<const WindowPicture> large, int maxWidth, int maxHeight, float radius)
+{
+    if (window && gen != 0 && large && large->ok && maxWidth > 0 && maxHeight > 0)
+        QueueShrink(ShrinkJob{window, gen, std::move(large), 0, maxWidth, maxHeight, radius});
+}
+
+void WindowSnapshots::QueueShrink(ShrinkJob job)
+{
     std::unique_lock lk(lock_);
     if (stop_ || !notify_)
         return;
-    ShrinkJob job{window, gen, std::move(large), largeMax};
-    auto it = std::ranges::find_if(shrinkQueue_, [window](const ShrinkJob& j) { return j.window == window; });
+    auto it = std::ranges::find_if(shrinkQueue_, [&job](const ShrinkJob& j) { return j.window == job.window; });
     if (it != shrinkQueue_.end())
         *it = std::move(job);
     else
@@ -606,11 +626,12 @@ void WindowSnapshots::Worker()
             done_.push_back(Result{job.window, std::move(p), std::move(large), 0, job.key, job.requestId});
             PostMessageW(notify_, message_, 0, 0);
         } else {
-            WindowPicture shrunk = Smaller(*sjob.large, sjob.largeMax);
+            const bool card = sjob.maxWidth > 0;
+            WindowPicture shrunk = card ? CardOf(*sjob.large, sjob.maxWidth, sjob.maxHeight, sjob.radius) : Smaller(*sjob.large, sjob.largeMax);
             std::lock_guard g(lock_);
             if (stop_ || !notify_)
                 break;
-            done_.push_back(Result{sjob.window, {}, std::move(shrunk), sjob.gen});
+            done_.push_back(card ? Result{sjob.window, std::move(shrunk), {}, sjob.gen} : Result{sjob.window, {}, std::move(shrunk), sjob.gen});
             PostMessageW(notify_, message_, 0, 0);
         }
     }

@@ -23,6 +23,8 @@ constexpr float kRestoreAt = 0.8f; // of its time: as good as there (StageEase)
 constexpr float kSeenAt = 0.62f;   // one that came up unseen is seen from here, if it has been up kDrawnMs
 constexpr double kDrawnMs = 150, kSeenLateMs = 200;
 constexpr double kPlacedMs = 220; // on its way it turns to another place
+constexpr double kLookAgainMs = 60;
+constexpr int kLooksMost = 4;
 constexpr double kNewLookMs = 70, kNewLookInMs = 75; // up so long it is pictured in its new size; that comes over the old one
 constexpr float kFanOut = 0.6f;     // the windows behind on a card step out by this under the pointer
 constexpr UINT kFlightIdleMs = 60000, kFlightLeanMs = 10000, kFlightOffMs = 500;
@@ -388,20 +390,27 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
 // over the old picture on the way, where all of it moves, not as it lands, where everything else stands still.
 void StageManager::LookAhead(double now, Flight& f)
 {
-    if (!f.unseen || !f.other || f.after || f.up < 0)
+    if (!f.unseen || !(f.other || f.look) || f.after || f.up < 0)
         return;
     const auto p = pictures_.find(f.window);
     if (!f.looked) {
         if (f.elapsed - f.up < kNewLookMs || !glide_.Veiled(f.window))
             return;
         f.looked = true;
+        f.lookAt = f.elapsed;
         f.lookGen = p != pictures_.end() ? p->second.gen : 0;
         RequestPicture(f.window, true, kUnseenLook);
-    } else if (p != pictures_.end() && p->second.gen != f.lookGen && p->second.large && p->second.large->ok &&
-               std::abs(p->second.large->width - int(f.to.right - f.to.left)) <= 2 && std::abs(p->second.large->height - int(f.to.bottom - f.to.top)) <= 2) {
+        return;
+    }
+    // (One that comes back maximized may be a border larger or smaller than its place.)
+    const int w = f.to.right - f.to.left, h = f.to.bottom - f.to.top, about = f.look ? std::max(8, std::max(w, h) / 32) : 2;
+    if (p != pictures_.end() && p->second.gen != f.lookGen && p->second.large && p->second.large->ok && std::abs(p->second.large->width - w) <= about &&
+        std::abs(p->second.large->height - h) <= about) {
         f.after = p->second.large;
         f.afterKey = L"stage|w|" + std::to_wstring(reinterpret_cast<uintptr_t>(f.window)) + L"|" + std::to_wstring(p->second.gen) + L"|L";
         f.afterAt = now;
+    } else if (f.look && f.elapsed - f.lookAt > kLookAgainMs && ++f.looks < kLooksMost) {
+        f.looked = false; // nothing in it yet
     }
 }
 
@@ -481,6 +490,19 @@ void StageManager::DrawWithin(Canvas& c, const WindowPicture& p, const std::wstr
                        Tilt(pose.cx * s, pose.cy * s, pose.ox * s, pose.oy * s, pose.angle, kDepth * s, pose.z * s), opacity, &from);
 }
 
+// The icon in the middle of a stand (MakeStand): on its card at first, then as large as in a window that is just starting.
+void StageManager::DrawStandIcon(Canvas& c, const Flight& f, float grown, float opacity)
+{
+    if (f.icon.Empty() || !f.picture || f.picture->width <= 0)
+        return;
+    const float s = c.scale, onCard = 52 * (f.from.rect.right - f.from.rect.left) * s / float(f.picture->width);
+    const D2D1_RECT_F& r = f.at.rect;
+    const float size = std::min(Lerp(onCard, 96, grown), 0.6f * std::min(r.right - r.left, r.bottom - r.top)), x = (r.left + r.right) / 2,
+                y = (r.top + r.bottom) / 2;
+    c.ImagePerspective(f.iconKey, f.icon, D2D1::RectF(x - size / 2, y - size / 2, x + size / 2, y + size / 2),
+                       Tilt(f.at.cx * s, f.at.cy * s, f.at.ox * s, f.at.oy * s, f.at.angle, kDepth * s, f.at.z * s), opacity);
+}
+
 // The flight drawn where it is now (MoveFlight), its picture faded from `fadeAt` (back) unless `layered` (the layer
 // it is drawn in fades). True: it has landed (and faded).
 bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
@@ -501,13 +523,15 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
     const float shade = (f.toStrip ? 1.f : 1.f - SmoothStep(kRestoreAt - 0.04f, 1.f, t)) * (1 + 0.5f * step.lean); // lifted on its way
     const float after = f.after ? SmoothStep(0.f, 1.f, float((c.now - f.afterAt) / kNewLookInMs)) : 0.f;
     const bool evenly = f.other && there && f.scale > 0 && c.Hardware();
-    DrawPicture(c, *f.picture, f.key, p, opacity, shade, !evenly && large < 0.999f && after < 0.999f);
+    DrawPicture(c, *f.picture, f.stand ? f.standKey : f.key, p, opacity, shade, !evenly && large < 0.999f && after < 0.999f);
     if (evenly && after < 0.999f) { // the same thing twice, in the same place: the one that is sharp while it is small goes
         DrawPicture(c, *f.large, f.largeKey, p, opacity, 0.f);
         DrawWithin(c, *f.picture, f.key, p, f.had, f.scale, opacity * (1 - large));
     } else if (large > 0 && after < 0.999f) {
         DrawPicture(c, *f.large, f.largeKey, p, opacity * large, 0.f);
     }
+    if (f.stand && after < 0.999f)
+        DrawStandIcon(c, f, toPlace, opacity);
     if (after > 0)
         DrawPicture(c, *f.after, f.afterKey, p, opacity * after, 0.f);
     return f.toStrip ? t >= 1 : over >= kFlightFadeMs;

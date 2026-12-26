@@ -253,6 +253,17 @@ TEST(WindowSnapshotTest, AsyncRequestShrink)
         EXPECT_EQ(std::max(r.large.width, r.large.height), 100) << "RequestShrink max dimension mismatch";
     }
 
+    // A card's picture of the same: small, with a shadow of its own.
+    snapshots.RequestCard(notify.hwnd, 9, large, 50, 50, 6.f);
+    const auto card = WaitForSnapshotBatch(snapshots, notify.hwnd, kMsg, 2000);
+    ASSERT_EQ(card.size(), 1u) << "RequestCard single result count";
+    EXPECT_EQ(card[0].shrinkGen, 9u);
+    EXPECT_FALSE(card[0].large.ok);
+    ASSERT_TRUE(card[0].picture.ok);
+    EXPECT_EQ(card[0].picture.width, 50);
+    EXPECT_EQ(card[0].picture.height, 30);
+    EXPECT_FALSE(card[0].picture.shadow.Empty());
+
     // Verify two RequestShrink calls coalesce (or preserve valid shrinkGen) and never suppress Request() on the same HWND.
     snapshots.RequestShrink(notify.hwnd, 11, large, 100);
     snapshots.RequestShrink(notify.hwnd, 12, large, 100);

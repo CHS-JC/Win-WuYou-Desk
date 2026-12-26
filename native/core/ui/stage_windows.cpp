@@ -346,7 +346,7 @@ void StageManager::Stage(const Set& keys, bool add, HWND front, bool activate, c
     const std::vector<HWND> all = tiles.empty() ? WindowsOf(whole) : std::vector<HWND>{};
     const HWND alone = all.size() == 1 ? all.front() : nullptr; // no set any more: at the size it had
     if (alone && parked_.contains(alone) && IsIconic(alone))
-        GoHome(alone);
+        GoHome(alone), ComeToMiddle(alone);
     Unpark(keys, front, activate, fly);
     if (!add) {
         openIntent_.Cancel(); // a different stage supersedes an app launch still waiting for a window
@@ -798,7 +798,7 @@ bool StageManager::CollectAdoptedForTask(const TaskItem& t, ULONGLONG now, std::
         else
             p.frame = PlaceOf(h);
         parked_[h] = p;
-        SetTransitions(h, !HasPicture(h)); // picked in the strip, its picture flies back: no zoom of its own
+        SetTransitions(h, false); // picked in the strip, its picture flies back: no zoom of its own
         flyIn.push_back(h);
     }
     return true;
@@ -1028,7 +1028,7 @@ void StageManager::Prune(const std::wstring& keep)
             if (HasKey(stage_, t.key))
                 staged.insert(t.windows.begin(), t.windows.end());
     std::erase_if(pictures_, [&](const auto& kv) {
-        if (parked_.contains(kv.first) ||
+        if (parked_.contains(kv.first) || (clearing_ && IsWindow(kv.first)) ||
             (IsWindow(kv.first) && now - kv.second.taken < (GetPropW(kv.first, detail::kDockedMark) ? kFreshDockedMs : kFreshMs)) || up_.contains(kv.first) ||
             Flying(kv.first) || (staged.contains(kv.first) && IsWindow(kv.first)))
             return false;
@@ -1197,7 +1197,7 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
         std::wstring key;
         auto picture = from && (away || !up.contains(h)) ? PictureOf(h, parked_[h].key, key) : nullptr;
         DropFlights([&](const Flight& f) { return f.window == h; });
-        if (!picture || !IsWindow(h) || !key.starts_with(L"stage|w|")) {
+        if (!picture || !picture->ok || !IsWindow(h)) {
             if (away)
                 glide_.Reveal(h, true);
             continue;
@@ -1211,7 +1211,11 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
         f.at = f.from;
         f.to = parked_[h].frame;
         f.begun = begun;
-        SetLarge(f, f.to);
+        if (key.starts_with(L"stage|w|"))
+            SetLarge(f, f.to);
+        else
+            MakeStand(f);
+        f.look = f.stand || !f.large || pictures_[h].old;
         flights_.push_back(std::move(f));
         flying = true;
     }
@@ -1270,6 +1274,8 @@ void StageManager::RestoreAll(bool down)
     for (const auto& [h, t] : tiles_)
         if (const auto own = own_.find(h); !t.free && own != own_.end() && IsWindow(h))
             homes[h] = own->second;
+    if (down)
+        ToMiddle(homes);
     tiles_.clear();
     own_.clear();
     left_.clear();
@@ -1311,7 +1317,10 @@ void StageManager::RestoreAll(bool down)
     recent_.clear();
     stage_.clear();
     pending_.clear();
-    ForgetPictures(true);
+    if (down)
+        KeepPictures();
+    else
+        ForgetPictures(true);
     NotifyStateChanged();
     Rebuild();
 }
@@ -1416,7 +1425,8 @@ void StageManager::PictureTaken()
     std::ranges::move(moreSnapshots_.Take(), std::back_inserter(taken));
     for (WindowSnapshots::Result& r : taken) {
         if (r.shrinkGen != 0) {
-            ApplyShrinkResult(r);
+            if (!TakeKept(r))
+                ApplyShrinkResult(r);
             continue;
         }
         if (!Active() || !IsWindow(r.window))
@@ -1456,6 +1466,7 @@ void StageManager::PictureTaken()
         p.shrinkingGen = 0;
         p.taken = p.seen = GetTickCount64();
         p.misses = 0;
+        p.old = false;
         if (minimizeToStrip_ && Active() && up_.contains(r.window))
             SetTransitions(r.window, false);
         ScheduleOldLargeShrinks();

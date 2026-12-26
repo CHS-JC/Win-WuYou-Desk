@@ -527,6 +527,23 @@ inline RECT StageRectAt(const RECT& a, const RECT& b, float e)
                 a.bottom == b.bottom ? b.bottom : top + at(a.bottom - a.top, b.bottom - b.top)};
 }
 
+// A window of its own size `own` in the middle of `area`, as far as there is room for it (least, most: 0: any). One that reaches
+// from the top to the bottom without filling it is a part of a set, or of the screen, that was left over: an ordinary window then.
+inline RECT StageMiddle(SIZE own, const RECT& area, SIZE least, SIZE most, bool sizable)
+{
+    const LONG wide = area.right - area.left, tall = area.bottom - area.top;
+    if (sizable) {
+        if (own.cy >= tall * 19 / 20 && own.cx < wide * 9 / 10) {
+            own = SIZE{std::max(least.cx, wide * 5 / 8), std::max(least.cy, tall * 4 / 5)};
+            own = SIZE{most.cx > 0 ? std::min(own.cx, most.cx) : own.cx, most.cy > 0 ? std::min(own.cy, most.cy) : own.cy};
+        }
+        own = SIZE{std::min(own.cx, wide), std::min(own.cy, tall)};
+    }
+    // Larger than the area: from its corner, so that its title bar can be reached.
+    const POINT at{area.left + std::max<LONG>(0, (wide - own.cx) / 2), area.top + std::max<LONG>(0, (tall - own.cy) / 2)};
+    return RECT{at.x, at.y, at.x + own.cx, at.y + own.cy};
+}
+
 inline bool StageNearRect(const RECT& a, const RECT& b, LONG by)
 {
     return std::abs(a.left - b.left) <= by && std::abs(a.top - b.top) <= by && std::abs(a.right - b.right) <= by && std::abs(a.bottom - b.bottom) <= by;

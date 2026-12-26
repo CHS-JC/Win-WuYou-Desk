@@ -204,6 +204,8 @@ public:
     void SetPace(float in, float out) { inMs_ = kStageInMs * in, outMs_ = kStageOutMs * out; } // stageInSpeed, stageOutSpeed
     // A window coming back from the strip will fill this monitor (maximized): the bar may go at once.
     std::function<void(HWND, std::function<void()> minimize)> bringDown; // turned off: a window goes into the taskbar
+    // The picture another animation (the genie) has of a window, newer than `than` (GetTickCount64); `full`: the window's size then.
+    std::function<std::shared_ptr<const WindowPicture>(HWND, ULONGLONG than, SIZE& full)> keptElsewhere;
     std::function<void(HMONITOR)> onCoverSoon;
     // The window the flight layer goes right under (the lowest of the bars), so a window flying to its place
     // passes behind the bars as it then lies; HWND_TOPMOST: over everything.
@@ -240,6 +242,7 @@ private:
         ULONGLONG seen = 0;        // when it was taken
         SIZE full{};               // the window's size then, px
         int misses = 0;            // consecutive failed/blank captures before a picture exists
+        bool old = false;          // from before Work&Flow was turned off
     };
     struct Placeholder {
         std::shared_ptr<const WindowPicture> picture;
@@ -309,6 +312,14 @@ private:
         double afterAt = -1; // Canvas::now
         bool looked = false;
         unsigned lookGen = 0;
+        bool look = false;    // back: its picture is an old one, a small one or none: how it is now comes over it in any case
+        int looks = 0;        // asked for so often
+        double lookAt = 0;    // its elapsed then
+        // No picture of the window: a plain panel in its card's look grows into its place, its app's icon in the middle (MakeStand).
+        bool stand = false;
+        std::wstring standKey;
+        IconImage icon;
+        std::wstring iconKey;
         bool unseen = false;   // back: told to come up unseen as it sets off (Action::Kind::ShowUnseen)
         float edge = -1;       // into the strip: 1 into the screen's edge, the strip not being out, 0 to its card; softly from one to the other
         double edgeAt = 0;
@@ -403,10 +414,11 @@ private:
     };
 
     static constexpr UINT_PTR kWatchTimer = 0x5C01, kDownTimer = 0x5C02, kRaiseTimer = 0x5C03, kHideTimer = 0x5C04, kFlightTimer = 0x5C05, kSlideTimer = 0x5C06,
-                              kHeldTimer = 0x5C07, kSoonTimer = 0x5C08, kPaceTimer = 0x5C09;
+                              kHeldTimer = 0x5C07, kSoonTimer = 0x5C08, kPaceTimer = 0x5C09, kKeptTimer = 0x5C0A;
     static constexpr UINT kGlidedMessage = WM_APP + 0x5D; // windows gliding or sliding on the stage are there
     static constexpr UINT kZoomedMessage = WM_APP + 0x5E; // one of them has just been maximized or restored: TendAlone
-    static constexpr UINT kWatchActiveMs = 30, kWatchHandMs = 33, kWatchIdleMs = 250, kDownMs = 700, kClearedMs = 1000, kRaiseMs = 220, kHeldMs = 160;
+    static constexpr UINT kWatchActiveMs = 30, kWatchHandMs = 33, kWatchIdleMs = 250, kDownMs = 700, kClearedMs = 1000, kRaiseMs = 220, kHeldMs = 160,
+                          kKeptMs = 60'000;
     static constexpr ULONGLONG kPendingMs = 1200, kFreshMs = 4000, kFreshDockedMs = 20'000, kSettleMs = 2000, kDownLateMs = 400,
                                kClosedMs = 400; // unseen for so long: its app has closed it (as kEdgeDockClosedMs)
     double inMs_ = kStageInMs, outMs_ = kStageOutMs; // a flight onto the stage, into the strip
@@ -485,6 +497,27 @@ private:
     void TakeMinimized(); // turned on: those minimized already wait on cards too, so that they come back out of these
     void AllDown(const std::unordered_map<HWND, Own>& homes); // turned off: each into the taskbar, its own place in mind
     static void SendDown(HWND window, const Own* own);
+    // Turned off and on again (ui/stage_turn.cpp).
+    struct Middle {
+        RECT to{}, was{}; // where it comes back to; where it was in its set
+    };
+    std::unordered_map<HWND, Middle> middle_; // together with others as it was turned off, not back on the stage since
+    RECT InMiddle(HWND h, const RECT& own) const;
+    void ToMiddle(std::unordered_map<HWND, Own>& homes); // turned off
+    void TendMiddle();                                   // ... and on
+    void ComeToMiddle(HWND h);                           // it comes, alone
+    struct Kept {
+        std::shared_ptr<const WindowPicture> large;
+        SIZE full{};
+        unsigned gen = 0;
+    };
+    std::unordered_map<HWND, Kept> kept_; // the genie's pictures, a card's made of each
+    void KeepPictures(); // turned off: the cards' pictures stay for when it is on again, the large ones for kKeptMs
+    void ThinPictures();
+    void AskKept(HWND h);
+    bool TakeKept(WindowSnapshots::Result& r);
+    void MakeStand(Flight& f);
+    void DrawStandIcon(Canvas& c, const Flight& f, float grown, float opacity);
     void TendZoomed(ULONGLONG now); // maximized, but not as large as that is: put right (the button only made it small)
     bool Empty(const WindowSnapshots::Result& r); // a picture of a window with nothing in it: nudged, the picture not kept
     std::vector<HWND> WindowsOf(const Set& keys) const; // those to lay out, the front one first

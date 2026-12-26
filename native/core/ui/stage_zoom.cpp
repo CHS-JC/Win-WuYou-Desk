@@ -513,7 +513,8 @@ void StageManager::TakeMinimized()
             if (up || parked_.contains(h) || !IsWindowVisible(h) || !IsIconic(h) || !OnMonitor(h, monitor_) || GetPropW(h, detail::kDockedMark))
                 continue;
             parked_[h] = Parked{t.key, ++seq_, now, true, PlaceOf(h)};
-            SetTransitions(h, !HasPicture(h));
+            SetTransitions(h, false); // it flies out of its card
+            AskKept(h);
             any = true;
         }
         if (any && std::ranges::none_of(recent_, [&](const Set& set) { return HasKey(set, t.key); }))
