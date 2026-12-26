@@ -304,6 +304,8 @@ std::vector<StageManager::Entry> StageManager::BuildStripEntries() const
 
 void StageManager::Rebuild(bool keepAnchor)
 {
+    if (fan_.Visible() && !fan_.Whole())
+        fan_.Close(); // one of its windows is gone
     std::vector<Entry> next = BuildStripEntries();
     scrollCount_ = next.size();
     const size_t cap = size_t(Capacity());
@@ -584,7 +586,7 @@ bool StageManager::WatchActive(ULONGLONG now) const
 {
     if (dragWindow_ != nullptr || carrying_ || !flights_.empty() || !slides_.empty() || !leaving_.empty() || lastStep_ != 0)
         return true;
-    if (peek_.out || peek_.edgeSince != 0 || inside_ || pressed_ >= 0 || closePressed_ >= 0)
+    if (fan_.Visible() || peek_.out || peek_.edgeSince != 0 || inside_ || pressed_ >= 0 || closePressed_ >= 0)
         return true;
     if ((desktopStow_.desktopSince != 0 && !desktopStow_.onDesktop) || desktopStow_.buttonDown)
         return true;
@@ -673,7 +675,7 @@ void StageManager::UpdateAutoHidePeek(POINT p, bool dragging, ULONGLONG now)
     StagePeekLook look;
     look.edge = EdgeAt(p, dragging);
     look.inZone = PtInRect(&zone, p) != FALSE;
-    look.held = pressed_ >= 0 || closePressed_ >= 0 || std::ranges::any_of(flights_, [](const Flight& f) { return f.toStrip; });
+    look.held = fan_.Visible() || pressed_ >= 0 || closePressed_ >= 0 || std::ranges::any_of(flights_, [](const Flight& f) { return f.toStrip; });
     look.blocked = !peek_.out && look.edge.atEdge && FullScreenInFront(monitor_);
     look.pointer = p;
     const bool was = peek_.out;

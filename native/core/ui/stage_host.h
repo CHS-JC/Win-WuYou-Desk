@@ -118,7 +118,6 @@ private:
     bool autoHide_ = false;
     bool minimizeToStrip_ = false;
     bool dragMerge_ = true;
-    bool oneAtATime_ = false;
     bool avoid_ = true;
     bool arrange_ = true, adjust_ = true, live_ = true;
     float inPace_ = 1, outPace_ = 1;

@@ -189,7 +189,6 @@ struct Settings {
     bool stageAutoHide = false;      // the strip only comes out while the pointer rests on its edge of the screen
     bool stageMinimize = false;      // a window minimized on the stage goes to the strip
     bool stageDragMerge = true;      // a window released over a group in the strip joins it; beside the cards, leaves its set
-    bool stageOneAtATime = false;    // one window of each app on the stage, its others on its card (macOS's One at a Time)
     bool stageReserve = true;        // always shown, the strip keeps its edge of the screen: maximized windows end beside it
     bool stageShortcut = true;       // Ctrl+Alt+G: the window in front alone on the stage, or grouped again
     bool stageArrange = true;        // windows brought together on the stage are laid out beside each other

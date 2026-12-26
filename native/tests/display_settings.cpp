@@ -318,10 +318,9 @@ TEST(DisplaySettingsTest, StageDragMergeAndFlags)
         << "Explorer closes only when asked for by name";
     EXPECT_TRUE(defaults.stageReserve && Settings::FromJson(LR"({"stageReserve":false})", Settings{}, parsed) && !parsed.stageReserve)
         << "stageReserve is on by default and can be turned off";
-    EXPECT_TRUE(!defaults.stageOneAtATime && Settings::FromJson(LR"({"stageOneAtATime":true})", Settings{}, parsed) && parsed.stageOneAtATime &&
-                Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && parsed.stageOneAtATime && Settings::FromJson(LR"({})", parsed, parsed) &&
-                parsed.stageOneAtATime)
-        << "stageOneAtATime is off by default (all of an app's windows together, as macOS), and on survives saving";
+    EXPECT_TRUE(Settings::FromJson(LR"({"stageOneAtATime":true,"stageReserve":false})", Settings{}, parsed) && !parsed.stageReserve &&
+                parsed.ToJson().find(L"stageOneAtATime") == std::wstring::npos)
+        << "a setting that is gone (every window has its own card now) is passed over";
     EXPECT_TRUE(defaults.imeBubble && Settings::FromJson(LR"({"imeBubble":false})", Settings{}, parsed) && !parsed.imeBubble &&
                 Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && !parsed.imeBubble)
         << "imeBubble is on by default, and off survives saving";

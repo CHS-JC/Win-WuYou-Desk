@@ -98,7 +98,7 @@
 
 ### 2.4 台前调度（Stage Manager）
 
-- 按 macOS 的方式：**每个应用一张卡片**，应用的窗口一起进出（全部同时）。新设置 `stageOneAtATime` 对应“一次一个”：每个应用只有一个窗口在台上，再点卡片轮换（89e23b0）。
+- 每个应用一张卡片（89e23b0）；后来改为**每个窗口一张卡片**，“一次一个”（`stageOneAtATime`）已去掉。
 - **拖拽**：
   - 把卡片拖出侧栏，它会边离开边立起来，并长成窗口落下后的大小和位置。拖到已有窗口的台上，它会以自己的尺寸加入；原本最大化的窗口这时会取消最大化（89e23b0、e2b5d34）。
   - 把台上的窗口拖到卡片旁边，侧栏会亮起；松手后窗口离开当前组，回到自己应用的卡片（89e23b0）。
@@ -224,7 +224,6 @@
 | `notifyPlacement` | `topRight` | 通知位置（默认改为右上角） | 5d3eff6 |
 | `hideBanners` | 开 | 隐藏系统横幅，改用 WuYou 的卡片 | 5d3eff6 |
 | 设置版本 `kVersion` | 3 | 旧设置文件迁移一次 | 5d3eff6 |
-| `stageOneAtATime` | 关 | 台前调度“一次一个” | 89e23b0 |
 | `altTabSwitcher` | 开 | 使用 WuYou 的 Alt+Tab | bd2e92a |
 | `winTabOverview` | 开 | 使用 WuYou 的 Win+Tab | 4963e2f |
 | `genieQuality` | `auto` | 神奇效果画质：auto / laptop / desktop | bec6346 |

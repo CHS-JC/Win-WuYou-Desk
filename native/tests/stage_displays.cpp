@@ -94,6 +94,18 @@ TEST(StageDisplaysTest, StateJsonAndDesktopStow)
                 v2.byDisplay.at(L"disp-sec").parked[0].key == L"b.exe|7d2")
         << "v2 multi-monitor stage.json round-trips per-display state";
 
+    // Kept by a version that put an app's windows on one card: apart, once.
+    wuyou::StageHostSavedState shared;
+    EXPECT_TRUE(wuyou::ParseStageHostStateJson(LR"({"version":2,"displays":{"d":{"parked":[],"sets":[["a.exe|1","a.exe|2","b.exe|3"]]}}})", shared));
+    ASSERT_TRUE(shared.byDisplay.contains(L"d"));
+    EXPECT_EQ(shared.byDisplay.at(L"d").sets, (std::vector<std::vector<std::wstring>>{{L"a.exe|1", L"b.exe|3"}, {L"a.exe|2"}}));
+    // Put together by the user since: they stay.
+    map = {};
+    map[L"d"] = {{}, {{L"a.exe|1", L"a.exe|2"}}};
+    EXPECT_TRUE(wuyou::ParseStageHostStateJson(wuyou::SerializeStageHostStateJson(map), shared));
+    ASSERT_TRUE(shared.byDisplay.contains(L"d"));
+    EXPECT_EQ(shared.byDisplay.at(L"d").sets.size(), 1u);
+
     auto* m1 = reinterpret_cast<HMONITOR>(static_cast<uintptr_t>(1));
     auto* m2 = reinterpret_cast<HMONITOR>(static_cast<uintptr_t>(2));
     EXPECT_TRUE(wuyou::IsDesktopStowOnMonitor(m1, m1) && !wuyou::IsDesktopStowOnMonitor(m1, m2) && !wuyou::IsDesktopStowOnMonitor(nullptr, nullptr))

@@ -37,6 +37,7 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
       flight_(instance, L"WuYou Stage Flight", false, 0, false, true),
       snapshots_(surface_.Hwnd(), WM_STAGE_PICTURE, &DrawDevice::Put),
       moreSnapshots_(surface_.Hwnd(), WM_STAGE_PICTURE, &DrawDevice::Put),
+      fan_(instance),
       displayId_(std::move(displayId)),
       actionWorker_([this] { ActionWorker(); }),
       glide_(surface_.Hwnd(), kGlidedMessage)
@@ -75,6 +76,7 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
         SyncWatchTimer(GetTickCount64());
         return true;
     };
+    fan_.onPick = [this](HWND window, const RECT& picture, bool add) { PickFromFan(window, picture, add); };
     surface_.paint = [this](Canvas& c) { Paint(c); };
     surface_.message = [this](UINT m, WPARAM w, LPARAM l, LRESULT& r) { return Message(m, w, l, r); };
     if (FAILED(CoCreateInstance(CLSID_VirtualDesktopManager, nullptr, CLSCTX_ALL, IID_PPV_ARGS(desktops_.put()))))
@@ -94,6 +96,7 @@ StageManager::~StageManager()
     surface_.message = nullptr;
     flight_.paint = nullptr;
     flight_.message = nullptr;
+    fan_.onPick = nullptr;
     std::unique_lock lk(actionLock_);
     actionStop_ = true;
     lk.unlock();
@@ -171,6 +174,7 @@ void StageManager::SetSuspended(bool suspended)
         raise_ = nullptr;
         raiseActivate_ = false;
         shown_ = inside_ = tracking_ = false;
+        fan_.Close();
         peek_ = {};
         coveredAt_ = 0;
         desktopStow_ = {};
@@ -211,6 +215,7 @@ void StageManager::SetEnabled(bool on)
     }
     openIntent_.Cancel();
     pressed_ = -1;
+    fan_.Close();
     if (!on && (dragWindow_ || dragHover_ >= 0))
         CancelDrag();
     if (!on)
@@ -249,6 +254,7 @@ void StageManager::SetOnRight(bool onRight)
     onRight_ = onRight;
     // It comes out again on the other side.
     shown_ = false;
+    fan_.Close();
     peek_ = {};
     surface_.Hide(false);
     Rebuild();
@@ -302,6 +308,7 @@ void StageManager::SetMonitor(HMONITOR monitor, bool refresh)
         return;
     monitor_ = monitor;
     coveredAt_ = 0;
+    fan_.Close();
     if (changed && Active() && monitor_)
         Update(tasks_.Snapshot(true));
     Rebuild();
@@ -455,8 +462,8 @@ void StageManager::ProcessOpenIntent()
 
 void StageManager::BuildTaskItems(const std::vector<TaskItem>& items, HWND root)
 {
-    // Window by window: each its own item, so that an app's windows can be on the stage and on its
-    // card apart (one at a time, minimized). Excluded apps never enter the stage model at all.
+    // Window by window: each its own item, so that an app's windows can be on the stage and on
+    // cards of their own. Excluded apps never enter the stage model at all.
     items_.clear();
     excludedWindows_.clear();
     size_t totalWindows = 0;
@@ -524,17 +531,16 @@ void StageManager::Update(const std::vector<TaskItem>& items)
         if (pending_.empty() || HasKey(pending_, active->key)) {
             pending_.clear();
             if (!HasKey(stage_, active->key)) {
-                // A new window of an app on the stage: all at once a small one (a chat opened from the main
-                // window, a sign-in box) joins the stage, one as large as an app's own (a second document,
-                // another folder) is a card of its own, as any other window; one at a time it takes the place of the app's window there, which
-                // goes back to the app's card. A window waiting in the strip, or of another app: its set
-                // takes the stage (an app's windows may be in different sets).
+                // A new window of an app on the stage: a small one (a chat opened from the main window, a
+                // sign-in box) joins the stage, one as large as an app's own (a second document, another
+                // folder) is a card of its own, as any other window. A window waiting in the strip, or of
+                // another app: its set takes the stage (an app's windows may be in different sets).
                 const std::wstring app = AppKeyOf(active->key);
                 const bool sameApp = StageHasApp(stage_, app);
                 const bool waiting = std::ranges::any_of(recent_, [&](const Set& set) { return HasKey(set, active->key); });
                 const bool guest = guest_.window == root && GetTickCount64() < guest_.until && arrange_ && StageHasWindows();
-                const bool join = guest || (sameApp && !oneAtATime_ && !waiting && !StandsAlone(root));
-                const Set keys = join ? Set{active->key} : sameApp && oneAtATime_ ? StageInPlaceOf(stage_, active->key) : SetOf(active->key);
+                const bool join = guest || (sameApp && !waiting && !StandsAlone(root));
+                const Set keys = join ? Set{active->key} : SetOf(active->key);
                 // The rest of its set flies out of its card, as if the card had been clicked.
                 const std::unordered_map<HWND, Pose> from = CardPoses(keys, root);
                 if (onWindowClaimed)
@@ -572,25 +578,11 @@ void StageManager::Update(const std::vector<TaskItem>& items)
     Rebuild();
 }
 
-// A card picked (`picked`, its windows the most recent first). All at once, its windows take the stage
-// (add: join it), the set as the user made it. One at a time, one window of each of its apps
-// (StageOnePerApp); a card whose apps are all on the stage already joins it instead of taking it over,
-// a window coming taking the place of its app's window there, so that clicking the card again and again
-// goes round the app's windows and the stage's other apps stay.
+// A card picked: its windows take the stage (add: join it), the set as the user made it, `front` of them in front.
 void StageManager::Pick(const Set& picked, bool add, HWND front, const std::unordered_map<HWND, Pose>* fly, bool again)
 {
-    Set keys = oneAtATime_ ? StageOnePerApp(picked, stage_) : picked;
+    const Set keys = picked; // of an entry the calls below may take away
     const bool made = add && !again && StageHasWindows(); // brought together with the windows there: laid out with them
-    const auto appOnStage = [&](const std::wstring& k) { return StageHasApp(stage_, AppKeyOf(k)); };
-    if (oneAtATime_ && !add && !keys.empty() && std::ranges::all_of(keys, appOnStage))
-        add = true;
-    if (oneAtATime_ && add && std::ranges::any_of(keys, appOnStage)) {
-        Set inPlace = stage_;
-        for (const std::wstring& k : keys)
-            inPlace = StageInPlaceOf(inPlace, k);
-        keys = std::move(inPlace);
-        add = false; // the windows they take the place of go back to their cards
-    }
     if (keys.empty())
         return;
     if (front && std::ranges::none_of(keys, [&](const std::wstring& k) { return k == WindowKey(AppKeyOf(k), front); }))
@@ -757,8 +749,6 @@ void StageManager::LoadState(const StageDisplaySavedState& state)
     for (Set& set : recent_)
         std::erase_if(set, [&](const std::wstring& k) { return std::ranges::none_of(parked_, [&](const auto& kv) { return kv.second.key == k; }); });
     std::erase_if(recent_, [](const Set& set) { return set.empty(); });
-    if (oneAtATime_)
-        StageJoinSameApps(recent_); // an app's windows wait on its card
 }
 
 bool StageManager::OnTimerMessage(WPARAM w)
@@ -903,6 +893,8 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
         Foresee();
         pressed_ = shown_ ? EntryAt(pt) : -1;
         iconPressed_ = pressed_ >= 0 ? IconAt(pt) : Set{};
+        fanAgain_ = fan_.Visible() ? fanIcon_ : Set{};
+        fan_.Close();
         if (pressed_ >= 0) {
             pressAt_ = pt;
             buttonAt_ = GetTickCount64();
@@ -918,12 +910,17 @@ bool StageManager::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
         }
         if (GetCapture() == surface_.Hwnd())
             ReleaseCapture();
+        const Set icon = std::exchange(iconPressed_, {});
         int i = EntryAt(pt);
         bool same = shown_ && i >= 0 && i == pressed_;
         pressed_ = -1;
         surface_.Invalidate();
         if (same) {
             Set keys = entries_[size_t(i)].keys;
+            if (!icon.empty() && !(w & MK_SHIFT) && icon == IconAt(pt) && (icon == std::exchange(fanAgain_, {}) || OpenFan(icon, pt))) {
+                SyncWatchTimer(GetTickCount64());
+                return true;
+            }
             Log(L"stage: %s picked in the strip%s", keys.front().c_str(), (w & MK_SHIFT) ? L" (added)" : L"");
             Pick(keys, (w & MK_SHIFT) != 0);
             POINT screen{};

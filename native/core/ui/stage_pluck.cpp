@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <tuple>
 
 namespace wuyou {
 
@@ -16,21 +18,10 @@ constexpr float kIconReach = 20; // DIP from an icon's middle: on it
 
 } // namespace
 
-// An icon for each window: three windows of a set, three icons, though two are of one app. One at a time, where an app's
-// windows always wait together, an icon for each app.
+// An icon for each window: three windows of a set, three icons, though two are of one app.
 std::vector<StageManager::Set> StageManager::IconSets(const Entry& e) const
 {
     std::vector<Set> sets;
-    if (oneAtATime_) {
-        for (const std::wstring& key : e.keys) {
-            const auto set = std::ranges::find_if(sets, [&](const Set& s) { return AppKeyOf(s.front()) == AppKeyOf(key); });
-            if (set != sets.end())
-                set->push_back(key);
-            else if (sets.size() < kStack)
-                sets.push_back(Set{key});
-        }
-        return sets;
-    }
     for (HWND h : e.windows)
         if (const auto parked = parked_.find(h); parked != parked_.end())
             sets.push_back(Set{parked->second.key});
@@ -66,6 +57,78 @@ void StageManager::HoverIcon(POINT pt)
         return;
     iconHot_ = std::move(at);
     surface_.Invalidate();
+}
+
+std::vector<std::pair<HWND, std::wstring>> StageManager::FanWindows(const Set& icon) const
+{
+    std::vector<std::pair<HWND, std::wstring>> windows;
+    const auto entry = std::ranges::find_if(entries_, [&](const Entry& e) { return !icon.empty() && HasKey(e.keys, icon.front()); });
+    if (entry == entries_.end())
+        return windows;
+    std::vector<std::tuple<uint64_t, HWND, std::wstring>> own;
+    for (const auto& [h, p] : parked_)
+        if (HasKey(entry->keys, p.key) && IsWindow(h))
+            own.emplace_back(p.seq, h, p.key);
+    std::ranges::sort(own, std::greater<>{});
+    for (auto& [seq, h, key] : own)
+        windows.emplace_back(h, std::move(key));
+    if (windows.size() != 1)
+        return windows;
+    const std::wstring app = AppKeyOf(icon.front());
+    for (const TaskItem& t : items_)
+        if (AppKeyOf(t.key) == app)
+            for (HWND h : t.windows)
+                if (h != windows.front().first && IsWindowVisible(h) && !Transient(h))
+                    windows.emplace_back(h, t.key);
+    return windows;
+}
+
+bool StageManager::OpenFan(const Set& icon, POINT pt)
+{
+    const auto windows = FanWindows(icon);
+    if (windows.size() < 2)
+        return false;
+    const int px = IconPx(surface_.Scale());
+    std::vector<StageFan::Item> items;
+    for (const auto& [h, key] : windows) {
+        StageFan::Item item;
+        item.window = h;
+        wchar_t title[256] = {}; // never GetWindowText: it waits for the window's thread, which may be hung
+        item.title.assign(title, size_t(std::max(InternalGetWindowText(h, title, int(std::size(title))), 0)));
+        item.picture = PictureOf(h, key, item.key);
+        const std::wstring app = AppKeyOf(key);
+        item.icon = tasks_.Icon(app, px);
+        item.iconKey = L"stage|" + app + L"|" + std::to_wstring(px);
+        items.push_back(std::move(item));
+    }
+    RECT area = WorkArea();
+    const RECT band = Band();
+    if (onRight_)
+        area.right = std::max(area.left + 1, std::min(area.right, band.left));
+    else
+        area.left = std::min(area.right - 1, std::max(area.left, band.right));
+    Log(L"stage: %zu windows spread beside %s", items.size(), icon.front().c_str());
+    fanIcon_ = icon;
+    fan_.Open(std::move(items), surface_.ContentToScreen(pt), area, onRight_);
+    return true;
+}
+
+// Its picture sets off from where it was chosen, the rest of its set out of the card.
+void StageManager::PickFromFan(HWND window, const RECT& picture, bool add)
+{
+    const BusyScope busy;
+    const auto parked = parked_.find(window);
+    if (parked == parked_.end()) { // on the stage, docked, on another screen
+        TaskModel::ActivateWindow(window);
+        return;
+    }
+    const Set keys = SetOf(parked->second.key);
+    Log(L"stage: %s picked of the windows spread%s", parked->second.key.c_str(), add ? L" (added)" : L"");
+    const std::unordered_map<HWND, Pose> from{{window, PlacePose(picture)}};
+    Pick(keys, add, window, &from);
+    if (POINT screen{}; GetCursorPos(&screen))
+        SpendStagePeek(peek_, screen);
+    SyncWatchTimer(GetTickCount64());
 }
 
 std::vector<HWND> StageManager::Pluck()

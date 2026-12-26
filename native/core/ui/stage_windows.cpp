@@ -352,7 +352,7 @@ void StageManager::Stage(const Set& keys, bool add, HWND front, bool activate, c
         openIntent_.Cancel(); // a different stage supersedes an app launch still waiting for a window
         Set left, others;     // the stage's windows that were up; the rest
         ParkReplacedWindows(keys, left, others);
-        const std::vector<Set> added = StageApplyReplacedGroups(recent_, stage_, keys, left, others, oneAtATime_);
+        const std::vector<Set> added = StageApplyReplacedGroups(recent_, stage_, keys, left, others);
         if (!keys.empty() || !added.empty())
             Log(L"stage: %s on the stage, %zu set(s) to the strip", keys.empty() ? L"the desktop" : keys.front().c_str(), added.size());
     } else {
@@ -829,23 +829,15 @@ bool StageManager::AdoptMinimized()
     for (const std::wstring& k : gone)
         std::erase(stage_, k);
     RemoveKeysFromRecent(gone);
-    // A card of its own (one at a time, on its app's card). Down all at once (Win+D, Win+M, "show the desktop"), what was
-    // together stays on one card, and comes back together: no one minimizes two by hand that quickly.
-    const bool more = !oneAtATime_ && now - wentAt_ < kTogetherMs && !recent_.empty() && recent_.front() == went_;
-    if (more)
+    // A card of its own. Down all at once (Win+D, Win+M, "show the desktop"), what was together stays on one card, and comes
+    // back together: no one minimizes two by hand that quickly.
+    if (now - wentAt_ < kTogetherMs && !recent_.empty() && recent_.front() == went_)
         recent_.erase(recent_.begin());
     else
         went_.clear();
-    if (oneAtATime_) {
-        for (const std::wstring& k : gone)
-            recent_.insert(recent_.begin(), Set{k});
-    } else {
-        went_.insert(went_.end(), gone.begin(), gone.end());
-        recent_.insert(recent_.begin(), went_);
-    }
+    went_.insert(went_.end(), gone.begin(), gone.end());
+    recent_.insert(recent_.begin(), went_);
     wentAt_ = now;
-    if (oneAtATime_)
-        StageJoinSameApps(recent_);
     FlyAdopted(flyIn);
     const bool hasPicture = std::ranges::any_of(flyIn, [&](HWND h) { return Flying(h); });
     if (hasPicture)

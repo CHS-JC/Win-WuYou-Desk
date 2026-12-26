@@ -32,15 +32,6 @@
                                  Style="{StaticResource SegmentStyle}" Checked="OnStageModeChecked" />
                 </local:SegmentTrack>
             </StackPanel>
-            <StackPanel Style="{StaticResource FlatRowStyle}">
-                <TextBlock Text="Windows of an app" Style="{StaticResource RowTitleStyle}" />
-                <local:SegmentTrack>
-                    <RadioButton x:Name="StageAllAtOnce" GroupName="stageappwindows" Content="All at once" Tag="all"
-                                 Style="{StaticResource SegmentStyle}" Checked="OnStageAppWindowsChecked" />
-                    <RadioButton x:Name="StageOneAtATime" GroupName="stageappwindows" Content="One at a time" Tag="one"
-                                 Style="{StaticResource SegmentStyle}" Checked="OnStageAppWindowsChecked" />
-                </local:SegmentTrack>
-            </StackPanel>
             <local:ToggleTile x:Name="StageArrangeSwitch" Title="Arrange grouped windows" SwitchName="Arrange grouped windows"
                               Note="Windows brought together stand beside each other instead of on top of each other. Alone again, a window goes back to the size it had. Off, every window stays where it is."
                               Toggled="OnStageArrangeToggled" Flat="True" />
@@ -112,8 +103,8 @@
                            Style="{StaticResource RowNoteStyle}" TextWrapping="Wrap" />
             </StackPanel>
             <StackPanel Style="{StaticResource FlatRowStyle}" Spacing="2">
-                <TextBlock Text="Click the card again" Style="{StaticResource RowTitleStyle}" />
-                <TextBlock Text="One at a time: the app's next window comes to the front."
+                <TextBlock Text="Click an icon below a card" Style="{StaticResource RowTitleStyle}" />
+                <TextBlock Text="Its windows spread out side by side: a group's, or all of the app's. Click the one you want."
                            Style="{StaticResource RowNoteStyle}" TextWrapping="Wrap" />
             </StackPanel>
             <StackPanel Style="{StaticResource FlatRowStyle}" Spacing="2">
@@ -133,7 +124,7 @@
             </StackPanel>
             <StackPanel Style="{StaticResource FlatRowStyle}" Spacing="2">
                 <TextBlock Text="Drag a window beside the cards" Style="{StaticResource RowTitleStyle}" />
-                <TextBlock Text="It leaves the group on the stage for a card of its own (One at a time: its app's card); the cards light up where it can go."
+                <TextBlock Text="It leaves the group on the stage for a card of its own; the cards light up where it can go."
                            Style="{StaticResource RowNoteStyle}" TextWrapping="Wrap" />
             </StackPanel>
             <StackPanel Style="{StaticResource FlatRowStyle}" Spacing="2">

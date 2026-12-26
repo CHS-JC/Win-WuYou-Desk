@@ -227,7 +227,6 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"stageAutoHide", s.stageAutoHide);
     flag(L"stageMinimize", s.stageMinimize);
     flag(L"stageDragMerge", s.stageDragMerge);
-    flag(L"stageOneAtATime", s.stageOneAtATime);
     flag(L"stageArrange", s.stageArrange);
     flag(L"stageAdjust", s.stageAdjust);
     flag(L"stageLive", s.stageLive);
@@ -563,7 +562,6 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"stageAutoHide", s.stageAutoHide);
     flag(L"stageMinimize", s.stageMinimize);
     flag(L"stageDragMerge", s.stageDragMerge);
-    flag(L"stageOneAtATime", s.stageOneAtATime);
     flag(L"stageArrange", s.stageArrange);
     flag(L"stageAdjust", s.stageAdjust);
     flag(L"stageLive", s.stageLive);

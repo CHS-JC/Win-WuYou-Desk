@@ -122,11 +122,10 @@ inline bool StageMergeGroups(std::vector<std::wstring>& stage, std::vector<std::
 // ordered frontmost-first) and `parkedOthers` (parked keys from outside `stage`, ordered
 // frontmost-first) have been parked. All keys in `parkedLeft` stay together in a single strip
 // group at the front of `recent`, followed by a card for each window of `parkedOthers`: two windows of
-// one app are two things to go to, and only the user puts them together. With `joinApps` (One at a
-// Time) an app has one card (StageCardsByApp, StageJoinSameApps): windows going to the strip join it.
+// one app are two things to go to, and only the user puts them together.
 inline std::vector<std::vector<std::wstring>> StageApplyReplacedGroups(std::vector<std::vector<std::wstring>>& recent, std::vector<std::wstring>& stage,
                                                                        const std::vector<std::wstring>& nextStage, const std::vector<std::wstring>& parkedLeft,
-                                                                       const std::vector<std::wstring>& parkedOthers, bool joinApps = true)
+                                                                       const std::vector<std::wstring>& parkedOthers)
 {
     auto has = [](const std::vector<std::wstring>& set, const std::wstring& key) { return std::ranges::find(set, key) != set.end(); };
     auto appendUnique = [&](std::vector<std::wstring>& dst, const std::wstring& key) {
@@ -141,18 +140,9 @@ inline std::vector<std::vector<std::wstring>> StageApplyReplacedGroups(std::vect
     if (!leftGroup.empty())
         added.push_back(std::move(leftGroup));
 
-    std::vector<std::wstring> others;
     for (const std::wstring& k : parkedOthers)
         if (!k.empty() && std::ranges::none_of(added, [&](const auto& group) { return has(group, k); }))
-            others.push_back(k);
-    if (joinApps) {
-        for (std::vector<std::wstring>& card : StageCardsByApp(others))
-            added.push_back(std::move(card));
-    } else {
-        for (const std::wstring& k : others)
-            if (std::ranges::none_of(added, [&](const auto& group) { return has(group, k); }))
-                added.push_back({k});
-    }
+            added.push_back({k});
 
     std::vector<std::wstring> next;
     for (const std::wstring& k : nextStage)
@@ -163,8 +153,6 @@ inline std::vector<std::vector<std::wstring>> StageApplyReplacedGroups(std::vect
         std::erase_if(set, placed);
     std::erase_if(recent, [](const auto& set) { return set.empty(); });
     recent.insert(recent.begin(), added.begin(), added.end());
-    if (joinApps)
-        StageJoinSameApps(recent);
     stage = std::move(next);
     return added;
 }

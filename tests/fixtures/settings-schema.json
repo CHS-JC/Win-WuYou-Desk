@@ -119,7 +119,6 @@
     "stageAutoHide": {"type": "bool", "default": false},
     "stageMinimize": {"type": "bool", "default": false},
     "stageDragMerge": {"type": "bool", "default": true},
-    "stageOneAtATime": {"type": "bool", "default": false},
     "stageArrange": {"type": "bool", "default": true},
     "stageAdjust": {"type": "bool", "default": true},
     "stageLive": {"type": "bool", "default": true},

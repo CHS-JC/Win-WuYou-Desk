@@ -1,13 +1,10 @@
-// Work&Flow, after macOS's: the app in front stays on the stage, the others wait in a strip at
-// the side of the screen, an app's windows stacked on one card, standing at an angle in perspective,
-// with their shadows and the app's icon, nothing behind them. All at Once (macOS's default), an app's
-// windows come and go together; One at a Time (stageOneAtATime), the stage shows one window of each
-// app, its other windows wait on the app's card, and picking that card again goes round them
-// (ui/stage_sets.h). A click on a card swaps the sets; Shift and a click, or the card dragged out onto
-// the stage, brings a set onto the stage beside the one there. A window dragged onto a card joins its
-// set (they come back together); dragged onto the strip anywhere else, it leaves the stage's set and
-// waits on its app's card. Activating a window any other way (the bar, Alt+Tab, a notification)
-// changes the stage too.
+// Work&Flow, after macOS's: the window in front stays on the stage, the others wait in a strip at the side of the screen,
+// each on a card of its own, standing at an angle in perspective, with its shadow and its app's icon, nothing behind it.
+// Several windows of one app are several cards: each can be picked. Only the user puts windows together on one card
+// (ui/stage_sets.h). A click on a card swaps the sets, a click on one of the icons below it with that window in front; Shift and a
+// click, or the card dragged out onto the stage, brings a set onto the stage beside the one there. A window dragged onto a
+// card joins its set (they come back together); dragged onto the strip anywhere else, it leaves the stage's set and waits on a
+// card of its own. Activating a window any other way (the bar, Alt+Tab, a notification) changes the stage too.
 //
 // Waiting windows are minimized without activation: Windows' own state, so nothing is lost if
 // WuYou goes away. A minimized window has no picture, so one is taken just before
@@ -35,6 +32,7 @@
 #include "ui/dock_pace.h"
 #include "ui/live_window.h"
 #include "ui/stage_catch.h"
+#include "ui/stage_fan.h"
 #include "ui/stage_glide.h"
 #include "ui/stage_merge.h"
 #include "ui/stage_motion.h"
@@ -191,7 +189,6 @@ public:
     void SetReserve(bool on); // stageReserve: always shown, it keeps its edge of the screen; maximized windows end beside it
     bool Reserved() const { return reserved_; }
     void OnTaskbarCreated();
-    void SetOneAtATime(bool on) { oneAtATime_ = on; } // stageOneAtATime: one window of each app on the stage
     void SetCloseButton(bool on); // stageCloseButton: a card under the pointer shows a cross that closes its windows
     void SetScrollWrap(bool on);  // stageScrollWrap: scrolling the strip wraps past the last card back to the first
     void SetNotFullscreen(bool on) { notFullscreen_ = on; } // stageNotFullscreen: the flight layer a pixel short (Launch)
@@ -644,6 +641,11 @@ private:
     std::vector<Set> IconSets(const Entry& e) const; // what each icon under a card stands for, the front one first
     Set IconAt(POINT pt) const;                      // the icon under the pointer (none: empty)
     void HoverIcon(POINT pt);
+    // An icon clicked: its windows side by side (ui/stage_fan.h), those of the card, or all of the app's where the card is one of
+    // several. False: there is only this one.
+    bool OpenFan(const Set& icon, POINT pt);
+    std::vector<std::pair<HWND, std::wstring>> FanWindows(const Set& icon) const; // with their keys, the card's own first
+    void PickFromFan(HWND window, const RECT& picture, bool add);
     std::vector<HWND> Pluck();                       // carryKeys_ set to what is taken out; its windows, the front one first
     void PaintPlucked(Canvas& c);
     void DropPlucked(const Set& keys, int onto, bool alone); // onto a card, or a card of its own
@@ -843,7 +845,7 @@ private:
     std::unordered_map<HWND, bool> snapshotsOf_;
     winrt::com_ptr<IVirtualDesktopManager> desktops_; // the strip shows the current virtual desktop's windows
     bool enabled_ = false, suspended_ = false, onRight_ = false, autoHide_ = false, minimizeToStrip_ = false, dragMerge_ = true, closeButton_ = true,
-         scrollWrap_ = true, avoid_ = true, notFullscreen_ = true, oneAtATime_ = false;
+         scrollWrap_ = true, avoid_ = true, notFullscreen_ = true;
     StageDisplaySavedState suspendedState_;
     int closeHot_ = -1, closePressed_ = -1; // the card whose close button is under the pointer, pressed
     BarEdge barEdge_ = BarEdge::Bottom;
@@ -917,6 +919,8 @@ private:
     bool carrying_ = false;               // a card carried out of the strip
     Set carryKeys_, carryFrom_;           // what is carried, and the card it is from (all of it, or one icon's)
     Set iconHot_, iconPressed_;           // the icon under the pointer, pressed
+    StageFan fan_;
+    Set fanIcon_, fanAgain_;              // the icon it is open for; pressed again meanwhile: that closes it
     motion::Follow plucked_;              // taken out: from its place in the card to under the pointer
     float carryDepth_ = 0;                // how far back it lay in the card
     std::vector<HWND> carryWindows_;      // front first, as on the card

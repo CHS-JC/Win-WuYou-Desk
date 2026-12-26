@@ -113,7 +113,6 @@ internal sealed partial class BarSettings
             ["stageAutoHide"] = StageAutoHide,
             ["stageMinimize"] = StageMinimize,
             ["stageDragMerge"] = StageDragMerge,
-            ["stageOneAtATime"] = StageOneAtATime,
             ["stageArrange"] = StageArrange,
             ["stageAdjust"] = StageAdjust,
             ["stageLive"] = StageLive,
@@ -346,7 +345,6 @@ internal sealed partial class BarSettings
         s.StageAutoHide = Flag("stageAutoHide", f.StageAutoHide);
         s.StageMinimize = Flag("stageMinimize", f.StageMinimize);
         s.StageDragMerge = Flag("stageDragMerge", f.StageDragMerge);
-        s.StageOneAtATime = Flag("stageOneAtATime", f.StageOneAtATime);
         s.StageArrange = Flag("stageArrange", f.StageArrange);
         s.StageAdjust = Flag("stageAdjust", f.StageAdjust);
         s.StageLive = Flag("stageLive", f.StageLive);

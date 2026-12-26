@@ -226,7 +226,7 @@ void StageManager::PaintEntryIcons(Canvas& c, Entry& e, const Pose& front, D2D1_
             continue;
         const float size = IconSize(s) * (0.55f + 0.45f * motion::EaseOutBack(come, 1.4f)) * (sets[j] == iconHot_ ? 1.14f : 1.f);
         const float ix = (onRight_ ? box.right : box.left) + dir * (10 + apart * float(j)), iy = bottom - 6 + 8 * (1 - come);
-        if (live && sets.size() > 1)
+        if (live && (sets.size() > 1 || SeveralWindows(app)))
             e.spots.emplace_back(sets[j], D2D1::Point2F(cx + (ix - cx) * k + slide, cy + (iy - cy) * k));
         const D2D1_RECT_F ir = D2D1::RectF(ix - size / 2, iy - size / 2, ix + size / 2, iy + size / 2);
         c.AppIcon(L"stage|" + app + L"|" + std::to_wstring(iconPx), icon, ir, come);

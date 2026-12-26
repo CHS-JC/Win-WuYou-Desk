@@ -66,14 +66,23 @@ POINT PlacementOffset(HWND h, const RECT& place)
 
 bool StageManager::Sizable(HWND h) const { return (GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME) != 0 && !glide_.OneSize(h); }
 
-// As large as an app's own window, and to be made larger: not a box or a chat beside it (StageOwnWindow).
+// As large as an app's own window, and to be made larger: not a box or a chat beside it (StageOwnWindow, StageLikeWindow).
 bool StageManager::StandsAlone(HWND h) const
 {
     const LONG_PTR style = GetWindowLongPtrW(h, GWL_STYLE);
     if (!Sizable(h) || !(style & WS_MAXIMIZEBOX) || GetWindow(h, GW_OWNER))
         return false;
     RECT is{};
-    return IsZoomed(h) || (SeenFrame(h, is) && StageOwnWindow(is, WorkArea()));
+    if (IsZoomed(h))
+        return true;
+    if (!SeenFrame(h, is))
+        return false;
+    const std::wstring app = AppKeyOf(KeyOf(h));
+    return StageOwnWindow(is, WorkArea()) || std::ranges::any_of(WindowsOf(stage_), [&](HWND other) {
+               WINDOWPLACEMENT wp{sizeof(wp)}; // maximized: the size it has otherwise
+               return other != h && AppKeyOf(KeyOf(other)) == app && Sizable(other) && GetWindowPlacement(other, &wp) &&
+                      StageLikeWindow(is, wp.rcNormalPosition);
+           });
 }
 
 // A box of an app that has its window on the stage as well (its sign-in, a splash screen): it lies over that.

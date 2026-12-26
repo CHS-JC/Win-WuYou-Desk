@@ -1,6 +1,7 @@
 #include "shell/restores_as.h"
 #include "ui/stage_merge.h"
 #include "ui/stage_sets.h"
+#include "ui/stage_fan_layout.h"
 
 #include <gtest/gtest.h>
 
@@ -22,91 +23,22 @@ TEST(StageSetsTest, AppOfKey)
     EXPECT_FALSE(StageHasApp({L"a.exe|1"}, L"a"));
 }
 
-TEST(StageSetsTest, CardsByApp)
+TEST(StageSetsTest, KeptCardsOfAnAppComeApart)
 {
-    EXPECT_EQ(StageCardsByApp({L"a|1", L"b|2", L"a|3", L"", L"a|1"}), (Cards{{L"a|1", L"a|3"}, {L"b|2"}}))
-        << "an app's windows share a card, in the order given; the cards in the order of the apps' first windows";
-    EXPECT_TRUE(StageCardsByApp({}).empty());
+    Cards cards{{L"code|1", L"code|2"}, {L"a|3", L"b|4"}, {L"a|5", L"b|6", L"a|7", L"a|8"}, {}, {L"c|9"}};
+    StageSplitSameApps(cards);
+    EXPECT_EQ(cards, (Cards{{L"code|1"}, {L"code|2"}, {L"a|3", L"b|4"}, {L"a|5", L"b|6"}, {L"a|7"}, {L"a|8"}, {L"c|9"}}))
+        << "each window can be picked; windows of different apps stay as the user put them together";
 }
 
-TEST(StageSetsTest, SameAppsJoin)
-{
-    Cards cards{{L"a|1", L"b|2"}, {L"c|3"}, {L"b|4"}, {L"c|5", L"d|6"}, {L"e|7"}};
-    StageJoinSameApps(cards);
-    EXPECT_EQ(cards, (Cards{{L"a|1", L"b|2", L"b|4"}, {L"c|3", L"c|5", L"d|6"}, {L"e|7"}})) << "a card sharing an app with a more recent one joins it there";
-
-    Cards chain{{L"x|1"}, {L"y|2"}, {L"y|3", L"x|4"}};
-    StageJoinSameApps(chain);
-    EXPECT_EQ(chain, (Cards{{L"x|1", L"y|3", L"x|4", L"y|2"}})) << "joined through a card holding both apps";
-
-    Cards apart{{L"a|1"}, {L"b|2"}};
-    StageJoinSameApps(apart);
-    EXPECT_EQ(apart, (Cards{{L"a|1"}, {L"b|2"}}));
-}
-
-TEST(StageSetsTest, OneAtATimePicksAndCycles)
-{
-    EXPECT_EQ(StageOnePerApp({L"a|2", L"a|3", L"b|5", L"b|6"}, {}), (StageKeys{L"a|2", L"b|5"})) << "each app's most recent window";
-    EXPECT_EQ(StageOnePerApp({L"a|2", L"a|3", L"a|4"}, {L"a|1"}), (StageKeys{L"a|4"})) << "app on the stage: the window that waited longest";
-    EXPECT_EQ(StageInPlaceOf({L"a|1", L"b|2", L"a|3"}, L"a|9"), (StageKeys{L"b|2", L"a|9"})) << "the app's windows give way, other apps stay";
-
-    // Clicking the app's card again and again: its windows take the stage in turn, the one leaving the
-    // stage going to the front of the card.
-    StageKeys stage{L"a|1", L"b|7"};
-    StageKeys card{L"a|2", L"a|3"};
-    std::vector<std::wstring> seen;
-    for (int i = 0; i < 6; ++i) {
-        const StageKeys pick = StageOnePerApp(card, stage);
-        ASSERT_EQ(pick.size(), 1u);
-        StageKeys next;
-        for (const std::wstring& k : stage)
-            if (StageAppOf(k) == L"a")
-                next.push_back(k);
-        for (const std::wstring& k : card)
-            if (k != pick.front())
-                next.push_back(k);
-        card = next;
-        stage = StageInPlaceOf(stage, pick.front());
-        ASSERT_EQ(stage.size(), 2u);
-        EXPECT_EQ(stage.front(), L"b|7") << "the other app stays on the stage";
-        seen.push_back(stage.back());
-    }
-    EXPECT_EQ(seen, (std::vector<std::wstring>{L"a|3", L"a|2", L"a|1", L"a|3", L"a|2", L"a|1"}));
-}
-
-TEST(StageSetsTest, ReplacedWindowsJoinTheirAppsCard)
-{
-    using Set = std::vector<std::wstring>;
-
-    // Windows of one app parked from outside the stage wait on one card.
-    Set stage;
-    std::vector<Set> recent;
-    auto added = StageApplyReplacedGroups(recent, stage, {L"a.exe|1"}, {}, {L"b.exe|2", L"c.exe|3", L"b.exe|4"});
-    EXPECT_EQ(added, (std::vector<Set>{{L"b.exe|2", L"b.exe|4"}, {L"c.exe|3"}}));
-    EXPECT_EQ(recent, (std::vector<Set>{{L"b.exe|2", L"b.exe|4"}, {L"c.exe|3"}}));
-
-    // One at a time: the stage's window of an app leaves for its app's card, which moves up front.
-    stage = {L"a.exe|1", L"d.exe|5"};
-    recent = {{L"c.exe|3"}, {L"a.exe|6", L"a.exe|7"}};
-    added = StageApplyReplacedGroups(recent, stage, {L"d.exe|5", L"a.exe|7"}, {L"a.exe|1"}, {});
-    EXPECT_EQ(stage, (Set{L"d.exe|5", L"a.exe|7"}));
-    EXPECT_EQ(recent, (std::vector<Set>{{L"a.exe|1", L"a.exe|6"}, {L"c.exe|3"}}));
-
-    // A set going to the strip takes in the card of an app it holds.
-    stage = {L"a.exe|1", L"b.exe|2"};
-    recent = {{L"c.exe|3"}, {L"b.exe|8"}};
-    added = StageApplyReplacedGroups(recent, stage, {L"c.exe|3"}, {L"a.exe|1", L"b.exe|2"}, {});
-    EXPECT_EQ(recent, (std::vector<Set>{{L"a.exe|1", L"b.exe|2", L"b.exe|8"}}));
-}
-
-TEST(StageSetsTest, AllAtOnceKeepsTheSetsTheUserMade)
+TEST(StageSetsTest, KeepsTheSetsTheUserMade)
 {
     using Set = std::vector<std::wstring>;
 
     // A window leaving the stage gets a card of its own; its app's other card stays as it is.
     Set stage = {L"a.exe|1", L"d.exe|5"};
     std::vector<Set> recent = {{L"c.exe|3"}, {L"a.exe|6", L"b.exe|2"}};
-    auto added = StageApplyReplacedGroups(recent, stage, {L"d.exe|5"}, {L"a.exe|1"}, {}, false);
+    auto added = StageApplyReplacedGroups(recent, stage, {L"d.exe|5"}, {L"a.exe|1"}, {});
     EXPECT_EQ(added, (std::vector<Set>{{L"a.exe|1"}}));
     EXPECT_EQ(stage, (Set{L"d.exe|5"}));
     EXPECT_EQ(recent, (std::vector<Set>{{L"a.exe|1"}, {L"c.exe|3"}, {L"a.exe|6", L"b.exe|2"}}));
@@ -114,14 +46,14 @@ TEST(StageSetsTest, AllAtOnceKeepsTheSetsTheUserMade)
     // A set going to the strip does not take in the cards of its apps.
     stage = {L"a.exe|1", L"b.exe|2"};
     recent = {{L"c.exe|3"}, {L"b.exe|8"}};
-    StageApplyReplacedGroups(recent, stage, {L"c.exe|3"}, {L"a.exe|1", L"b.exe|2"}, {}, false);
+    StageApplyReplacedGroups(recent, stage, {L"c.exe|3"}, {L"a.exe|1", L"b.exe|2"}, {});
     EXPECT_EQ(stage, (Set{L"c.exe|3"}));
     EXPECT_EQ(recent, (std::vector<Set>{{L"a.exe|1", L"b.exe|2"}, {L"b.exe|8"}}));
 
     // Windows that were not together: a card for each, those of one app, too.
     stage = {};
     recent = {};
-    added = StageApplyReplacedGroups(recent, stage, {L"a.exe|1"}, {}, {L"code.exe|2", L"c.exe|3", L"code.exe|4", L"code.exe|2"}, false);
+    added = StageApplyReplacedGroups(recent, stage, {L"a.exe|1"}, {}, {L"code.exe|2", L"c.exe|3", L"code.exe|4", L"code.exe|2"});
     EXPECT_EQ(added, (std::vector<Set>{{L"code.exe|2"}, {L"c.exe|3"}, {L"code.exe|4"}}));
     EXPECT_EQ(recent, added);
 }
@@ -132,6 +64,50 @@ TEST(StageSetsTest, AWindowOfItsOwn)
     EXPECT_TRUE(StageOwnWindow(RECT{300, 200, 2500, 1700}, work));
     EXPECT_FALSE(StageOwnWindow(RECT{300, 200, 1500, 1500}, work)) << "a chat";
     EXPECT_FALSE(StageOwnWindow(RECT{}, work));
+    EXPECT_TRUE(StageLikeWindow(RECT{40, 40, 1140, 840}, RECT{0, 0, 1200, 900})) << "a second small editor";
+    EXPECT_FALSE(StageLikeWindow(RECT{0, 0, 700, 900}, RECT{0, 0, 1200, 900})) << "a chat beside the main window";
+    EXPECT_FALSE(StageLikeWindow(RECT{0, 0, 700, 900}, RECT{}));
+}
+
+TEST(StageFanTest, WindowsSideBySide)
+{
+    const std::vector<D2D1_SIZE_F> two{{1600, 1000}, {900, 1000}};
+    const StageFanLayout fan = LayStageFan(two, 1400);
+    ASSERT_EQ(fan.cards.size(), 2u);
+    EXPECT_LE(fan.cards[0].rect.right, fan.cards[1].rect.left) << "none over another";
+    EXPECT_EQ(fan.cards[0].picture.bottom, fan.cards[1].picture.bottom) << "on one line";
+    EXPECT_NEAR((fan.cards[0].picture.right - fan.cards[0].picture.left) / (fan.cards[0].picture.bottom - fan.cards[0].picture.top), 1.6f, 0.01f);
+    EXPECT_LE(fan.size.width, 1400);
+    // Beside a strip at the right: the first one next to it.
+    const StageFanLayout right = LayStageFan(two, 1400, true);
+    EXPECT_GE(right.cards[0].rect.left, right.cards[1].rect.right);
+    EXPECT_NEAR(right.cards[0].rect.right, right.size.width - kStageFanPad, 0.01f);
+}
+
+TEST(StageFanTest, ManyWindowsAllStayInSight)
+{
+    for (size_t n = 1; n <= 20; ++n) {
+        const StageFanLayout fan = LayStageFan(std::vector<D2D1_SIZE_F>(n, D2D1_SIZE_F{1600, 1000}), 900);
+        ASSERT_EQ(fan.cards.size(), n);
+        EXPECT_LE(fan.size.width, 900.5f) << n;
+        for (const StageFanCard& card : fan.cards) {
+            EXPECT_GE(card.rect.left, 0);
+            EXPECT_LE(card.rect.right, fan.size.width);
+            EXPECT_LE(card.rect.bottom, fan.size.height);
+            EXPECT_GT(card.picture.right - card.picture.left, 60);
+        }
+    }
+    EXPECT_TRUE(LayStageFan({}, 900).cards.empty());
+    EXPECT_EQ(LayStageFan({{1600, 1000}, {1600, 1000}}, 50).cards.size(), 2u) << "no room at all: one below the other";
+}
+
+TEST(StageFanTest, ArrowKeys)
+{
+    EXPECT_EQ(StepStageFan(-1, 1, 3), 0);
+    EXPECT_EQ(StepStageFan(0, 1, 3), 1);
+    EXPECT_EQ(StepStageFan(2, 1, 3), 2);
+    EXPECT_EQ(StepStageFan(0, -1, 3), 0);
+    EXPECT_EQ(StepStageFan(-1, 1, 0), -1);
 }
 
 } // namespace

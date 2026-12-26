@@ -548,8 +548,6 @@ void StageManager::TakeMinimized()
         if (any && std::ranges::none_of(recent_, [&](const Set& set) { return HasKey(set, t.key); }))
             recent_.push_back(Set{t.key}), ++n;
     }
-    if (oneAtATime_)
-        StageJoinSameApps(recent_);
     if (n)
         Log(L"stage: %zu minimized before, on cards now", n);
 }
