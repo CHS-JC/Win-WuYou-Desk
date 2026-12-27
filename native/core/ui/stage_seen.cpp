@@ -168,7 +168,7 @@ void StageManager::SeenKept(HWND window, const std::shared_ptr<const WindowPictu
         if (f.window == window && f.toStrip && f.seen) {
             f.picture = picture;
             f.key = L"stage|w|" + std::to_wstring(reinterpret_cast<uintptr_t>(window)) + L"|" + std::to_wstring(gen);
-            f.seen->small = true;
+            f.seen->smallToo = true;
         }
 }
 

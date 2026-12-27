@@ -86,7 +86,7 @@ struct LiveWindow::Core {
     unsigned taken = 0, asking = 0, answered = 0; // Frame::nth; asking: 0 while nothing is asked
     bool first = true;
     winrt::com_ptr<ID3D11Texture2D> kept; // Keep
-    SIZE room{}, keeps{};
+    SIZE keptRoom{}, keeps{};
 
     void Start();
     void Close();
@@ -262,7 +262,7 @@ void LiveWindow::Back()
 void LiveWindow::Room(SIZE size)
 {
     Core& c = *core_;
-    if (size.cx <= 0 || size.cy <= 0 || (c.kept && c.room.cx == size.cx && c.room.cy == size.cy))
+    if (size.cx <= 0 || size.cy <= 0 || (c.kept && c.keptRoom.cx == size.cx && c.keptRoom.cy == size.cy))
         return;
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = UINT(size.cx);
@@ -273,7 +273,7 @@ void LiveWindow::Room(SIZE size)
     desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
     c.kept = nullptr;
     if (SUCCEEDED(c.device->d3d->CreateTexture2D(&desc, nullptr, c.kept.put())))
-        c.room = size;
+        c.keptRoom = size;
 }
 
 bool LiveWindow::Keep(POINT from, SIZE size)
@@ -303,7 +303,7 @@ std::optional<LiveWindow::Copy> LiveWindow::Kept()
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(c.kept.get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped)))
         return std::nullopt;
-    c.room = {}; // it stays mapped, and is let go as it is once it was read
+    c.keptRoom = {}; // it stays mapped, and is let go as it is once it was read
     return Copy{std::exchange(c.kept, nullptr), static_cast<const uint8_t*>(mapped.pData), int(mapped.RowPitch), std::exchange(c.keeps, SIZE{})};
 }
 

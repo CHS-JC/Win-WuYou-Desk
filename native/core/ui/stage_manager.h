@@ -280,7 +280,7 @@ private:
         double newAt = -1e12; // Canvas::now of the last new one
         bool fits = false, proved = false, loose = false, made = false;
         bool asked = false; // of the graphics card, to be kept
-        bool small = false; // its flight's small picture shows the same (SeenKept)
+        bool smallToo = false; // its flight's small picture shows the same (SeenKept)
     };
     // A window's picture on its way between the window's place and the strip, on the flight layer
     // (DIP from the monitor's top left).

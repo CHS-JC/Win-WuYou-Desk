@@ -540,10 +540,10 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
     const Pose& p = f.at;
     const float toPlace = f.toStrip ? 1 - step.size : step.size;
     const bool there = f.large && (!(f.other || f.seen) || c.Cached(f.largeKey));
-    const float large = !there                   ? 0.f :
-                        f.seen && !f.seen->small ? 1.f :
-                        f.stand                  ? SmoothStep(0.15f, 0.8f, toPlace) :
-                                                   StageSharp((p.rect.right - p.rect.left) * c.scale, float(f.picture->width));
+    const float large = !there                      ? 0.f :
+                        f.seen && !f.seen->smallToo ? 1.f :
+                        f.stand                     ? SmoothStep(0.15f, 0.8f, toPlace) :
+                                                      StageSharp((p.rect.right - p.rect.left) * c.scale, float(f.picture->width));
     StepShade(f, step.size, c.now);
     const float shade = f.shade * (1 + 0.5f * step.lean); // lifted on its way
     const float after = f.after ? SmoothStep(0.f, 1.f, float((c.now - f.afterAt) / kNewLookInMs)) : 0.f;
