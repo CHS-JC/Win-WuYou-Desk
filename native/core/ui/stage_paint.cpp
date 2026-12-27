@@ -3,6 +3,7 @@
 
 #include "clock.h"
 #include "performance.h"
+#include "ui/genie_windows.h"
 #include "ui/stage_fade.h"
 
 #include <algorithm>
@@ -18,13 +19,15 @@ constexpr float kDimFade = 0.22f, kDimDark = 0.34f; // the cards the pointer is 
 constexpr float kHoverTilt = 0.7f, kDepth = 340, kComeTilt = 34, kKeystone = 0.45f;
 constexpr float kStackDx = 9, kStackDy = 8, kStackZ = 26;
 constexpr float kShadowDrop = 6, kShadowAlpha = 0.5f;
-constexpr double kFlightHoldMs = 150, kFlightFadeMs = 150, kEdgeTurnMs = 140;
+constexpr double kFlightHoldMs = 150, kFlightFadeMs = 110, kEdgeTurnMs = 140;
 constexpr float kRestoreAt = kStageLanded; // of its time: it is there (its window is seen under it: not before, or that is seen round it)
 constexpr double kDrawnMs = 150, kSeenLateMs = 200;
+constexpr double kAskDownMs = 60;    // let minimize itself, and still up
+constexpr double kClearMostMs = 500; // the longest a picture waits, landed, for its window to be wholly back
 constexpr double kPlacedMs = 220; // on its way it turns to another place
 constexpr double kLookAgainMs = 60;
 constexpr int kLooksMost = 4;
-constexpr double kNewLookMs = 70, kNewLookInMs = 75; // up so long it is pictured in its new size; that comes over the old one
+constexpr double kNewLookMs = 70, kNewLookInMs = 50; // up so long it is pictured in its new size; that comes over the old one
 constexpr float kFanOut = 0.6f;     // the windows behind on a card step out by this under the pointer
 constexpr UINT kFlightIdleMs = 60000, kFlightLeanMs = 10000, kFlightOffMs = 500;
 // Into the strip: a window is minimized at the latest kDownWaitMs after its picture was first drawn,
@@ -335,6 +338,12 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
                 Reveal();
             GoDown(f); // no frame reported shown: down anyway
         }
+        // An app from the Store takes a third of a second from the click on its button until it goes: told so itself, it goes now.
+        if (f.cover && f.letAt >= 0 && ClockMs() - f.letAt >= kAskDownMs) {
+            f.letAt = -1;
+            if (IsWindow(f.window) && !IsIconic(f.window) && genie::StoreFrame(f.window))
+                ShowWindowAsync(f.window, SW_MINIMIZE);
+        }
         if (f.cover && f.held >= kCoverMaxMs) {
             if (!IsWindow(f.window) || !IsIconic(f.window))
                 return false; // the app kept it up (it asked first): the window is still under its picture
@@ -363,11 +372,14 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
             if (f.activate)
                 EnqueueAction({Action::Kind::Activate, f.window});
         }
-        f.fadeAt = std::max(kRestoreAt * inMs_, f.elapsed + StageGlide::kRevealMs);
+        f.fadeAt = f.elapsed + kClearMostMs;
         return true;
     }
     if (f.unseen && f.restored) {
-        f.fadeAt = std::max(kRestoreAt * inMs_, f.up + StageGlide::kRevealMs);
+        // As its window is given back it can be gone for a frame: seen through a picture half faded, that was a flicker.
+        if (f.clearAt < 0 && (glide_.ClearFor(f.window) >= StageGlide::kClearMs || f.elapsed - f.up >= kClearMostMs))
+            f.clearAt = f.elapsed;
+        f.fadeAt = f.clearAt >= 0 ? f.clearAt : f.elapsed + kClearMostMs;
         return true;
     }
     if (f.elapsed >= kRestoreAt * inMs_ && !f.restored) {
@@ -506,6 +518,12 @@ void StageManager::DrawStandIcon(Canvas& c, const Flight& f, float grown, float 
                        Tilt(f.at.cx * s, f.at.cy * s, f.at.ox * s, f.at.oy * s, f.at.angle, kDepth * s, f.at.z * s), opacity);
 }
 
+void StageManager::StepShade(Flight& f, float size, double now)
+{
+    f.shade = StageShadeStep(f.shade, StageFlightShade(size, f.toStrip, f.bare, f.toStrip ? f.hold : f.restored), now - f.shadeAt);
+    f.shadeAt = now;
+}
+
 // The flight drawn where it is now (MoveFlight), its picture faded from `fadeAt` (back) unless `layered` (the layer
 // it is drawn in fades). True: it has landed (and faded).
 bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
@@ -520,10 +538,8 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
     const float toPlace = f.toStrip ? 1 - step.size : step.size;
     const bool there = f.large && (!f.other || c.Cached(f.largeKey));
     const float large = !there ? 0.f : f.stand ? SmoothStep(0.15f, 0.8f, toPlace) : StageSharp((p.rect.right - p.rect.left) * c.scale, float(f.picture->width));
-    // Once the window is up under it (kRestoreAt), the picture's shadow fades as the window's own
-    // takes over, gone by the landing: cut at once it was a shadow that vanished; kept while the
-    // picture fades it would darken the window under it for a moment.
-    const float shade = (f.toStrip ? 1.f : 1.f - SmoothStep(kRestoreAt - 0.04f, 1.f, t)) * (1 + 0.5f * step.lean); // lifted on its way
+    StepShade(f, step.size, c.now);
+    const float shade = f.shade * (1 + 0.5f * step.lean); // lifted on its way
     const float after = f.after ? SmoothStep(0.f, 1.f, float((c.now - f.afterAt) / kNewLookInMs)) : 0.f;
     const bool evenly = f.other && there && f.scale > 0 && c.Hardware();
     DrawPicture(c, *f.picture, f.stand ? f.standKey : f.key, p, opacity, shade, !evenly && large < 0.999f && after < 0.999f);
@@ -750,7 +766,7 @@ void StageManager::PaintFlights(Canvas& c)
         f.picture = primedPicture_;
         f.key = primedKey_;
         f.place = PlacePose(primedFrame_);
-        f.toStrip = true;
+        f.toStrip = f.hold = true; // (its window is beneath: no shadow)
         SetLarge(f, primedFrame_);
         MoveFlight(c.now, f);
         MakeLarge(c, f);

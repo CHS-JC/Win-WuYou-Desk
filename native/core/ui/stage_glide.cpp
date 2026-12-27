@@ -31,6 +31,7 @@ constexpr double kVeilMostMs = 2000; // unseen this long: something went wrong, 
 constexpr double kComesMs = 6000;    // one that is slow to come up from being minimized
 constexpr int kRightMost = 5;        // while it is unseen it is put to its place so often
 constexpr double kRightMs = 50;      // and the longer between, the more often it was
+constexpr double kLetGoMs = 500;     // Grab: the button up, and Drop() has not come
 constexpr double kHungMs = 3000;     // one that has not come to its messages for so long: no longer waited for
 constexpr double kBusyMs = 1500;     // one that is busy is waited for
 constexpr LONG kTakenPx = 2;
@@ -108,6 +109,7 @@ void StageGlide::StopAll()
     std::lock_guard lock(lock_);
     jobs_.clear();
     links_.clear();
+    grabbed_ = {};
 }
 
 bool StageGlide::Moving(HWND window) const
@@ -154,6 +156,54 @@ bool StageGlide::Unlink()
     std::lock_guard lock(lock_);
     links_.clear();
     return std::exchange(sized_, false);
+}
+
+void StageGlide::Grab(HWND window, const RECT& frame, POINT at, int x, int y)
+{
+    Learn(window);
+    {
+        std::lock_guard lock(lock_);
+        grabbed_ = {window, frame, at, x, y};
+    }
+    wake_.notify_all();
+}
+
+bool StageGlide::Drop(HWND window)
+{
+    std::lock_guard lock(lock_);
+    if (!grabbed_.window || grabbed_.window != window)
+        return false;
+    if (const auto job = jobs_.find(window); job != jobs_.end() && job->second.follow)
+        jobs_.erase(job); // Windows has put it where it was let go
+    return std::exchange(grabbed_, {}).sized;
+}
+
+void StageGlide::StepGrab()
+{
+    POINT p{};
+    if (!grabbed_.window || !GetCursorPos(&p))
+        return;
+    const bool down = (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0;
+    grabbed_.upAt = down ? -1 : grabbed_.upAt < 0 ? ClockMs() : grabbed_.upAt;
+    if (!IsWindow(grabbed_.window) || IsIconic(grabbed_.window) || (!down && ClockMs() - grabbed_.upAt > kLetGoMs)) {
+        grabbed_ = {};
+        return;
+    }
+    if (!down)
+        return; // it stays where it was let go
+    const auto takes = takes_.find(grabbed_.window);
+    const RECT to = StageDragEdge(grabbed_.frame, POINT{p.x - grabbed_.at.x, p.y - grabbed_.at.y}, grabbed_.x, grabbed_.y,
+                                  takes != takes_.end() ? takes->second.least : SIZE{});
+    if (!grabbed_.sized && StageNearRect(to, grabbed_.frame, GetSystemMetrics(SM_CXDRAG)))
+        return; // only clicked, as yet
+    grabbed_.sized = true;
+    Job& job = jobs_[grabbed_.window];
+    if (job.follow && EqualRect(&job.to, &to))
+        return;
+    job.to = to;
+    job.follow = true;
+    job.last = false;
+    job.end = End{};
 }
 
 void StageGlide::Learn(HWND window)
@@ -205,6 +255,7 @@ void StageGlide::Forget(HWND window)
     asked_.erase(window);
     told_.erase(window);
     put_.erase(window);
+    clear_.erase(window);
 }
 
 void StageGlide::Ask(HWND window, int answers)
@@ -439,6 +490,37 @@ void StageGlide::Reveal(HWND window, bool atOnce)
     }
 }
 
+double StageGlide::ClearFor(HWND window) const
+{
+    std::lock_guard lock(lock_);
+    if (veils_.contains(window))
+        return -1;
+    const auto at = clear_.find(window);
+    return at == clear_.end() ? kVeilMostMs : at->second < 0 ? -1 : ClockMs() - at->second;
+}
+
+void StageGlide::Await(HWND window)
+{
+    std::lock_guard lock(lock_);
+    if (const auto veil = veils_.find(window); veil != veils_.end() && veil->second.still && veil->second.sized < 0)
+        veil->second.since = ClockMs();
+}
+
+void StageGlide::Listen(HWND window)
+{
+    {
+        std::lock_guard lock(lock_);
+        Ask(window, 3);
+    }
+    wake_.notify_all();
+}
+
+bool StageGlide::Listened(HWND window) const
+{
+    std::lock_guard lock(lock_);
+    return Heard(window);
+}
+
 void StageGlide::RevealDown(HWND window)
 {
     std::lock_guard lock(lock_);
@@ -644,6 +726,10 @@ void StageGlide::ObeyNow(std::unique_lock<std::mutex>& lock)
         lock.lock();
         if (const auto b = beside_.find(o.window); !o.under && b != beside_.end() && b->second.given && b->second.at < 0)
             b->second.at = ClockMs(); // seen again, beside the screens
+        if (!o.under) {
+            std::erase_if(clear_, [](const auto& kv) { return !IsWindow(kv.first); });
+            clear_[o.window] = ClockMs();
+        }
         if (const auto veil = veils_.find(o.window); o.under && veil != veils_.end())
             veil->second.on = on, veil->second.never = !on;
     }
@@ -716,6 +802,7 @@ void StageGlide::StepVeils(double now)
             return false;
         }
         orders_.push_back({h, false, {}, {}, false});
+        clear_[h] = -1;
         return true;
     });
 }
@@ -993,7 +1080,7 @@ void StageGlide::Run()
     std::unique_lock lock(lock_);
     for (;;) {
         wake_.wait(lock, [this] {
-            return stop_ || !jobs_.empty() || !links_.empty() || !ask_.empty() || !heed_.empty() || !veils_.empty() || !orders_.empty() || !nudges_.empty() ||
+            return stop_ || !jobs_.empty() || Leads() || !ask_.empty() || !heed_.empty() || !veils_.empty() || !orders_.empty() || !nudges_.empty() ||
                    !beside_.empty() || !backs_.empty() || !asked_.empty();
         });
         if (stop_) {
@@ -1010,14 +1097,14 @@ void StageGlide::Run()
         if (!ask_.empty())
             LearnNow(lock);
         const bool busy = !jobs_.empty();
-        if (!busy && links_.empty() && veils_.empty() && nudges_.empty() && beside_.empty() && backs_.empty() && asked_.empty())
+        if (!busy && !Leads() && veils_.empty() && nudges_.empty() && beside_.empty() && backs_.empty() && asked_.empty())
             continue;
         Tick(ClockMs());
         StepBeside(ClockMs());
         StepVeils(ClockMs());
         StepBacks(ClockMs());
         StepNudges(lock);
-        if (busy && jobs_.empty() && links_.empty())
+        if (busy && jobs_.empty() && !Leads())
             PostMessageW(notify_, message_, 0, 0);
         SendAsks(lock);
         lock.unlock();
@@ -1033,6 +1120,7 @@ void StageGlide::Run()
 void StageGlide::Tick(double now)
 {
     StepLink();
+    StepGrab();
     std::erase_if(jobs_, [&](auto& kv) { return !Step(kv.first, kv.second, now); });
 }
 
@@ -1117,7 +1205,7 @@ bool StageGlide::Step(HWND h, Job& job, double now)
         const double waits = changed ? 2 * StagePace::kWaitMs : !heard ? kBusyMs : kRightMs * (job.asked + 1);
         if (!EqualRect(&is, &goal) && now - job.lastAt < waits)
             return true;
-        if (job.follow && !links_.empty())
+        if (job.follow && Leads())
             return true; // more to come: kept, its borders known
         const RECT has{is.left - job.border.left, is.top - job.border.top, is.right - job.border.right, is.bottom - job.border.bottom};
         if (!job.end.maximize && !EqualRect(&is, &goal) && job.asked < RightMost(h) && !(answered && TakesMore(has, job.to))) {
@@ -1153,7 +1241,7 @@ bool StageGlide::Step(HWND h, Job& job, double now)
     const RECT to = t >= 1 ? goal : Plus(StageRectAt(job.from, job.to, e), job.border);
     if (t >= 1)
         job.last = true, job.lastAt = now;
-    Ask(h, t >= 1 && !(job.follow && !links_.empty()) ? 2 : 1);
+    Ask(h, t >= 1 && !(job.follow && Leads()) ? 2 : 1);
     if (EqualRect(&to, &is))
         return true;
     job.pace.Sent(is, to, now);

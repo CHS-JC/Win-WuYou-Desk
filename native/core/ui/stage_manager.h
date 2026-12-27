@@ -291,6 +291,7 @@ private:
         bool cover = false;
         std::function<void()> release;
         ULONGLONG since = 0; // cover: when the minimize was held
+        double letAt = -1;   // ClockMs: `release` was let go (AdvanceFlight)
         unsigned batch = 0; // back: flights of one pick land and fade as one
         double fadeAt = 0;  // back: its elapsed when its picture may fade (AdvanceFlight)
         bool cut = false;   // PaintFlights: it ends this frame
@@ -310,6 +311,10 @@ private:
         double afterAt = -1; // Canvas::now
         bool looked = false;
         unsigned lookGen = 0;
+        float shade = -1;     // of its shadow (StageFlightShade)
+        double shadeAt = 0;   // Canvas::now
+        bool bare = false;    // a maximized window's
+        double clearAt = -1;  // back: its elapsed when its window was wholly given back under it (StageGlide::ClearFor)
         bool look = false;    // back: its picture is an old one, a small one or none: how it is now comes over it in any case
         int looks = 0;        // asked for so often
         double lookAt = 0;    // its elapsed then
@@ -389,6 +394,11 @@ private:
         std::optional<Live> live; // what it shows right now, instead of `large` and `after`
         bool tried = false;       // Follow
         double unseen = 0;        // ms its way waited for its frames to be on the screen (SeenStep)
+        float shade = -1, shadeFrom = 1; // of its shadow, and as it set off (StepShade)
+        // SlideOver, its button clicked: what it is to do (SC_MAXIMIZE, SC_RESTORE), let do so at letAt (ClockMs). Some do not
+        // get the click while they are unseen (an app from the Store): then it is asked for it (AskZoom).
+        UINT want = 0;
+        double letAt = -1;
         bool told = false;        // its new size, to the watch
         bool adopts = false;      // minimized: its picture stands until it flies into the strip
         POINT guessAt{};          // where the click was, from its top right corner
@@ -608,6 +618,7 @@ private:
     bool TileUp(HWND h) const;
     // stageAdjust: a window laid out is sized or moved by the user (MoveSize).
     void BeginLink(HWND window);
+    void BeginGrab(HWND window);
     void StepLink(POINT p);
     void EndLink(bool keep);
     bool Crowded(const Tiles& tiles) const; // they cannot stand beside each other, for the least sizes they take
@@ -702,6 +713,9 @@ private:
     // The flight's large picture, if the window has one; taken at another size than `frame` (laid out beside others, then
     // back at its own size), as it would lie in that, not stretched to it.
     void SetLarge(Flight& f, const RECT& frame);
+    static void StepShade(Flight& f, float size, double now);
+    static void StepShade(Slide& s, double step, double sized);
+    void AskZoom(Slide& s);
     void MakeLarge(Canvas& c, Flight& f); // PaintFlights: before anything is drawn
     // The pointer is on a card: its pictures go onto the graphics card now, not in the first frame of their flight.
     void Warm(int entry);

@@ -3,6 +3,7 @@
 #include "shell/stage_veil.h"
 #include "ui/stage_empty.h"
 
+#include "clock.h"
 #include "log.h"
 #include "performance.h"
 #include "shell/displays.h"
@@ -518,6 +519,7 @@ void StageManager::PutDown(HWND window, bool fly)
     // Minimized once its picture is on the screen (FlightShown): the layer's first frame can come late,
     // and a window gone before it showed the desktop for a moment.
     f.hold = f.down = true;
+    f.bare = IsZoomed(window) != FALSE;
     SetLarge(f, from);
     flights_.push_back(std::move(f));
     Launch();
@@ -531,6 +533,7 @@ void StageManager::GoDown(Flight& f)
         // The user's own minimize goes on, from the message loop: it may send to the app and wait, and a
         // window event then would come in the middle of a pass over the flights.
         releases_.push_back(std::exchange(f.release, nullptr));
+        f.letAt = ClockMs();
         if (!PostMessageW(flight_.Hwnd(), kReleaseMessage, 0, 0))
             RunReleases();
         return;
@@ -600,6 +603,7 @@ bool StageManager::Cover(HWND window, std::function<void()>& release)
     f.toStrip = true;
     f.place = PlacePose(frame);
     f.hold = f.down = f.cover = true;
+    f.bare = IsZoomed(window) != FALSE;
     f.release = std::move(release);
     f.since = GetTickCount64();
     SetLarge(f, frame);
@@ -755,6 +759,8 @@ void StageManager::FlyAdopted(const std::vector<HWND>& flyIn)
         f.picture = picture;
         f.key = key;
         f.toStrip = true;
+        if (WINDOWPLACEMENT wp{sizeof(wp)}; GetWindowPlacement(h, &wp))
+            f.bare = IsZoomed(h) || restores::Maximized(h, wp);
         f.place = PlacePose(from);
         if (key.starts_with(L"stage|w|")) {
             SetLarge(f, from);
@@ -1219,6 +1225,7 @@ void StageManager::Unpark(const Set& keys, HWND front, bool activate, const std:
                 // (One that comes back maximized fills what Windows gives it.)
                 WINDOWPLACEMENT wp{sizeof(wp)};
                 const bool fills = IsZoomed(h) || (GetWindowPlacement(h, &wp) && restores::Maximized(h, wp) && !tiles_.contains(h));
+                f.bare = fills;
                 glide_.Expect(h, fills || IsRectEmpty(&f.to) ? std::nullopt : std::optional(f.to));
                 if (f.unseen = IsIconic(h) || glide_.GoingDown(h); f.unseen) // up at once, unseen: drawn by the time its picture lands
                     EnqueueAction({Action::Kind::ShowUnseen, h});

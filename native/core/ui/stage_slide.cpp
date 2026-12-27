@@ -14,6 +14,7 @@
 #include "clock.h"
 #include "log.h"
 #include "ui/dock_slide.h"
+#include "ui/genie_windows.h"
 #include "ui/popup_theme.h"
 #include "ui/stage_motion.h"
 
@@ -33,14 +34,16 @@ constexpr ULONGLONG kPictureNewMs = 1000;    // one this new needs no other: its
 constexpr ULONGLONG kPictureOldMs = 1500;    // and an older one than this shows what is no longer there
 constexpr ULONGLONG kPictureKeptMs = 20'000; // but one of just its size does, sooner than a window that stands still
 constexpr double kLookMs = 45;               // a window in its new size this long is pictured, unseen (as good as drawn: kDrawnMs)
-constexpr double kAfterMs = 65;              // that picture coming over the old one, still on the way
+constexpr double kAfterMs = 45;              // that picture coming over the old one, still on the way
 constexpr float kNarrowFrom = 0.5f, kNarrowTo = 0.85f; // of a docked one getting narrow: how it looks so comes over how it was
 constexpr double kDrawnMs = 110;             // a window in its new size this long has drawn itself
 constexpr double kLateMs = 500;              // after landing: seen, drawn or not
 constexpr double kRevealPart = 0.9, kFadePart = 0.96; // of the way: it is there, and seen again under its picture; the picture fades
 constexpr double kBentPart = 0.68;           // of the way: a picture that gave way (ui/stage_calm.h) becomes how it looks now
 constexpr double kCatchUp = 1.7;             // so much faster, until it is where the taskbar is
-constexpr double kSlideFadeMs = 140;
+constexpr double kSlideFadeMs = 110;
+constexpr double kClearMostMs = 500;         // landed, its picture waits so long for the window to be wholly back
+constexpr double kAskZoomMs = 90, kAskZoomLateMs = 260, kAskZoomMostMs = 1200; // let maximize itself, and nothing changed: it is asked to
 constexpr double kLetMs = 120;               // the longest a window waits to be let change itself, its picture over it
 constexpr ULONGLONG kMostMs = 2500;          // besides its way: a picture there longer hides a window the user cannot see any more
 constexpr ULONGLONG kBackMs = 15'000;        // and one whose window is on its way back from beside the screens (StageGlide, kAsideBackMs)
@@ -92,10 +95,29 @@ void StageManager::TurnTo(Slide& s, const RECT& to)
     }
     s.from = SlideRect(s);
     s.to = to;
+    s.shadeFrom = std::max(s.shade, 0.f);
     s.way = {};
     s.fresh = false;
     s.ms = std::max(s.ms - s.elapsed, kNewWayPart * s.ms);
     s.elapsed = 0;
+}
+
+// How dark its shadow is by now. A window seen beneath has its own, a maximized one has none; in between it gets darker or
+// lighter as it goes.
+void StageManager::StepShade(Slide& s, double step, double sized)
+{
+    bool bare = s.shadeFrom <= 0;
+    if (s.by)
+        bare = false;
+    else if (!s.itself)
+        bare = s.end.maximize;
+    else if (sized >= 0 && IsWindow(s.window))
+        bare = IsZoomed(s.window) != FALSE;
+    else if (s.want)
+        bare = s.want == SC_MAXIMIZE;
+    const float t = float(std::clamp(s.elapsed / s.ms, 0.0, 1.0));
+    const float goal = !s.under || (s.revealed >= 0 && !s.by) ? 0.f : s.shadeFrom + ((bare ? 0.f : 1.f) - s.shadeFrom) * t;
+    s.shade = StageShadeStep(s.shade, goal, step);
 }
 
 // Those that set off together, in the same two steps, or in one movement.
@@ -199,6 +221,8 @@ bool StageManager::SlideTo(HWND h, const RECT& to, const StageGlide::End& end, d
     s.window = h;
     s.from = is;
     s.to = to;
+    s.shadeFrom = s.going ? std::max(s.shade, 0.f) : IsZoomed(h) ? 0.f : 1.f;
+    s.want = 0;
     s.end = end;
     s.end.border = OrdinaryBorderOf(h);
     s.ms = kSlideMs * (inMs_ / kStageInMs) * std::max(part, 0.75);
@@ -296,6 +320,7 @@ bool StageManager::SlideOver(HWND h, const RECT& to, bool waits, std::function<v
     if (!SeenFrame(h, s.from) || !SlidePicture(s))
         return false;
     s.to = to;
+    s.shadeFrom = IsZoomed(h) ? 0.f : 1.f;
     s.waits = waits;
     s.ms = kSlideMs * (inMs_ / kStageInMs);
     s.since = GetTickCount64();
@@ -329,6 +354,8 @@ bool StageManager::SlideAgain(Slide& s, std::function<void()>& release)
         return false;
     // It is seen again, its picture about to go: over it once more, then unseen.
     s.from = s.to = is;
+    s.shadeFrom = IsZoomed(s.window) ? 0.f : 1.f;
+    s.want = 0;
     s.way = {};
     TakeAfter(s);
     s.itself = s.waits = true;
@@ -358,6 +385,9 @@ bool StageManager::SlideBack(Slide& s, const RECT& to, std::function<void()>& re
         return false;
     Log(L"stage: %p turns on its way", s.window);
     const bool seen = s.revealed >= 0; // it has arrived, and its picture is about to go
+    s.shadeFrom = seen ? (IsZoomed(s.window) ? 0.f : 1.f) : std::max(s.shade, 0.f);
+    s.want = IsZoomed(s.window) ? SC_RESTORE : SC_MAXIMIZE;
+    s.letAt = -1;
     s.from = SlideRect(s);
     s.to = to;
     s.way = {};
@@ -443,8 +473,37 @@ void StageManager::LetChange(Slide& s)
     if (!s.release)
         return;
     releases_.push_back(std::exchange(s.release, nullptr)); // off any pass over the slides
+    s.letAt = ClockMs();
+    if (s.want)
+        glide_.Listen(s.window);
     if (!PostMessageW(flight_.Hwnd(), kReleaseMessage, 0, 0))
         RunReleases();
+}
+
+// Its button was clicked, or its title bar twice, and it was let have that under its picture. An app from the Store does not get
+// a click where it is not seen: it grew and shrank straight back. It is asked in words then: to be as large as the screen, or not,
+// not to change, so one that did it after all stays as it is. Any other is asked only once it has come to its messages since: one
+// that is busy has the click still before it, and would turn back on that.
+void StageManager::AskZoom(Slide& s)
+{
+    if (!s.want || s.release || s.letAt < 0)
+        return;
+    if (!IsWindow(s.window) || IsIconic(s.window) || (IsZoomed(s.window) != FALSE) == (s.want == SC_MAXIMIZE)) {
+        s.want = 0;
+        return;
+    }
+    const double since = ClockMs() - s.letAt;
+    if (since < (genie::StoreFrame(s.window) ? kAskZoomMs : kAskZoomLateMs))
+        return;
+    glide_.Await(s.window);
+    if (!glide_.Listened(s.window)) {
+        if (since > kAskZoomMostMs)
+            s.want = 0;
+        return;
+    }
+    const UINT want = std::exchange(s.want, 0);
+    Log(L"stage: %p did not take the click, asked to be %s", s.window, want == SC_MAXIMIZE ? L"maximized" : L"restored");
+    PostMessageW(s.window, WM_SYSCOMMAND, want, 0);
 }
 
 // Its picture as it is now, at its own size (`about`: or one a little larger or smaller, cut or drawn out).
@@ -677,6 +736,7 @@ void StageManager::PaintSlides(Canvas& c)
             s.shown = flight_.Presents() + 1; // this frame
         if (!s.release && !s.by && !s.adopts && s.fadeAt < 0 && IsIconic(s.window))
             WentDown(s);
+        AskZoom(s);
         const double sized = s.under ? glide_.SizedFor(s.window) : -1; // -1: not under it yet
         if (RECT is{}; s.itself && !s.by && !s.release && !(s.live && s.live->aside) && sized >= 0 && s.revealed < 0 && SeenFrame(s.window, is) &&
                        !StageNearRect(is, s.to, 2))
@@ -736,9 +796,14 @@ void StageManager::PaintSlides(Canvas& c)
             s.moving = true; // closed: its picture goes softly
             s.fadeAt = s.elapsed;
         }
+        // Not before the window is wholly back under it, or it is seen through the picture that it is gone for a frame.
+        if (s.revealed >= 0 && s.fadeAt >= s.elapsed && !aside && s.elapsed - s.revealed < kClearMostMs)
+            if (const double clear = glide_.ClearFor(s.window); clear < StageGlide::kClearMs)
+                s.fadeAt = std::max(s.fadeAt, s.elapsed + StageGlide::kClearMs - std::max(clear, 0.0));
+        StepShade(s, step, sized);
         const float opacity = s.fadeAt < 0 ? 1.f : 1 - float(std::clamp((s.elapsed - s.fadeAt) / kSlideFadeMs, 0.0, 1.0));
         const Pose pose = PlacePose(SlideRect(s));
-        DrawPicture(c, *s.picture, s.key, pose, opacity, s.revealed < 0 ? 1.f : 0.f, false);
+        DrawPicture(c, *s.picture, s.key, pose, opacity, s.shade, false);
         PaintSlide(c, s, pose.rect, opacity);
         if (s.by && s.itself && !s.release && s.revealed < 0 && s.under) {
             s.revealed = s.elapsed;

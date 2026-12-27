@@ -100,6 +100,8 @@ bool DrawDevice::Complete()
     winrt::com_ptr<IDXGIAdapter> adapter;
     if (!dxgiDevice || FAILED(dxgiDevice->GetAdapter(adapter.put())) || !adapter || FAILED(adapter->GetParent(IID_PPV_ARGS(dxgi.put()))) || !dxgi)
         return false;
+    // Its frames are small and due now; what an app draws as it comes up in a large size can wait for them a moment.
+    dxgiDevice->SetGPUThreadPriority(3); // (as it is, where the driver does not allow it)
     D2D1_FACTORY_OPTIONS fo{};
     return SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), &fo, d2dFactory.put_void())) && d2dFactory &&
            SUCCEEDED(d2dFactory->CreateDevice(dxgiDevice.get(), d2d.put())) && d2d &&

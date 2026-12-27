@@ -544,6 +544,22 @@ inline RECT StageMiddle(SIZE own, const RECT& area, SIZE least, SIZE most, bool 
     return RECT{at.x, at.y, at.x + own.cx, at.y + own.cy};
 }
 
+// A frame held by an edge or a corner (x: -1 left, 1 right; y: -1 top, 1 bottom), the mouse `by` further: no smaller than `least`.
+inline RECT StageDragEdge(const RECT& frame, POINT by, int x, int y, SIZE least)
+{
+    RECT to = frame;
+    const LONG w = std::min(std::max<LONG>(least.cx, 1), frame.right - frame.left), h = std::min(std::max<LONG>(least.cy, 1), frame.bottom - frame.top);
+    if (x < 0)
+        to.left = std::min(frame.left + by.x, frame.right - w);
+    else if (x > 0)
+        to.right = std::max(frame.right + by.x, frame.left + w);
+    if (y < 0)
+        to.top = std::min(frame.top + by.y, frame.bottom - h);
+    else if (y > 0)
+        to.bottom = std::max(frame.bottom + by.y, frame.top + h);
+    return to;
+}
+
 inline bool StageNearRect(const RECT& a, const RECT& b, LONG by)
 {
     return std::abs(a.left - b.left) <= by && std::abs(a.top - b.top) <= by && std::abs(a.right - b.right) <= by && std::abs(a.bottom - b.bottom) <= by;

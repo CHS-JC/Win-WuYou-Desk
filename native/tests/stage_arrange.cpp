@@ -594,4 +594,15 @@ TEST(StageCalmTest, TheParts)
     EXPECT_FALSE(StageBends(StageRun{}, 2000, 2200));
 }
 
+TEST(StageArrangeTest, AnEdgeGoesWithTheMouse)
+{
+    const RECT is{0, 0, 1000, 600};
+    const auto same = [](const RECT& a, const RECT& b) { return EqualRect(&a, &b) != FALSE; };
+    EXPECT_TRUE(same(StageDragEdge(is, {-200, 50}, 1, 0, {300, 200}), RECT{0, 0, 800, 600})) << "the right one, not its height";
+    EXPECT_TRUE(same(StageDragEdge(is, {200, 50}, -1, -1, {300, 200}), RECT{200, 50, 1000, 600})) << "a corner";
+    EXPECT_TRUE(same(StageDragEdge(is, {-900, -900}, 1, 1, {300, 200}), RECT{0, 0, 300, 200})) << "no smaller than it takes";
+    EXPECT_TRUE(same(StageDragEdge(is, {900, 0}, -1, 0, {300, 200}), RECT{700, 0, 1000, 600})) << "the other edge stays";
+    EXPECT_TRUE(same(StageDragEdge(is, {0, 0}, 1, 0, {3000, 200}), is)) << "one that says it takes no less than more than it has";
+}
+
 } // namespace

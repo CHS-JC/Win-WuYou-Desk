@@ -60,6 +60,7 @@ public:
     };
 
     static constexpr double kRevealMs = 60;
+    static constexpr double kClearMs = 70; // after it has been given back wholly (ClearFor) Windows shows it for sure
 
     StageGlide(HWND notify, UINT message); // posted when all is still
     ~StageGlide();
@@ -88,6 +89,10 @@ public:
     void Reveal(HWND window, bool atOnce = false);
     void RevealDown(HWND window);     // once it is minimized
     void RevealAll();
+    double ClearFor(HWND window) const; // ms since it was given back wholly, nothing of ours on it any more; -1: not yet
+    void Await(HWND window);            // Hide: it is about to do it only now, its time begins anew
+    void Listen(HWND window);           // has it come to what it was sent (Listened)?
+    bool Listened(HWND window) const;
 
     // Beside the screens but for a corner, and seen there, while what it shows is drawn elsewhere (ui/stage_follow.cpp):
     // `size` of its frame at once, others as they are asked for, until it goes to its place. to: where that is, its frame;
@@ -117,6 +122,11 @@ public:
     // While the user sizes links[k]: the others follow each frame (StageResize).
     void Link(std::vector<Linked> links, size_t k, const RECT& from, const RECT& area, LONG gap);
     bool Unlink(); // true: it was sized (not only moved)
+
+    // The user has hold of a maximized window's edge (x: -1 left, 1 right; y: -1 top, 1 bottom), at `at`: Windows sizes it only as
+    // it is let go. It goes along from here, an ordinary window once the mouse has moved, until Drop(). True: it was sized.
+    void Grab(HWND window, const RECT& frame, POINT at, int x, int y);
+    bool Drop(HWND window);
 
     void Learn(HWND window); // asks for the least size it accepts, once
     SIZE Least(HWND window) const;
@@ -213,6 +223,8 @@ private:
     void Tick(double now);
     bool Step(HWND window, Job& job, double now); // false: done
     void StepLink();
+    void StepGrab();
+    bool Leads() const { return !links_.empty() || grabbed_.window; } // more to come for those that follow
     void LearnNow(std::unique_lock<std::mutex>& lock);
 
     HWND notify_;
@@ -225,12 +237,21 @@ private:
     RECT heldFrom_{}, heldLast_{}, heldBorder_{}, area_{};
     LONG gap_ = 0;
     bool sized_ = false, stop_ = false;
+    struct Grabbed {
+        HWND window = nullptr;
+        RECT frame{};
+        POINT at{};
+        int x = 0, y = 0;
+        bool sized = false;
+        double upAt = -1; // the button is up, and nobody has said it was let go
+    } grabbed_;
     std::vector<HWND> ask_, heed_;
     std::unordered_map<HWND, Veil> veils_;
     std::unordered_map<HWND, Beside> beside_;
     std::vector<Order> orders_;
     std::unordered_map<HWND, Push> nudges_;
     std::unordered_map<HWND, Back> backs_;
+    std::unordered_map<HWND, double> clear_; // ClearFor: -1 while it is being given back
     struct Takes { // what it said (WM_GETMINMAXINFO)
         SIZE least{}, most{};
         bool one = false;

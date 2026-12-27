@@ -36,7 +36,7 @@ constexpr double kChangedMs = 12;        // one that changes its size itself has
 constexpr double kBlindMs = 8;           // a frame made so shortly after it is seen again may still be of before
 constexpr double kNoFrameMs = 320;       // from being put aside to the first of its frames: later its picture goes on
 constexpr double kNotReadyMs = 260;      // and before it is: the capture not running yet
-constexpr double kInMs = 65;             // its new look comes over the old one, where it is laid out for another size: else at once
+constexpr double kInMs = 45;             // its new look comes over the old one, where it is laid out for another size: else at once
 constexpr double kWholeLateMs = 260;     // beside the screens for so long: seen as far as it has drawn itself
 constexpr int kProved = 3;               // so many are shown only once they are known to show something
 constexpr double kBlankMs = 130;         // told to draw itself anew, and still nothing there
@@ -354,6 +354,8 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
         return paced();
     }
     if (!glide_.Away(h)) {
+        if (IsIconic(h) && !s.by && !s.adopts && !s.release)
+            return 0; // minimized this very moment: its picture goes on from here with the next frame (WentDown)
         if (!l.there) {
             Unfollow(s, L"it does not go beside the screen");
         } else { // minimized, made as large as the screen, closed: the user, or its app, meanwhile

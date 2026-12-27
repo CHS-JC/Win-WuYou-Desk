@@ -76,6 +76,12 @@ bool IsWindowCloaked(HWND h)
     return SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked != FALSE;
 }
 
+bool StoreFrame(HWND h)
+{
+    wchar_t cls[32] = {};
+    return GetClassNameW(h, cls, int(std::size(cls))) && !wcscmp(cls, L"ApplicationFrameWindow");
+}
+
 bool OffScreen(HWND h)
 {
     if (!IsWindow(h) || !IsWindowVisible(h) || IsWindowCloaked(h))

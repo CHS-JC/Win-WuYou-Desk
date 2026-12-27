@@ -66,6 +66,28 @@ inline float StageSharp(float wide, float small_)
     return t * t * (3 - 2 * t);
 }
 
+// The shadow of a picture that flies, 0..1: together with its window's own it is to look as one. Windows gives a maximized
+// window none (`bare`), so its picture, still over it or back at its place, has none either: with one, the edge of the screen
+// around it went dark for a moment each time it was minimized or came back. Any other has its own while it is seen (`beneath`).
+inline float StageFlightShade(float size, bool toStrip, bool bare, bool beneath)
+{
+    if (beneath)
+        return 0;
+    const auto soft = [size](float a, float b) {
+        const float t = std::clamp((size - a) / (b - a), 0.f, 1.f);
+        return t * t * (3 - 2 * t);
+    };
+    return !bare ? 1.f : toStrip ? soft(0.04f, 0.35f) : 1 - soft(0.5f, 0.92f);
+}
+
+// It goes there no faster than the window's own fades in or out as it is seen again (StageGlide::kRevealMs). < 0: not drawn yet.
+inline constexpr double kStageShadeMs = 60;
+inline float StageShadeStep(float is, float to, double step)
+{
+    const float by = float(std::max(step, 0.0) / kStageShadeMs);
+    return is < 0 ? to : std::clamp(to, is - by, is + by);
+}
+
 // A length on its way from a to b: half as a length, half as a ratio, so that a window ten times its card
 // does not shrink at the last moment only.
 inline float StageLength(float a, float b, float s)

@@ -967,16 +967,35 @@ int StageManager::EntryAt(POINT pt) const
 bool StageManager::MoveSize(HWND window, bool start)
 {
     if (start) {
+        BeginGrab(window);
         BeginLink(window);
         BeginDrag(window);
         return false;
     }
+    if (glide_.Drop(window) && (GetAsyncKeyState(VK_ESCAPE) & 0x8000) && IsWindow(window) && !IsZoomed(window))
+        ShowWindowAsync(window, SW_SHOWMAXIMIZED); // thought better of
     const bool joined = FinishDrag(window); // into the strip, or its set
     if (window == linked_)
         EndLink(!joined);
     if (joined)
         TendTiles();
     return joined;
+}
+
+// Hold of the edge of a maximized window: apps that draw their own title bar let the user have that.
+void StageManager::BeginGrab(HWND window)
+{
+    CURSORINFO ci{sizeof(ci)};
+    RECT is{};
+    if (!Active() || !InStage(window) || !TileUp(window) || !IsZoomed(window) || GetPropW(window, detail::kDockedMark) || Flying(window) || Moving(window) ||
+        !(GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) || !GetCursorInfo(&ci) || !UpFrame(window, is))
+        return;
+    const auto shows = [&](PCWSTR id) { return ci.hCursor && ci.hCursor == LoadCursorW(nullptr, id); };
+    const bool both = shows(IDC_SIZENWSE) || shows(IDC_SIZENESW), wide = both || shows(IDC_SIZEWE), tall = both || shows(IDC_SIZENS);
+    if (!wide && !tall)
+        return;
+    const POINT p = ci.ptScreenPos;
+    glide_.Grab(window, is, p, !wide ? 0 : p.x < (is.left + is.right) / 2 ? -1 : 1, !tall ? 0 : p.y < (is.top + is.bottom) / 2 ? -1 : 1);
 }
 
 void StageManager::LetGo(HWND window)

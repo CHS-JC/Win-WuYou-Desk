@@ -18,8 +18,12 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Maximieren und sofort wieder zurück, auch fünfmal schnell hintereinander | Es kehrt um, wo es gerade ist. Ist es eben erst angekommen, wartet es höchstens 160 ms auf sein Bild und schrumpft dann genauso fließend | S |
 | Win+Pfeil hoch, runter (Explorer beendet) | Dieselbe Bewegung wie mit dem Knopf | S |
 | Win+Pfeil links, rechts (Explorer beendet), auch aus dem maximierten Zustand und schnell hintereinander | Das Fenster gleitet in die halbe Bildschirmbreite; ein zweiter Druck lenkt es unterwegs um | S |
+| Store-Apps (Armoury Crate, Windows-Einstellungen) maximieren und wiederherstellen | Wie jedes andere Fenster. Der Klick kommt bei ihnen nicht an, solange das Fenster unter seinem Bild unsichtbar ist; WuYou sagt ihnen dann direkt, was gewünscht ist | S |
+| Dasselbe bei einem Programm, das gerade beschäftigt ist | Das Bild wächst, der Klick wird nicht doppelt ausgeführt | S |
+| Am Rand eines maximierten Fensters ziehen (Programme mit eigener Titelleiste, z. B. Claude) | Das Fenster geht sofort mit der Maus mit, nicht erst beim Loslassen. Nur angeklickt, bleibt es maximiert; mit Esc wird es wieder maximiert | S; Esc: C |
 | Mit der Maus an der Titelleiste ziehen, auch aus dem maximierten Zustand | Es hängt am Mauszeiger, Windows bewegt es selbst. WuYou ordnet erst wieder, wenn du loslässt; wartende Fenster der Gruppe kommen dann zurück | C |
 | Minimieren | Das Bild fliegt vom Platz des Fensters in die Kartenleiste; das Fenster geht erst, wenn das Bild zu sehen ist | S |
+| Minimieren und zurückholen, maximiert oder nicht | Um das Fenster herum wird es nicht kurz dunkler: Bild und Fenster haben zusammen nie mehr Schatten, als das Fenster allein hat. Das Bild geht erst weg, wenn das Fenster darunter wieder ganz da ist | S, T |
 | Minimieren, während es noch wächst | Es fliegt von dort weiter, wo es gerade ist, und kommt später an seinen richtigen Platz zurück | S |
 | Zwei Fenster desselben Programms (zwei VS Code) | Sie teilen sich eine Karte, denn jedes Programm steht nur einmal in der Leiste. Kleine Fenster, die ein Programm zusätzlich öffnet (Chat, Anmeldung), bleiben bei dem Fenster, zu dem sie gehören | S, T |
 | Eigene Knöpfe des Programms (WeChat, Electron) | Wie mit den Knöpfen von Windows. War es ein anderer Knopf und nichts ändert sich, bleibt das Fenster stehen | S |

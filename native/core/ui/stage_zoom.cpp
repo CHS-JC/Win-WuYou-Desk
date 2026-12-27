@@ -60,6 +60,7 @@ bool StageManager::CoverZoom(HWND window, std::function<void()> release, bool gu
     if (SlideOver(window, to, guess, release, docked)) {
         Slide& s = *SlideOf(window);
         s.guess = guess;
+        s.want = guess ? 0 : zoomed ? SC_RESTORE : SC_MAXIMIZE;
         s.guessAt = at;
         if (docked && !zoomed)
             narrow_ = {window, s.large, s.largeKey};
@@ -89,7 +90,9 @@ void StageManager::LetZoom(Held held)
         return;
     const bool zoomed = IsZoomed(h) != FALSE;
     if (!SlideOf(h) && SlideOver(h, zoomed ? NormalOf(h, wp) : WorkArea(), false, held.release, held.docked)) {
-        if (const Slide& s = *SlideOf(h); held.docked && !zoomed)
+        Slide& s = *SlideOf(h);
+        s.want = zoomed ? SC_RESTORE : SC_MAXIMIZE;
+        if (held.docked && !zoomed)
             narrow_ = {h, s.large, s.largeKey};
         Log(L"stage: %p %s under its picture, just taken", h, zoomed ? L"restored" : L"maximized");
         return;
