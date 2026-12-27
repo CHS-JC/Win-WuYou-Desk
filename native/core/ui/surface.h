@@ -183,6 +183,9 @@ public:
     // The same on a plain `tone`, `size` px large with a margin of `pad`, as the image `made` (drawn by its key from then on).
     // of: how large what is in it is drawn there, 1 at its own size; made anew where that is another than `madeOf`, what it
     // was made with last. Not inside a layer.
+    // A frame of a window on the graphics card, made a picture of it under the name `made`, as those are: rounded, `pad` round it.
+    // solid: parts of it have a colour and no opacity.
+    bool MakeSeen(const std::wstring& made, ID2D1Bitmap* frame, D2D1_POINT_2F from, D2D1_SIZE_U size, float pad, float corner, bool solid);
     void MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner,
                    float of, float& madeOf);
     bool Hardware() const; // the graphics card draws

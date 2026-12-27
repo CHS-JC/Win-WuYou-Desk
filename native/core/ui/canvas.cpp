@@ -706,6 +706,43 @@ void Canvas::MakeGrown(const std::wstring& made, const std::wstring& key, const 
         Keep(made, out, size_t(size.width) * size.height * 4);
 }
 
+bool Canvas::MakeSeen(const std::wstring& made, ID2D1Bitmap* frame, D2D1_POINT_2F from, D2D1_SIZE_U size, float pad, float corner, bool solid)
+{
+    if (!frame || !size.width || !size.height)
+        return false;
+    winrt::com_ptr<ID2D1Bitmap> out;
+    out.copy_from(Bitmap(made, {}));
+    const bool fresh = !out;
+    if (fresh) {
+        winrt::com_ptr<ID2D1Bitmap1> room;
+        if (FAILED(d2d_->CreateBitmap(D2D1::SizeU(size.width + UINT32(2 * pad), size.height + UINT32(2 * pad)), nullptr, 0,
+                                      D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET, frame->GetPixelFormat()), room.put())))
+            return false;
+        out = room;
+    }
+    winrt::com_ptr<ID2D1BitmapBrush1> brush;
+    if (FAILED(d2d_->CreateBitmapBrush(frame,
+                                       D2D1::BitmapBrushProperties1(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR),
+                                       D2D1::BrushProperties(1, D2D1::Matrix3x2F::Translation(pad - from.x, pad - from.y)), brush.put())))
+        return false;
+    winrt::com_ptr<ID2D1Image> target;
+    d2d_->GetTarget(target.put());
+    D2D1_MATRIX_3X2_F was{};
+    d2d_->GetTransform(&was);
+    d2d_->SetTarget(out.get());
+    d2d_->SetTransform(D2D1::Matrix3x2F::Identity());
+    d2d_->Clear(D2D1::ColorF(0, 0, 0, 0));
+    const D2D1_ROUNDED_RECT shape = D2D1::RoundedRect(D2D1::RectF(pad, pad, pad + float(size.width), pad + float(size.height)), corner, corner);
+    if (ID2D1SolidColorBrush* black = solid ? Brush(D2D1::ColorF(0, 0, 0, 1)) : nullptr)
+        d2d_->FillRoundedRectangle(shape, black);
+    d2d_->FillRoundedRectangle(shape, brush.get());
+    d2d_->SetTarget(target.get());
+    d2d_->SetTransform(was);
+    if (fresh)
+        Keep(made, out, size_t(size.width) * size.height * 4);
+    return true;
+}
+
 void Canvas::ImageQuad(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, const std::array<D2D1_POINT_2F, 4>& quad, float opacity)
 {
     ID2D1Bitmap* b = Bitmap(key, image);

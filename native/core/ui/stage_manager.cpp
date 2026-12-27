@@ -56,7 +56,7 @@ StageManager::StageManager(HINSTANCE instance, TaskModel& tasks, std::wstring di
         }
         if (m == WM_TIMER && w == kSoonTimer) {
             KillTimer(flight_.Hwnd(), kSoonTimer);
-            soon_.clear();
+            SeenSoon(nullptr);
             return true;
         }
         if (m == WM_TIMER && w == kPaceTimer) {
@@ -188,6 +188,7 @@ void StageManager::SetSuspended(bool suspended)
         home_.clear();
         primed_ = primedShown_ = nullptr;
         primedPicture_ = nullptr;
+        SeenSoon(nullptr);
         alone_ = {};
         tall_.clear();
         surface_.Hide(false);

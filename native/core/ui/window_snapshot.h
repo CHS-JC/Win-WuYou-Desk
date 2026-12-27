@@ -36,6 +36,8 @@ constexpr int kShadowPad = 24;
 // The soft shadow of a w x h rounded rectangle, at half its size, kShadowPad of its px around it.
 IconImage SoftShadow(int w, int h);
 
+float WindowCornerPx(HWND window); // of its own corners, as Windows shows them now
+
 D2D1_COLOR_F PictureTone(const WindowPicture& picture); // the window's background (ui/picture_tone.h)
 
 // The picture of a placeholder window: `icon` in the middle of a plain rounded panel (a window
@@ -117,6 +119,10 @@ public:
     void RequestShrink(HWND window, unsigned gen, std::shared_ptr<const WindowPicture> large, int largeMax);
     // A picture as Request's, made of an existing `large` one, on the worker thread too: announced with `shrinkGen == gen`.
     void RequestCard(HWND window, unsigned gen, std::shared_ptr<const WindowPicture> large, int maxWidth, int maxHeight, float radius);
+    // Request's pictures, made of what is at hand already: `bgra`, `stride` bytes a row, there as long as `hold` is. Before all
+    // others: it is wanted for a flight under way.
+    void RequestOf(HWND window, std::shared_ptr<const void> hold, const uint8_t* bgra, SIZE size, int stride, float corner, int maxWidth, int maxHeight,
+                   float radius, int largeMax, uint64_t requestId);
     void SignalStop();
     bool WaitStop(DWORD timeoutMs) const;
     struct Result {
@@ -136,6 +142,11 @@ private:
         float radius = 0.0f;
         WindowSnapshotKey key{};
         uint64_t requestId = 0;
+        std::shared_ptr<const void> hold; // RequestOf
+        const uint8_t* bgra = nullptr;
+        SIZE size{};
+        int stride = 0;
+        float corner = 0;
     };
     struct ShrinkJob {
         HWND window = nullptr;

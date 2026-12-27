@@ -429,6 +429,8 @@ void StageManager::GlideDone()
             if (IsWindow(h) && !parked_.contains(h) && !Flying(h))
                 SetTransitions(h, true);
     TendTiles();
+    if (areaRelease_ && !AreaWaits(GetTickCount64()))
+        LetArea();
     SyncWatchTimer(GetTickCount64());
 }
 

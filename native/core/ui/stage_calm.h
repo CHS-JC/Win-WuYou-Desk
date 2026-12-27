@@ -134,4 +134,12 @@ inline bool StageBends(const StageRun& run, int size, int want)
     return std::abs(by) <= 2 || (std::abs(by) * 7 <= size && (by > 0 ? run.length > 0 : run.length > -by));
 }
 
+// The look a window has in the size it grows to, seen while there is not room for all of it yet: what is new in it comes out
+// just where the old picture is drawn out. So nothing jumps as the one takes the other's place, and no blank is seen meanwhile.
+inline StageRun StageOpensAt(const StageRun& run, int size, int want)
+{
+    const int by = want - size;
+    return run && by > 2 ? StageRun{run.at + run.length / 2, by + 2} : StageRun{};
+}
+
 } // namespace wuyou

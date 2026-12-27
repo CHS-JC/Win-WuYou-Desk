@@ -103,17 +103,21 @@ bool StageManager::CanFollow(HWND h)
 }
 
 // The pointer is down on a button that will change its size: Windows takes a few frames until the first one of a window.
-void StageManager::LiveSoon(HWND h)
+void StageManager::LiveSoon(HWND h) { LiveSoon(std::span(&h, 1), kSoonMs); }
+
+void StageManager::LiveSoon(std::span<const HWND> windows, UINT ms)
 {
-    if (!Active() || carrying_ || dragWindow_ || linked_ || Moving(h) || Flying(h) || !CanFollow(h))
+    if (!Active() || carrying_ || dragWindow_ || linked_)
         return;
-    std::erase_if(soon_, [h](const auto& kv) { return kv.first != h; });
-    if (soon_.contains(h))
-        return;
-    if (auto open = lives_.Open(h, SizeOf(MonitorInfo().rcMonitor), DrawDevice::Get())) {
-        soon_[h] = std::move(open);
-        SetTimer(flight_.Hwnd(), kSoonTimer, kSoonMs, nullptr);
+    std::erase_if(soon_, [&](const auto& kv) { return std::ranges::find(windows, kv.first) == windows.end(); });
+    for (const HWND h : windows) {
+        if (soon_.contains(h) || soon_.size() >= kMostLive || Moving(h) || Flying(h) || !CanFollow(h))
+            continue;
+        if (auto open = lives_.Open(h, SizeOf(MonitorInfo().rcMonitor), DrawDevice::Get()))
+            soon_[h] = std::move(open);
     }
+    if (!soon_.empty())
+        SetTimer(flight_.Hwnd(), kSoonTimer, ms, nullptr);
     PaceAhead();
 }
 
@@ -259,8 +263,8 @@ bool StageManager::TakeLive(Canvas& c, Slide& s)
     Live& l = *s.live;
     const HWND h = s.window;
     if (!std::exchange(l.compared, true)) // only now: it can be followed before its picture is there
-        if (const IconImage& image = s.large->image; image.Data() && image.width >= s.large->width + 2 * kPicturePad)
-            l.was = StageLines::Of(image.Data() + (size_t(kPicturePad) * size_t(image.width) + kPicturePad) * 4, s.large->width, s.large->height,
+        if (const IconImage& image = Taken(s).image; image.Data() && image.width >= Taken(s).width + 2 * kPicturePad)
+            l.was = StageLines::Of(image.Data() + (size_t(kPicturePad) * size_t(image.width) + kPicturePad) * 4, Taken(s).width, Taken(s).height,
                                    size_t(image.width) * 4);
     const bool proving = l.proved < kProved || !l.good;
     if (const auto seen = l.window->Look(proving || c.now - l.lookedAt >= kLookAgainMs)) {
@@ -443,9 +447,10 @@ void StageManager::PaintLive(Canvas& c, const Slide& s, const D2D1_RECT_F& at)
                    },
                    SeenSize(c, s, calm, at)};
     const SIZE drawn = l.drawn.drawn;
+    const StageCalm opens = OpensAt(s);
     const Look now{[&](float opacity) {
                        c.Live(l.frame.bitmap.get(), D2D1::Point2F(float(from.x), float(from.y)), D2D1::SizeF(float(drawn.cx), float(drawn.cy)), at, corner,
-                              opacity, l.loose);
+                              opacity, l.loose, opens.rows ? &opens : nullptr);
                    },
                    good ? drawn : SIZE{}};
     PaintLooks(c, at, corner, s.tone, was, now, SizeOf(s.to), in, l.loose);

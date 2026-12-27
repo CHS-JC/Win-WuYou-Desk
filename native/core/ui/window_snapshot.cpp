@@ -175,11 +175,9 @@ WindowPicture BuildWindowPictureFromBgra(const uint8_t* src, int sw, int sh, int
     return p;
 }
 
-namespace {
-
 // The window's own corners, px: rounded on Windows 11 (unless maximized, or the app asks otherwise),
 // square before.
-float CornerRadius(HWND window)
+float WindowCornerPx(HWND window)
 {
     if (IsZoomed(window))
         return 0;
@@ -198,6 +196,8 @@ float CornerRadius(HWND window)
     return (pref == DWMWCP_ROUNDSMALL ? 4.f : 8.f) * float(GetDpiForWindow(window)) / 96.f;
 }
 
+namespace {
+
 bool CanPrintWindow(HWND window) { return IsWindow(window) && !IsIconic(window) && IsWindowVisible(window) && !IsHungAppWindow(window); }
 
 void LogCaptureFailure(std::unordered_set<HWND>& logged, HWND window, const wchar_t* reason, int w, int h, DWORD err = 0)
@@ -212,8 +212,8 @@ void LogCaptureFailure(std::unordered_set<HWND>& logged, HWND window, const wcha
     Log(L"snapshot: %s for %p err=%lu exe=%s class=%s size=%dx%d", reason, window, err, exe.empty() ? L"?" : exe.c_str(), cls[0] ? cls : L"?", w, h);
 }
 
-WindowPicture BuildPictures(HWND window, const uint8_t* src, int pw, int ph, int stride, int maxWidth, int maxHeight, float radius, int largeMax,
-                            WindowPicture* large)
+WindowPicture BuildPictures(const uint8_t* src, int pw, int ph, int stride, int maxWidth, int maxHeight, float radius, int largeMax, WindowPicture* large,
+                            float corner)
 {
     const float f = std::min({1.f, float(maxWidth) / float(pw), float(maxHeight) / float(ph)});
     const int tw = std::max(1, int(std::lround(pw * f))), th = std::max(1, int(std::lround(ph * f)));
@@ -222,7 +222,7 @@ WindowPicture BuildPictures(HWND window, const uint8_t* src, int pw, int ph, int
         // Near the window's own size, with its own corners: where it flies to its place.
         const float g = std::min(1.f, float(largeMax) / float(std::max(pw, ph)));
         const int lw = std::max(1, int(std::lround(pw * g))), lh = std::max(1, int(std::lround(ph * g)));
-        const float cr = CornerRadius(window) * g;
+        const float cr = corner * g;
         *large = BuildWindowPictureFromBgra(src, pw, ph, stride, lw, lh, cr, false);
         large->corner = cr;
         if (lw == pw && lh == ph)
@@ -279,7 +279,7 @@ WindowPicture TryPrintWindow(HWND window, const RECT& win, const RECT& frame, in
         // drawn itself yet): fall back to Windows.Graphics.Capture.
         if (pw > 0 && ph > 0 && !Blank(src, pw, ph, ww * 4)) {
             FillBareEdges(src, pw, ph, size_t(ww) * 4);
-            result = BuildPictures(window, src, pw, ph, ww * 4, maxWidth, maxHeight, radius, largeMax, large);
+            result = BuildPictures(src, pw, ph, ww * 4, maxWidth, maxHeight, radius, largeMax, large, WindowCornerPx(window));
         }
     }
     SelectObject(dc, old);
@@ -326,7 +326,8 @@ WindowPicture Capture(HWND window, int maxWidth, int maxHeight, float radius, in
     HRESULT wgcHr = S_OK;
     if (capturer.Capture(window, stopEvent, 180, wgcFrame, &wgcHr) && wgcFrame.width > 0 && wgcFrame.height > 0 &&
         !Blank(wgcFrame.bgra.data(), wgcFrame.width, wgcFrame.height, wgcFrame.width * 4)) {
-        return BuildPictures(window, wgcFrame.bgra.data(), wgcFrame.width, wgcFrame.height, wgcFrame.width * 4, maxWidth, maxHeight, radius, largeMax, large);
+        return BuildPictures(wgcFrame.bgra.data(), wgcFrame.width, wgcFrame.height, wgcFrame.width * 4, maxWidth, maxHeight, radius, largeMax, large,
+                             WindowCornerPx(window));
     }
     if (stopEvent && WaitForSingleObject(stopEvent, 0) == WAIT_OBJECT_0)
         return {};
@@ -533,7 +534,7 @@ void WindowSnapshots::Request(HWND window, int maxWidth, int maxHeight, float ra
     std::unique_lock lk(lock_);
     if (stop_ || !notify_)
         return;
-    const auto queued = std::ranges::find_if(queue_, [window](const Job& j) { return j.window == window; });
+    const auto queued = std::ranges::find_if(queue_, [window](const Job& j) { return j.window == window && !j.bgra; });
     if (queued != queue_.end()) {
         if (!urgent)
             return;
@@ -548,6 +549,21 @@ void WindowSnapshots::Request(HWND window, int maxWidth, int maxHeight, float ra
         queue_.push_front(job);
     else
         queue_.push_back(job);
+    lk.unlock();
+    cv_.notify_one();
+}
+
+void WindowSnapshots::RequestOf(HWND window, std::shared_ptr<const void> hold, const uint8_t* bgra, SIZE size, int stride, float corner, int maxWidth,
+                                int maxHeight, float radius, int largeMax, uint64_t requestId)
+{
+    Job job{window, maxWidth, maxHeight, largeMax, radius, {}, requestId, std::move(hold), bgra, size, stride, corner};
+    if (!bgra || size.cx <= 0 || size.cy <= 0 || !QueryWindowSnapshotKey(window, 0, job.key))
+        return;
+    std::unique_lock lk(lock_);
+    if (stop_ || !notify_)
+        return;
+    std::erase_if(queue_, [window](const Job& j) { return j.window == window && !j.bgra; }); // of a window that is gone from the screen by now
+    queue_.push_front(std::move(job));
     lk.unlock();
     cv_.notify_one();
 }
@@ -608,7 +624,7 @@ void WindowSnapshots::Worker()
                 break;
             if (!queue_.empty()) {
                 isCapture = true;
-                job = queue_.front();
+                job = std::move(queue_.front());
                 queue_.pop_front();
                 inFlightWindow_ = job.window;
             } else {
@@ -617,7 +633,12 @@ void WindowSnapshots::Worker()
             }
         }
         if (isCapture) {
-            WindowPicture large, p = Capture(job.window, job.maxWidth, job.maxHeight, job.radius, job.largeMax, &large, loggedFailures, capturer, stopEvent_);
+            WindowPicture large;
+            WindowPicture p =
+                job.bgra ?
+                    BuildPictures(job.bgra, job.size.cx, job.size.cy, job.stride, job.maxWidth, job.maxHeight, job.radius, job.largeMax, &large, job.corner) :
+                    Capture(job.window, job.maxWidth, job.maxHeight, job.radius, job.largeMax, &large, loggedFailures, capturer, stopEvent_);
+            job.hold = nullptr;
             if (ready_ && p.ok)
                 for (const IconImage* image : {&large.image, &p.image, &p.shadow})
                     ready_(*image);

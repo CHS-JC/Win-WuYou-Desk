@@ -592,6 +592,20 @@ TEST(StageCalmTest, TheParts)
     EXPECT_FALSE(StageBends(StageRun{500, 60}, 2200, 2010)) << "not so much to leave out";
     EXPECT_FALSE(StageBends(run, 1000, 2000)) << "laid out anew";
     EXPECT_FALSE(StageBends(StageRun{}, 2000, 2200));
+
+    // How it looks in the new size is seen while it still grows: at first just what the old picture showed, then more of what is
+    // new, all of it in the one place where that was drawn out.
+    const StageRun open = StageOpensAt(run, 800, 900);
+    for (const float want : {800.f, 830.f, 899.f, 900.f}) {
+        const StageParts now = StagePartsOf(open, 900, want);
+        whole(now, want);
+        EXPECT_FLOAT_EQ(now.parts[0].from, 0);
+        EXPECT_FLOAT_EQ(now.parts[now.count - 1].to, 900) << "what is at the bottom stays at the edge that moves";
+        if (want < 899)
+            EXPECT_FLOAT_EQ(now.parts[0].end, float(run.at + run.length / 2));
+    }
+    EXPECT_FALSE(StageOpensAt(run, 900, 800)) << "it gets smaller: its picture leaves that out";
+    EXPECT_FALSE(StageOpensAt(StageRun{}, 800, 900));
 }
 
 TEST(StageArrangeTest, AnEdgeGoesWithTheMouse)

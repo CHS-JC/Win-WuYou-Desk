@@ -53,6 +53,18 @@ public:
     // What is in the frame taken last, asked of the graphics card a frame before it is answered, so that nothing waits for it.
     // ask: a newer one than was looked at last is looked at now.
     std::optional<Seen> Look(bool ask);
+    // A part of the frame taken last, for its window's next pictures. Copying a window as large as a 4K screen is work for another
+    // thread: here the graphics card is only told to (Keep), and asked, a frame or more later, whether it has (Kept). Room: the
+    // memory for that made ahead, while nothing moves.
+    struct Copy {
+        winrt::com_ptr<ID3D11Texture2D> hold; // what `bgra` is in: to be kept as long as that is read
+        const uint8_t* bgra = nullptr;
+        int stride = 0;
+        SIZE size{};
+    };
+    void Room(SIZE size);
+    bool Keep(POINT from, SIZE size);
+    std::optional<Copy> Kept();
     void Back(); // the frame taken last is of no use: the one before it is good until the call after the next
     // A captured picture starts at the window's frame (else its window rectangle; Other: at neither, of no use).
     int Origin() const;

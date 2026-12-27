@@ -440,7 +440,7 @@ private:
     ULONGLONG stripsSince_ = 0;
     int settles_ = 0; // SettleWorkArea, since the strips last changed
     static constexpr int kSettleMost = 3; // then whoever says otherwise is right
-    static constexpr ULONGLONG kStripsMostMs = 800; // whoever holds them forgot: not longer
+    static constexpr ULONGLONG kStripsMostMs = 1700; // whoever holds them forgot: not longer
     BarEdge edge_ = BarEdge::Bottom;
     std::unique_ptr<Surface> tooltip_;
     std::wstring tooltipText_;

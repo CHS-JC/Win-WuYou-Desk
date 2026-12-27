@@ -30,7 +30,8 @@ constexpr ULONGLONG kMisfitMs = 450; // TendZoomed: so long, and no way in sight
 constexpr int kMisfitTries = 2;
 constexpr ULONGLONG kPictureDockedMs = 700;
 constexpr ULONGLONG kFitAgainMs = 700; // after the bars left another area: any window still not in it?
-constexpr ULONGLONG kAreaMostMs = 450; // the longest Windows waits to know another work area, for the pictures (kPictureWaitMs, and until they are seen)
+constexpr ULONGLONG kAreaMostMs = 1200; // the longest Windows waits to know another work area: until those that go along are there
+constexpr ULONGLONG kAreaCoverMs = 450;  // one of them is to change itself for it: until their pictures are seen (kPictureWaitMs, and that)
 constexpr int kEmptyMost = 3; // an app with nothing to show is left alone after that
 
 } // namespace
@@ -63,7 +64,7 @@ bool StageManager::CoverZoom(HWND window, std::function<void()> release, bool gu
         s.want = guess ? 0 : zoomed ? SC_RESTORE : SC_MAXIMIZE;
         s.guessAt = at;
         if (docked && !zoomed)
-            narrow_ = {window, s.large, s.largeKey};
+            narrow_ = {window, s.spare ? s.spare : s.large, s.spare ? s.spareKey : s.largeKey};
         if (!guess)
             Log(L"stage: %p %s under its picture%s", window, zoomed ? L"restored" : L"maximized", docked ? L", docked" : L"");
         return true;
@@ -93,7 +94,7 @@ void StageManager::LetZoom(Held held)
         Slide& s = *SlideOf(h);
         s.want = zoomed ? SC_RESTORE : SC_MAXIMIZE;
         if (held.docked && !zoomed)
-            narrow_ = {h, s.large, s.largeKey};
+            narrow_ = {h, s.spare ? s.spare : s.large, s.spare ? s.spareKey : s.largeKey};
         Log(L"stage: %p %s under its picture, just taken", h, zoomed ? L"restored" : L"maximized");
         return;
     }
@@ -127,9 +128,10 @@ void StageManager::FitAgain(ULONGLONG now)
         RefitMaximized(true);
 }
 
-// The windows go first, and Windows learns of the new work area once their pictures are over them. The other way round, an
-// app built on Chromium had put its window into it before (StageGlide::HeedNow), in one jump, and only what was left to do
-// was a movement.
+// The windows go first, and Windows learns of the new work area once they are there. The other way round, an app built on
+// Chromium had put its window into it before (StageGlide::HeedNow), in one jump, and only what was left to do was a movement.
+// And told on their way, all that belongs to it (Explorer answers, every app hears of it, the bars and the desktop lay
+// themselves out) took this thread a tenth of a second and more, in which nothing moved.
 void StageManager::RefitAhead(std::function<void()> release)
 {
     barMs_ = BarMs(laidArea_, FreeArea());
@@ -142,9 +144,16 @@ void StageManager::RefitAhead(std::function<void()> release)
             then();
         };
     else
-        areaRelease_ = std::move(release), areaSince_ = GetTickCount64();
-    if (std::ranges::all_of(slides_, [](const Slide& s) { return s.under; }))
+        areaRelease_ = std::move(release);
+    areaSince_ = GetTickCount64();
+    if (slides_.empty() || (AreaFirst() && std::ranges::all_of(slides_, [](const Slide& s) { return s.under; })))
         LetArea();
+}
+
+// A window that is to change itself, or is made as large as the work area, needs Windows to know that: it waits under its picture.
+bool StageManager::AreaFirst() const
+{
+    return std::ranges::any_of(slides_, [](const Slide& s) { return s.itself || s.end.maximize || IsZoomed(s.window); });
 }
 
 // The taskbar goes, or comes: how long that takes (motion::BarSlide).
@@ -174,16 +183,22 @@ void StageManager::LetArea()
     if (!areaRelease_)
         return;
     const auto release = std::exchange(areaRelease_, nullptr);
+    const double from = ClockMs();
     release();
+    Log(L"stage: Windows told of the work area, in %.0f ms, %zu on their way", ClockMs() - from, slides_.size());
     for (const auto& [h, to] : std::exchange(refitParked_, {}))
         if (IsWindow(h) && IsIconic(h) && parked_.contains(h))
             PlaceParked(h, to, nullptr);
 }
 
-// Have their pictures come over all that go?
+// Not all of them are there yet; or, where Windows has to know it first, their pictures not over them.
 bool StageManager::AreaWaits(ULONGLONG now)
 {
-    return areaRelease_ && now - areaSince_ < kAreaMostMs &&
+    if (!areaRelease_ || now - areaSince_ >= kAreaMostMs)
+        return false;
+    if (!AreaFirst())
+        return !slides_.empty();
+    return now - areaSince_ < kAreaCoverMs &&
            std::ranges::any_of(slides_, [this](const Slide& s) { return !s.under && !(s.going && s.drawn && flight_.Seen(s.shown)); });
 }
 

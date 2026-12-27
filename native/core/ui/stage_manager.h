@@ -54,6 +54,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -196,6 +197,7 @@ public:
     void SetArrange(bool on) { arrange_ = on; } // stageArrange: windows brought together are laid out beside each other
     void SetLive(bool on) { liveOn_ = on; } // stageLive: windows going to another size show what is in them meanwhile
     void LiveSoon(HWND window);             // a button of its is pressed that will change its size
+    void LiveSoon(std::span<const HWND> windows, UINT ms); // these, for so long, and no others
     // A docked window's place at the edge, and where it goes from there (EdgeDock). False: it is not one that slides.
     std::function<bool(HWND, RECT& docked, RECT& away)> dockedAway;
     void SetAdjust(bool on); // stageAdjust: windows laid out keep the borders between them as one is sized or moved
@@ -265,6 +267,21 @@ private:
         D2D1_RECT_F rect{};
         float cx = 0, cy = 0, ox = 0, oy = 0, angle = 0, z = 0;
     };
+    // What a window shows right now, made a picture on the graphics card (ui/stage_seen.cpp).
+    struct AsSeen {
+        HWND hwnd = nullptr;
+        std::shared_ptr<LiveWindow> window; // none: it changes no more
+        LiveWindow::Frame frame;            // the last one
+        std::wstring key;                   // of the picture made of it (made)
+        RECT whole{}, at{};                 // the window's frame, and as far as it is on the screen, px
+        POINT from{};                       // where that begins in what is captured
+        SIZE size{};
+        float corner = 0;
+        double newAt = -1e12; // Canvas::now of the last new one
+        bool fits = false, proved = false, loose = false, made = false;
+        bool asked = false; // of the graphics card, to be kept
+        bool small = false; // its flight's small picture shows the same (SeenKept)
+    };
     // A window's picture on its way between the window's place and the strip, on the flight layer
     // (DIP from the monitor's top left).
     struct Flight {
@@ -305,6 +322,8 @@ private:
         SIZE had{};
         float scale = 0, begun = 0, madeOf = 0;
         float fades = 1; // into the screen's edge it fades on its way
+        std::optional<AsSeen> seen; // cover: `large` is what the window showed as it went
+        bool soft = false;          // cover: an older picture: it comes softly over the window (kSoftMs)
         // back: the window in that size, pictured unseen as it has drawn itself there, over it on the way.
         std::shared_ptr<const WindowPicture> after;
         std::wstring afterKey;
@@ -368,6 +387,8 @@ private:
     struct Slide {
         HWND window = nullptr;
         std::shared_ptr<const WindowPicture> picture, large; // the small one for its shadow
+        std::shared_ptr<const WindowPicture> spare; // `large` is on the graphics card alone (AsSeen): the one there was before
+        std::wstring spareKey;
         std::wstring key, largeKey;
         D2D1_COLOR_F tone{}; // the window's background, where the picture does not reach
         RECT from{}, to{};
@@ -436,6 +457,7 @@ private:
     // Made twice as large as it is drawn: sharp as it grows, too.
     static int IconPx(float scale) { return std::min(256, 2 * int(std::lround(kIcon * scale))); }
     static float IconSize(float scale) { return float(std::lround(kIcon * scale)) / scale; } // whole px of the screen
+    static constexpr uint64_t kSeenLook = 2;   // WindowSnapshots::RequestOf: as it was seen last (AsSeen)
     static constexpr uint64_t kUnseenLook = 1; // WindowSnapshots::Request: of a window that is unseen (Slide::after)
     static constexpr int kLargeOld = 1440, kLargeMax = 4096;
     static constexpr size_t kLargeKept = 4, kStack = 4;
@@ -580,6 +602,8 @@ private:
     static bool GivesWay(const StageCalm* calm, SIZE is, SIZE want);
     static SIZE SeenSize(const Canvas& c, const Slide& s, const StageCalm* calm, const D2D1_RECT_F& at);
     bool NewLookDue(const Slide& s) const;
+    StageCalm OpensAt(const Slide& s) const;
+    static const WindowPicture& Taken(const Slide& s) { return s.spare ? *s.spare : *s.large; } // its picture whose px are at hand
     void SetWays();
     void Leaves(Slide& s, const RECT& docked);
     void StopMove(HWND h);
@@ -591,6 +615,18 @@ private:
     void WentDown(Slide& s);
     double SeenStep(bool drawn, unsigned shown, double& waited, double step);
     // ui/stage_follow.cpp
+    // ui/stage_seen.cpp
+    void SeenSoon(HWND window);
+    void DropSeen(const AsSeen& a);
+    static bool TakeSeen(Canvas& c, AsSeen& a);
+    static std::shared_ptr<const WindowPicture> SeenPicture(const AsSeen& a);
+    static std::shared_ptr<const WindowPicture> SeenStandIn(const AsSeen& a);
+    std::optional<AsSeen> Seen(HWND window, const RECT& whole);
+    void StepSeen(Canvas& c, Flight& f);
+    void SeenKept(HWND window, const std::shared_ptr<const WindowPicture>& picture, unsigned gen);
+    static bool SeenGoesOn(const AsSeen& a, double now);
+    std::optional<AsSeen> primedSeen_; // of the window whose caption buttons the pointer is near
+    unsigned seenNth_ = 0;
     bool CanFollow(HWND h);
     void Follow(Slide& s);
     void Unfollow(Slide& s, PCWSTR why);
@@ -903,6 +939,7 @@ private:
     ULONGLONG areaSince_ = 0;
     void Refit(bool now, bool ahead);
     bool AreaWaits(ULONGLONG now);
+    bool AreaFirst() const;
     void LetArea();
     RECT worked_{};         // the work area as last seen, and since when
     ULONGLONG workedAt_ = 0;

@@ -22,6 +22,7 @@ constexpr float kShadowDrop = 6, kShadowAlpha = 0.5f;
 constexpr double kFlightHoldMs = 150, kFlightFadeMs = 110, kEdgeTurnMs = 140;
 constexpr float kRestoreAt = kStageLanded; // of its time: it is there (its window is seen under it: not before, or that is seen round it)
 constexpr double kDrawnMs = 150, kSeenLateMs = 200;
+constexpr double kSoftMs = 48;       // an older picture comes over its window
 constexpr double kAskDownMs = 60;    // let minimize itself, and still up
 constexpr double kClearMostMs = 500; // the longest a picture waits, landed, for its window to be wholly back
 constexpr double kPlacedMs = 220; // on its way it turns to another place
@@ -341,7 +342,7 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
         // An app from the Store takes a third of a second from the click on its button until it goes: told so itself, it goes now.
         if (f.cover && f.letAt >= 0 && ClockMs() - f.letAt >= kAskDownMs) {
             f.letAt = -1;
-            if (IsWindow(f.window) && !IsIconic(f.window) && genie::StoreFrame(f.window))
+            if (IsWindow(f.window) && !IsIconic(f.window) && IsWindowVisible(f.window) && (genie::StoreFrame(f.window) || StageGlide::Chromium(f.window)))
                 ShowWindowAsync(f.window, SW_MINIMIZE);
         }
         if (f.cover && f.held >= kCoverMaxMs) {
@@ -354,7 +355,7 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
     } else {
         f.elapsed += SeenStep(f.drawn, f.shown, f.unseenMs, step);
     }
-    if (!std::exchange(f.drawn, true))
+    if (!std::exchange(f.drawn, true) || (f.soft && f.down && f.held < kSoftMs)) // (not all there yet: its window stays)
         f.shown = flight_.Presents() + 1; // this frame
     if (f.toStrip)
         return true;
@@ -532,12 +533,17 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
     const StageStep step = StageFlightStep(t, f.toStrip);
     float opacity = f.fades;
     const double over = f.elapsed - fadeAt;
+    if (f.soft)
+        opacity *= float(std::clamp(f.held / kSoftMs, 0.0, 1.0));
     if (!f.toStrip && over > 0 && !layered)
         opacity = 1 - float(std::clamp(over / kFlightFadeMs, 0.0, 1.0));
     const Pose& p = f.at;
     const float toPlace = f.toStrip ? 1 - step.size : step.size;
-    const bool there = f.large && (!f.other || c.Cached(f.largeKey));
-    const float large = !there ? 0.f : f.stand ? SmoothStep(0.15f, 0.8f, toPlace) : StageSharp((p.rect.right - p.rect.left) * c.scale, float(f.picture->width));
+    const bool there = f.large && (!(f.other || f.seen) || c.Cached(f.largeKey));
+    const float large = !there                   ? 0.f :
+                        f.seen && !f.seen->small ? 1.f :
+                        f.stand                  ? SmoothStep(0.15f, 0.8f, toPlace) :
+                                                   StageSharp((p.rect.right - p.rect.left) * c.scale, float(f.picture->width));
     StepShade(f, step.size, c.now);
     const float shade = f.shade * (1 + 0.5f * step.lean); // lifted on its way
     const float after = f.after ? SmoothStep(0.f, 1.f, float((c.now - f.afterAt) / kNewLookInMs)) : 0.f;
@@ -704,6 +710,8 @@ void StageManager::PaintFlights(Canvas& c)
         if (!f.cut) {
             MoveFlight(c.now, f);
             MakeLarge(c, f);
+            if (f.seen)
+                StepSeen(c, f);
         }
     }
     unsigned layer = 0; // the batch whose layer is pushed
@@ -760,6 +768,9 @@ void StageManager::PaintFlights(Canvas& c)
     // shows the layer, its picture on the screen from DWM's next frame, with no frame of its own to wait
     // for (that wait let the window go a frame or two before its picture showed).
     primedShown_ = nullptr;
+    if (!drew && !carrying_ && unseen && primedSeen_ && SeenGoesOn(*primedSeen_, c.now))
+        c.Continue();
+    const bool asSeen = !drew && !carrying_ && unseen && primedSeen_ && TakeSeen(c, *primedSeen_) && primedSeen_->hwnd == primed_;
     if (!drew && !carrying_ && unseen && primed_ && primedPicture_) {
         Flight f;
         f.window = primed_;
@@ -767,7 +778,14 @@ void StageManager::PaintFlights(Canvas& c)
         f.key = primedKey_;
         f.place = PlacePose(primedFrame_);
         f.toStrip = f.hold = true; // (its window is beneath: no shadow)
-        SetLarge(f, primedFrame_);
+        if (asSeen) {
+            f.place = PlacePose(primedSeen_->at);
+            f.large = SeenPicture(*primedSeen_);
+            f.largeKey = primedSeen_->key;
+            f.seen = *primedSeen_;
+        } else {
+            SetLarge(f, primedFrame_);
+        }
         MoveFlight(c.now, f);
         MakeLarge(c, f);
         DrawFlight(c, f, 0, false);

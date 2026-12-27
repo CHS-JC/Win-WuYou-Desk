@@ -191,6 +191,7 @@ add_library(wuyou_core_lib STATIC
     ui/stage_glide.cpp
     ui/stage_catch.cpp
     ui/stage_follow.cpp
+    ui/stage_seen.cpp
     ui/stage_slide.cpp
     ui/stage_tiles.cpp
     ui/stage_turn.cpp

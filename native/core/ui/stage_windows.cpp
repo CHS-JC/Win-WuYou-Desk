@@ -27,6 +27,8 @@ namespace wuyou {
 namespace {
 
 constexpr ULONGLONG kTogetherMs = 250; // minimized one after the other so quickly: all at once
+constexpr ULONGLONG kSameMs = 250;        // an older picture may show something else than the window does by now
+constexpr UINT kSoonBarMs = 2500;         // AreaSoon: what the windows show is kept at hand so long
 constexpr ULONGLONG kSoonOldMs = 350;     // AreaSoon: a picture so old is taken anew
 constexpr ULONGLONG kPictureEachMs = 350; // PictureStage: from one window to the next
 
@@ -408,15 +410,23 @@ void StageManager::Park(HWND window, const std::wstring& key)
     SetTimer(surface_.Hwnd(), kDownTimer, kDownMs, nullptr);
 }
 
-// The stage's windows are pictured while the pointer is on the strip: picked there, they go at once.
+// The pointer is on the taskbar's button that sends it away, or brings it back: all that takes a while is done before it is
+// pressed, so the windows set off in the same frame as the bar.
 void StageManager::AreaSoon()
 {
     if (!Active() || carrying_ || dragWindow_ || linked_ || !slides_.empty() || !flights_.empty())
         return;
     Foresee(kSoonOldMs);
-    PaceAhead();
+    std::vector<HWND> go;
+    for (const HWND h : WindowsOf(stage_))
+        if (TileUp(h))
+            go.push_back(h);
+    LiveSoon(go, kSoonBarMs);
+    if (!go.empty() && !flight_.Visible())
+        Launch(false); // unseen, but there: the first frame of a layer over the whole screen is slow
 }
 
+// The stage's windows are pictured while the pointer is on the strip: picked there, they go at once.
 void StageManager::Foresee(ULONGLONG age)
 {
     const ULONGLONG now = GetTickCount64();
@@ -581,14 +591,21 @@ bool StageManager::Cover(HWND window, std::function<void()>& release)
     RECT frame{};
     std::wstring cacheKey;
     auto picture = CoverPicture(window, frame, cacheKey);
-    if (!picture) {
+    auto seen = glide_.Away(window) || SlideOf(window) || !UpFrame(window, frame) ? std::nullopt : Seen(window, frame);
+    if (!picture && !seen) {
         Log(L"stage: %p minimized with no picture of it as it is", window);
         return false;
     }
     DropFlights([window](const Flight& f) { return f.window == window; }); // come back a moment ago, its picture still fading
     // Drawn ahead (PrimeCover) where it is: the layer shows it as it comes up, no frame to wait for.
     const bool primed = primed_ == window && primedPicture_ == picture && EqualRect(&primedFrame_, &frame);
-    if (primedShown_ == window)
+    if (!picture)
+        picture = SeenStandIn(*seen), cacheKey = seen->key + L"|0";
+    double old = 0;
+    if (const auto p = pictures_.find(window); !seen && p != pictures_.end())
+        old = double(GetTickCount64() - p->second.seen);
+    const bool soft = !seen && old > kSameMs;
+    if (primedShown_ == window && !soft)
         primedShown_ = nullptr; // its own cover, as this flight's first frame draws it: seen at once
     primed_ = nullptr;
     primedPicture_ = nullptr;
@@ -606,10 +623,20 @@ bool StageManager::Cover(HWND window, std::function<void()>& release)
     f.bare = IsZoomed(window) != FALSE;
     f.release = std::move(release);
     f.since = GetTickCount64();
-    SetLarge(f, frame);
+    if (seen) {
+        f.place = PlacePose(seen->at);
+        f.large = SeenPicture(*seen);
+        f.largeKey = seen->key;
+        f.seen = std::move(seen);
+    } else {
+        SetLarge(f, frame);
+        f.soft = soft;
+    }
+    const bool asIs = f.seen.has_value();
     flights_.push_back(std::move(f));
     Launch();
-    Log(L"stage: %p covered for its minimize%s", window, primed ? L" (drawn ahead)" : L"");
+    Log(L"stage: %p covered for its minimize%s, %s", window, primed ? L" (drawn ahead)" : L"",
+        asIs ? L"as it is seen" : (L"its picture " + std::to_wstring(int(old)) + L" ms old").c_str());
     return true;
 }
 
@@ -648,13 +675,24 @@ void StageManager::PrimeCover(HWND window)
     if (window && (!minimizeToStrip_ || !Active() || carrying_ || !IsWindow(window) || IsIconic(window) || parked_.contains(window) || Flying(window) ||
                    !(up_.contains(window) || InStage(window))))
         window = nullptr;
+    if (window || primed_ || primedSeen_)
+        SeenSoon(window);
     RECT frame{};
     std::wstring cacheKey;
     auto picture = window ? CoverPicture(window, frame, cacheKey) : nullptr;
-    if (!picture)
+    if (!picture && primedSeen_ && UpFrame(window, frame)) {
+        if (window == primed_ && EqualRect(&frame, &primedFrame_) && primedKey_.ends_with(L"|0"))
+            picture = primedPicture_, cacheKey = primedKey_;
+        else if (primedSeen_->size.cx > 0)
+            picture = SeenStandIn(*primedSeen_), cacheKey = primedSeen_->key + L"|0";
+    }
+    if (!picture && !primedSeen_)
         window = nullptr;
-    if (window == primed_ && picture == primedPicture_ && EqualRect(&frame, &primedFrame_) && (!window || flight_.Visible()))
+    if (window == primed_ && picture == primedPicture_ && EqualRect(&frame, &primedFrame_) && (!window || flight_.Visible())) {
+        if (primedSeen_ && flightUnseen_ && flights_.empty() && slides_.empty() && !carrying_)
+            flight_.Invalidate(); // it may show something else by now
         return;
+    }
     if (window && window != primed_)
         PaceAhead();
     primed_ = window;
@@ -1441,7 +1479,7 @@ void StageManager::PictureTaken()
             Log(L"stage: no picture of %p while it is unseen", r.window);
             continue; // it is seen as it lands
         }
-        if (Empty(r))
+        if (r.requestId != kSeenLook && Empty(r))
             continue;
         if (parked_.contains(r.window))
             Log(L"stage: picture of %p %s", r.window,
@@ -1469,6 +1507,8 @@ void StageManager::PictureTaken()
         p.taken = p.seen = GetTickCount64();
         p.misses = 0;
         p.old = false;
+        if (r.requestId == kSeenLook)
+            SeenKept(r.window, p.picture, p.gen);
         if (minimizeToStrip_ && Active() && up_.contains(r.window))
             SetTransitions(r.window, false);
         ScheduleOldLargeShrinks();

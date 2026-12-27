@@ -23,6 +23,7 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Am Rand eines maximierten Fensters ziehen (Programme mit eigener Titelleiste, z. B. Claude) | Das Fenster geht sofort mit der Maus mit, nicht erst beim Loslassen. Nur angeklickt, bleibt es maximiert; mit Esc wird es wieder maximiert | S; Esc: C |
 | Mit der Maus an der Titelleiste ziehen, auch aus dem maximierten Zustand | Es hängt am Mauszeiger, Windows bewegt es selbst. WuYou ordnet erst wieder, wenn du loslässt; wartende Fenster der Gruppe kommen dann zurück | C |
 | Minimieren | Das Bild fliegt vom Platz des Fensters in die Kartenleiste; das Fenster geht erst, wenn das Bild zu sehen ist | S |
+| Minimieren, während sich im Fenster gerade etwas geändert hat (Werkzeugleiste eines PDFs, Knopf unter dem Zeiger), auch viele Male hintereinander | Was wegfliegt, ist genau das, was das Fenster in diesem Moment zeigt; Karte und Rückweg zeigen dasselbe. Nichts blitzt auf. War der Klick schneller als die Aufnahme, legt sich das letzte Bild weich darüber | S |
 | Minimieren und zurückholen, maximiert oder nicht | Um das Fenster herum wird es nicht kurz dunkler: Bild und Fenster haben zusammen nie mehr Schatten, als das Fenster allein hat. Das Bild geht erst weg, wenn das Fenster darunter wieder ganz da ist | S, T |
 | Minimieren, während es noch wächst | Es fliegt von dort weiter, wo es gerade ist, und kommt später an seinen richtigen Platz zurück | S |
 | Zwei Fenster desselben Programms (zwei VS Code) | Sie teilen sich eine Karte, denn jedes Programm steht nur einmal in der Leiste. Kleine Fenster, die ein Programm zusätzlich öffnet (Chat, Anmeldung), bleiben bei dem Fenster, zu dem sie gehören | S, T |
@@ -118,7 +119,7 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 
 | Situation | Was zu sehen ist | Geprüft |
 | --- | --- | --- |
-| Taskleiste aus- und einblenden, auch schnell hintereinander und mitten in der Bewegung umgekehrt | Alle Fenster passen ihre Höhe gleichzeitig an und beginnen nach etwa einer Zehntelsekunde, zusammen mit der Leiste. WuYou weiß schon vor Windows, wie viel Platz danach frei ist | S, T |
+| Taskleiste aus- und einblenden, auch schnell hintereinander und mitten in der Bewegung umgekehrt | Alle Fenster passen ihre Höhe gleichzeitig an und beginnen nach etwa einer Zehntelsekunde, zusammen mit der Leiste. WuYou weiß schon vor Windows, wie viel Platz danach frei ist, und sagt es Windows erst, wenn die Fenster angekommen sind: unterwegs gibt es keinen Halt. Neuer Inhalt erscheint sofort, ohne leere Lücke | S, T |
 | Dasselbe mit Programmen, die sich selbst in den neuen Platz setzen (Chrome, Claude, VS Code) | Kein Sprung und kein Fenster, das kurz am falschen Platz auftaucht: WuYou erkennt den eigenen Griff des Programms und setzt es zurück an seinen Platz | S, T |
 | Karten werden gewechselt oder dazugeholt, während die Taskleiste noch aus- oder einblendet | Alle Fenster stehen danach im neuen Platz, keines ragt über den Bildschirm hinaus | S |
 | Die Grafikkarte war im Ruhezustand (erstes Bild nach 170 ms) | Das Fenster bleibt so lange stehen, wie es ist; nichts verschwindet | S |
