@@ -5,6 +5,7 @@
 #include "app_handlers.h"
 #include "app_launch.h"
 #include "app_runtime.h"
+#include "clock.h"
 #include "crash_dump.h"
 #include "host_messages.h"
 #include "launch_args.h"
@@ -43,6 +44,8 @@
 using namespace wuyou;
 
 namespace {
+
+constexpr double kLongMs = 40; // of one message: several frames
 
 LRESULT CALLBACK HostProc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
@@ -178,7 +181,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
         TranslateMessage(&msg);
+        const double from = wuyou::ClockMs();
         DispatchMessageW(&msg);
+        if (const double ms = wuyou::ClockMs() - from; ms >= kLongMs) { // nothing of WuYou moved meanwhile
+            wchar_t name[64] = {};
+            if (IsWindow(msg.hwnd) && !GetWindowTextW(msg.hwnd, name, 64)) // (our own windows' names)
+                GetClassNameW(msg.hwnd, name, 64);
+            Log(L"core: held for %.0f ms by message 0x%04X (%llu) of %s", ms, msg.message, static_cast<unsigned long long>(msg.wParam), name);
+        }
     }
     ShutdownApp(mutex, startupThread);
     return 0;

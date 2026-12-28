@@ -57,6 +57,34 @@ bool StageManager::IsAuxiliaryUpdaterWindow(HWND w)
     return !exe.empty() && IsStageUpdaterStem(FileStem(NormalizePathLower(exe)));
 }
 
+// A window that belongs to the work of another one: that stays as it is, and this over it (IsStageBox, IsFileJobWindow). Once
+// told, always, whatever becomes of the other; and none that has a place on the stage or a card already.
+bool StageManager::BoxBeside(HWND h, const TaskItem& app)
+{
+    if (beside_.contains(h))
+        return true;
+    const std::wstring key = WindowKey(app.key, h);
+    if (HasKey(stage_, key) || parked_.contains(h) || std::ranges::any_of(recent_, [&](const Set& set) { return HasKey(set, key); }))
+        return false;
+    const LONG_PTR style = GetWindowLongPtrW(h, GWL_STYLE);
+    const bool own = std::ranges::any_of(app.windows, [h](HWND other) { return other != h && (GetWindowLongPtrW(other, GWL_STYLE) & WS_THICKFRAME); });
+    bool is = IsStageBox(style, own);
+    if (!is) {
+        wchar_t cls[64] = {};
+        GetClassNameW(h, cls, 64);
+        if (wcscmp(cls, L"OperationStatusWindow") == 0 || wcscmp(cls, L"#32770") == 0) {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(h, &pid);
+            is = IsFileJobWindow(cls, FileStem(NormalizePathLower(ProcessImagePath(pid))), style);
+        }
+    }
+    if (is) {
+        beside_.insert(h);
+        Log(L"stage: %p belongs to the work of another window, which stays as it is", h);
+    }
+    return is;
+}
+
 void StageManager::CollectEntryIconKeys(const std::vector<std::wstring>& keys, int iconPx, size_t maxIcons, std::unordered_set<std::wstring>& out)
 {
     const std::wstring pxSuffix = L"|" + std::to_wstring(iconPx);
@@ -486,7 +514,7 @@ void StageManager::SetLarge(Flight& f, const RECT& frame)
         return;
     const float scale = float(p.large->width) / float(p.full.cx);
     const int w = int(std::lround(float(frame.right - frame.left) * scale)), h = int(std::lround(float(frame.bottom - frame.top) * scale));
-    const RECT work = WorkArea();
+    const RECT work = ZoomArea();
     const bool fills = frame.left <= work.left && frame.top <= work.top && frame.right >= work.right && frame.bottom >= work.bottom;
     if (w <= 0 || h <= 0)
         return;

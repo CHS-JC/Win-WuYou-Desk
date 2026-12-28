@@ -75,6 +75,22 @@ inline bool IsStageUpdaterStem(std::wstring_view stem)
     return std::ranges::any_of(kSuffixes, [&](const wchar_t* suffix) { return stem.ends_with(suffix); });
 }
 
+// A box that an app opens over its work (how far a copy is, what to do with a file that is there already): no way to make it
+// larger, or to put it away. With the app's own window there as well (`own`) it is none of the stage's: nothing makes room for it.
+inline bool IsStageBox(LONG_PTR style, bool own)
+{
+    return own && (style & WS_CAPTION) == WS_CAPTION && !(style & (WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX));
+}
+
+// How far a file job is, by whoever does it: Windows' own window for that, or an archiver's, started from a folder's menu.
+inline bool IsFileJobWindow(std::wstring_view cls, std::wstring_view stem, LONG_PTR style)
+{
+    if (cls == L"OperationStatusWindow")
+        return true;
+    constexpr const wchar_t* kArchivers[] = {L"7zg", L"nanazipg", L"nanazip.modern", L"winrar", L"bandizip", L"peazip", L"haozip", L"360zip"};
+    return cls == L"#32770" && !(style & WS_MAXIMIZEBOX) && std::ranges::any_of(kArchivers, [&](const wchar_t* name) { return stem == name; });
+}
+
 inline bool ShouldParkStageWindow(bool parked, bool visible, bool iconic, bool onMonitor, bool transient, bool fillsScreen, bool enabled,
                                   bool auxiliaryUpdater = false)
 {

@@ -492,6 +492,17 @@ void StageHost::RefitAhead(const std::function<void()>& release)
     one();
 }
 
+void StageHost::ZoomedAhead()
+{
+    for (const auto& stage : stages_)
+        stage->ZoomedAhead();
+}
+
+bool StageHost::OnTheWay() const
+{
+    return std::ranges::any_of(stages_, [](const auto& stage) { return stage->OnTheWay(); });
+}
+
 void StageHost::AreaSoon()
 {
     for (const auto& stage : stages_)

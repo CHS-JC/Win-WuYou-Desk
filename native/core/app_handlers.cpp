@@ -21,6 +21,7 @@
 #include "shell/games.h"
 #include "shell/ime_status.h"
 #include "shell/notification_listener.h"
+#include "shell/patient_call.h"
 #include "shell/shell_taskbar.h"
 #include "shell/system_chrome.h"
 #include "shell/tasks_program.h"
@@ -934,6 +935,8 @@ void UpdateExplorer(bool rested)
     WatchExplorer();
 }
 
+void HandleSettingChangeMessage(WPARAM w);
+
 bool HandleHostTimer(HWND h, WPARAM w)
 {
     if (w == kReadyTimer)
@@ -1006,6 +1009,11 @@ bool HandleHostTimer(HWND h, WPARAM w)
         }
         return true;
     }
+    if (w == kWorkAreaTimer) {
+        KillTimer(h, kWorkAreaTimer);
+        HandleSettingChangeMessage(SPI_SETWORKAREA);
+        return true;
+    }
     if (w == kTrayFocusTimer) {
         if (g_app.trayPanel && g_app.trayPanel->MenuSessionActive())
             return SetTimer(h, kTrayFocusTimer, 150, nullptr), true;
@@ -1071,6 +1079,17 @@ void HandleSettingChangeMessage(WPARAM w)
             return;
         }
         ForBars([](Bar& bar) { bar.KeepWorkArea(); });
+        static ULONGLONG since = 0; // the first of several words of it
+        const ULONGLONG now = GetTickCount64();
+        if (!since)
+            since = now;
+        if (g_app.stage && g_app.stage->OnTheWay() && now - since < kWorkAreaMostMs) {
+            SetTimer(g_app.host, kWorkAreaTimer, kWorkAreaMs, nullptr); // what lies at the screen's edges can wait, a movement cannot
+            return;
+        }
+        since = 0;
+        KillTimer(g_app.host, kWorkAreaTimer);
+        const Took took(L"laying out what lies at the screen's edges");
         SyncDisplayBars(g_app.displaySettings, true, true);
         UpdateDesktopMonitor(false);
     }

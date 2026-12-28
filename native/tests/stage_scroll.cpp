@@ -220,6 +220,21 @@ TEST(StageScrollTest, OpenIntentLifecycle)
     EXPECT_FALSE(intent.Matches(L"editor", 20001)) << "disable or stage switching cancels a launch intent";
 }
 
+TEST(StageScrollTest, ABoxOverAnAppsWorkIsNoneOfTheStages)
+{
+    constexpr LONG_PTR kBox = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU; // how far a copy is
+    EXPECT_TRUE(IsStageBox(kBox, true));
+    EXPECT_FALSE(IsStageBox(kBox, false)) << "all there is of its app: a window like any other";
+    EXPECT_FALSE(IsStageBox(kBox | WS_MINIMIZEBOX, true)) << "to be put away: it has a card then";
+    EXPECT_FALSE(IsStageBox(WS_OVERLAPPEDWINDOW, true)) << "a second document";
+    EXPECT_FALSE(IsStageBox(WS_POPUP, true));
+
+    EXPECT_TRUE(IsFileJobWindow(L"OperationStatusWindow", L"explorer", WS_OVERLAPPEDWINDOW));
+    EXPECT_TRUE(IsFileJobWindow(L"#32770", L"7zg", kBox | WS_MINIMIZEBOX | WS_THICKFRAME));
+    EXPECT_FALSE(IsFileJobWindow(L"WinRarWindow", L"winrar", WS_OVERLAPPEDWINDOW)) << "the archiver itself";
+    EXPECT_FALSE(IsFileJobWindow(L"#32770", L"setup", kBox)) << "a program of its own";
+}
+
 TEST(StageScrollTest, ParkAndAdoptDecisions)
 {
     // Park predicate: disabled windows (e.g. blocked by a modal dialog) stay where they are.

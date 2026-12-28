@@ -13,6 +13,7 @@
 
 #include "clock.h"
 #include "log.h"
+#include "shell/patient_call.h"
 #include "ui/dock_slide.h"
 #include "ui/genie_windows.h"
 #include "ui/popup_theme.h"
@@ -55,6 +56,7 @@ constexpr double kGoneMs = 260;              // hidden for so long: it was close
 constexpr double kStalledMs = 400;           // no frame of its picture for so long: its window is seen again
 constexpr double kNewWayPart = 0.45;         // of the time, at least, for the way to where it really went
 constexpr double kUnseenMostMs = 450;        // a way waits for its frames to be seen so long in all, then it goes on
+constexpr ULONGLONG kStoppedMs = 300;        // not looked at for so long, while it is at every few frames
 constexpr double kStallMs = 50;              // none of them shown for so long: more than Windows is ever behind by
 constexpr size_t kMissMost = 16;
 
@@ -444,7 +446,7 @@ void StageManager::TurnOnTitle(POINT at)
         const HWND h = s.window;
         const bool zoomed = IsZoomed(h) != FALSE;
         std::function<void()> release = [h, zoomed] { PostMessageW(h, WM_SYSCOMMAND, zoomed ? SC_RESTORE : SC_MAXIMIZE, 0); };
-        SlideBack(s, zoomed ? NormalOf(h, wp) : WorkArea(), release);
+        SlideBack(s, zoomed ? NormalOf(h, wp) : ZoomArea(), release);
         return;
     }
 }
@@ -474,8 +476,10 @@ bool StageManager::SlideLate(const Slide& s, ULONGLONG now) const
 void StageManager::TendSlides(ULONGLONG now)
 {
     std::vector<HWND> late;
+    const bool held = lookedAt_ > 0 && now - lookedAt_ > kStoppedMs; // this thread itself was: the frames go on with it
+    lookedAt_ = now;
     for (const Slide& s : slides_)
-        if (SlideLate(s, now))
+        if (!held && SlideLate(s, now))
             late.push_back(s.window);
     for (const HWND h : late) {
         Log(L"stage: the picture of %p was still over it, taken away", h);
@@ -792,7 +796,9 @@ void StageManager::PaintSlides(Canvas& c)
             s.elapsed += step;
         else
             s.held += step;
-        if (!s.by && !aside && s.revealed < 0 && s.elapsed >= kRevealPart * s.ms && (sized >= kDrawnMs || s.elapsed >= s.ms + kLateMs)) {
+        if (s.bar && s.itself && sized < 0 && PatientCallUnderWay())
+            s.notYet += step; // Windows is only being told of the area it is to go into: its own time begins after that
+        if (!s.by && !aside && s.revealed < 0 && s.elapsed >= kRevealPart * s.ms && (sized >= kDrawnMs || s.elapsed >= s.ms + kLateMs + s.notYet)) {
             s.revealed = s.elapsed;
             s.fadeAt = std::max(kFadePart * s.ms, s.elapsed + StageGlide::kRevealMs);
             glide_.Reveal(s.window);

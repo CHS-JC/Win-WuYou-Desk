@@ -3,6 +3,8 @@
 // it: every lookup of Explorer's taskbar goes through here, never FindWindow.
 #pragma once
 
+#include "shell/patient_call.h"
+
 #include <windows.h>
 #include <shellapi.h>
 
@@ -206,7 +208,7 @@ inline bool TryAppBarMessage(DWORD message, APPBARDATA& abd, UINT_PTR& out, UINT
                 return false;
             }
         }
-        out = SHAppBarMessage(message, &abd);
+        PatientCall(L"Explorer's answer about a strip", [&] { out = SHAppBarMessage(message, &abd); });
         return true;
     }
     if (!shell || IsHungAppWindow(shell) || (honorCooldown && IsShellCooldown(shell)))

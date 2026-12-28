@@ -31,7 +31,7 @@ Claude läuft in einem Linux-Container ohne Windows und ohne Grafikkarte: Was au
 3. **`tests/desktop-lab/lab.ps1` hier nie starten.** Es ist für Wegwerf-Maschinen und löscht `%LOCALAPPDATA%\WuYou`, also die Einstellungen
    des Inhabers. Die Klasse in `Native.cs` (Maus, Tasten, Fenster) darf benutzt werden.
 4. **Die Einstellungen des Inhabers bleiben unberührt.** Test-Instanzen laufen mit eigenem Datenordner:
-   `WuYou.exe --data-dir <Arbeitsordner>\daten`. Vorher das laufende WuYou mit `WuYou.exe --exit` beenden, am Schluss das installierte
+   `WuYou.exe --data-dir <Arbeitsordner>\daten` (nur ein Bau mit `tools/build.ps1 -Development` achtet darauf). Vorher das laufende WuYou mit `WuYou.exe --exit` beenden, am Schluss das installierte
    wieder starten.
 5. **Privates bleibt auf dem PC.** Videos und Bildschirmfotos werden nie hochgeladen. Hochgeladen werden Zahlen (CSV), Text und Ausschnitte aus
    `core.log` ohne Benutzernamen, Fenstertitel, Dateinamen und Kontakte. Zum Testen leere Fenster ohne eigene Inhalte benutzen.

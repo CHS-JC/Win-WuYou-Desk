@@ -1,6 +1,7 @@
 #include "shell/own_app_bars.h"
 
 #include "log.h"
+#include "shell/patient_call.h"
 #include "shell/shell_taskbar.h"
 
 #include <dwmapi.h>
@@ -24,6 +25,14 @@ bool Meets(const RECT& a, const RECT& b)
 {
     RECT both{};
     return IntersectRect(&both, &a, &b) != FALSE;
+}
+
+// Windows fits every maximized window into it before this returns, and waits for their apps.
+bool SetWorkArea(RECT& work)
+{
+    BOOL set = FALSE;
+    PatientCall(L"Windows' new work area", [&] { set = SystemParametersInfoW(SPI_SETWORKAREA, 0, &work, 0); });
+    return set != FALSE;
 }
 
 bool Upright(UINT edge) { return edge == ABE_LEFT || edge == ABE_RIGHT; }
@@ -52,7 +61,7 @@ bool ApplyWorkAreas(const AppBarTable& table, bool tell)
                 return TRUE;
             RECT free = p.table.Free(mi.rcMonitor);
             if (!EqualRect(&free, &mi.rcWork))
-                p.changed |= SystemParametersInfoW(SPI_SETWORKAREA, 0, &free, 0) != FALSE;
+                p.changed |= SetWorkArea(free);
             return TRUE;
         },
         reinterpret_cast<LPARAM>(&pass));
@@ -220,7 +229,7 @@ void SettleWorkArea(HMONITOR monitor, const RECT& work)
     if (g_appBarHost.load() || !GetMonitorInfoW(monitor, &mi) || EqualRect(&mi.rcWork, &work))
         return;
     RECT want = work;
-    if (!SystemParametersInfoW(SPI_SETWORKAREA, 0, &want, 0))
+    if (!SetWorkArea(want))
         return;
     Log(L"bar: the work area (%ld,%ld,%ld,%ld) set ahead of Explorer, which had (%ld,%ld,%ld,%ld)", work.left, work.top, work.right, work.bottom,
         mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom);

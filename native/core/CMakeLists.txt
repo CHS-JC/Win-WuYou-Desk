@@ -124,6 +124,7 @@ add_library(wuyou_core_lib STATIC
     shell/shell_duties.cpp
     shell/shell_handover.cpp
     shell/own_app_bars.cpp
+    shell/patient_call.cpp
     shell/shell_stand_in.cpp
     shell/keyboard_layouts.cpp
     shell/windows_settings.cpp

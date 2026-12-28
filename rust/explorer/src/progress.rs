@@ -2,18 +2,20 @@
 //! A Windows 11 style file-operation dialog for background jobs (copy, move, delete, packing, unpacking). It reads
 //! `jobs::progress()` on a timer, shows the percentage, progress bar, speed, remaining time and current file, and has
 //! Pause / Resume and Cancel buttons. It sits in the taskbar like any top-level window, opens above the foreground
-//! window (new operations stack in order) and closes itself shortly after the job completes.
+//! window (new operations stack in order) and closes itself shortly after the job completes. A job that is over in a moment
+//! never shows it: a window that came and went with every small file deleted was a flash over the folder.
 use super::*;
 mod panel;
 use panel::{Action, Panel};
 use std::{cell::{Cell, RefCell}, ptr, mem::zeroed, sync::atomic::{AtomicIsize, Ordering}, time::{Duration, Instant}};
-use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentProcessId};
 use windows_sys::Win32::{
     Foundation::{HWND, LRESULT, RECT},
     Graphics::Gdi::{BeginPaint, DeleteObject, EndPaint, GetSysColorBrush, HDC, HFONT, PAINTSTRUCT, SelectObject, SetBkMode, InvalidateRect, DT_LEFT, DT_RIGHT, DT_CENTER, DT_SINGLELINE, DT_VCENTER, DT_END_ELLIPSIS, TRANSPARENT},
     UI::{Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent}, WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect,
         MSG, GetMessageW, PostQuitMessage, TranslateMessage, DispatchMessageW, WM_KEYDOWN,
+        GetForegroundWindow, GetWindowThreadProcessId, IsWindowVisible, SW_SHOWNOACTIVATE,
         IsWindow, KillTimer, LoadCursorW, LoadIconW, PostMessageW, RegisterClassW, SetTimer, ShowWindow, SetWindowTextW,
         SetForegroundWindow, SetWindowPos, SystemParametersInfoW, WNDCLASSW, SW_SHOW, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND,
         WM_PAINT, WM_TIMER, WM_LBUTTONDOWN, WM_MOUSEMOVE, WS_CAPTION, WS_EX_APPWINDOW,
@@ -24,6 +26,7 @@ use windows_sys::Win32::{
 
 const CLASS: &str = "RxProgress";
 const TIMER: usize = 1;
+const SHOW_AFTER_MS: u64 = 600; // a job that is done sooner shows no window
 const LINGER_MS: u64 = 250; // the completed state stays this long before the window closes itself
 const WM_MOUSELEAVE: u32 = 0x02A3; // not exported under the enabled features
 const WM_JOB_ENDED: u32 = 0x8000 + 0x51; // posted by a job's worker when it finishes, so the dialog does not wait for its timer
@@ -53,6 +56,7 @@ thread_local! {
     static SNAP: RefCell<Option<Snap>> = const { RefCell::new(None) };
     static HOVER: Cell<Action> = const { Cell::new(Action::None) };
     static TRACKING: Cell<bool> = const { Cell::new(false) };
+    static BEGUN: Cell<Option<Instant>> = const { Cell::new(None) }; // when the job set off, until its window is shown
     static DONE_AT: Cell<Option<Instant>> = const { Cell::new(None) }; // when the job finished and the countdown to close began
 }
 
@@ -60,6 +64,11 @@ thread_local! {
 /// be refused by the foreground lock (the dialog would open at the bottom of the stack), so it briefly goes topmost and
 /// back — that keeps the stacking order natural, newest window on top, without leaving it always-on-top.
 unsafe fn bring_to_front(h: HWND) {
+    let mut front = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &mut front);
+    if front != GetCurrentProcessId() {
+        return; // the user works in another program by now: it opens without taking the keyboard from that
+    }
     SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
     SetForegroundWindow(h);
@@ -75,8 +84,11 @@ pub(super) unsafe fn show(what: &str) -> bool {
         SetTimer(old, TIMER, 120, None);
         if old_snap.is_some_and(|s| s.panel.is_some()) { panel::resize(old, false); }
         SetWindowTextW(old, w(what).as_ptr());
-        ShowWindow(old, SW_SHOW);
-        bring_to_front(old);
+        if IsWindowVisible(old) != 0 {
+            bring_to_front(old);
+        } else {
+            BEGUN.set(Some(Instant::now()));
+        }
         InvalidateRect(old, ptr::null(), 0);
         return true; // the timer keeps running during the completed state
     }
@@ -98,9 +110,18 @@ pub(super) unsafe fn show(what: &str) -> bool {
     WINDOW.store(hw as isize, Ordering::Relaxed);
     ui::dark_title(hw);
     if SetTimer(hw, TIMER, 120, None) == 0 { DestroyWindow(hw); return false; }
-    ShowWindow(hw, SW_SHOW);
-    bring_to_front(hw);
+    BEGUN.set(Some(Instant::now()));
     true
+}
+
+/// Shows the window once the job has taken long enough for the user to wonder, or asks something.
+unsafe fn show_when_due(hw: HWND) {
+    let asks = SNAP.with_borrow(|s| s.as_ref().is_some_and(|s| s.panel.is_some()));
+    if !asks && BEGUN.get().is_some_and(|t| t.elapsed() < Duration::from_millis(SHOW_AFTER_MS)) { return; }
+    BEGUN.set(None);
+    let ours = { let mut pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &mut pid); pid == GetCurrentProcessId() };
+    ShowWindow(hw, if ours { SW_SHOW } else { SW_SHOWNOACTIVATE });
+    bring_to_front(hw);
 }
 
 /// OLE Drop and Undo need an answer before returning to their caller. Keep only
@@ -373,7 +394,15 @@ unsafe fn refresh(hw: HWND) {
     if tick(hw) {
         InvalidateRect(hw, ptr::null(), 0);
     }
-    if SNAP.with_borrow(|s| s.as_ref().is_some_and(|s| s.done)) {
+    let done = SNAP.with_borrow(|s| s.as_ref().is_some_and(|s| s.done));
+    if IsWindowVisible(hw) == 0 {
+        if done {
+            DestroyWindow(hw); // never seen: nothing to linger for
+            return;
+        }
+        show_when_due(hw);
+    }
+    if done {
         let since = match DONE_AT.get() {
             Some(t) => t,
             None => {
@@ -451,6 +480,7 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: usize, lp: isize) -> LRES
             WINDOW.store(0, Ordering::Relaxed);
             SNAP.replace(None);
             DONE_AT.set(None);
+            BEGUN.set(None);
             0
         }
         _ => DefWindowProcW(hw, msg, wp, lp),

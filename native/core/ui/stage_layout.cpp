@@ -5,6 +5,7 @@
 #include "log.h"
 #include "screen_state.h"
 #include "shell/displays.h"
+#include "shell/patient_call.h"
 #include "shell/screen_air.h"
 #include "shell/shell_taskbar.h"
 #include "shell/stage_order.h"
@@ -69,8 +70,10 @@ void StageManager::Launch(bool shown)
     }
     const MONITORINFO mi = MonitorInfo();
     RECT layer = mi.rcMonitor;
-    if (shown)
+    if (shown) {
         Pace(true);
+        PatientFrames(flight_.Hwnd(), WM_SURFACE_FRAME);
+    }
     if (notFullscreen_)
         --layer.bottom;
     KillTimer(flight_.Hwnd(), kFlightTimer);
@@ -154,6 +157,8 @@ RECT StageManager::WorkArea() const
     const RECT work = screen_air::Ahead(monitor_, MonitorInfo().rcWork, GetTickCount64());
     return reserved_ && reservedMonitor_ == monitor_ ? StageAreaWithStrip(work, reservedRect_, reservedRight_) : work;
 }
+
+RECT StageManager::ZoomArea() const { return screen_air::Ahead(monitor_, MonitorInfo().rcWork, GetTickCount64()); }
 
 RECT StageManager::StripRoom() const
 {

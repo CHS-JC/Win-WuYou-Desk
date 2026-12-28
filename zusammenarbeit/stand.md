@@ -2,10 +2,11 @@
 
 | Thema | Wer | Stand |
 | --- | --- | --- |
-| Taskleiste ein/aus mit **maximiertem** Fenster steht 0,3 bis 1 s still | Claude | Ursache eingegrenzt (siehe Auftrag 002), Korrektur in Arbeit |
-| WuYou-Explorer: Fenster flackert beim Löschen und Entpacken | Claude | Ursache gefunden, Korrektur in Arbeit |
-| VS Code blitzt beim Öffnen | Codex misst, dann Claude | Auftrag 002, Teil 2 |
-| Rundgang durch alle Animationen | Codex | Auftrag 002, Teil 3 |
+| Taskleiste ein/aus mit **maximiertem** Fenster stand 0,3 bis 1 s still | Codex misst | Korrektur ist da, Auftrag 003 A und B |
+| WuYou-Explorer: Fenster flackert beim Löschen und Entpacken | Codex misst | Korrektur ist da, Auftrag 003 C |
+| VS Code blitzt beim Öffnen | Codex misst, Claude liest den Code dazu | Auftrag 002 Teil 2, Reihe wie in Auftrag 003 beschrieben |
+| Rundgang durch alle Animationen | Codex | Auftrag 002 Teil 3, nach Auftrag 003 |
+| Messwerkzeug | erledigt | angenommen |
 
 ## Dauerliste für Codex (immer dann, wenn kein Auftrag offen ist)
 

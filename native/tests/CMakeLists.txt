@@ -51,6 +51,7 @@ add_executable(wuyou_unit_tests
     open_settings_queue.cpp
     panel_capture_crop.cpp
     parsers.cpp
+    patient_call.cpp
     persistence_recovery.cpp
     power_card_hit.cpp
     quick_toggles.cpp

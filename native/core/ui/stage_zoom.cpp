@@ -42,7 +42,7 @@ bool StageManager::CoverZoom(HWND window, std::function<void()> release, bool gu
     if (!release || !Active() || !IsWindow(window) || !(GetWindowLongPtrW(window, GWL_STYLE) & WS_MAXIMIZEBOX) || !GetWindowPlacement(window, &wp))
         return false;
     const bool zoomed = IsZoomed(window) != FALSE;
-    RECT to = zoomed ? NormalOf(window, wp) : WorkArea();
+    RECT to = zoomed ? NormalOf(window, wp) : ZoomArea();
     if (Slide* s = SlideOf(window))
         return !guess && SlideBack(*s, to, release); // on its way still
     if (heldMinimize_.window == window)
@@ -90,7 +90,7 @@ void StageManager::LetZoom(Held held)
     if (!IsWindow(h) || IsIconic(h) || !GetWindowPlacement(h, &wp))
         return;
     const bool zoomed = IsZoomed(h) != FALSE;
-    if (!SlideOf(h) && SlideOver(h, zoomed ? NormalOf(h, wp) : WorkArea(), false, held.release, held.docked)) {
+    if (!SlideOf(h) && SlideOver(h, zoomed ? NormalOf(h, wp) : ZoomArea(), false, held.release, held.docked)) {
         Slide& s = *SlideOf(h);
         s.want = zoomed ? SC_RESTORE : SC_MAXIMIZE;
         if (held.docked && !zoomed)
@@ -167,7 +167,7 @@ double StageManager::BarMs(const RECT& had, const RECT& has)
 // its picture sets off with the bar. Waited for until Windows had fitted the window, it came a tenth of a second after it.
 void StageManager::ZoomedAhead()
 {
-    const RECT work = WorkArea();
+    const RECT work = ZoomArea();
     for (Slide& s : slides_)
         if (s.going && s.itself && s.waits && !s.release && !s.by && !s.moving && IsZoomed(s.window) && !StageNearRect(s.from, work, 2)) {
             s.ms = BarMs(s.from, work);
@@ -280,7 +280,7 @@ void StageManager::Refit(bool now, bool ahead)
         if (!IsWindow(h) || !GetWindowPlacement(h, &wp))
             continue;
         if (IsZoomed(h) || restores::Maximized(h, wp)) {
-            p.frame = WorkArea();
+            p.frame = ZoomArea();
             continue;
         }
         const RECT is = PlaceOf(h);
