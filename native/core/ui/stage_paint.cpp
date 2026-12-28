@@ -3,6 +3,7 @@
 
 #include "clock.h"
 #include "performance.h"
+#include "shell/patient_call.h"
 #include "ui/genie_windows.h"
 #include "ui/stage_fade.h"
 
@@ -805,6 +806,7 @@ void StageManager::PaintFlights(Canvas& c)
         flightUnseen_ = true;
         revealOnPresent_ = false;
         Pace(false);
+        PatientFrames(nullptr, 0);
         SetTimer(flight_.Hwnd(), kFlightTimer, !enabled_ ? kFlightOffMs : Lean() ? kFlightLeanMs : kFlightIdleMs, nullptr);
         if (primed_ && !unseen)
             c.Continue(); // drawn the next frame, once the empty region has hidden the layer

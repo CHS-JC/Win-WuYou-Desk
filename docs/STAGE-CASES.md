@@ -16,6 +16,10 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | --- | --- | --- |
 | Maximieren und wiederherstellen (Knopf, Doppelklick auf die Titelleiste) | Das Fenster wächst oder schrumpft fließend. Es bekommt seine neue Größe nur einmal, schon am Anfang und unsichtbar; sein neues Aussehen blendet unterwegs ein | S |
 | Maximieren und sofort wieder zurück, auch fünfmal schnell hintereinander | Es kehrt um, wo es gerade ist. Ist es eben erst angekommen, wartet es höchstens 160 ms auf sein Bild und schrumpft dann genauso fließend | S |
+| Taskleiste aus oder ein bei einem maximierten Fenster, und Windows braucht 0,6 s, bis es die neue Fläche angenommen hat | Das Fenster geht sofort mit der Leiste mit und ist nach 0,34 s da; das Warten ist nicht zu sehen. Vorher stand es so lange still und sprang dann | S |
+| Maximieren, wenn die Kartenleiste immer zu sehen ist | Es wächst bis neben die Leiste, nicht erst darunter und dann zurück | S, C |
+| Ein Programm öffnet ein kleines Fenster über seiner Arbeit: Löschen, Entpacken, Kopieren, Rückfrage | Das eigentliche Fenster bleibt, wie und wo es ist, auch maximiert; das kleine liegt darüber und geht wieder | S, T |
+| Kleine Dateien löschen oder entpacken im WuYou-Explorer (unter 0,6 s) | Gar kein Fortschrittsfenster | C |
 | Win+Pfeil hoch, runter (Explorer beendet) | Dieselbe Bewegung wie mit dem Knopf | S |
 | Win+Pfeil links, rechts (Explorer beendet), auch aus dem maximierten Zustand und schnell hintereinander | Das Fenster gleitet in die halbe Bildschirmbreite; ein zweiter Druck lenkt es unterwegs um | S |
 | Store-Apps (Armoury Crate, Windows-Einstellungen) maximieren und wiederherstellen | Wie jedes andere Fenster. Der Klick kommt bei ihnen nicht an, solange das Fenster unter seinem Bild unsichtbar ist; WuYou sagt ihnen dann direkt, was gewünscht ist | S |

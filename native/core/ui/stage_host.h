@@ -49,6 +49,8 @@ public:
     // They are to leave it, and freeArea knows it already: the windows go along now, and `release` runs once, as soon as
     // Windows may know it, too (StageManager::RefitAhead).
     void RefitAhead(const std::function<void()>& release);
+    void ZoomedAhead(); // the maximized ones under their pictures set off, before Windows knows (StageManager::ZoomedAhead)
+    bool OnTheWay() const; // a window of a stage is just going, coming or changing
     void AreaSoon(); // they may leave it any moment (StageManager::AreaSoon)
     // A window of a stage, just undocked, gets as large as that under its picture (StageManager::Grow). False: not one.
     bool Grow(HWND window, const RECT& to);

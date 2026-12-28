@@ -3,6 +3,7 @@
 
 #include "log.h"
 #include "shell/games.h"
+#include "shell/patient_call.h"
 #include "shell/restores_as.h"
 #include "shell/shell_taskbar.h"
 #include "shell/stage_order.h"
@@ -96,6 +97,7 @@ StageManager::~StageManager()
     // The windows outlive the state they draw, and tearing that down (the COM release) can pump a paint.
     surface_.paint = nullptr;
     surface_.message = nullptr;
+    PatientFrames(nullptr, 0);
     flight_.paint = nullptr;
     flight_.message = nullptr;
     fan_.onPick = nullptr;
@@ -471,6 +473,7 @@ void StageManager::BuildTaskItems(const std::vector<TaskItem>& items, HWND root)
     // cards of their own. Excluded apps never enter the stage model at all.
     items_.clear();
     excludedWindows_.clear();
+    std::erase_if(beside_, [](HWND h) { return !IsWindow(h); });
     size_t totalWindows = 0;
     for (const TaskItem& t : items)
         totalWindows += t.windows.size();
@@ -488,7 +491,7 @@ void StageManager::BuildTaskItems(const std::vector<TaskItem>& items, HWND root)
             if (EdgeDocked(h))
                 continue; // at the screen's edge: no part of the stage
             // (A dialog that asks for a file is another program's, though a window by itself: it takes no stage.)
-            if (IsHigherIntegrity(h, t.key) || IsAuxiliaryUpdaterWindow(h) || GetPropW(h, detail::kPickForMark)) {
+            if (IsHigherIntegrity(h, t.key) || IsAuxiliaryUpdaterWindow(h) || GetPropW(h, detail::kPickForMark) || BoxBeside(h, t)) {
                 excludedWindows_.push_back(h);
                 continue;
             }

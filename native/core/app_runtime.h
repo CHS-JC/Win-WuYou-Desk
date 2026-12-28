@@ -77,6 +77,9 @@ inline constexpr UINT_PTR kMessengerTimer = 0x57;     // a chat app's flash: did
 inline constexpr UINT_PTR kShellReadyTimer = 0x58;    // signing in: is Explorer's taskbar up yet (WaitForShell)
 inline constexpr UINT_PTR kExplorerTimer = 0x59;      // Explorer about to close (ExplorerRest::Soon)
 inline constexpr UINT_PTR kLayoutTimer = 0x5A;        // Win+Space: has the window taken the layout (LayoutSwitch::Settle)
+inline constexpr UINT_PTR kWorkAreaTimer = 0x5B;      // another work area, and windows on their way: laid out once they are there
+inline constexpr UINT kWorkAreaMs = 120;
+inline constexpr ULONGLONG kWorkAreaMostMs = 1500;
 inline constexpr ULONGLONG kShellSettledMs = 15000, kShellWaitMs = 60000; // Explorer's taskbar up that long: settled; at most
 inline constexpr UINT kStatusMs = 3000;
 // The status (battery, network, volume) is read at once on a change Windows tells of (a link up or down,

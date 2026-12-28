@@ -574,6 +574,7 @@ void ToggleBarAside()
     const auto strips = [] { ForBars([](Bar& bar) { bar.HoldStrips(false); }); };
     if (g_app.stage && g_app.stage->CoverRefit([sync, strips] {
             sync();
+            g_app.stage->ZoomedAhead(); // Windows takes its time to answer (PatientCall)
             strips();
             g_app.stage->Refit();
         }))

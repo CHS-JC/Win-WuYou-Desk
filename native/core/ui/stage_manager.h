@@ -152,6 +152,8 @@ public:
     void Refit(bool now) { Refit(now, false); }
     // The same before Windows knows of it: `release` tells it, once the pictures of all that go are over them, or at once.
     void RefitAhead(std::function<void()> release);
+    void ZoomedAhead();
+    bool OnTheWay() const { return !flights_.empty() || !slides_.empty(); }
     void AreaSoon(); // it may come any moment: the pictures of all that would go, taken now
     // A window docked at the edge until now, on the stage already: its picture grows to `to` while it draws itself in that size
     // under it. False: not one of the stage's, or only moved.
@@ -397,6 +399,7 @@ private:
         bool bar = false; // the taskbar goes or comes: in its time, and as it does (motion::BarSlide)
         StageGlide::End end;
         double ms = 1, elapsed = 0, last = 0, held = 0, revealed = -1, fadeAt = -1;
+        double notYet = 0; // on its way before Windows knows where to: for so long
         ULONGLONG since = 0; // told to go: it waits for its picture
         unsigned shown = 0; // as a flight's
         bool asked = false, going = false, drawn = false, under = false, moving = false;
@@ -641,7 +644,6 @@ private:
     void Pace(bool on);
     void PaceAhead();
     static double BarMs(const RECT& had, const RECT& has);
-    void ZoomedAhead();
     double barAt_ = 0; // ClockMs: it set off
     double barMs_ = 0; // while the windows are told to go along with the taskbar: how long it takes
     bool Moving(HWND h) const;           // gliding or sliding
@@ -716,6 +718,7 @@ private:
     bool CloseInput(UINT m, POINT pt);
     void CloseEntry(int index);
     void BuildTaskItems(const std::vector<TaskItem>& items, HWND root);
+    bool BoxBeside(HWND h, const TaskItem& app);
     void UpdateIconVersions(const std::vector<TaskItem>& items);
     void ReleaseExcludedUpWindows();
     void Stage(const Set& keys, bool add, HWND front, bool activate, const std::unordered_map<HWND, Pose>* fly = nullptr, bool made = false);
@@ -837,7 +840,8 @@ private:
     void SyncWatchTimer(ULONGLONG now);
     bool Covered();                              // a window on the stage is where the strip goes
     RECT Zone() const;                           // where the strip goes, to the screen's edge, px
-    RECT WorkArea() const;
+    RECT WorkArea() const;  // the part of the screen that is the stage's, its strip included
+    RECT ZoomArea() const;  // what a maximized window takes: beside a strip that is always there
     RECT StripRoom() const; // the same with the margin round the windows (shell/screen_air.h): the strip is at the edge itself
     RECT Band() const; // Zone() as far as the cards reach: where no window lies while the strip is out
     void UpdateReserve();
@@ -1045,6 +1049,7 @@ private:
     Set pending_;                      // picked in the strip, not in front yet
     ULONGLONG pendingUntil_ = 0;
     StageOpenIntent openIntent_;
+    std::unordered_set<HWND> beside_;     // BoxBeside
     std::vector<HWND> excludedWindows_; // windows of excluded apps: never staged, still covering the strip
     std::vector<std::wstring> excluded_ = DefaultStageExcluded();
     std::unordered_set<HWND> higherIntegrityLogged_;
@@ -1067,6 +1072,7 @@ private:
     std::unordered_map<HWND, std::vector<POINT>> guessMiss_; // clicks that changed nothing (CoverZoom, guess), from its top right corner
     std::vector<Slide> slides_;
     double lastStep_ = 0;
+    ULONGLONG lookedAt_ = 0; // TendSlides
     RECT region_{};                    // the window region last set, client px
     RECT rect_{};                      // the strip, screen px: room for Capacity() cards
     D2D1_SIZE_F size_{};               // DIP

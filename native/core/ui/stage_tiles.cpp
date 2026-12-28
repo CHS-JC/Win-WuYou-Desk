@@ -144,7 +144,7 @@ RECT StageManager::PlaceOf(HWND h) const
     WINDOWPLACEMENT wp{sizeof(wp)};
     if (!GetWindowPlacement(h, &wp))
         return r;
-    return RestoresMaximized(h, wp) ? WorkArea() : NormalOf(h, wp);
+    return RestoresMaximized(h, wp) ? ZoomArea() : NormalOf(h, wp);
 }
 
 // Its frame as an ordinary window: neither maximized nor minimized.
