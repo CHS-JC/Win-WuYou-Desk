@@ -365,6 +365,8 @@ void StageManager::Stage(const Set& keys, bool add, HWND front, bool activate, c
     for (const std::wstring& k : keys)
         if (!HasKey(whole, k))
             whole.push_back(k);
+    if (made) // brought together with the others by the user: beside them
+        std::erase_if(above_, [&](const auto& kv) { return HasKey(keys, KeyOf(kv.first)); });
     const Tiles tiles = LayOut(whole, made);
     KeepTiles(tiles);
     const auto waits = [this](HWND h) { // for its picture, to go down: it never went, and moves as one on the stage
@@ -374,7 +376,7 @@ void StageManager::Stage(const Set& keys, bool add, HWND front, bool activate, c
     for (const auto& [h, spot] : tiles)
         if (!waits(h))
             PlaceParked(h, spot.to, nullptr);
-    const std::vector<HWND> all = tiles.empty() ? WindowsOf(whole) : std::vector<HWND>{};
+    const std::vector<HWND> all = tiles.empty() ? Ground(WindowsOf(whole)) : std::vector<HWND>{};
     const HWND alone = all.size() == 1 ? all.front() : nullptr; // no set any more: at the size it had
     if (alone && parked_.contains(alone) && IsIconic(alone))
         GoHome(alone), ComeToMiddle(alone);
@@ -1343,7 +1345,6 @@ void StageManager::RestoreAll(bool down)
     tiles_.clear();
     own_.clear();
     left_.clear();
-    asIs_.clear();
     alone_ = {};
     if (!down)
         for (const auto& [h, own] : homes)

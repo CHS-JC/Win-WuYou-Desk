@@ -1,5 +1,6 @@
 #include "shell/restores_as.h"
 #include "ui/stage_merge.h"
+#include "shell/opened_from.h"
 #include "ui/stage_sets.h"
 #include "ui/stage_fan_layout.h"
 
@@ -67,15 +68,12 @@ TEST(StageSetsTest, KeepsTheSetsTheUserMade)
     EXPECT_EQ(recent, added);
 }
 
-TEST(StageSetsTest, AWindowOfItsOwn)
+TEST(OpenedFromTest, OneMaker)
 {
-    const RECT work{0, 0, 3840, 2010};
-    EXPECT_TRUE(StageOwnWindow(RECT{300, 200, 2500, 1700}, work));
-    EXPECT_FALSE(StageOwnWindow(RECT{300, 200, 1500, 1500}, work)) << "a chat";
-    EXPECT_FALSE(StageOwnWindow(RECT{}, work));
-    EXPECT_TRUE(StageLikeWindow(RECT{40, 40, 1140, 840}, RECT{0, 0, 1200, 900})) << "a second small editor";
-    EXPECT_FALSE(StageLikeWindow(RECT{0, 0, 700, 900}, RECT{0, 0, 1200, 900})) << "a chat beside the main window";
-    EXPECT_FALSE(StageLikeWindow(RECT{0, 0, 700, 900}, RECT{}));
+    EXPECT_TRUE(SameMaker(L"Tencent", L"tencent"));
+    EXPECT_FALSE(SameMaker(L"Tencent", L"Google LLC")) << "a link opened out of a chat: the browser is an app by itself";
+    EXPECT_FALSE(SameMaker(L"", L"")) << "neither says who made it";
+    EXPECT_FALSE(SameMaker(L"Microsoft Corporation", L"Microsoft Corporation")) << "Word, started by Windows";
 }
 
 TEST(StageFanTest, WindowsSideBySide)

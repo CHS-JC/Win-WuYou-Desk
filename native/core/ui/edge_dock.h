@@ -125,6 +125,7 @@ private:
         EdgeDockStay stay;
         HWND dialog = nullptr; // one of its app's that is a window by itself (DialogOf)
         bool asks = false;     // a dialog of its is open
+        HWND over = nullptr;   // a window its app opened out of it (TendOver)
         std::function<void()> release;
     };
 
@@ -158,6 +159,7 @@ private:
     bool OwnPopup(const Docked& d, HWND root) const;
     bool DialogOf(const Docked& d, HWND root) const;
     void TendDialog(Docked& d, ULONGLONG now);
+    void TendOver(Docked& d, ULONGLONG now);
     void Switch(HWND to);
     void SyncTabs(POINT p, ULONGLONG now);
     void LetGo();
@@ -205,6 +207,7 @@ private:
     bool told_ = false, looked_ = false; // the apps have been told once: those of the settings, as WuYou starts; and the windows
     std::vector<std::unique_ptr<Docked>> docked_;
     std::unordered_map<HWND, std::wstring> windows_; // the ordinary windows of all apps, and whose they are
+    std::unordered_map<HWND, ULONGLONG> fresh_; // of those, the ones just opened, and when
     std::unordered_set<HWND> refused_; // ordinary windows of docked apps
     std::map<std::wstring, EdgeDockKept> kept_;
     EdgeDockCall call_;

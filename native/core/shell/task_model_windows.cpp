@@ -276,7 +276,9 @@ bool ReadTaskLink(const std::wstring& path, std::wstring& target, std::wstring& 
     return true;
 }
 
-std::wstring TaskFileDescription(const std::wstring& path)
+std::wstring TaskFileDescription(const std::wstring& path) { return TaskFileText(path, L"FileDescription"); }
+
+std::wstring TaskFileText(const std::wstring& path, const wchar_t* name)
 {
     DWORD ignored = 0;
     DWORD size = GetFileVersionInfoSizeW(path.c_str(), &ignored);
@@ -297,7 +299,7 @@ std::wstring TaskFileDescription(const std::wstring& path)
     langs.insert(langs.end(), {{0x0409, 0x04B0}, {0x0409, 0x04E4}});
     for (const Lang& l : langs) {
         wchar_t sub[80];
-        swprintf_s(sub, L"\\StringFileInfo\\%04x%04x\\FileDescription", l.lang, l.codepage);
+        swprintf_s(sub, L"\\StringFileInfo\\%04x%04x\\%s", l.lang, l.codepage, name);
         wchar_t* value = nullptr;
         UINT n = 0;
         if (VerQueryValueW(data.data(), sub, reinterpret_cast<void**>(&value), &n) && value && n > 1 && value[0])

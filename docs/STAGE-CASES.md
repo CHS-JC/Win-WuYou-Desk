@@ -30,7 +30,13 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Minimieren, während sich im Fenster gerade etwas geändert hat (Werkzeugleiste eines PDFs, Knopf unter dem Zeiger), auch viele Male hintereinander | Was wegfliegt, ist genau das, was das Fenster in diesem Moment zeigt; Karte und Rückweg zeigen dasselbe. Nichts blitzt auf. War der Klick schneller als die Aufnahme, legt sich das letzte Bild weich darüber | S |
 | Minimieren und zurückholen, maximiert oder nicht | Um das Fenster herum wird es nicht kurz dunkler: Bild und Fenster haben zusammen nie mehr Schatten, als das Fenster allein hat. Das Bild geht erst weg, wenn das Fenster darunter wieder ganz da ist | S, T |
 | Minimieren, während es noch wächst | Es fliegt von dort weiter, wo es gerade ist, und kommt später an seinen richtigen Platz zurück | S |
-| Zwei Fenster desselben Programms (zwei VS Code) | Sie teilen sich eine Karte, denn jedes Programm steht nur einmal in der Leiste. Kleine Fenster, die ein Programm zusätzlich öffnet (Chat, Anmeldung), bleiben bei dem Fenster, zu dem sie gehören | S, T |
+| Ein Programm öffnet selbst ein weiteres Fenster, klein oder groß (Bild aus WeChat, zweiter Ordner, zweites Dokument) | Es legt sich über das, was da ist. Alle anderen Fenster bleiben, wo und wie groß sie sind, auch ein maximiertes; schließen, minimieren und vergrößern ändert daran nichts | S, T |
+| Dasselbe, und die Taskleiste geht oder kommt | Das maximierte Fenster darunter wächst oder schrumpft fließend; das obere ist dabei immer zu sehen | S |
+| Dasselbe aus einem angedockten Fenster | Das angedockte bleibt da, solange du an ihm oder an dem neuen Fenster bist, und die Bühne bleibt, wie sie ist. Das neue liegt darüber; klickst du das angedockte an, ist dieses vorn | S |
+| Ein Hilfsprogramm desselben Herstellers öffnet das Fenster (Mini-Programme von WeChat) | Wie ein Fenster des Programms selbst. Ein Link öffnet dagegen den Browser als eigenes Programm mit eigener Karte | T |
+| Andere Karte und zurück | Beide Fenster gehen auf dieselbe Karte und kommen genauso übereinander zurück | S |
+| Du ziehst das Fenster selbst aus der Leiste neben ein anderes | Dann stehen sie nebeneinander, wie bei jedem Fenster | C |
+| Zwei Fenster desselben Programms (zwei VS Code) | Sie teilen sich eine Karte, denn jedes Programm steht nur einmal in der Leiste. Kommt eines nach vorn, während das andere auf der Bühne steht, liegt es darüber | S, T |
 | Eigene Knöpfe des Programms (WeChat, Electron) | Wie mit den Knöpfen von Windows. War es ein anderer Knopf und nichts ändert sich, bleibt das Fenster stehen | S |
 | Eine andere Karte oder der Desktop, während es noch wächst | Es fliegt von dort in die Leiste; beim Zurückholen ist es so groß, wie es werden sollte | S |
 | Dasselbe, und gleich wieder zurück, bevor es minimiert ist | Sein Bild kehrt um und fliegt an seinen Platz | S |

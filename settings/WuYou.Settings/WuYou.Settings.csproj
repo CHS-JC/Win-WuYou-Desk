@@ -24,7 +24,7 @@
     <DefineConstants Condition="'$(WuYouDevelopment)' == 'true'">$(DefineConstants);WUYOU_DEVELOPMENT</DefineConstants>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\assets\wuyou.ico</ApplicationIcon>
-    <Version>3.4.2</Version>
+    <Version>3.4.3</Version>
     <Product>WuYou</Product>
     <AssemblyTitle>WuYou Settings</AssemblyTitle>
     <Company>WuYou contributors</Company>

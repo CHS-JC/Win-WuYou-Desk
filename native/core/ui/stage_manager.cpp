@@ -245,6 +245,7 @@ void StageManager::SetEnabled(bool on)
         Rebuild(); // its place at the screen's edge, also with no card yet
         SyncWatchTimer(GetTickCount64());
     } else {
+        above_.clear();
         KillTimer(surface_.Hwnd(), kWatchTimer);
         watchMs_ = 0;
         const size_t n = parked_.size();
@@ -346,6 +347,7 @@ void StageManager::ReleaseWindow(HWND window)
         changed = true;
     }
     restoring_.erase(window);
+    above_.erase(window);
     tiles_.erase(window);
     own_.erase(window);
     left_.erase(window);
@@ -473,6 +475,7 @@ void StageManager::BuildTaskItems(const std::vector<TaskItem>& items, HWND root)
     // cards of their own. Excluded apps never enter the stage model at all.
     items_.clear();
     excludedWindows_.clear();
+    dockedOut_.clear();
     std::erase_if(beside_, [](HWND h) { return !IsWindow(h); });
     size_t totalWindows = 0;
     for (const TaskItem& t : items)
@@ -488,8 +491,11 @@ void StageManager::BuildTaskItems(const std::vector<TaskItem>& items, HWND root)
         const bool rootHere = std::ranges::find(t.windows, root) != t.windows.end();
         const TaskItem base{L"", t.name, t.pinned, t.pinIndex, {}, false, t.attention, t.badge, t.iconVersion, false};
         for (HWND h : t.windows) {
-            if (EdgeDocked(h))
-                continue; // at the screen's edge: no part of the stage
+            if (EdgeDocked(h)) { // at the screen's edge: no part of the stage
+                if (reinterpret_cast<INT_PTR>(GetPropW(h, detail::kDockedMark)) == detail::kDockedSeen)
+                    dockedOut_.push_back(h);
+                continue;
+            }
             // (A dialog that asks for a file is another program's, though a window by itself: it takes no stage.)
             if (IsHigherIntegrity(h, t.key) || IsAuxiliaryUpdaterWindow(h) || GetPropW(h, detail::kPickForMark) || BoxBeside(h, t)) {
                 excludedWindows_.push_back(h);
@@ -516,6 +522,7 @@ void StageManager::Update(const std::vector<TaskItem>& items)
     BuildTaskItems(items, root);
     NoteClosed(before);
     TendClosed();
+    TendAbove();
     restores::Forget();
     coveredAt_ = 0; // windows moved: look again
     // A window put away that came back some other way (the bar, Alt+Tab, a notification) keeps its place
@@ -539,28 +546,28 @@ void StageManager::Update(const std::vector<TaskItem>& items)
         if (pending_.empty() || HasKey(pending_, active->key)) {
             pending_.clear();
             if (!HasKey(stage_, active->key)) {
-                // A new window of an app on the stage: a small one (a chat opened from the main window, a
-                // sign-in box) joins the stage, one as large as an app's own (a second document, another
-                // folder) is a card of its own, as any other window. A window waiting in the strip, or of
-                // another app: its set takes the stage (an app's windows may be in different sets).
-                const std::wstring app = AppKeyOf(active->key);
-                const bool sameApp = StageHasApp(stage_, app);
-                const bool waiting = std::ranges::any_of(recent_, [&](const Set& set) { return HasKey(set, active->key); });
+                // A window of an app on the stage, new or back by itself: it lies over that, and nothing goes or makes room for
+                // it, as anywhere in Windows (a picture opened in a chat had the chat put away). A window waiting in the strip
+                // with one of another app, or of an app that is not here: its set takes the stage.
+                const Set own = SetOf(active->key);
                 const bool guest = guest_.window == root && GetTickCount64() < guest_.until && arrange_ && StageHasWindows();
-                const bool join = guest || (sameApp && !waiting && !StandsAlone(root));
-                const Set keys = join ? Set{active->key} : SetOf(active->key);
+                const bool mixed = std::ranges::any_of(own, [&](const std::wstring& k) { return AppKeyOf(k) != AppKeyOf(active->key); });
+                const HWND base = guest || mixed ? nullptr : BaseOf(*active, root);
+                const bool join = guest || base;
+                const Set keys = guest ? Set{active->key} : own;
                 // The rest of its set flies out of its card, as if the card had been clicked.
                 const std::unordered_map<HWND, Pose> from = CardPoses(keys, root);
                 if (onWindowClaimed)
                     onWindowClaimed(root);
-                // Beside the others, whatever place the app gave it. Not beside its sign-in box, which goes as it comes.
-                const bool lay = join && arrange_ && (adjust_ || guest) && std::ranges::any_of(WindowsOf(stage_), [&](HWND h) { return Sizable(h); });
-                if (join && !lay) { // the app opened it beside the others itself: where it put it
-                    Set beside = stage_;
-                    beside.push_back(active->key);
-                    if (asIs_.size() >= kAsIsMost)
-                        asIs_.erase(asIs_.begin());
-                    asIs_.push_back(Sorted(std::move(beside)));
+                // Let go there by the user, it gets a place beside the others.
+                const bool lay = guest && std::ranges::any_of(WindowsOf(stage_), [&](HWND h) { return Sizable(h); });
+                if (base) {
+                    Log(L"stage: %p lies over %p, whose app opened it", root, base);
+                    for (const TaskItem& t : items_)
+                        if (HasKey(keys, t.key))
+                            for (HWND h : t.windows)
+                                if (h != base)
+                                    above_[h] = base, tiles_.erase(h);
                 }
                 if (guest)
                     dropped_ = {root}, droppedAt_ = guest_.at;
@@ -662,7 +669,7 @@ void StageManager::ToggleGroup(HWND window)
             key = t.key;
     if (key.empty())
         return; // the desktop, a bar, an app Work&Flow leaves alone
-    if (stage_.size() > 1) {
+    if (Ground(WindowsOf(stage_)).size() > 1) {
         Log(L"stage: %s alone on the stage (shortcut)", key.c_str());
         Pick(Set{key}, false, window);
     } else if (!recent_.empty()) {

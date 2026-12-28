@@ -581,6 +581,8 @@ void StageManager::StartSlides()
         SetTransitions(s.window, false); // it changes unseen (GlideDone gives them back)
     }
     std::erase_if(slides_, [](const Slide& s) { return !s.going; });
+    if (!above_.empty()) // drawn over the others, as they lie over them
+        std::ranges::stable_sort(slides_, {}, [this](const Slide& s) { return above_.contains(s.window); });
     for (const Slide& s : without)
         if (IsWindow(s.window) && !IsIconic(s.window) && !Flying(s.window)) {
             Log(L"stage: %p goes without a picture", s.window);

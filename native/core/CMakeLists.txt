@@ -95,6 +95,7 @@ add_library(wuyou_core_lib STATIC
     shell/media_session.cpp
     shell/netease_memory.cpp
     shell/netease_tracks.cpp
+    shell/opened_from.cpp
     shell/projection.cpp
     shell/quick_links.cpp
     shell/quick_toggles.cpp

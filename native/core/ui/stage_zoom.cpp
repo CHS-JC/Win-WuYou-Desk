@@ -8,6 +8,7 @@
 //
 // And windows that come back empty (ui/stage_empty.h): found by their picture, and made to draw themselves.
 #include "ui/stage_manager.h"
+#include "ui/edge_dock.h"
 
 #include "clock.h"
 #include "log.h"
@@ -109,7 +110,7 @@ bool StageManager::CoverRefit(std::function<void()> release)
         return false;
     HWND front = nullptr;
     for (HWND h = GetTopWindow(nullptr); h && !front; h = GetWindow(h, GW_HWNDNEXT))
-        if (InStage(h) && TileUp(h))
+        if (InStage(h) && TileUp(h) && (!above_.contains(h) || IsZoomed(h))) // (what lies over it stays as it is)
             front = h;
     if (Slide* s = front ? SlideOf(front) : nullptr)
         return (s->itself || IsZoomed(front)) && SlideAgain(*s, release);
@@ -387,7 +388,7 @@ void StageManager::TendAlone()
             return; // on its way there
         const Alone was = std::exchange(alone_, {});
         const bool waits = std::ranges::any_of(recent_, [&](const Set& set) { return Sorted(set) == was.others; });
-        if (waits && stage_.size() == 1) {
+        if (waits && std::ranges::all_of(WindowsOf(stage_), [&](HWND other) { return other == h || above_.contains(other); })) {
             tall_[h] = false;
             BackTogether(was);
             return;
@@ -400,7 +401,7 @@ void StageManager::TendAlone()
         const auto [it, fresh] = tall_.try_emplace(h, tall);
         const bool grown = !fresh && tall && !it->second;
         it->second = tall;
-        if (grown && stage_.size() > 1) {
+        if (grown && stage_.size() > 1 && !above_.contains(h)) { // (over the others it covers them, and that is all)
             LeaveAlone(h);
             return;
         }
@@ -412,8 +413,12 @@ void StageManager::LeaveAlone(HWND h)
     const std::wstring key = KeyOf(h);
     Alone alone;
     alone.window = h;
+    Set stays{key}; // and what lies over it
+    for (const HWND other : WindowsOf(stage_))
+        if (const auto on = above_.find(other); other != h && on != above_.end() && (LiesOn(other, h) || EdgeDocked(on->second)))
+            stays.push_back(KeyOf(other));
     for (const std::wstring& k : stage_)
-        if (k != key)
+        if (!HasKey(stays, k))
             alone.others.push_back(k);
     alone.others = Sorted(std::move(alone.others));
     if (key.empty() || alone.others.empty())
@@ -428,7 +433,7 @@ void StageManager::LeaveAlone(HWND h)
     own_.erase(h);
     Log(L"stage: %p maximized, %zu window(s) beside it wait in the strip", h, alone.others.size());
     alone_ = std::move(alone);
-    Stage(Set{key}, false, h, false);
+    Stage(stays, false, h, false);
     Rebuild();
 }
 

@@ -176,6 +176,7 @@ bool OpenFilesWithTaskApp(const std::wstring& desktopExe, const std::wstring& au
 bool SendTaskSysCommand(HWND h, WPARAM command);
 // On a window docked at the screen's edge (ui/edge_dock.h): it waits outside the screen by intention.
 inline constexpr wchar_t kDockedMark[] = L"WuYou.EdgeDock";
+inline constexpr INT_PTR kDockedAway = 1, kDockedSeen = 2; // its value
 // On our file manager's window as it asks for a file in place of another program's dialog (rust/explorer/src/pick.rs): that
 // program's process.
 inline constexpr wchar_t kPickForMark[] = L"WuYou.PickFor";
@@ -210,6 +211,7 @@ TaskWinInfo ComputeTaskWinInfo(HWND h, DWORD pid, const wchar_t* cls);
 bool IsTaskAppWindow(HWND h, DWORD previousPid, IVirtualDesktopManager* desktops, DWORD& pid, wchar_t* cls, int clsCap, std::wstring& title);
 bool ReadTaskLink(const std::wstring& path, std::wstring& target, std::wstring& aumid, std::wstring* args = nullptr);
 std::wstring TaskFileDescription(const std::wstring& path);
+std::wstring TaskFileText(const std::wstring& path, const wchar_t* name); // of its version information: CompanyName, ...
 std::wstring TaskShellDisplayName(const std::wstring& parsingName);
 bool TaskWindowDirectIcon(HWND h, int size, IconImage& out);
 bool TaskWindowIcon(HWND h, int size, IconImage& out);
