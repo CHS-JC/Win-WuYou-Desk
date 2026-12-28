@@ -6,6 +6,7 @@
 #include "ui/stage_motion.h"
 #include "ui/stage_way.h"
 #include "ui/popup_theme.h"
+#include "shell/screen_air.h"
 #include "shell/stage_aside.h"
 #include "shell/stage_veil.h"
 #include "shell/window_border.h"
@@ -923,9 +924,12 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
             Log(L"stage: %p was put to (%ld,%ld,%ld,%ld) while it was away, from (%ld,%ld,%ld,%ld), told (%ld,%ld,%ld,%ld)", h, is.left, is.top, is.right,
                 is.bottom, b.pace.before.left, b.pace.before.top, b.pace.before.right, b.pace.before.bottom, b.pace.sent.left, b.pace.sent.top,
                 b.pace.sent.right, b.pace.sent.bottom);
-            b.home = is;
+            // A maximized one is put into each step of a work area that is known already: it belongs into the last of them.
+            RECT last{};
+            const bool step = b.zoomed && IsZoomed(h) && screen_air::Known(MonitorFromRect(&is, MONITOR_DEFAULTTONEAREST), GetTickCount64(), last);
+            b.home = step ? Plus(last, b.border) : is;
             b.moved = true;
-            stage_aside::Mark(h, is);
+            stage_aside::Mark(h, b.home);
         }
     }
     if (now < b.from)

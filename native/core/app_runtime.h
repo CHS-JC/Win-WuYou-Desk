@@ -194,6 +194,7 @@ struct AppState {
     bool barAside = false; // with Work&Flow on: the user has put the taskbar aside (shell/stage_bar.h)
     bool gamePauseUpdating = false;
     bool displayChangedWhilePaused = false;
+    bool workAreaLater = false; // told of another work area while Windows waits for this thread (PatientCall)
     std::uint32_t gameWatchPid = 0;
     GameWatchPollState gameWatchPoll;
     HANDLE gameProcess = nullptr;

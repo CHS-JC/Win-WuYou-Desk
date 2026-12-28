@@ -103,6 +103,13 @@ inline RECT Ahead(HMONITOR monitor, const RECT& work, ULONGLONG now)
     return work;
 }
 
+// The same, only if one is known to come, or came a moment ago.
+inline bool Known(HMONITOR monitor, ULONGLONG now, RECT& work)
+{
+    work = Ahead(monitor, RECT{}, now);
+    return !IsRectEmpty(&work);
+}
+
 } // namespace screen_air
 
 } // namespace wuyou

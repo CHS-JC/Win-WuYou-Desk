@@ -1073,6 +1073,14 @@ void HandleDisplayOrDpiMessage(HWND h)
 void HandleSettingChangeMessage(WPARAM w)
 {
     if (w == SPI_SETWORKAREA && g_app.displaysReady) {
+        // Explorer says so at each of the steps it goes in while it is asked for the strips, and waits for the answer. Another
+        // work area set right then was set by this thread itself, in the midst of the question: no frame for a quarter of a second.
+        if (PatientCallUnderWay()) {
+            if (!std::exchange(g_app.workAreaLater, true))
+                PostMessageW(g_app.host, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
+            return;
+        }
+        g_app.workAreaLater = false;
         InvalidateCachedDisplays();
         if (g_app.gamePause.paused) {
             g_app.displayChangedWhilePaused = true;
