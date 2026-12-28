@@ -1,4 +1,5 @@
 #include "ui/widget_internal.h"
+#include "shell/patient_call.h"
 #include "ui/widget_refresh_policy.h"
 #include "ui/widget_stacking.h"
 
@@ -669,8 +670,10 @@ bool DesktopWidgets::IsOurs(HWND h) const
 
 // ---- the layer -----------------------------------------------------------------
 
-void CALLBACK DesktopWidgets::OnWinEvent(HWINEVENTHOOK, DWORD event, HWND h, LONG obj, LONG child, DWORD, DWORD)
+void CALLBACK DesktopWidgets::OnWinEvent(HWINEVENTHOOK hook, DWORD event, HWND h, LONG obj, LONG child, DWORD thread, DWORD time)
 {
+    if (HoldWinEvent(&DesktopWidgets::OnWinEvent, hook, event, h, obj, child, thread, time))
+        return;
     if (!g_widgets || obj != OBJID_WINDOW || child != CHILDID_SELF || !h || GetAncestor(h, GA_ROOT) != h)
         return;
     const LONG_PTR ex = GetWindowLongPtrW(h, GWL_EXSTYLE);

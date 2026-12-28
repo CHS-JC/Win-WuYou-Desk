@@ -7,6 +7,8 @@
 #include <dwmapi.h>
 
 #include <algorithm>
+#include <atomic>
+#include <memory>
 #include <mutex>
 #include <span>
 #include <utility>
@@ -16,10 +18,15 @@ namespace wuyou {
 
 namespace {
 
+// Of what follows, and only while that is read or changed. Never while Windows is told of a work area: that waits for other
+// programs, this thread answers meanwhile (PatientCall), and what it does then can ask for a strip again.
 std::mutex g_mutex;
 AppBarTable g_table;
 int g_together = 0;             // AppBarsTogether
 std::vector<HWND> g_late;       // whose strips changed meanwhile
+bool g_telling = false;         // ApplyWorkAreas is on its way
+bool g_changed = false;         // and the strips have changed since
+constexpr int kRoundsMost = 8;
 
 bool Meets(const RECT& a, const RECT& b)
 {
@@ -28,11 +35,14 @@ bool Meets(const RECT& a, const RECT& b)
 }
 
 // Windows fits every maximized window into it before this returns, and waits for their apps.
-bool SetWorkArea(RECT& work)
+bool SetWorkArea(const RECT& work)
 {
-    BOOL set = FALSE;
-    PatientCall(L"Windows' new work area", [&] { set = SystemParametersInfoW(SPI_SETWORKAREA, 0, &work, 0); });
-    return set != FALSE;
+    const auto set = std::make_shared<std::atomic<bool>>(false);
+    const auto call = [set, work] {
+        RECT area = work;
+        *set = SystemParametersInfoW(SPI_SETWORKAREA, 0, &area, 0) != FALSE;
+    };
+    return PatientCall(L"Windows' new work area", call) && *set;
 }
 
 bool Upright(UINT edge) { return edge == ABE_LEFT || edge == ABE_RIGHT; }
@@ -44,37 +54,60 @@ RECT BoundsAt(const RECT& at)
     return mi.rcMonitor;
 }
 
-// Each display's work area as the strips leave it; whether one changed. The word goes round by a posted message:
-// SPIF_SENDCHANGE would wait for every window there is.
-bool ApplyWorkAreas(const AppBarTable& table, bool tell)
+// Each display's work area as the strips leave it; whether one changed.
+bool TellWorkAreas(const AppBarTable& table)
 {
-    struct Pass {
-        const AppBarTable& table;
-        bool changed = false;
-    } pass{table};
+    std::vector<std::pair<RECT, RECT>> screens; // and their work areas
     EnumDisplayMonitors(
         nullptr, nullptr,
         [](HMONITOR monitor, HDC, LPRECT, LPARAM l) -> BOOL {
-            auto& p = *reinterpret_cast<Pass*>(l);
             MONITORINFO mi{sizeof(mi)};
-            if (!GetMonitorInfoW(monitor, &mi))
-                return TRUE;
-            RECT free = p.table.Free(mi.rcMonitor);
-            if (!EqualRect(&free, &mi.rcWork))
-                p.changed |= SetWorkArea(free);
+            if (GetMonitorInfoW(monitor, &mi))
+                reinterpret_cast<std::vector<std::pair<RECT, RECT>>*>(l)->emplace_back(mi.rcMonitor, mi.rcWork);
             return TRUE;
         },
-        reinterpret_cast<LPARAM>(&pass));
-    if (pass.changed && tell) {
+        reinterpret_cast<LPARAM>(&screens));
+    bool changed = false;
+    for (const auto& [screen, work] : screens)
+        if (const RECT free = table.Free(screen); !EqualRect(&free, &work))
+            changed |= SetWorkArea(free);
+    return changed;
+}
+
+// The same for the strips there are, without the lock. Asked again meanwhile, here or by another thread, the one on its way sees
+// to that too. The word goes round by a posted message: SPIF_SENDCHANGE would wait for every window there is.
+bool ApplyWorkAreas(bool tell)
+{
+    AppBarTable table;
+    {
+        std::lock_guard lock(g_mutex);
+        g_changed = true;
+        if (std::exchange(g_telling, true))
+            return true;
+    }
+    bool changed = false;
+    for (int round = 0;; ++round) {
+        {
+            std::lock_guard lock(g_mutex);
+            if (!std::exchange(g_changed, false) || round >= kRoundsMost) {
+                g_telling = false;
+                break;
+            }
+            table = g_table;
+        }
+        changed |= TellWorkAreas(table);
+    }
+    if (changed && tell) {
         PostMessageW(HWND_BROADCAST, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
         RefitMaximized(true); // Explorer sees to it otherwise
     }
-    return pass.changed;
+    return changed;
 }
 
 // The others may have to move, as Explorer tells them.
 void TellOthers(std::span<const HWND> changed)
 {
+    std::lock_guard lock(g_mutex);
     for (const AppBarTable::Entry& e : g_table.Entries())
         if (e.notice && std::ranges::find(changed, e.window) == changed.end())
             PostMessageW(e.window, e.notice, ABN_POSCHANGED, 0);
@@ -93,11 +126,14 @@ AppBarsTogether::~AppBarsTogether()
 {
     if (AsideTogether& here = AsidesHere(); --here.depth == 0)
         here.aside.reset();
-    std::lock_guard lock(g_mutex);
-    if (--g_together > 0 || g_late.empty())
-        return;
-    const std::vector<HWND> changed = std::exchange(g_late, {});
-    if (g_appBarHost.load() && ApplyWorkAreas(g_table, true))
+    std::vector<HWND> changed;
+    {
+        std::lock_guard lock(g_mutex);
+        if (--g_together > 0 || g_late.empty())
+            return;
+        changed = std::exchange(g_late, {});
+    }
+    if (g_appBarHost.load() && ApplyWorkAreas(true))
         TellOthers(changed);
 }
 
@@ -200,27 +236,30 @@ void RefitMaximized(bool shrink)
 
 void HoldAppBars(HWND host)
 {
-    std::lock_guard lock(g_mutex);
-    g_table = {};
-    g_appBarHost = host;
-    ApplyWorkAreas(g_table, false); // the bars take their strips again right after
+    {
+        std::lock_guard lock(g_mutex);
+        g_table = {};
+        g_appBarHost = host;
+    }
+    ApplyWorkAreas(false); // the bars take their strips again right after
 }
 
 void ReleaseAppBars(bool whole)
 {
-    std::lock_guard lock(g_mutex);
-    if (!g_appBarHost.exchange(nullptr))
-        return;
-    g_table = {};
+    {
+        std::lock_guard lock(g_mutex);
+        if (!g_appBarHost.exchange(nullptr))
+            return;
+        g_table = {};
+    }
     if (whole)
-        ApplyWorkAreas(g_table, false);
+        ApplyWorkAreas(false);
 }
 
 void RenewWorkAreas()
 {
-    std::lock_guard lock(g_mutex);
     if (g_appBarHost.load())
-        ApplyWorkAreas(g_table, true);
+        ApplyWorkAreas(true);
 }
 
 void SettleWorkArea(HMONITOR monitor, const RECT& work)
@@ -228,8 +267,7 @@ void SettleWorkArea(HMONITOR monitor, const RECT& work)
     MONITORINFO mi{sizeof(mi)};
     if (g_appBarHost.load() || !GetMonitorInfoW(monitor, &mi) || EqualRect(&mi.rcWork, &work))
         return;
-    RECT want = work;
-    if (!SetWorkArea(want))
+    if (!SetWorkArea(work))
         return;
     Log(L"bar: the work area (%ld,%ld,%ld,%ld) set ahead of Explorer, which had (%ld,%ld,%ld,%ld)", work.left, work.top, work.right, work.bottom,
         mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom);
@@ -239,22 +277,26 @@ void SettleWorkArea(HMONITOR monitor, const RECT& work)
 
 bool AnswerAppBar(DWORD message, APPBARDATA& abd, UINT_PTR& out)
 {
-    std::lock_guard lock(g_mutex);
     out = TRUE;
-    bool changed = false;
-    switch (message) {
-    case ABM_NEW: out = g_table.Add(abd.hWnd, abd.uCallbackMessage); return true;
-    case ABM_REMOVE: changed = g_table.Remove(abd.hWnd); break;
-    case ABM_QUERYPOS: abd.rc = g_table.Query(abd.hWnd, abd.uEdge, abd.rc, BoundsAt(abd.rc)); return true;
-    case ABM_SETPOS:
-        abd.rc = g_table.Query(abd.hWnd, abd.uEdge, abd.rc, BoundsAt(abd.rc));
-        changed = g_table.Set(abd.hWnd, abd.uEdge, abd.rc);
-        break;
-    default: return false;
+    {
+        std::lock_guard lock(g_mutex);
+        bool changed = false;
+        switch (message) {
+        case ABM_NEW: out = g_table.Add(abd.hWnd, abd.uCallbackMessage); return true;
+        case ABM_REMOVE: changed = g_table.Remove(abd.hWnd); break;
+        case ABM_QUERYPOS: abd.rc = g_table.Query(abd.hWnd, abd.uEdge, abd.rc, BoundsAt(abd.rc)); return true;
+        case ABM_SETPOS:
+            abd.rc = g_table.Query(abd.hWnd, abd.uEdge, abd.rc, BoundsAt(abd.rc));
+            changed = g_table.Set(abd.hWnd, abd.uEdge, abd.rc);
+            break;
+        default: return false;
+        }
+        if (changed && g_together > 0)
+            g_late.push_back(abd.hWnd);
+        if (!changed || g_together > 0)
+            return true;
     }
-    if (changed && g_together > 0)
-        g_late.push_back(abd.hWnd);
-    else if (changed && ApplyWorkAreas(g_table, true))
+    if (ApplyWorkAreas(true))
         TellOthers(std::span<const HWND>(&abd.hWnd, 1));
     return true;
 }

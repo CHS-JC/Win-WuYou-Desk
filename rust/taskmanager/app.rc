@@ -2,8 +2,8 @@
 1 24 "app.manifest"
 
 1 VERSIONINFO
-FILEVERSION 3,4,3,0
-PRODUCTVERSION 3,4,3,0
+FILEVERSION 3,4,4,0
+PRODUCTVERSION 3,4,4,0
 FILEOS 0x4
 FILETYPE 0x1
 BEGIN
@@ -13,8 +13,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "WuYou Task Manager"
       VALUE "ProductName", "WuYou"
-      VALUE "FileVersion", "3.4.3"
-      VALUE "ProductVersion", "3.4.3"
+      VALUE "FileVersion", "3.4.4"
+      VALUE "ProductVersion", "3.4.4"
       VALUE "InternalName", "WuYouTasks"
       VALUE "OriginalFilename", "WuYouTasks.exe"
     END
