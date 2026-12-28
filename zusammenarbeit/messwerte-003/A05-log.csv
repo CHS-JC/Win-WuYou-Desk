@@ -1,0 +1,41 @@
+zeit,meldung
+2026-12-28 14:27:56.756,core: WuYou 3.4.1
+2026-12-28 14:27:58.535,waited: laying out what lies at the screen's edges took 37 ms
+2026-12-28 14:27:58.555,waited: laying out what lies at the screen's edges took 568 ms
+2026-12-28 14:27:58.787,core: held for 131 ms by message 0x805C
+2026-12-28 14:27:58.968,core: held for 78 ms by message 0x8041
+2026-12-28 14:27:59.013,waited: Explorer's answer about a strip took 28 ms
+2026-12-28 14:27:59.032,core: held for 58 ms by message 0xC1DC
+2026-12-28 14:27:59.115,waited: Explorer's answer about a strip took 16 ms
+2026-12-28 14:27:59.228,waited: Explorer's answer about a strip took 107 ms
+2026-12-28 14:27:59.232,core: held for 117 ms by message 0xC1DC
+2026-12-28 14:27:59.452,core: held for 67 ms by message 0x0113
+2026-12-28 14:27:59.551,core: held for 73 ms by message 0x0113
+2026-12-28 14:27:59.598,core: held for 46 ms by message 0x0113
+2026-12-28 14:28:00.274,"surface: WuYou Stage Flight animated 167 frames in 1604 ms (104 fps, compositor 165 Hz), longest gap 226.2 ms, paint 0.6 ms on average, slowest 2.4 ms; processor 94% of one core"
+2026-12-28 14:28:01.723,core: held for 82 ms by message 0x0113
+2026-12-28 14:28:01.776,core: held for 45 ms by message 0x0113
+2026-12-28 14:28:08.716,"surface: WuYou Stage Flight animated 108 frames in 646 ms (166 fps, compositor 165 Hz), longest gap 10.3 ms, paint 0.3 ms on average, slowest 1.5 ms; processor 27% of one core"
+2026-12-28 14:28:09.850,bar: put aside for one window
+2026-12-28 14:28:10.161,waited: Explorer's answer about a strip took 281 ms
+2026-12-28 14:28:10.529,waited: Explorer's answer about a strip took 326 ms
+2026-12-28 14:28:10.689,waited: Explorer's answer about a strip took 143 ms
+2026-12-28 14:28:10.826,waited: Explorer's answer about a strip took 119 ms
+2026-12-28 14:28:10.830,core: held for 953 ms by message 0x805D
+2026-12-28 14:28:11.783,"surface: WuYou Stage Flight animated 83 frames in 1932 ms (42 fps, compositor 165 Hz), longest gap 1384.8 ms, paint 0.6 ms on average, slowest 5.1 ms; processor 41% of one core"
+2026-12-28 14:28:12.293,"bar: in view again, Work&Flow is on"
+2026-12-28 14:28:12.600,waited: Explorer's answer about a strip took 265 ms
+2026-12-28 14:28:12.727,waited: Explorer's answer about a strip took 94 ms
+2026-12-28 14:28:13.009,waited: Explorer's answer about a strip took 227 ms
+2026-12-28 14:28:13.190,waited: Explorer's answer about a strip took 108 ms
+2026-12-28 14:28:13.197,core: held for 880 ms by message 0x805D
+2026-12-28 14:28:13.389,waited: Explorer's answer about a strip took 35 ms
+2026-12-28 14:28:13.396,core: held for 196 ms by message 0xC1DA
+2026-12-28 14:28:13.559,waited: Explorer's answer about a strip took 146 ms
+2026-12-28 14:28:13.585,core: held for 175 ms by message 0xC1DA
+2026-12-28 14:28:13.627,waited: Explorer's answer about a strip took 39 ms
+2026-12-28 14:28:13.646,waited: Explorer's answer about a strip took 13 ms
+2026-12-28 14:28:13.646,core: held for 59 ms by message 0xC1DA
+2026-12-28 14:28:13.944,waited: laying out what lies at the screen's edges took 22 ms
+2026-12-28 14:28:14.416,core: held for 246 ms by message 0x0010
+2026-12-28 14:28:14.517,"surface: WuYou Stage Flight animated 47 frames in 2223 ms (21 fps, compositor 165 Hz), longest gap 1291.0 ms, paint 0.6 ms on average, slowest 4.3 ms; processor 28% of one core"
