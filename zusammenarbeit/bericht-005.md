@@ -45,6 +45,26 @@ Drei gültige Läufe insgesamt in der Reihenfolge 343, 344, 343. Alle sechs Bewe
 
 Die Serie ist zu klein für eine Rangfolge. Weitere Versuche wurden vor dem Klick verworfen. Ein anderes Fenster lag an den Prüfpunkten über der Testfläche. Keine fremden Fenster verändert. Nächster gültiger Lauf mit 3.4.4. V2 bis V5 sind noch nicht gemessen.
 
+### Nachtrag V1 – Woher die Umkehr kommen kann
+
+**Beim Ausblenden übernimmt StageGlide vorübergehend wieder die alte Fensterhöhe als Ziel.** Alle drei gültigen Läufe zeigen dies im Protokoll des jeweiligen Testfensters vor der sichtbaren Richtungsumkehr. Auffällig ist der Unterschied zum Einblenden. Dort schwanken die seitlichen Ränder ebenfalls, aber alle protokollierten Zwischenpositionen haben die gleiche Unterkante wie das Ziel. Der Vergleich deutet auf ein gemeinsames Problem beider Versionen hin. Die unterschiedliche Häufigkeit der Meldungen erklärt bislang keine Verschlechterung durch 3.4.4.
+
+| Ausblenden | StepOne erfasst erstmals wieder unten 1313 | Kante kehrt im Bild um | StepOne erfasst unten 1451 | Refit auf 1440 | Sprung im Bild |
+|---|---:|---|---:|---:|---|
+| F343V112 | +309 ms | 1393 bei +297 → 1375 bei +364 | +405 ms | +452 ms | 1337 → Bildschirmrand bei +436 ms, dann nochmals zurück |
+| F344V112 | +217 ms | 1350 bei +147 → 1343 bei +330 | +758 ms | +821 ms | 1302 → Bildschirmrand bei +795 ms |
+| F343V113 | +157 ms | 1359 bei +145 → 1351 bei +224 | +484 ms | +485 ms | 1302 → 1431 bei +588 ms |
+
+Daten aus [Positionen und Arbeitsflächen](messwerte-005/V1/zoom005.csv) und den drei Kantenreihen. GetWindowRect enthält hier unten 11 px unsichtbaren Rand. Auf dem Bildschirm liegen die Ziele bei 1302 und 1440. Der Zeitpunkt der Umkehr ist nur auf das Intervall zwischen den beiden Bildern eingegrenzt. In F344V112 meldet StepOne 29-mal eine Position auf dem Bildschirm, davon 13-mal mit alter Unterkante. Die wiederholten Meldungen derselben Position sind keine 29 Richtungswechsel.
+
+**Pfad zum Prüfen.** In beiden Ständen gleich. `stage_glide.cpp` in Pulled nimmt maximierte Fenster von der Erkennung vorübergehender Rückbewegungen bei geänderter Arbeitsfläche aus. StepOne setzt beim protokollierten „was put to“ unmittelbar `b.home = is` und `b.moved = true`. Über PlaceMoved liest StepLive in `stage_follow.cpp` den neuen Ort. Bei mehr als 2 px Abweichung kann TurnTo in `stage_slide.cpp` das Ziel ersetzen und die abgelaufene Zeit zurücksetzen. Der Aufruf von TurnTo selbst ist nicht protokolliert. Im selben Zeitraum korrigiert SettleWorkArea in allen sechs Bewegungen dreimal die Arbeitsfläche. In HandleSettingChangeMessage kommt KeepWorkArea noch vor der Prüfung OnTheWay.
+
+**Vorschlag für Claude.** Während einer gezielten Leistenbewegung das von ZoomedAhead bekannte Ziel des maximierten Fensters mitführen. Bei unverändertem Maximierungszustand vorläufige Arbeitsflächen vom endgültigen Ziel unterscheiden. Zum Gegenversuch pro tatsächlichem TurnTo die Quelle (SeenFrame oder PlaceMoved), altes und neues Ziel und den Zeitpunkt relativ zur Freigabe der Streifen erfassen. Auch echtes Wiederherstellen, einen zweiten Klick und Monitorwechsel prüfen. Die beobachtete Umkehr und die Lücken im Bildtakt getrennt bewerten.
+
+**Fehler im Zeitwert.** F344V112 aus meldet „drawn anew after -455 ms“. StepLive erneuert askedAt bei Größenwechsel, setzt drewAt aber nur beim ersten vollständigen Bild. Die Differenz in PaintSlides kann daher Zeitstempel zweier verschiedener Zielgrößen verwenden. Beim Wechsel der angeforderten Größe die Messung neu beginnen oder beide Werte derselben Anforderung zuordnen. −1 ist der vorgesehene Wert für ein fehlendes Bild.
+
+Quelle der CSV ist `py zoom005.py F343V112 F344V112 F343V113`. Zeit ab Loslassen, auf Millisekunden gerundet über die lokale Zeit und QPC im Bildwächter. Fensterzeilen nur bei zum Testprogramm passendem Handle. Bei StepOne stehen n1–4 für die beobachtete Position, n5–8 für die vorherige und n9–12 für die angeforderte. Bei SettleWorkArea stehen Ziel und vorgefundene Arbeitsfläche, bei Refit die neue Fläche. Alle Rechtecke in der Reihenfolge links, oben, rechts, unten. Bei way_done entsprechen die sechs Zahlen der Reihenfolge der Meldung in PaintSlides, zuletzt „drawn anew after“ in ms.
+
 ## 2 – Daten der installierten Instanz
 
 Das persönliche Protokoll und Speicherabbilder außerhalb des Arbeitsordners habe ich nach Regel 2 und 9 nicht ausgewertet. Für die Messwerte oben wurden nur Protokolle der eigenen isolierten Testinstanzen verwendet.
