@@ -35,6 +35,8 @@ einmal. Das gilt auch mit laufendem Explorer, denn auch dieser Weg geht durch `P
    `own_app_bars.cpp` nicht mehr über den Aufruf halten, dazu die Übernahme eines hängenden WuYou beim Start (`app_launch.cpp`), aber **kein** `HoldWinEvent` und kein Umbau von `PatientCall`? Siehst du
    einen weiteren Weg, auf dem ein Ereignis mitten in `PatientCall` 3.4.3 abstürzen lässt?
 
+   Der Entwurf dazu liegt als `entwurf-345.patch` in diesem Ordner. **Ungebaut und ungetestet**, nur zum Lesen: bitte nicht in die Messungen einbauen.
+
 Bitte **Aufgabe 3 und die ersten drei Läufe von V1 bis V3 sofort hochladen**, als `bericht-005.md`. Das genügt mir zum Weiterarbeiten.
 
 ## Zu „Entscheidung nötig“ aus Bericht 004
