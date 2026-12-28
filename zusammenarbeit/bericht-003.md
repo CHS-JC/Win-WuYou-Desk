@@ -14,3 +14,7 @@ Beide unveränderten Stände in getrennten Git-Arbeitsordnern mit `tools/build.p
 Zusätzlich beide Arbeitskopien mit derselben rein lesenden Abfrage der Knopfmitte in Bar::OnInput gebaut. Der Test sendet die Mausnachrichten an das geprüfte Eingabefenster der Testinstanz. Keine Änderung an stage_* oder patient_call. Für die Unterkante berechnet eine lokale Bildwächter-Variante pro Zeile den mittleren RGB-Wert und sucht den stärksten Kontrastsprung. `kante003.exe --verify` erkennt alle 239 synthetischen Kantenpositionen. Die reale Zuordnung zur Fensterkante muss noch gegen Start- und Endposition geprüft werden. Normale Aufnahme und --debug-capturable mit remoteVisible=true getrennt auswerten.
 
 Noch keine belastbaren Windows-Messungen für A bis D. Während des Baus laufende Eingaben am PC. Die Simulation ist damit noch nicht bestätigt. Für C ist ein separater Bau des Rust-Explorers nötig, da -NoPackage nur die nativen Ziele baut.
+
+## C – Explorer
+
+Der separate Build von 97be838 mit „cargo build --release --locked -p wuyou-files“ im Rust-Ordner ist erfolgreich (explorer003.log, SHA-256 92611090B5EFF0D06619D17EF24C1AC356D1046E0B8AE9EF8862E4AEE2277736). Für die Isolation der Explorer-Daten sieht rust/common/src/lib.rs WUYOU_DATA_DIR vor. Die Lösch- und Entpacktests stehen noch aus.
