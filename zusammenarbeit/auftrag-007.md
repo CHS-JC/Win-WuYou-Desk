@@ -22,7 +22,7 @@ Rohdaten nur hochladen, wenn es dich nichts weiter kostet. Reicht es nicht für 
 
 ## Nicht tun
 
-Den Windows-Explorer nicht beenden. Dazu hat der Inhaber noch nichts entschieden.
+Den Windows-Explorer nicht beenden. Der Inhaber hat am 28.12.2026 entschieden: nein.
 
 ## Was in 3.4.5 anders ist
 
