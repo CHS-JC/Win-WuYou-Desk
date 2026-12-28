@@ -110,6 +110,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     }
     SetCurrentProcessExplicitAppUserModelID(kAppId);
     g_app.instance = instance;
+    Log(L"core: WuYou %s", AppVersion().c_str());
     if (const auto since = SecondsSinceSignIn())
         Log(L"core: starting, %llu s after the sign-in", *since);
     else

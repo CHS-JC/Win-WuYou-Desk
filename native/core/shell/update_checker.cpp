@@ -52,7 +52,7 @@ std::optional<Version> ParseVersion(std::wstring_view tag)
     return digit && part >= 1 ? std::optional<Version>(version) : std::nullopt;
 }
 
-Version CurrentVersion()
+std::optional<Version> ReadVersion()
 {
     const std::wstring exe = ModulePath();
     DWORD unused = 0;
@@ -61,8 +61,15 @@ Version CurrentVersion()
     UINT size = 0;
     if (data.empty() || !GetFileVersionInfoW(exe.c_str(), 0, DWORD(data.size()), data.data()) ||
         !VerQueryValueW(data.data(), L"\\", reinterpret_cast<void**>(&info), &size))
-        throw winrt::hresult_error(E_FAIL, L"Missing application version");
-    return {HIWORD(info->dwFileVersionMS), LOWORD(info->dwFileVersionMS), HIWORD(info->dwFileVersionLS), LOWORD(info->dwFileVersionLS)};
+        return std::nullopt;
+    return Version{HIWORD(info->dwFileVersionMS), LOWORD(info->dwFileVersionMS), HIWORD(info->dwFileVersionLS), LOWORD(info->dwFileVersionLS)};
+}
+
+Version CurrentVersion()
+{
+    if (const auto version = ReadVersion())
+        return *version;
+    throw winrt::hresult_error(E_FAIL, L"Missing application version");
 }
 
 int64_t Now() { return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
@@ -189,6 +196,12 @@ bool CheckLatestRelease(HANDLE stop, const Version& current, bool autoCheck, con
     return true;
 }
 } // namespace
+
+std::wstring AppVersion()
+{
+    const auto v = ReadVersion();
+    return v ? std::to_wstring((*v)[0]) + L"." + std::to_wstring((*v)[1]) + L"." + std::to_wstring((*v)[2]) : L"(no version)";
+}
 
 UpdateChecker::UpdateChecker(HWND notify, UINT message, bool autoCheck)
     : notify_(notify),
