@@ -6,7 +6,6 @@
 #include "render/capture.h"
 #include "shell/displays.h"
 #include "shell/games.h"
-#include "shell/patient_call.h"
 #include "shell/radios.h"
 #include "shell/shell_icon.h"
 #include "shell/shell_taskbar.h"
@@ -330,10 +329,8 @@ void MenuBar::SetWeatherLocation(const WeatherLocationOverride& location)
     }
 }
 
-void CALLBACK MenuBar::ForegroundEvent(HWINEVENTHOOK hook, DWORD event, HWND window, LONG idObject, LONG child, DWORD thread, DWORD time)
+void CALLBACK MenuBar::ForegroundEvent(HWINEVENTHOOK, DWORD, HWND, LONG idObject, LONG, DWORD, DWORD)
 {
-    if (HoldWinEvent(&MenuBar::ForegroundEvent, hook, event, window, idObject, child, thread, time))
-        return;
     if (idObject != OBJID_WINDOW)
         return;
     const std::vector<MenuBar*> bars = g_menuBars;

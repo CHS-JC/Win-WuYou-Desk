@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(wuyou_native VERSION 3.4.4 LANGUAGES CXX RC)
+project(wuyou_native VERSION 3.4.3 LANGUAGES CXX RC)
 option(WUYOU_DEVELOPMENT "Run without changing installed-app registration or Windows startup" ON)
 option(WUYOU_ASAN "Build with AddressSanitizer" OFF)
 

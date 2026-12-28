@@ -9,7 +9,6 @@
 #include <shellapi.h>
 
 #include <atomic>
-#include <memory>
 #include <optional>
 
 namespace wuyou {
@@ -194,11 +193,10 @@ inline bool TryAppBarMessage(DWORD message, APPBARDATA& abd, UINT_PTR& out, UINT
         return AnswerAppBar(message, abd, out);
     HWND shell = ShellTaskbar();
     if (message != ABM_GETSTATE && message != ABM_SETSTATE) {
-        const auto answers = std::make_shared<std::atomic<bool>>(false); // (busy with the strip before this one, it takes its time for that too)
-        const auto look = [answers, shell, ms = timeoutMs < 500u ? timeoutMs : 500u, honor = honorCooldown && message != ABM_REMOVE] {
-            *answers = ShellResponsive(shell, ms, honor);
-        };
-        if (!PatientCall(L"Explorer's sign of life", look) || !*answers)
+        bool answers = false; // (busy with the strip before this one, it takes its time for that too)
+        PatientCall(L"Explorer's sign of life",
+                    [&] { answers = ShellResponsive(shell, timeoutMs < 500u ? timeoutMs : 500u, honorCooldown && message != ABM_REMOVE); });
+        if (!answers)
             return false;
         HWND firstWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
         DWORD first = 0;
@@ -213,15 +211,7 @@ inline bool TryAppBarMessage(DWORD message, APPBARDATA& abd, UINT_PTR& out, UINT
                 return false;
             }
         }
-        struct Question {
-            APPBARDATA abd;
-            UINT_PTR out = 0;
-        };
-        const auto asked = std::make_shared<Question>(Question{abd});
-        if (!PatientCall(L"Explorer's answer about a strip", [asked, message] { asked->out = SHAppBarMessage(message, &asked->abd); }))
-            return false;
-        abd = asked->abd;
-        out = asked->out;
+        PatientCall(L"Explorer's answer about a strip", [&] { out = SHAppBarMessage(message, &abd); });
         return true;
     }
     if (!shell || IsHungAppWindow(shell) || (honorCooldown && IsShellCooldown(shell)))
