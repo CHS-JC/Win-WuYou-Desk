@@ -480,16 +480,31 @@ bool StageHost::CoverRefit(const std::function<void()>& release)
     return *waiting > 0;
 }
 
-void StageHost::RefitAhead(const std::function<void()>& release)
+namespace {
+
+// Asked of every stage; the last one lets Windows know.
+void OnEach(const auto& stages, const std::function<void()>& release, const auto& ask)
 {
-    const auto waiting = std::make_shared<size_t>(stages_.size() + 1); // the last one lets Windows know
+    const auto waiting = std::make_shared<size_t>(stages.size() + 1);
     const auto one = [waiting, release] {
         if (--*waiting == 0)
             release();
     };
-    for (const auto& stage : stages_)
-        stage->RefitAhead(one);
+    for (const auto& stage : stages)
+        ask(*stage, one);
     one();
+}
+
+} // namespace
+
+void StageHost::RefitAhead(const std::function<void()>& release)
+{
+    OnEach(stages_, release, [](StageManager& stage, const auto& one) { stage.RefitAhead(one); });
+}
+
+void StageHost::AreaAfter(const std::function<void()>& release)
+{
+    OnEach(stages_, release, [](StageManager& stage, const auto& one) { stage.AreaAfter(one); });
 }
 
 void StageHost::ZoomedAhead()

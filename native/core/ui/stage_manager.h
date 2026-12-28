@@ -153,6 +153,9 @@ public:
     // The same before Windows knows of it: `release` tells it, once the pictures of all that go are over them, or at once.
     void RefitAhead(std::function<void()> release);
     void ZoomedAhead();
+    // The same for a maximized window under its picture: it takes its new size beside the screens, and `release` tells Windows
+    // once all of it is there, or at once where no frames of it are to be had.
+    void AreaAfter(std::function<void()> release);
     bool OnTheWay() const { return !flights_.empty() || !slides_.empty(); }
     void AreaSoon(); // it may come any moment: the pictures of all that would go, taken now
     // A window docked at the edge until now, on the stage already: its picture grows to `to` while it draws itself in that size
@@ -402,6 +405,7 @@ private:
         double notYet = 0; // on its way before Windows knows where to: for so long
         double knownAt = -1; // Canvas::now as Windows had the area it goes to (AreaComes)
         bool comes = false;  // it has not: what size its window has by now says nothing
+        bool ahead = false;  // and is told only once it is there (AreaAfter)
         ULONGLONG since = 0; // told to go: it waits for its picture
         unsigned shown = 0; // as a flight's
         bool asked = false, going = false, drawn = false, under = false, moving = false;
@@ -948,12 +952,18 @@ private:
     int parted_ = 0;                       // so often in a row
     RECT laidArea_{}, nextArea_{}, laidScreen_{}; // Refit: FreeArea() as the windows know it, as last seen, and its screen
     POINT laidWork_{};                     // the work area's corner then: WINDOWPLACEMENT counts from it
+    double areaTold_ = 0;                  // ClockMs as Windows had been told: another one than expected is soon taken for its last word
+    std::function<void()> turnLater_;      // CoverRefit, while the window was just coming back from the last turn of the bars
+    bool areaAfter_ = false;               // AreaAfter: nothing is to move as it is
     std::function<void()> areaRelease_;    // RefitAhead: Windows is to know it (LetArea)
     std::vector<std::pair<HWND, RECT>> refitParked_; // and those minimized get their places in it only then: Windows counts them from it
     ULONGLONG areaSince_ = 0;
     void Refit(bool now, bool ahead);
     bool AreaWaits(ULONGLONG now);
     bool AreaFirst() const;
+    void KeepArea(std::function<void()> release);
+    void TurnLater();
+    bool Arrived(const Slide& s) const;
     void LetArea();
     RECT worked_{};         // the work area as last seen, and since when
     ULONGLONG workedAt_ = 0;

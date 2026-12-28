@@ -925,9 +925,9 @@ bool StageGlide::StepOne(HWND h, Beside& b, double now)
                 is.bottom, b.pace.before.left, b.pace.before.top, b.pace.before.right, b.pace.before.bottom, b.pace.sent.left, b.pace.sent.top,
                 b.pace.sent.right, b.pace.sent.bottom);
             // A maximized one is put into each step of a work area that is known already: it belongs into the last of them.
-            RECT last{};
-            const bool step = b.zoomed && IsZoomed(h) && screen_air::Known(MonitorFromRect(&is, MONITOR_DEFAULTTONEAREST), GetTickCount64(), last);
-            b.home = step ? Plus(last, b.border) : is;
+            RECT known{};
+            const bool step = b.zoomed && IsZoomed(h) && screen_air::Known(MonitorFromRect(&is, MONITOR_DEFAULTTONEAREST), GetTickCount64(), known);
+            b.home = step ? Plus(known, b.border) : is;
             b.moved = true;
             stage_aside::Mark(h, b.home);
         }
