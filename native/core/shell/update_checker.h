@@ -12,6 +12,8 @@
 
 namespace wuyou {
 
+std::wstring AppVersion(); // this WuYou.exe's, as "3.4.1"
+
 class UpdateChecker {
 public:
     UpdateChecker(HWND notify, UINT message, bool autoCheck = true);

@@ -217,6 +217,13 @@
 - **分隔线**：开始和搜索之后的细线在普通模式下也显示。
 - **恢复原来的 Windows**：`WuYou.exe --restore`（设置 › 系统、`RestoreWindows.cmd`、卸载脚本的第一步）撤销所有改动，崩溃后也有效（`guard_process.cpp` 的 `RestoreWindows`、`shell/undo_lasting.cpp`）。程序损坏时，`Uninstall.ps1` 自行恢复注册表部分。
 
+### 2.14 WuYou 3.4.1（2026-12-28）
+
+- **版本号**：从现在起每一轮改动都升一次（`tools/set-version.ps1`，Rust 工具用同一个号），日志开头写明版本（`core: WuYou 3.4.1`）。
+- **任务栏收起或出现时，最大化的窗口不再停住**：等 Windows 答复的调用不再占用画动画的线程（`shell/patient_call.h`）。
+- **最大化的窗口在一直显示的卡片栏旁边结束**，不再先伸到它下面（`StageManager::ZoomArea`）。
+- **应用自己的小窗口**（删除、解压、复制的进度，询问）不再挤走它的主窗口（`BoxBeside`）；文件管理器 0.6 秒内做完的操作不显示进度窗口。
+
 ## 3. 新增或改动的设置
 
 | 设置键 | 默认值 | 说明 | 提交 |

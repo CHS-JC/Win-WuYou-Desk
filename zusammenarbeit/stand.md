@@ -8,6 +8,9 @@
 | Rundgang durch alle Animationen | Codex | Auftrag 002 Teil 3, nach Auftrag 003 |
 | Messwerkzeug | erledigt | angenommen |
 
+**Version:** Ab jetzt trägt jede Änderung am Programm eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.4.1**. Sie verhält sich genau wie `97be838`. Messungen mit
+diesem Stand bleiben gültig. Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log` nennen (`core: WuYou …`).
+
 ## Dauerliste für Codex (immer dann, wenn kein Auftrag offen ist)
 
 1. Rundgang (Auftrag 002, Teil 3) mit dem neuesten Stand von Claudes Zweig wiederholen und mit dem vorigen Ergebnis vergleichen.
