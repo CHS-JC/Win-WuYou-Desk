@@ -18,3 +18,9 @@ Noch keine belastbaren Windows-Messungen für A bis D. Während des Baus laufend
 ## C – Explorer
 
 Der separate Build von 97be838 mit „cargo build --release --locked -p wuyou-files“ im Rust-Ordner ist erfolgreich (explorer003.log, SHA-256 92611090B5EFF0D06619D17EF24C1AC356D1046E0B8AE9EF8862E4AEE2277736). Für die Isolation der Explorer-Daten sieht rust/common/src/lib.rs WUYOU_DATA_DIR vor. Die Lösch- und Entpacktests stehen noch aus.
+
+### Aktualisierung auf 3.4.1
+
+Nach dem Versionswechsel auf a27c141 wurde die Nachher-Kopie mit derselben Knopfabfrage neu gebaut (nach341.log, keine MSVC-Warnung). Vorher 3.4.0, nachher 3.4.1 laut FileVersion der beiden Entwicklungs-EXEs. Der Versionsmarker im core.log ist erst ab a27c141 vorhanden. Noch kein Messlauf mit diesem Marker. Die ersten beiden Startversuche endeten vor dem Testfenster, einmal wegen Zeitüberschreitung beim Beenden der installierten Instanz und einmal wegen Eingabe. Installierte Instanz wieder geprüft.
+
+Explorer 3.4.1 separat erfolgreich gebaut (explorer341.log, gleicher Cargo-Befehl, SHA-256 BBA858FD8CD3CF0DA15DA1941F61111EB35088A5E8BA40A438B6BE1F6A26B6F0).
