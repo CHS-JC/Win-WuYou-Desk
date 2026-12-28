@@ -464,7 +464,6 @@ private:
     static constexpr uint64_t kUnseenLook = 1; // WindowSnapshots::Request: of a window that is unseen (Slide::after)
     static constexpr int kLargeOld = 1440, kLargeMax = 4096;
     static constexpr size_t kLargeKept = 4, kStack = 4;
-    static constexpr size_t kAsIsMost = 32; // sets remembered as the user has them
 
     static bool Transient(HWND h);
     static void SetTransitions(HWND h, bool on);
@@ -513,7 +512,13 @@ private:
         return keys;
     }
     bool Sizable(HWND h) const;
-    bool StandsAlone(HWND h) const;
+    // Windows an app opened over its work (a picture out of a chat, another folder, a second document), each with the window it
+    // lies over: they are on the stage as well, but where and as large as their app has them, and none of the others makes room.
+    HWND BaseOf(const TaskItem& item, HWND window) const;
+    bool LiesOn(HWND window, HWND base) const;              // over it, or over one that is
+    std::vector<HWND> Ground(std::vector<HWND> windows) const; // those laid out: all but these, unless there are no others
+    void TendAbove();
+    HWND Overhead() const; // Launch
     bool SeveralWindows(const std::wstring& app) const;
     bool BoxOf(HWND h) const;
     RECT ArrangeArea() const;
@@ -662,7 +667,8 @@ private:
     bool Crowded(const Tiles& tiles) const; // they cannot stand beside each other, for the least sizes they take
     void LayBeside(const std::vector<HWND>& windows, const Set& up, PCWSTR why, bool closeUp = false);
     void PartWindows();                  // stageAdjust: none lies over another, whatever put it there
-    void TendTiles();                    // a set that lost a window closes up; what the windows made of their places
+    void TendTiles();
+    ULONGLONG SinceWorked();                    // a set that lost a window closes up; what the windows made of their places
     bool TurnBack(HWND h, const std::wstring& key); // on its way onto the stage: back into the strip from where it is
     bool TilesOpen() const;              // some not looked at since they came up
     struct Guest { // docked until now, let go beside the windows on the stage
@@ -964,7 +970,8 @@ private:
     static constexpr ULONGLONG kLookMs = 350;
     HWND lastFront_ = nullptr;             // Watch: the window of the stage in front last
     std::unordered_set<HWND> asked_;       // told twice to come up (PruneRestoring)
-    std::vector<Set> asIs_;                // sorted: a window opened itself beside these; they lie as the user has them
+    std::unordered_map<HWND, HWND> above_; // LiesOn
+    std::vector<HWND> dockedOut_;          // docked at the edge, and seen, at the last look
     std::vector<HWND> dropped_;            // DropCarry: the windows let go, wanted at droppedAt_
     POINT droppedAt_{};
     struct Preview {

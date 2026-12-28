@@ -29,3 +29,11 @@ Ob das auf dem echten PC die **ganze** Pause erklärt, ist offen. Dafür gibt es
    Bleibt er doch: vor dem Beenden die Aufrufstapel aller Fäden sichern und nur Funktionsnamen in den Bericht übernehmen.
 
 Zwischenergebnisse bitte wieder sofort hochladen, sobald die ersten drei Läufe da sind.
+
+## Nachtrag mit 3.4.3
+
+Mit 3.4.3 bauen, die Messungen oben bleiben gleich. Neu zu prüfen: Fenster, die ein Programm selbst öffnet, legen sich über das vorhandene, und nichts verschwindet.
+
+1. Mit dem Übungsprogramm (oder zwei Fenstern des Editors): zweites Fenster öffnen, während das erste normal, maximiert, in einer Gruppe und angedockt ist. Das erste darf sich nicht bewegen, nicht
+   verschwinden und nicht flackern. Danach das obere schließen, minimieren, maximieren, und die Taskleiste aus- und einschalten.
+2. Im Protokoll steht dazu `stage: … lies over …, whose app opened it` oder `edge dock: … lies over …`. Fehlt die Zeile, bitte Fensterklasse und Programmname dazu melden (keine Titel, keine Inhalte).

@@ -7,6 +7,7 @@
 #include "shell/displays.h"
 #include "shell/games.h"
 #include "shell/let_forward.h"
+#include "shell/opened_from.h"
 #include "shell/process_integrity.h"
 #include "shell/screen_air.h"
 #include "shell/shell_taskbar.h"
@@ -34,7 +35,7 @@ namespace {
 constexpr wchar_t kClass[] = L"WuYou.EdgeDock";
 constexpr const wchar_t* kMark = detail::kDockedMark; // on a docked window; kOnTop: over all others, while it is seen
 constexpr wchar_t kStays[] = L"WuYou.DockedSince"; // on it, too, also once WuYou has ended: docked again as it starts anew
-constexpr INT_PTR kIn = 1, kOnTop = 2;
+constexpr INT_PTR kIn = detail::kDockedAway, kOnTop = detail::kDockedSeen;
 constexpr INT_PTR kStood = 1, kFree = 2; // of kStays; kFree: it has been an ordinary one meanwhile, put where the user wants it
 constexpr UINT WM_GLIDED = WM_APP + 1, WM_LEFT = WM_APP + 2, WM_DROPPED = WM_APP + 3;
 constexpr UINT_PTR kTimer = 1, kDownsTimer = 2; // kDownsTimer: downs_
@@ -53,6 +54,7 @@ constexpr ULONGLONG kPullMs = 60, kPullSeamMs = 300; // held at the edge this lo
 constexpr ULONGLONG kWantedMs = 3000;
 constexpr ULONGLONG kIntroMs = 1500, kTuckMs = 450, kLostMs = 1500;
 constexpr ULONGLONG kPicturedMs = 6000; // one that is out is pictured so often: minimized unawares, it goes with that
+constexpr ULONGLONG kFreshMs = 3000;    // open for so long at most: its app opened it out of the docked one
 constexpr ULONGLONG kAnsweredMs = 1500; // its dialog was closed: it stays this long at least
 constexpr ULONGLONG kTabHeldMs = 450, kTurnMs = 700; // dragged onto a tab this long; one brought by its tab stays this long at least
 constexpr ULONGLONG kTitleMs = 220, kTitleLeftMs = 260; // on the title bar this long: how it is undocked is said; gone from it
@@ -465,6 +467,11 @@ void EdgeDock::Update(const std::vector<TaskItem>& items)
     for (const TaskItem& t : items)
         for (HWND h : t.windows)
             windows_.emplace(h, t.key);
+    std::erase_if(fresh_, [&](const auto& f) { return now - f.second > kFreshMs || !windows_.contains(f.first); });
+    if (!first)
+        for (const auto& [h, key] : windows_)
+            if (!before.contains(h))
+                fresh_[h] = now;
     std::erase_if(refused_, [&](HWND h) { return !windows_.contains(h); });
     if (paused_) {
         if (!apps_.empty())
@@ -822,7 +829,31 @@ void EdgeDock::TendDialog(Docked& d, ULONGLONG now)
         SetWindowPos(d.dialog, HWND_TOPMOST, 0, 0, 0, 0, kPutFlags);
 }
 
-bool EdgeDock::InUse(const Docked& d) const { return d.asks || (front_ && (front_ == d.window || (d.out && OwnPopup(d, front_)))); }
+// A window its app opened out of it (a picture out of a chat) lies over it, and it stays as long as the user is at either.
+// It is over all others only by itself: under that one it is an ordinary window.
+void EdgeDock::TendOver(Docked& d, ULONGLONG now)
+{
+    const HWND h = d.window;
+    if (d.over && (!IsWindow(d.over) || !IsWindowVisible(d.over) || IsIconic(d.over))) {
+        d.over = nullptr;
+        if (d.out)
+            d.showUntil = std::max(d.showUntil, now + kAnsweredMs); // the keys come back to it in a moment
+    }
+    if (d.out && front_ && front_ != h && front_ != d.over && !EdgeDocked(front_) && fresh_.erase(front_) > 0 && // (looked at once)
+        (SameProgramWindow(front_, h) || OpenedFrom(front_, std::span(&h, 1)))) {
+        d.over = front_;
+        Log(L"edge dock: %p lies over %s, whose app opened it", front_, d.key.c_str());
+    }
+    if (!d.out || d.wasTop || (d.over != front_ && h != front_))
+        return;
+    const bool top = (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+    if (top && d.over && d.over == front_ && !(GetWindowLongPtrW(d.over, GWL_EXSTYLE) & WS_EX_TOPMOST))
+        SetWindowPos(h, d.over, 0, 0, 0, 0, kPutFlags);
+    else if (!top && h == front_)
+        SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, kPutFlags);
+}
+
+bool EdgeDock::InUse(const Docked& d) const { return d.asks || (front_ && (front_ == d.window || (d.out && (front_ == d.over || OwnPopup(d, front_))))); }
 
 bool EdgeDock::PointerOn(const Docked& d, POINT p) const
 {
@@ -1236,7 +1267,7 @@ bool EdgeDock::Lost(const Docked& d, ULONGLONG now) const
 {
     RECT is{};
     if (!d.out || d.way != Way::None || d.held || d.release || now - d.since < kLostMs || IsZoomed(d.window) || stage_aside::Is(d.window) ||
-        !FrameOf(d.window, is))
+        (d.over && d.over == front_) || !FrameOf(d.window, is))
         return false;
     return MonitorFromRect(&is, MONITOR_DEFAULTTONULL) != Monitor(d) || !(GetWindowLongPtrW(d.window, GWL_EXSTYLE) & WS_EX_TOPMOST);
 }
@@ -1380,6 +1411,7 @@ void EdgeDock::Step(Docked& d, bool called, ULONGLONG now)
         d.tuckAt = 0;
     d.sent = d.sent && front_ == h;
     TendDialog(d, now);
+    TendOver(d, now);
     const bool used = InUse(d) && !d.sent && (d.out || (!passed_ && now - d.frontAt >= kFrontMs));
     if (IsZoomed(h) && used) {
         d.out = true; // as large as it gets, until another window is in front

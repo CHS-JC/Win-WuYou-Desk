@@ -28,20 +28,6 @@ inline bool StageHasApp(const StageKeys& keys, const std::wstring& app)
     return std::ranges::any_of(keys, [&](const std::wstring& k) { return StageAppOf(k) == app; });
 }
 
-// Is a window that an app opens beside its first one as large as those people work in? A chat, a call, a sign-in are smaller.
-inline bool StageOwnWindow(const RECT& frame, const RECT& work)
-{
-    const auto room = [](const RECT& r) { return int64_t(std::max<LONG>(0, r.right - r.left)) * int64_t(std::max<LONG>(0, r.bottom - r.top)); };
-    return room(frame) * 10 >= room(work) * 3;
-}
-
-// Or nearly as large as the one it came beside (`first`): two small editors are two windows to go to, as two large ones.
-inline bool StageLikeWindow(const RECT& frame, const RECT& first)
-{
-    const LONG w = first.right - first.left, h = first.bottom - first.top;
-    return w > 0 && h > 0 && (frame.right - frame.left) * 10 >= w * 7 && (frame.bottom - frame.top) * 10 >= h * 7;
-}
-
 // What the strip shows of the sets (`cards`, the most recent first): those of one app's windows alone are one card, where the
 // most recent of them is; a set of several apps is a card of its own.
 inline std::vector<StageKeys> StageFoldApps(const std::vector<StageKeys>& cards)

@@ -10,12 +10,15 @@
 #include "shell/desktop_agent_host.h"
 #include "shell/logon_task.h"
 #include "shell/process_integrity.h"
+#include "shell/shell_handover.h"
 #include "shell/shell_launch.h"
 #include "shell/undo_lasting.h"
 #include "win32_path.h"
 
 #include <commctrl.h>
 #include <shellapi.h>
+
+#include <winrt/base.h>
 
 #include <chrono>
 #include <thread>
@@ -125,12 +128,66 @@ bool EndOtherInstance(HWND other)
     HANDLE process = info.pid ? OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, info.pid) : nullptr;
     if (!process)
         return !IsWindow(other);
-    Log(L"restore: WuYou (%lu) does not quit, ended", info.pid);
+    Log(L"core: WuYou (%lu) does not quit, ended", info.pid);
     TerminateProcess(process, 1);
     const bool ended = WaitForSingleObject(process, 10000) == WAIT_OBJECT_0;
     CloseHandle(process);
     WaitForGuard();
     return ended;
+}
+
+constexpr DWORD kAnswerMs = 8000, kGoneMs = 12000;
+
+ULONGLONG StartedAt(HANDLE process)
+{
+    FILETIME created{}, exited{}, kernel{}, user{};
+    return GetProcessTimes(process, &created, &exited, &kernel, &user) ? ULONGLONG(created.dwHighDateTime) << 32 | created.dwLowDateTime : 0;
+}
+
+// What is left of a WuYou from this folder that has no window any more: it crashed or closed and hangs in that. Its guard
+// and its desktop go too; this start sees to Windows itself.
+void EndLeftovers(const std::wstring& selfExe)
+{
+    const ULONGLONG self = StartedAt(GetCurrentProcess());
+    for (const DWORD pid : ProcessesNamed(L"WuYou.exe")) {
+        if (pid == GetCurrentProcessId() || FoldCase(ProcessImagePath(pid)) != FoldCase(selfExe))
+            continue;
+        const winrt::handle process{OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)};
+        const ULONGLONG its = process ? StartedAt(process.get()) : 0;
+        if (!its || its >= self) // one started after this one waits just the same
+            continue;
+        Log(L"core: a WuYou without a window is left (%lu), ended", pid);
+        TerminateProcess(process.get(), 1);
+        WaitForSingleObject(process.get(), 5000);
+    }
+}
+
+// WuYou runs already, and is only to show itself. One that crashed or hangs kept every new start from working, without a
+// word: it is ended, and this one takes its place. True: `mutex` is this process's now.
+bool TakeOverIfHung(HANDLE mutex, HWND other, const std::wstring& selfExe)
+{
+    if (!mutex)
+        return false; // it runs as administrator: not ours to judge
+    const auto ours = [mutex](DWORD ms) {
+        const DWORD wait = WaitForSingleObject(mutex, ms);
+        return wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
+    };
+    DWORD_PTR answer = 0;
+    if (other && SendMessageTimeoutW(other, WM_NULL, 0, 0, SMTO_NORMAL, kAnswerMs, &answer))
+        return false;
+    if (other && IsWindow(other)) {
+        Log(L"core: the WuYou that runs does not answer");
+        if (!EndOtherInstance(other))
+            return false;
+        return ours(5000);
+    }
+    // No window (any more): it starts or closes just now, or it never got to the end of that.
+    if (ours(kGoneMs))
+        return true;
+    if (FindWindowW(kHostClass, nullptr))
+        return false;
+    EndLeftovers(selfExe);
+    return ours(5000);
 }
 
 constexpr UINT kSay = MB_SETFOREGROUND | MB_TOPMOST;
@@ -327,7 +384,14 @@ HANDLE AcquireInstanceMutex(int& exitCode, bool replace)
     HWND other = FindWindowW(kHostClass, nullptr);
     const bool same = other && SameExecutableWindow(other, selfExe);
     if ((same || !other) && !replace) {
-        SignalOtherOpenSettings(other);
+        if (TakeOverIfHung(mutex, other, selfExe)) {
+            WaitForGuard();
+            if (!AdvanceGenerationOrRelease(mutex, exitCode, L"hung instance"))
+                return nullptr;
+            Log(L"core: took over from one that hung");
+            return mutex;
+        }
+        SignalOtherOpenSettings(FindWindowW(kHostClass, nullptr));
         if (mutex)
             CloseHandle(mutex);
         exitCode = 0;

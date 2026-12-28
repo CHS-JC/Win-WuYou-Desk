@@ -95,10 +95,11 @@ void StageManager::Launch(bool shown)
     // Under the bars, as the windows it flies lie under them (the bar's glass shows it), over the strip,
     // whose cards they fly into and out of.
     constexpr UINT kZOnly = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
-    SetWindowPos(flight_.Hwnd(), underBars ? underBars() : HWND_TOPMOST, 0, 0, 0, 0, kZOnly);
-    if (surface_.Visible() && !sunk_)
+    const HWND over = Overhead();
+    SetWindowPos(flight_.Hwnd(), over ? over : underBars ? underBars() : HWND_TOPMOST, 0, 0, 0, 0, kZOnly);
+    if (surface_.Visible() && !sunk_ && !over)
         SetWindowPos(surface_.Hwnd(), flight_.Hwnd(), 0, 0, 0, 0, kZOnly);
-    if (fan_.Visible()) // what was taken out of it is over it
+    if (fan_.Visible() && !over) // what was taken out of it is over it
         SetWindowPos(fan_.Hwnd(), flight_.Hwnd(), 0, 0, 0, 0, kZOnly);
     flight_.Invalidate();
     SyncWatchTimer(GetTickCount64());
@@ -813,10 +814,7 @@ void StageManager::Watch()
             }
         }
         TendSlides(now);
-        if (const RECT work = MonitorInfo().rcWork; !EqualRect(&work, &worked_)) {
-            worked_ = work;
-            workedAt_ = now;
-        }
+        SinceWorked();
         FitAgain(now);
         Refit(false);
         KeepPicture();

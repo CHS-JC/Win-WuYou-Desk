@@ -8,6 +8,7 @@
 #include "shell/task_model_impl.h"
 #include "shell/app_processes.h"
 #include "shell/folder_takeover.h"
+#include "shell/patient_call.h"
 #include "shell/task_rules.h"
 
 #include "log.h"
@@ -158,8 +159,10 @@ TaskModel::Impl::~Impl()
     g_self = nullptr;
 }
 
-void CALLBACK TaskModel::Impl::WinEventProc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, LONG idChild, DWORD, DWORD)
+void CALLBACK TaskModel::Impl::WinEventProc(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG idObject, LONG idChild, DWORD thread, DWORD time)
 {
+    if (HoldWinEvent(&Impl::WinEventProc, hook, event, hwnd, idObject, idChild, thread, time))
+        return;
     if (!g_self || idObject != OBJID_WINDOW || idChild != CHILDID_SELF || !hwnd)
         return;
     g_self->OnEvent(event, hwnd);

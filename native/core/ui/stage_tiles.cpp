@@ -9,8 +9,10 @@
 #include "clock.h"
 #include "log.h"
 #include "shell/displays.h"
+#include "shell/opened_from.h"
 #include "shell/restores_as.h"
 #include "shell/screen_air.h"
+#include "ui/edge_dock.h"
 #include "ui/window_place.h"
 
 #include <algorithm>
@@ -66,23 +68,99 @@ POINT PlacementOffset(HWND h, const RECT& place)
 
 bool StageManager::Sizable(HWND h) const { return (GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME) != 0 && !glide_.OneSize(h); }
 
-// As large as an app's own window, and to be made larger: not a box or a chat beside it (StageOwnWindow, StageLikeWindow).
-bool StageManager::StandsAlone(HWND h) const
+// Over which window does it lie, its app being on the stage already? Over the app's own there, rather one that is laid out; over
+// that at the screen's edge, if it is seen; or over the one whose program started this one to do a part of its work (a messenger's
+// viewer, its mini programs). One pinned to the taskbar is an app by itself. Null: over none.
+HWND StageManager::BaseOf(const TaskItem& item, HWND window) const
 {
-    const LONG_PTR style = GetWindowLongPtrW(h, GWL_STYLE);
-    if (!Sizable(h) || !(style & WS_MAXIMIZEBOX) || GetWindow(h, GW_OWNER))
-        return false;
-    RECT is{};
-    if (IsZoomed(h))
-        return true;
-    if (!SeenFrame(h, is))
-        return false;
-    const std::wstring app = AppKeyOf(KeyOf(h));
-    return StageOwnWindow(is, WorkArea()) || std::ranges::any_of(WindowsOf(stage_), [&](HWND other) {
-               WINDOWPLACEMENT wp{sizeof(wp)}; // maximized: the size it has otherwise
-               return other != h && AppKeyOf(KeyOf(other)) == app && Sizable(other) && GetWindowPlacement(other, &wp) &&
-                      StageLikeWindow(is, wp.rcNormalPosition);
-           });
+    const std::wstring app = AppKeyOf(item.key);
+    HWND other = nullptr;
+    const std::vector<HWND> stage = WindowsOf(stage_);
+    for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT)) {
+        if (h == window || std::ranges::find(stage, h) == stage.end() || AppKeyOf(KeyOf(h)) != app)
+            continue;
+        if (!above_.contains(h))
+            return h;
+        other = other ? other : h;
+    }
+    if (other)
+        return other;
+    for (HWND h : dockedOut_)
+        if (OnMonitor(h, monitor_) && SameProgramWindow(h, window))
+            return h;
+    if (item.pinned)
+        return nullptr;
+    std::vector<HWND> all = stage;
+    all.insert(all.end(), dockedOut_.begin(), dockedOut_.end());
+    std::erase(all, window);
+    return OpenedFrom(window, all);
+}
+
+bool StageManager::LiesOn(HWND window, HWND base) const
+{
+    for (int i = 0; i < 8; ++i) { // one opened out of one that was opened itself
+        const auto it = above_.find(window);
+        if (it == above_.end())
+            return false;
+        if (it->second == base)
+            return true;
+        window = it->second;
+    }
+    return false;
+}
+
+std::vector<HWND> StageManager::Ground(std::vector<HWND> windows) const
+{
+    if (std::ranges::any_of(windows, [this](HWND h) { return !above_.contains(h); }))
+        std::erase_if(windows, [this](HWND h) { return above_.contains(h); });
+    return windows;
+}
+
+// The window it lay over is closed: it lies over another one of its app, or is a window like any other from now on. So is one
+// with nothing else on the stage.
+void StageManager::TendAbove()
+{
+    if (above_.empty())
+        return;
+    std::erase_if(above_, [](const auto& kv) { return !IsWindow(kv.first); });
+    for (auto it = above_.begin(); it != above_.end();) {
+        const HWND base = it->second;
+        if (IsWindow(base) && (EdgeDocked(base) || unseen_.contains(base) || !KeyOf(base).empty())) {
+            ++it;
+            continue;
+        }
+        const std::wstring app = AppKeyOf(KeyOf(it->first));
+        const auto next = std::ranges::find_if(items_, [&](const TaskItem& t) {
+            return !app.empty() && AppKeyOf(t.key) == app && HasKey(stage_, t.key) && !t.windows.empty() && !above_.contains(t.windows.front());
+        });
+        if (next == items_.end())
+            it = above_.erase(it);
+        else
+            it->second = next->windows.front(), ++it;
+    }
+    if (!stage_.empty() && std::ranges::none_of(items_, [this](const TaskItem& t) {
+            return HasKey(stage_, t.key) && std::ranges::any_of(t.windows, [this](HWND h) { return !above_.contains(h); });
+        }))
+        std::erase_if(above_, [this](const auto& kv) { return InStage(kv.first); });
+}
+
+// The pictures of windows on their way are drawn over all others. What stands still over the one that moves would be gone from
+// sight as long as that takes, and flash up again: then they are drawn right under that. Null: there is none.
+HWND StageManager::Overhead() const
+{
+    if ((above_.empty() && beside_.empty()) || carrying_ || dragWindow_ || (slides_.empty() && flights_.empty()) ||
+        std::ranges::any_of(slides_, [](const Slide& s) { return s.docked; }) || std::ranges::any_of(flights_, [](const Flight& f) { return !f.toStrip; }))
+        return nullptr;
+    HWND last = nullptr;
+    for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT)) {
+        if (!IsWindowVisible(h) || IsIconic(h) || (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOPMOST))
+            continue;
+        if (Flying(h) || std::ranges::any_of(slides_, [h](const Slide& s) { return s.window == h; }))
+            break;
+        if (above_.contains(h) ? InStage(h) && !parked_.contains(h) : beside_.contains(h))
+            last = h;
+    }
+    return last;
 }
 
 // A box of an app that has its window on the stage as well (its sign-in, a splash screen): it lies over that.
@@ -303,20 +381,16 @@ StageManager::Tiles StageManager::LayOut(const Set& whole, bool made)
 {
     if (!arrange_ || whole.empty() || !Active())
         return {};
-    const std::vector<HWND> windows = WindowsOf(whole);
+    const std::vector<HWND> windows = Ground(WindowsOf(whole));
     if (windows.size() < 2)
         return {};
     Set group;
     for (HWND h : windows)
         group.push_back(KeyOf(h));
     group = Sorted(std::move(group));
-    if (made) {
-        std::erase(asIs_, group);
-    } else {
+    if (!made) {
         // Coming back: as it was. Unless it never was laid out and its windows lie over each other (cards let go
         // over each other in the strip), or it was laid out with a window no longer in it.
-        if (!adjust_ && std::ranges::find(asIs_, group) != asIs_.end())
-            return {};
         bool same = true, partly = false, cut = false;
         std::vector<RECT> frames;
         for (HWND h : windows) {
@@ -494,6 +568,17 @@ bool StageManager::Crowded(const Tiles& tiles) const
     return wants.size() > 1 && StageCrowded(wants, slots);
 }
 
+// How long ago the work area changed, in ms. Looked at anew each time: Windows may have been told of it a moment ago.
+ULONGLONG StageManager::SinceWorked()
+{
+    const ULONGLONG now = GetTickCount64();
+    if (const RECT work = MonitorInfo().rcWork; !EqualRect(&work, &worked_)) {
+        worked_ = work;
+        workedAt_ = now;
+    }
+    return now - workedAt_;
+}
+
 void StageManager::TendTiles()
 {
     const auto dead = [](const auto& kv) { return !IsWindow(kv.first); };
@@ -539,7 +624,7 @@ void StageManager::TendTiles()
             t.free = !StageNearRect(is, t.rect, kLaidPx);
             // Another work area came late, or from elsewhere, and its app put it in there, a border or two off its place
             // (StageGlide::HeedNow): that is no place the user gave it.
-            if (t.free && GetTickCount64() - workedAt_ < kWorkedMs && StageNearRect(is, t.rect, 2 * OrdinaryBorderOf(h).right + 2)) {
+            if (t.free && SinceWorked() < kWorkedMs && StageNearRect(is, t.rect, 2 * OrdinaryBorderOf(h).right + 2)) {
                 t.free = t.settled = false;
                 t.tries = 0;
                 MoveTo(h, t.rect, nullptr, kSettleGlide);
@@ -623,7 +708,7 @@ void StageManager::PartWindows()
     std::vector<HWND> windows;
     std::vector<RECT> frames;
     Set up;
-    for (HWND h : WindowsOf(stage_)) {
+    for (HWND h : Ground(WindowsOf(stage_))) {
         if (!TileUp(h))
             continue;
         if (Moving(h))
@@ -811,11 +896,12 @@ void StageManager::PlanCarry()
     const RECT zone = Zone();
     if (!carrying_ || !arrange_ || dragHover_ >= 0 || PtInRect(&zone, carryAt_) || !StageHasWindows())
         return;
-    Set whole = stage_;
-    for (const std::wstring& k : carryKeys_)
-        if (!HasKey(whole, k))
-            whole.push_back(k);
-    carryPlan_ = PlanTiles(WindowsOf(whole), WindowsOf(carryKeys_), carryAt_);
+    std::vector<HWND> all = Ground(WindowsOf(stage_));
+    const std::vector<HWND> carried = WindowsOf(carryKeys_);
+    for (HWND h : carried)
+        if (std::ranges::find(all, h) == all.end())
+            all.push_back(h);
+    carryPlan_ = PlanTiles(all, carried, carryAt_);
 }
 
 bool StageManager::Welcome(HWND window, POINT at)
@@ -831,7 +917,7 @@ bool StageManager::Welcome(HWND window, POINT at)
         }
         return false;
     }
-    std::vector<HWND> all = WindowsOf(stage_);
+    std::vector<HWND> all = Ground(WindowsOf(stage_));
     if (all.empty() || std::ranges::find(all, window) != all.end())
         return false;
     all.push_back(window);

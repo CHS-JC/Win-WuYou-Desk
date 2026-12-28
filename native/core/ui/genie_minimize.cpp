@@ -3,6 +3,7 @@
 #include "clock.h"
 #include "log.h"
 #include "screen_state.h"
+#include "shell/patient_call.h"
 #include "shell/process_integrity.h"
 #include "shell/keyboard_hook.h"
 #include "shell/task_model.h"
@@ -53,8 +54,10 @@ constexpr ULONGLONG kBackScanMs = 2000; // open windows with no picture of them 
 
 GenieMinimize* g_genie = nullptr; // the one effect, for its hook
 
-void CALLBACK OnMinimizeStart(HWINEVENTHOOK, DWORD event, HWND h, LONG object, LONG, DWORD, DWORD)
+void CALLBACK OnMinimizeStart(HWINEVENTHOOK hook, DWORD event, HWND h, LONG object, LONG child, DWORD thread, DWORD time)
 {
+    if (HoldWinEvent(OnMinimizeStart, hook, event, h, object, child, thread, time))
+        return;
     if (object != OBJID_WINDOW || !g_genie)
         return;
     if (event == EVENT_SYSTEM_MINIMIZESTART)
@@ -63,8 +66,10 @@ void CALLBACK OnMinimizeStart(HWINEVENTHOOK, DWORD event, HWND h, LONG object, L
         g_genie->CameUp(h);
 }
 
-void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND, LONG object, LONG, DWORD, DWORD)
+void CALLBACK OnForeground(HWINEVENTHOOK hook, DWORD event, HWND window, LONG object, LONG child, DWORD thread, DWORD time)
 {
+    if (HoldWinEvent(OnForeground, hook, event, window, object, child, thread, time))
+        return;
     if (object == OBJID_WINDOW && g_genie)
         g_genie->Foreground();
 }
