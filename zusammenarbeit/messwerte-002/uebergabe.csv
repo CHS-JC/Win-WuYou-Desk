@@ -1,0 +1,2 @@
+run,local_done,qpc_click,hz,x,y,width,height,path,up_ms,reveal_ms,clear_ms,fade_ms,done_ms,reveal_to_fade,first_delta_after_reveal,peak_after_reveal,samples,missed,missed_after_reveal,flashes,stalls,max_stall,jumps,surface_frames,surface_gap
+ap1,2026-12-28 13:51:56.171,256620960559,10000000,332,38,2151,1172,hidden,20.507,553.105,698.668,698.72,813.727,145.615,,0.196,154,0,0,0,0,0,0,134,20.8
