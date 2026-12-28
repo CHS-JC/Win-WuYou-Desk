@@ -1,6 +1,6 @@
 # Stand
 
-**Pause seit 28.12.2026, 14:50 Uhr:** Codex hat kein Guthaben mehr. Geht es weiter, beginnt es mit Auftrag 004. Der Eigentümer bekommt 3.4.4 inzwischen direkt zum Ausprobieren.
+**Weiter seit 28.12.2026, abends:** Codex ist wieder da und beginnt mit **Auftrag 005**, danach 004. Claude ändert den Code erst wieder nach dem ersten Zwischenbericht zu 005.
 
 | Thema | Wer | Stand |
 | --- | --- | --- |
@@ -10,10 +10,12 @@
 | Rundgang durch alle Animationen | Codex | Auftrag 002 Teil 3, nach Auftrag 003 |
 | WuYou blieb nach `--exit` einmal hängen | Codex beobachtet | 3.4.2 nennt den hängenden Schritt im Protokoll und endet selbst, Auftrag 004 |
 | Bild aus WeChat öffnen ließ WeChat verschwinden | Claude, Codex prüft nach | 3.4.3 behebt es, in der Simulation geprüft: Auftrag 004, Nachtrag |
-| Absturz: zwei Fenster, Vollbild-Knopf der Taskleiste (Explorer „Closed“) | Claude, Codex prüft nach | 3.4.4 behebt es: Der alte Code sperrt sich in der Simulation beim ersten Klick selbst aus (auf Windows ein Absturz), der neue übersteht 20 schnelle Umschaltungen. Auf echtem Windows bitte zehnmal schnell umschalten |
+| **3.4.4: Animationen schlechter als 3.4.3** (Urteil des Inhabers) | Codex misst und liest gegen | Zurückgenommen, Vermutung und Plan in Auftrag 005 |
+| Absturz von 3.4.3: zwei Fenster, Vollbild-Knopf, Explorer beendet | Claude | Ursache gefunden, neue, kleinere Korrektur nach Bericht 005 |
+| Test mit beendetem Explorer auf dem PC des Inhabers | Inhaber entscheidet | offen, bis dahin nicht |
 | Messwerkzeug | erledigt | angenommen |
 
-**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.4.4**. Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
+**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.4.3** (3.4.4 ist zurückgenommen, die nächste wird 3.4.5). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
 nennen (`core: WuYou …`).
 
 ## Dauerliste für Codex (immer dann, wenn kein Auftrag offen ist)

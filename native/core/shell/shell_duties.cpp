@@ -1,7 +1,6 @@
 #include "shell/shell_duties.h"
 
 #include "log.h"
-#include "shell/patient_call.h"
 #include "shell/shell_launch.h"
 #include "shell/shell_stand_in.h"
 #include "shell/stage_aside.h"
@@ -265,10 +264,8 @@ LRESULT CALLBACK ShellDuties::Proc(HWND h, UINT m, WPARAM w, LPARAM l)
     return DefWindowProcW(h, m, w, l);
 }
 
-void CALLBACK ShellDuties::OnShown(HWINEVENTHOOK hook, DWORD event, HWND h, LONG object, LONG child, DWORD thread, DWORD time)
+void CALLBACK ShellDuties::OnShown(HWINEVENTHOOK, DWORD, HWND h, LONG object, LONG child, DWORD, DWORD)
 {
-    if (HoldWinEvent(&ShellDuties::OnShown, hook, event, h, object, child, thread, time))
-        return;
     if (object != OBJID_WINDOW || child != CHILDID_SELF || !IsWindowVisible(h) || IsIconic(h) || IsZoomed(h) || GetAncestor(h, GA_ROOT) != h ||
         stage_aside::Is(h))
         return;

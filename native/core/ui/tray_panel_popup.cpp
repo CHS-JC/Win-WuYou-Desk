@@ -3,7 +3,6 @@
 
 #include "log.h"
 #include "shell/keyboard_hook.h"
-#include "shell/patient_call.h"
 #include "shell/process_integrity.h"
 #include "shell/tray_click.h"
 
@@ -172,10 +171,8 @@ void PlaceInitialFollowedMenu(HWND hwnd, DWORD pid, const wchar_t* name, const w
         StopFollow();
 }
 
-void CALLBACK MenuShown(HWINEVENTHOOK hook, DWORD event, HWND hwnd, LONG idObject, LONG idChild, DWORD thread, DWORD time)
+void CALLBACK MenuShown(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, LONG idChild, DWORD, DWORD)
 {
-    if (HoldWinEvent(MenuShown, hook, event, hwnd, idObject, idChild, thread, time))
-        return;
     if (event == EVENT_OBJECT_HIDE && hwnd && hwnd == g_follow.menu && idObject == OBJID_WINDOW) {
         StopFollow();
         return;

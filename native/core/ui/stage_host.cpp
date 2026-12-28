@@ -1,7 +1,6 @@
 #include "ui/stage_host.h"
 
 #include "log.h"
-#include "shell/patient_call.h"
 #include "shell/window_snap.h"
 
 #include <algorithm>
@@ -19,10 +18,8 @@ std::wstring HostStatePath()
     return path.substr(0, path.find_last_of(L'\\')) + L"\\stage.json";
 }
 
-void CALLBACK OnStageWinEvent(HWINEVENTHOOK hook, DWORD event, HWND h, LONG object, LONG child, DWORD thread, DWORD time)
+void CALLBACK OnStageWinEvent(HWINEVENTHOOK, DWORD event, HWND h, LONG object, LONG, DWORD, DWORD)
 {
-    if (HoldWinEvent(OnStageWinEvent, hook, event, h, object, child, thread, time))
-        return;
     if (object != OBJID_WINDOW || !h || !g_stageHost)
         return;
     if (event == EVENT_SYSTEM_MINIMIZESTART)

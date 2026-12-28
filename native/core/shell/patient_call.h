@@ -14,18 +14,10 @@ namespace wuyou {
 // The window whose frames (`message`, posted to it) go on during a PatientCall; null: none. From the thread that draws.
 void PatientFrames(HWND window, UINT message);
 // Makes the call and returns once it is done. Without frames to go on with, or from another thread: at once, here.
-// False: it was given up, done or not (Windows, or an app it waits for, did not answer in seconds): this thread never hangs on
-// it. It may still be going on then, so it owns all it touches. No lock is held round it: a frame, or what another program
-// sends meanwhile, can come back to where the call was made.
-bool PatientCall(const wchar_t* what, std::function<void()> call);
+void PatientCall(const wchar_t* what, const std::function<void()>& call);
 
 // One is under way: what it is to bring about has not come yet.
 bool PatientCallUnderWay();
-
-// First thing in a WINEVENTPROC (`self`) of the thread that draws: true if one is under way, and the event comes again after it,
-// from the message loop. Looking for frames lets events in too, and what they set off (a bar that comes back, a card for a
-// minimized window) asked for the strips at the screen's edges while those were being changed: WuYou crashed.
-bool HoldWinEvent(WINEVENTPROC self, HWINEVENTHOOK hook, DWORD event, HWND window, LONG object, LONG child, DWORD thread, DWORD time);
 
 // Says so in the log where something took this thread longer than a frame or two.
 class Took {
