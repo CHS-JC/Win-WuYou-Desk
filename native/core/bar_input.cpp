@@ -4,6 +4,7 @@
 #include "log.h"
 #include "render/capture.h"
 #include "render/ui_font.h"
+#include "shell/patient_call.h"
 #include "shell/shell_taskbar.h"
 #include "shell/task_rules.h"
 #include "ui/surface.h"
@@ -21,6 +22,7 @@ namespace wuyou {
 LRESULT CALLBACK Bar::InputProc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     auto* self = reinterpret_cast<Bar*>(GetWindowLongPtrW(h, GWLP_USERDATA));
+    const SentHere sent(m);
     return self ? self->OnInput(h, m, w, l) : DefWindowProcW(h, m, w, l);
 }
 

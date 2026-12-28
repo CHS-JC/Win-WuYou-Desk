@@ -193,7 +193,10 @@ inline bool TryAppBarMessage(DWORD message, APPBARDATA& abd, UINT_PTR& out, UINT
         return AnswerAppBar(message, abd, out);
     HWND shell = ShellTaskbar();
     if (message != ABM_GETSTATE && message != ABM_SETSTATE) {
-        if (!ShellResponsive(shell, timeoutMs < 500u ? timeoutMs : 500u, honorCooldown && message != ABM_REMOVE))
+        bool answers = false; // (busy with the strip before this one, it takes its time for that too)
+        PatientCall(L"Explorer's sign of life",
+                    [&] { answers = ShellResponsive(shell, timeoutMs < 500u ? timeoutMs : 500u, honorCooldown && message != ABM_REMOVE); });
+        if (!answers)
             return false;
         HWND firstWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
         DWORD first = 0;
