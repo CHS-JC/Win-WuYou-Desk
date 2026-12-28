@@ -41,3 +41,14 @@ Nach dem Versionswechsel auf a27c141 wurde die Nachher-Kopie mit derselben Knopf
 
 Explorer 3.4.1 separat erfolgreich gebaut (explorer341.log, gleicher Cargo-Befehl, SHA-256 BBA858FD8CD3CF0DA15DA1941F61111EB35088A5E8BA40A438B6BE1F6A26B6F0).
 
+
+## D – Ruhezeit, WuYou 3.4.1
+
+Erste Versionsmeldung im lokalen core.log vom 28.12.2026 um 14:34:42.044 „core: WuYou 3.4.1“. Entwicklungsbuild a27c141 mit identischer Knopfabfrage, automatische Kartenleiste, normaler Aufnahmemodus, ohne Bildwächter. Keine Eingabe im Messintervall. [Rohwerte](messwerte-003/ruhe.csv) aus GetProcessTimes, GetProcessHandleCount und QueryPerformanceCounter für den WuYou-Hauptprozess ohne Guard, QPC-Frequenz 10 MHz.
+
+| Messpunkt | Kernelzeit (s) | Benutzerzeit (s) | CPU gesamt (s) | Handles |
+|---|---:|---:|---:|---:|
+| Anfang | 3,046875 | 2,578125 | 5,625000 | 1589 |
+| Ende | 5,515625 | 5,093750 | 10,609375 | 1569 |
+
+In 300,005 s verstrichener Zeit verbrauchte der Prozess 4,984375 CPU-Sekunden, im Mittel 1,66 % eines logischen Prozessors. Die Handle-Zahl sank um 20. Ein einzelnes Intervall schließt langfristiges Wachstum nicht aus. Das Beenden nach diesem Ruhelauf gelang regulär. Die installierte Version wurde anschließend anhand von EXE-Pfad, Hostfenster und Taskleiste geprüft.
