@@ -134,6 +134,28 @@ void verify() {
         if (n[0]!=(mode==1) || (mode==2 && n[1]!=1) || (mode==0 && (n[1]||n[2])) ||
             (mode==4 && n[2]!=1)) throw std::runtime_error("detector mismatch");
     }
+    // Fixed timestamps separate brightness changes from missing presents.
+    for (int length : {6, 48, 80, 81}) {
+        Series seq;
+        Sample s{};
+        for (int t=0;t<=100;t++) {
+            s.roi.fill((t>=10 && t<10+length ? 220u : 20u)*0x10101u);
+            seq.add(hz*t/1000,1,s);
+        }
+        seq.finish();
+        if(seq.counts()[0] != (length<=80)) throw std::runtime_error("flash duration boundary");
+    }
+    for (int gap : {24,25,50}) {
+        Series seq;
+        Sample s{};
+        for(int t : {0, 5, gap+5}) {
+            s.roi.fill(unsigned(t)*0x10101u);
+            seq.add(hz*t/1000,1,s);
+        }
+        seq.finish();
+        if(seq.counts()[1] != (gap>=25)) throw std::runtime_error("stall boundary");
+    }
+    puts("duration boundaries passed (flash 6/48/80/81 ms, stall 24/25/50 ms)");
 }
 const char shader[] = R"(
 Texture2D<float4> src:register(t0);
@@ -331,6 +353,10 @@ int main(int argc,char** argv) try {
     unsigned missed=0;
     for(const Row& r:seq.rows) if(r.accumulated) missed+=r.accumulated-1;
     printf("%zu rows missed=%u flash=%d stall=%d jump=%d\n",seq.rows.size(),missed,n[0],n[1],n[2]);
+    if(std::all_of(seq.rows.begin(),seq.rows.end(),[](const Row& r){return r.light==0;})) {
+        fprintf(stderr,"Black ROI throughout. Do not count as a clean run.\n");
+        return 4;
+    }
     if(test) {
         int smooth=0, smoothRows=0, whites=0;
         bool flash=false,stall=false;

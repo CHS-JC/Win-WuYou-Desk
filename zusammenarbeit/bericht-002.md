@@ -23,3 +23,8 @@ Entwicklungsbuild mit lokalen QPC-Messpunkten in AdvanceFlight (up, Reveal und c
 Pilot ap1, [Zeitpunkte](messwerte-002/uebergabe.csv) aus core.log und Bildwächter. Reveal bis zum Beginn des Ausblendens 145,615 ms. clearFor war zu diesem Zeitpunkt 74,98 ms. Die 70 ms in stage_glide.h laufen ab dem Wegfall des Schleiers (StageGlide::ClearFor), nicht ab Reveal. Die Blende selbst dauert nominell weitere 110 ms (kFlightFadeMs). Im Pilot kein Blitz, kein fehlendes Update im Auswertungsfenster. Eine bloße Änderung im Rechteck belegt kein neues Chromium-Present.
 
 Eine nachfolgende Serie r1 hatte weitgehend schwarze Messflächen und wird vollständig verworfen. Wiederholung mit zusätzlicher Bildprüfung. Offen bleiben App-Vergleiche, Zuordnung des ersten eigenen Frames und Rundgang.
+### Messkontrollen
+
+[Messpunkte als separater Patch](werkzeug/zeitpunkte.patch) für 462b8e0, mit git apply in einer Testkopie nutzbar. Es gibt keine Änderung am ausgelieferten Programm. StageGlide::StepVeils verwendet kRevealMs = 60. Nach stage_veil::Off beginnt die Zeit in clear_, dann greift kClearMs = 70. Bei Chromium prüfe ich außerdem die Höhenänderung um 1 Pixel in stage_glide.cpp (kNudgeStillMs, kNudgeMs). Noch kein Ursachennachweis.
+
+Bildwächter --verify prüft zusätzlich 6, 48, 80 und 81 ms Blitzdauer sowie 24, 25 und 50 ms Bildabstand. Alle Grenzfälle bestanden. Exit 4 markiert eine komplett schwarze Messfläche als unbrauchbar. Der Eingabeabbruch wurde beim erneuten Test beobachtet, keine CSV angelegt.

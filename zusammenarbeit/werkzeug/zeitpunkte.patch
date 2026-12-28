@@ -1,0 +1,106 @@
+diff --git a/native/core/ui/stage_manager.h b/native/core/ui/stage_manager.h
+index 34c3607..df66af1 100644
+--- a/native/core/ui/stage_manager.h
++++ b/native/core/ui/stage_manager.h
+@@ -333,6 +333,7 @@ private:
+         float shade = -1;     // of its shadow (StageFlightShade)
+         double shadeAt = 0;   // Canvas::now
+         bool bare = false;    // a maximized window's
++        bool labFade = false;
+         double clearAt = -1;  // back: its elapsed when its window was wholly given back under it (StageGlide::ClearFor)
+         bool look = false;    // back: its picture is an old one, a small one or none: how it is now comes over it in any case
+         int looks = 0;        // asked for so often
+diff --git a/native/core/ui/stage_paint.cpp b/native/core/ui/stage_paint.cpp
+index e43be8a..0842952 100644
+--- a/native/core/ui/stage_paint.cpp
++++ b/native/core/ui/stage_paint.cpp
+@@ -2,6 +2,7 @@
+ #include "ui/stage_manager.h"
+ 
+ #include "clock.h"
++#include "log.h"
+ #include "performance.h"
+ #include "ui/genie_windows.h"
+ #include "ui/stage_fade.h"
+@@ -328,6 +329,12 @@ void StageManager::PaintEntry(Canvas& c, Entry& e, int index, bool live, int fad
+ // it ends now, undrawn.
+ bool StageManager::AdvanceFlight(double now, Flight& f)
+ {
++    const auto markLab = [&](const wchar_t* name) {
++        LARGE_INTEGER q{};
++        QueryPerformanceCounter(&q);
++        Log(L"lab002 %p %s qpc=%lld elapsed=%.2f up=%.2f clearAt=%.2f fadeAt=%.2f clearFor=%.2f", f.window, name, q.QuadPart,
++            f.elapsed, f.up, f.clearAt, f.fadeAt, glide_.ClearFor(f.window));
++    };
+     const double step = f.last > 0 ? std::clamp(now - f.last, 0.0, StageStepCap()) : 0.0;
+     f.last = now;
+     if (f.hold) {
+@@ -360,7 +367,10 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
+     if (f.toStrip)
+         return true;
+     if (f.unseen && f.up < 0 && IsWindow(f.window) && !IsIconic(f.window) && IsWindowVisible(f.window) && !glide_.ComingUp(f.window))
++    {
+         f.up = std::max(0.0, f.elapsed);
++        markLab(L"up");
++    }
+     LookAhead(now, f);
+     if (f.unseen && !f.restored && glide_.Veiled(f.window)) {
+         // Up under its picture and drawn: the picture fades as it lands, nothing to wait for.
+@@ -370,6 +380,7 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
+             f.up = f.elapsed;
+             YieldStrip(f.window);
+             glide_.Reveal(f.window);
++            markLab(L"reveal");
+             if (f.activate)
+                 EnqueueAction({Action::Kind::Activate, f.window});
+         }
+@@ -379,7 +390,11 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
+     if (f.unseen && f.restored) {
+         // As its window is given back it can be gone for a frame: seen through a picture half faded, that was a flicker.
+         if (f.clearAt < 0 && (glide_.ClearFor(f.window) >= StageGlide::kClearMs || f.elapsed - f.up >= kClearMostMs))
++        {
+             f.clearAt = f.elapsed;
++            f.fadeAt = f.clearAt;
++            markLab(L"clear");
++        }
+         f.fadeAt = f.clearAt >= 0 ? f.clearAt : f.elapsed + kClearMostMs;
+         return true;
+     }
+@@ -388,6 +403,7 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
+         f.up = -1;
+         YieldStrip(f.window);
+         glide_.Reveal(f.window);
++        markLab(L"fallback");
+         f.restored = true;
+         restoring_[f.window] = GetTickCount64();
+         EnqueueAction({f.activate ? Action::Kind::Activate : Action::Kind::ShowQuietly, f.window});
+@@ -396,7 +412,10 @@ bool StageManager::AdvanceFlight(double now, Flight& f)
+     f.fadeAt = inMs_ + kFlightHoldMs;
+     if (f.restored && IsWindow(f.window)) {
+         if (f.up < 0 && f.elapsed < inMs_ + kUpWaitMs && !IsIconic(f.window) && IsWindowVisible(f.window))
++        {
+             f.up = f.elapsed;
++            markLab(L"upFallback");
++        }
+         f.fadeAt = f.up >= 0 ? std::max(f.fadeAt, f.up + kUpSettleMs) : inMs_ + kUpWaitMs;
+     }
+     return true;
+@@ -737,7 +756,18 @@ void StageManager::PaintFlights(Canvas& c)
+                     layer = f.batch;
+                 }
+             }
++            if (back && over >= 0 && !f.labFade) {
++                f.labFade = true;
++                LARGE_INTEGER q{};
++                QueryPerformanceCounter(&q);
++                Log(L"lab002 %p fade qpc=%lld elapsed=%.2f fadeAt=%.2f", f.window, q.QuadPart, f.elapsed, f.elapsed - over);
++            }
+             f.cut = DrawFlight(c, f, f.elapsed - over, layered);
++            if (back && f.cut) {
++                LARGE_INTEGER q{};
++                QueryPerformanceCounter(&q);
++                Log(L"lab002 %p done qpc=%lld", f.window, q.QuadPart);
++            }
+         }
+     endLayer();
+     for (auto it = flights_.begin(); it != flights_.end();) {
