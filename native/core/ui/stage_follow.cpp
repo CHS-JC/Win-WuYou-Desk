@@ -250,12 +250,18 @@ void StageManager::Unfollow(Slide& s, PCWSTR why)
         glide_.Under(s.window, s.to, s.end); // it never went
 }
 
+// How large the window is in a frame of that size: without what the capture has around it.
+SIZE StageManager::DrawnOf(const Live& l, SIZE frame)
+{
+    const SIZE over = l.window->Origin() == int(CaptureOf::Frame) ? l.overFrame : l.overWhole;
+    return {std::max<LONG>(0, frame.cx - over.cx), std::max<LONG>(0, frame.cy - over.cy)};
+}
+
 void StageManager::ShowLive(Slide& s, LiveWindow::Frame frame, double now)
 {
     Live& l = *s.live;
-    const SIZE over = l.window->Origin() == int(CaptureOf::Frame) ? l.overFrame : l.overWhole;
     l.frame = std::move(frame);
-    l.drawn.Frame(SIZE{std::max<LONG>(0, l.frame.size.cx - over.cx), std::max<LONG>(0, l.frame.size.cy - over.cy)}, now);
+    l.drawn.Frame(DrawnOf(l, l.frame.size), now);
     ++l.frames;
 }
 
@@ -269,7 +275,10 @@ bool StageManager::TakeLive(Canvas& c, Slide& s)
         if (const IconImage& image = Taken(s).image; image.Data() && image.width >= Taken(s).width + 2 * kPicturePad)
             l.was = StageLines::Of(image.Data() + (size_t(kPicturePad) * size_t(image.width) + kPicturePad) * 4, Taken(s).width, Taken(s).height,
                                    size_t(image.width) * 4);
-    const bool proving = l.proved < kProved || !l.good || c.now - l.goodAt < kProvesMs;
+    // Where it goes, and Windows puts it there: it may draw itself anew with each step of the work area. What was seen last is
+    // whole and stays until it is seen itself.
+    const bool kept = l.good && (l.landing >= 0 || (s.bar && s.itself && !s.ahead));
+    const bool proving = kept || l.proved < kProved || !l.good || c.now - l.goodAt < kProvesMs;
     if (const auto seen = l.window->Look(proving || c.now - l.lookedAt >= kLookAgainMs)) {
         l.lookedAt = c.now;
         l.loose |= seen->lines.Loose();
@@ -278,20 +287,22 @@ bool StageManager::TakeLive(Canvas& c, Slide& s)
             l.waiting = false;
             if (blank) {
                 l.window->Back();
-            } else if (const bool gap = StageGap(seen->lines, l.was, int(l.next.size.cx)); gap && l.good && c.now - l.askedAt < kGapLateMs) {
+            } else if (const bool gap = StageGap(seen->lines, l.was, int(l.next.size.cx)); gap && l.good && (kept || c.now - l.askedAt < kGapLateMs)) {
                 l.window->Back(); // what was seen last was whole
+            } else if (kept && !Near(DrawnOf(l, l.next.size), SizeOf(s.to))) {
+                l.window->Back(); // of a step in between
             } else {
                 l.gap = gap;
                 ShowLive(s, std::exchange(l.next, {}), c.now);
                 ++l.proved;
             }
-        } else if (blank && !l.waiting && l.good && l.landing < 0) {
+        } else if (blank && !l.waiting && l.good && !kept) {
             l.good = false; // its picture again
             l.proved = 0;
             l.frame = {};
             l.drawn.Forget();
         }
-        if (!blank || l.landing >= 0) { // (back on the screen it is drawn anew: until then as it was seen last)
+        if (!blank || kept || l.landing >= 0) { // (back on the screen it is drawn anew: until then as it was seen last)
             l.blankAt = -1;
         } else if (l.blankAt < 0) {
             l.blankAt = c.now;

@@ -649,6 +649,7 @@ private:
     static void AgainLive(Live& l);
     bool PutAside(Slide& s, const std::optional<RECT>& to, double now);
     bool TakeLive(Canvas& c, Slide& s);
+    static SIZE DrawnOf(const Live& l, SIZE frame);
     static void ShowLive(Slide& s, LiveWindow::Frame frame, double now);
     double StepLive(Canvas& c, Slide& s, double step);
     void PaintLive(Canvas& c, const Slide& s, const D2D1_RECT_F& at);
