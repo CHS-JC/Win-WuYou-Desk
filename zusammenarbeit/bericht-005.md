@@ -20,6 +20,31 @@ Quelle ist `git diff bb649ef 0e76031 -- native/core` mit Vergleich zu `zusammena
 - Beginnt HoldAppBars mit ApplyWorkAreas(false), kann ein innerer Aufruf mit true lediglich g_changed setzen und true zurückgeben. Die äußere Runde behält false. Dann fehlt trotz innerem Wunsch der abschließende Broadcast mit RefitMaximized. Gleichzeitig kann TellOthers bereits vor der Anwendung des neuen Standes laufen. Benachrichtigungswunsch über alle Runden sammeln, erst nach Anwendung melden. Bei Freigabe und neuem Host auch prüfen, ob der Stand noch zur gleichen Übernahme gehört.
 - **Weiterer Wiedereintritt in 3.4.3.** Bei g_under nimmt PatientCall den synchronen Zweig. Eine weitere Reservierung während BarAir::Give kann damit erneut in Give/Drop gelangen, bevor side.window nach Release und DestroyWindow geleert wird. Auch UpdateAppBar kann nach einem inneren Aufruf noch das alte want an air_.Keep geben. Das ist ein Risiko für Hänger und überholte Geometrie. Ein zweiter sicherer Absturz ist damit nicht bewiesen. Außerdem bei mehreren Monitoren gezielt OnStageWinEvent → OnMinimized → ReleaseWindow → StopMove beobachten. StopMove löscht aus slides_, PaintSlides hält Referenzen in einer Bereichsschleife. BusyScope verzögert den Monitorabgleich in StageHost::Sync, ist aber keine generelle Sperre gegen Änderungen am Vektor. Nur bei belegtem Wiedereintritt während der Iteration wäre das ein konkreter Fehler. Ereignisse zwischen zwei vollständig abgearbeiteten Bildern reichen dafür nicht.
 
-## Stand der Versuche
+## V1 – maximiertes Fenster
 
-V1 mit „normal“, automatische Kartenleiste, gleiche Abfrage der Knopfmitte wie in 004. Lokaler Versionsmarker „core: WuYou 3.4.3“. Eingabe während der Vorbereitung des leeren Editors, daher vor dem ersten Klick abgebrochen und verworfen. Installierte Instanz mit Host und Leiste wieder geprüft. Keine gültigen Zeitwerte für V1 bis V5. Vergleich abwechselnd bb649ef und 0e76031, erste drei Paare jeder Version je Ablauf folgen. Der Explorer bleibt in Betrieb.
+**Die Kante läuft beim Ausblenden zurück.** In F344V112 zunächst von y=1302 auf 1350, zurück bis 1302 und dann direkt ans Bildschirmende. Die 255 ms zwischen y=1303 und 1302 liegen bereits in der Explorer-Anfrage. Um 19:11:54.770 meldet Stage Flight 250 ms vor Bild 23, unmittelbar danach PatientCall 5 Bilder mit 252 ms längster Lücke und 282 ms bis zur Explorer-Antwort. Erst um 19:11:54.885 endet 0x805D nach 798 ms. 0x0113 hält später noch einmal 148 ms. Die große Lücke trat also schon vor Rückkehr auf. Ein nachgelagerter Timer allein erklärt diese Lücke nicht. [Zeitreihe](messwerte-005/V1/F344V112-aus.csv) und [gefiltertes Log](messwerte-005/V1/F344V112-log.csv).
+
+Auch 3.4.3 zeigt die Umkehr. [F343V113 aus](messwerte-005/V1/F343V113-aus.csv) erreicht erst 1359, dann 1302, dann 1431 in einem Schritt. Beim [Einblenden](messwerte-005/V1/F343V113-ein.csv) steht die Kante 236,8 ms bei 1429. [Stage Flight](messwerte-005/V1/F343V113-log.csv) meldet 237 ms vor Bild 10, PatientCall 240 ms ohne Bild. Zusätzlich verdunkelt sich der Messstreifen teils deutlich, nachdem die Kante schon am Ziel ist. In F343V113 aus fällt der Helligkeitswert kurz auf 0, danach wieder auf 90,45. Das betrifft den Ausschnitt, eine Aussage zum gesamten Fenster wäre damit nicht belegt.
+
+### Messweg
+
+Versionen „core: WuYou 3.4.3“ und „core: WuYou 3.4.4“ aus der ersten Versionsmeldung jedes Laufs, getrennte Entwicklungsbauten bb649ef und 0e76031 wie in 004. Für den Vergleich eine leere einfarbige Variante von TestApp.cs in beiden Versionen. Explorer normal, automatische Kartenleiste, --debug-capturable und remoteVisible=true, Zeiger weit vom Knopf. 2560 × 1440, 165 Hz. Je Lauf einmal aus und ein, jeweils frische Instanz. Installiertes WuYou nach jedem Lauf neu gestartet und geprüft.
+
+[Einzelwerte](messwerte-005/V1/v1werte005.csv) aus `py werte005.py` mit den Laufkennungen in Tabellenreihenfolge. Zeit ab WM_LBUTTONUP, QPC 10 MHz. Bildwächter misst 36 Pixel Breite ab x=2493 aus und 2500 ein, y=1200–1439. Stärkster RGB-Kontrast der Nachbarzeilen. −1 bedeutet keine erkennbare Kante. Nur bei gleichzeitiger Helligkeit des vollständig gefüllten Fensters (90,45 ± 1) wird −1 als y=1440 gerechnet. Ein Sprung dorthin ist der sichtbare Versatz bis zur Bildgrenze, kein Nachweis der Bewegung außerhalb des Bildes. Stillstand zwischen Positionswechseln nach dem ersten Schritt. Kante ruht ab dem letzten Eintritt in ±1 px um das Ziel. Bild ruht, sobald zusätzlich die Helligkeit für den Rest der Aufnahme im Zielbereich ±2 bleibt. Der Bildausschnitt erfasst auch ein späteres Abdunkeln, das im Kantenwert fehlt.
+
+### Zwischenwerte V1
+
+Drei gültige Läufe insgesamt in der Reihenfolge 343, 344, 343. Alle sechs Bewegungen ohne registrierten DDA-Verlust bis zur Bildruhe. Werte jeweils Median / Maximum, Zeiten in ms. Für 3.4.4 ist bisher nur der Einzelwert vorhanden.
+
+| Stand | Richtung | n | Erster Schritt | Stillstand | Sprung (px) | Kante ruht | Bild ruht |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 3.4.3 | aus | 2 | 151,4 / 188,2 | 97,2 / 127,6 | 116 / 129 | 554,2 / 605,3 | 857,0 / 920,1 |
+| 3.4.3 | ein | 2 | 23,2 / 28,3 | 212,2 / 236,8 | 17,5 / 24 | 547,1 / 603,6 | 1110,8 / 1264,6 |
+| 3.4.4 | aus | 1 | 123,0 | 255,0 | 138 | 795,3 | 795,3 |
+| 3.4.4 | ein | 1 | 16,1 | 200,6 | 37 | 555,6 | 1282,6 |
+
+Die Serie ist zu klein für eine Rangfolge. Weitere Versuche wurden vor dem Klick verworfen. Ein anderes Fenster lag an den Prüfpunkten über der Testfläche. Keine fremden Fenster verändert. Nächster gültiger Lauf mit 3.4.4. V2 bis V5 sind noch nicht gemessen.
+
+## 2 – Daten der installierten Instanz
+
+Das persönliche Protokoll und Speicherabbilder außerhalb des Arbeitsordners habe ich nach Regel 2 und 9 nicht ausgewertet. Für die Messwerte oben wurden nur Protokolle der eigenen isolierten Testinstanzen verwendet.
