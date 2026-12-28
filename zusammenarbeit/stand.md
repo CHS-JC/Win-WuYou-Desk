@@ -1,5 +1,7 @@
 # Stand
 
+**Pause seit 28.12.2026, 14:50 Uhr:** Codex hat kein Guthaben mehr. Geht es weiter, beginnt es mit Auftrag 004. Der Eigentümer bekommt 3.4.2 inzwischen direkt zum Ausprobieren.
+
 | Thema | Wer | Stand |
 | --- | --- | --- |
 | Taskleiste ein/aus mit **maximiertem** Fenster stand 0,3 bis 1 s still | Codex misst | 3.4.1 half nicht (Befund A05), 3.4.2 behebt die gefundene Ursache: Auftrag 004 zuerst |
