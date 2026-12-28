@@ -367,6 +367,7 @@ private:
     bool firstPaint_ = false;
     bool glassReady_ = false;
     bool frameWanted_ = false;
+    bool putOff_ = false;    // the last frame message: input went first
     unsigned glassGen_ = 0;  // of the panel last published
     unsigned glassShown_ = 0; // GlassPanel::shown
     bool glassPending_ = false; // published since the last content frame

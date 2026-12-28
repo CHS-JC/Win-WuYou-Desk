@@ -247,7 +247,7 @@ target_link_libraries(wuyou_core_lib PUBLIC
     dwmapi version propsys shlwapi xmllite oleaut32 uuid imm32 powrprof wlanapi windowscodecs winhttp setupapi taskschd
     iphlpapi advapi32 comctl32 icu wbemuuid secur32 winsqlite3 bcrypt wtsapi32 hid rstrtmgr userenv dxva2)
 
-add_executable(wuyou_core WIN32 main.cpp app_launch.cpp app_runtime.cpp app_bars.cpp app_menubar.cpp app_handlers.cpp core.rc core.manifest)
+add_executable(wuyou_core WIN32 main.cpp app_launch.cpp closing_watch.cpp app_runtime.cpp app_bars.cpp app_menubar.cpp app_handlers.cpp core.rc core.manifest)
 # build/win-x64/<Config>/WuYou.exe
 set_target_properties(wuyou_core PROPERTIES OUTPUT_NAME "WuYou" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 # The interface face (D40) next to the exe, as in the package.

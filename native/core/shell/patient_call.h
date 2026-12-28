@@ -32,4 +32,18 @@ private:
     double from_;
 };
 
+// In a window's procedure: says so where a message another thread sent (answered inside GetMessage, unseen by the loop's own
+// watch) held this one for several frames.
+class SentHere {
+public:
+    explicit SentHere(UINT message) : message_(message), from_(InSendMessageEx(nullptr) & (ISMEX_SEND | ISMEX_NOTIFY | ISMEX_CALLBACK) ? ClockMs() : 0) {}
+    ~SentHere();
+    SentHere(const SentHere&) = delete;
+    SentHere& operator=(const SentHere&) = delete;
+
+private:
+    UINT message_;
+    double from_;
+};
+
 } // namespace wuyou

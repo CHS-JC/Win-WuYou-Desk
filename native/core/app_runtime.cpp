@@ -4,6 +4,7 @@
 #include "app_launch.h"
 #include "bar.h"
 #include "clock.h"
+#include "closing_watch.h"
 #include "crash_dump.h"
 #include "desktop_helpers.h"
 #include "extras_host.h"
@@ -996,6 +997,8 @@ void HandleAgentDropFilesMessage(LPARAM l)
 
 void ShutdownApp(HANDLE mutex, std::thread& startupThread)
 {
+    ClosingWatch closing;
+    closing.Step(L"the desktop's helper");
     g_app.desktopAgentStopping.store(true);
     g_app.displaysReady = false;
     ClearGamePauseWatch();
@@ -1008,24 +1011,30 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     ClearAgentPid();
     if (g_app.chrome)
         g_app.chrome->RestoreForExit();
+    closing.Step(L"the docked windows");
     g_app.edgeDock.reset(); // its windows on the screen again
+    closing.Step(L"the windows of Work&Flow");
     g_app.stage->RestoreAll();
     g_app.stage->SignalSnapshotStop();
     if (g_app.genie) {
         g_app.genie->SetHardwareHost(nullptr);
         g_app.genie->SignalSnapshotStop();
     }
+    closing.Step(L"the keys");
     g_app.winKey.reset(), g_app.switchKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
     g_app.touchpad.reset(); // Windows' own swipes as they were
     SetFolderTakeover(false);
     SetFolderVerb(false);
     SetFileDialogs(false);
     g_app.taskKey.reset();
+    closing.Step(L"Windows Explorer", 50000); // (it may have to start again)
     if (g_app.explorer)
         g_app.explorer->RestoreForExit();
+    closing.Step(L"the search");
     if (g_app.search)
         g_app.search->Leave();
     g_app.search.reset();
+    closing.Step(L"the overviews");
     if (g_app.switcher)
         g_app.switcher->Stop();
     if (g_app.overview)
@@ -1036,6 +1045,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.activeMenuBar = nullptr;
     g_app.secondaryMenuBars.clear();
     g_app.menuBar.reset();
+    closing.Step(L"the bars' drawing");
     std::vector<Bar*> stopBars;
     ForBars([&](Bar& bar) {
         bar.DetachInput();
@@ -1051,14 +1061,18 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
         AbortStuckShutdown(mutex, L"core: exited (render thread stuck)");
         return;
     }
+    closing.Step(L"the settings and the updates");
     g_app.lifecycle.reset(), g_app.server.reset(), g_app.updates.reset(), g_app.listener.reset();
+    closing.Step(L"the notes and the panels");
     g_app.wechat.reset(), g_app.feishu.reset(), g_app.usb.reset();
     g_app.notes.reset(), g_app.widgets.reset(), g_app.calendar.reset(), g_app.control.reset();
     g_app.desktopIcons.reset();
     g_app.trayPanel.reset(), g_app.tray.reset(), g_app.start.reset();
+    closing.Step(L"the menus");
     StopAppMenuJumpWorker();
     g_app.menu.reset(), g_app.preview.reset(), g_app.overview.reset(), g_app.switcher.reset();
     g_app.desktopSwipe.reset();
+    closing.Step(L"the pictures of the windows");
     TaskModel::SetWindowSteps({}, {});
     SetWindowMoves({});
     if (g_app.tasks)
@@ -1074,14 +1088,18 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
         AbortStuckShutdown(mutex, L"core: exited (snapshot worker stuck)");
         return;
     }
+    closing.Step(L"Work&Flow");
     g_app.genie.reset();
     g_app.stage.reset(), g_app.ime.reset(), g_app.layouts.reset();
     Surface::SetGlassHost(nullptr);
+    closing.Step(L"the apps");
     g_app.extras.reset(), g_app.catalog.reset();
     g_app.tasks.reset();
+    closing.Step(L"the bars");
     g_app.drainingBars.clear(), g_app.secondaryBars.clear(), g_app.bar.reset();
     g_app.cachedDisplays.clear();
     g_app.chrome.reset();
+    closing.Step(L"what was being started");
     StopShellLaunch();
     ShutdownUiFont();
     if (g_app.guard) {

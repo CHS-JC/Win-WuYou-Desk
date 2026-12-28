@@ -5,6 +5,7 @@
 #include "log.h"
 #include "performance.h"
 #include "render/glass_renderer.h"
+#include "shell/patient_call.h"
 #include "ui/draw_device.h"
 
 #include <windowsx.h>
@@ -20,7 +21,8 @@ namespace {
 
 constexpr UINT_PTR kHideTimer = 0x5A01, kGlassWaitTimer = 0x5A03, kPresentFallbackTimer = 0x5A04;
 constexpr UINT kHideMs = 140;            // the closing pop (PopVisual) lasts 130 ms
-constexpr double kQuickPaintMs = 2;       // a frame that takes no longer does not keep input waiting
+constexpr double kQuickPaintMs = 6;       // a frame that takes no longer does not keep input waiting
+constexpr double kStillMs = 100;          // an animation without a frame for so long is said in the log
 constexpr UINT kPresentFallbackMs = 150; // force Present() if glass presentation does not arrive
 constexpr double kGlassWaitMs = 300;     // then a plain panel stands in for missing glass
 
@@ -376,12 +378,16 @@ bool Surface::HandleFrameMessage(UINT m, WPARAM w)
         return false;
     case WM_SURFACE_FRAME:
         if (visible_) {
-            // Input first where a frame takes long; a quick one is drawn in its turn: behind the messages of a mouse that
-            // sends a thousand a second, WM_PAINT came late or not at all, and the animation with it.
-            if (paintMs_ > kQuickPaintMs && HasPendingUserInput())
-                InvalidateRect(hwnd_, nullptr, FALSE);
-            else
+            // Input first where a frame takes long: it has until the screen's next one, and only once. Left to WM_PAINT, which
+            // comes behind all other messages, the frame came late, or, while Windows was being told of a new work area, not
+            // at all (PatientCall takes nothing but frames): with the pointer over the bar one was always waiting.
+            if (paintMs_ > kQuickPaintMs && !putOff_ && !PatientCallUnderWay() && HasPendingUserInput()) {
+                putOff_ = true;
+                FramePump::Get().Want(hwnd_);
+            } else {
+                putOff_ = false;
                 Paint();
+            }
         }
         return true;
     case WM_GLASS_PRESENTED:
@@ -411,6 +417,7 @@ LRESULT CALLBACK Surface::Proc(HWND h, UINT m, WPARAM w, LPARAM l)
     auto* self = reinterpret_cast<Surface*>(GetWindowLongPtrW(h, GWLP_USERDATA));
     if (!self)
         return DefWindowProcW(h, m, w, l);
+    const SentHere sent(m);
     if (self->clickThrough_ && m == WM_NCHITTEST)
         return HTTRANSPARENT;
     if (self->HandleFrameMessage(m, w))
@@ -712,7 +719,7 @@ void Surface::SetInk(bool dark, const InkGrid& grid)
     if (!visible_)
         return;
     if (HasPendingUserInput())
-        InvalidateRect(hwnd_, nullptr, FALSE);
+        FramePump::Get().Want(hwnd_);
     else
         Invalidate();
 }
@@ -1025,6 +1032,11 @@ void Surface::Present()
     if (frameWanted_) {
         if (!burst_.frames)
             burst_ = Burst{end, end, 0, 0, 0, ProcessCpuMs(), 0};
+        if (const double still = end - burst_.last; still >= kStillMs) {
+            wchar_t title[64] = {};
+            GetWindowTextW(hwnd_, title, 64);
+            Log(L"surface: %s stood still for %.0f ms before its frame %d (which took %.1f ms)", title, still, burst_.frames + 1, ms);
+        }
         burst_.maxGap = std::max(burst_.maxGap, end - burst_.last);
         burst_.maxPaint = std::max(burst_.maxPaint, ms);
         burst_.sumPaint += ms;

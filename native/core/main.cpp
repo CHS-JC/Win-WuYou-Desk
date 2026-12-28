@@ -21,6 +21,7 @@
 #include "shell/explorer_rest.h"
 #include "shell/keyboard_hook.h"
 #include "shell/logon_task.h"
+#include "shell/patient_call.h"
 #include "shell/shell_handover.h"
 #include "shell/system_chrome.h"
 #include "shell/task_model.h"
@@ -49,6 +50,7 @@ constexpr double kLongMs = 40; // of one message: several frames
 
 LRESULT CALLBACK HostProc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
+    const SentHere sent(m);
     LRESULT result = 0;
     if (g_app.tasks && g_app.tasks->HandleMessage(m, w, l, result))
         return result;
