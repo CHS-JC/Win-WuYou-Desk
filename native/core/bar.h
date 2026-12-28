@@ -433,12 +433,17 @@ private:
     HWND visual_ = nullptr;
     HWND input_ = nullptr;
     void UpdateAppBar(HMONITOR monitor, RECT bounds, int reserve, int air = 0, bool reRegister = false);
+    void TakeStrips(const BarAirWant& want, bool reRegister);
     AppBarStrip appBar_;
     BarAir air_; // the room it keeps free round the windows on the other sides
     BarAirWant strips_; // all of them, as last asked for
     bool stripsHeld_ = false;
+    bool stripsChange_ = false; // under way: Windows and Explorer are being asked
+    bool stripsAgain_ = false;  // asked for others meanwhile
+    bool stripsAnew_ = false;   // and to register them anew
     ULONGLONG stripsSince_ = 0;
     int settles_ = 0; // SettleWorkArea, since the strips last changed
+    static constexpr int kStripsMost = 4; // rounds of it, should something always ask again
     static constexpr int kSettleMost = 3; // then whoever says otherwise is right
     static constexpr ULONGLONG kStripsMostMs = 1700; // whoever holds them forgot: not longer
     BarEdge edge_ = BarEdge::Bottom;

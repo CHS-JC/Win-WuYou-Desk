@@ -1,4 +1,6 @@
+#include "shell/own_app_bars.h"
 #include "shell/patient_call.h"
+#include "shell/shell_taskbar.h"
 
 #include <gtest/gtest.h>
 
@@ -18,6 +20,50 @@ LRESULT CALLBACK Count(HWND h, UINT m, WPARAM w, LPARAM l)
     }
     g_others += m == kOther;
     return DefWindowProcW(h, m, w, l);
+}
+
+HWND g_strip = nullptr;
+int g_height = 1, g_within = 0, g_most = 0;
+
+UINT_PTR AskForStrip(int height)
+{
+    APPBARDATA abd{sizeof(abd)};
+    abd.hWnd = g_strip;
+    abd.uEdge = ABE_TOP;
+    abd.rc = {0, 0, GetSystemMetrics(SM_CXSCREEN), height};
+    UINT_PTR out = 0;
+    AnswerAppBar(ABM_SETPOS, abd, out);
+    return out;
+}
+
+// A bar laid out anew while Windows is told of the last work area: another strip, please, each time.
+LRESULT CALLBACK Asks(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == kFrame && PatientCallUnderWay() && g_within < g_most) {
+        ++g_within;
+        PostMessageW(h, kFrame, 0, 0);
+        AskForStrip(++g_height);
+        const AppBarsTogether together;
+        AskForStrip(++g_height);
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+LONG WorkTop()
+{
+    RECT work{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+    return work.top;
+}
+
+void PumpUntilTop(LONG top, DWORD mostMs)
+{
+    for (const ULONGLONG end = GetTickCount64() + mostMs; WorkTop() != top && GetTickCount64() < end;) {
+        MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
+        MSG m;
+        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE))
+            DispatchMessageW(&m);
+    }
 }
 
 } // namespace
@@ -60,4 +106,38 @@ TEST(PatientCallTest, TheFramesGoOnWhileItWaitsAndAllElseKeepsItsTurn)
     EXPECT_EQ(there, here);
     DestroyWindow(window);
     CloseHandle(g_drawn);
+}
+
+// Two windows moved while Windows was told of a new work area, and the bar asked for its strip again right then: WuYou locked
+// itself out and crashed. And however often it is asked for, the last of it counts.
+TEST(PatientCallTest, AStripAskedForWhileAnotherIsLaidOut)
+{
+    const HWND window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 10, 10, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    ASSERT_NE(window, nullptr);
+    SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&Asks));
+    g_strip = window;
+    HoldAppBars(window);
+    PatientFrames(window, kFrame);
+    APPBARDATA abd{sizeof(abd)};
+    abd.hWnd = window;
+    UINT_PTR out = 0;
+    EXPECT_TRUE(AnswerAppBar(ABM_NEW, abd, out) && out);
+    for (const int most : {1, 3, 12}) {
+        g_most = most;
+        g_within = 0;
+        for (int i = 0; i < 200 && g_within < 1; ++i) { // Windows may be done before the first frame
+            g_height = most * 10 + i % 2;
+            PostMessageW(window, kFrame, 0, 0);
+            EXPECT_TRUE(AskForStrip(g_height));
+        }
+        EXPECT_GE(g_within, 1) << "none came in between: nothing tried";
+        PumpUntilTop(g_height, 3000);
+        EXPECT_EQ(WorkTop(), g_height) << g_within << " of " << most;
+    }
+    PatientFrames(nullptr, 0);
+    ReleaseAppBars(true);
+    MONITORINFO mi{sizeof(mi)};
+    EXPECT_TRUE(GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi));
+    EXPECT_EQ(mi.rcWork.top, mi.rcMonitor.top) << "all given back";
+    DestroyWindow(window);
 }

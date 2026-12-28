@@ -400,6 +400,8 @@ private:
         StageGlide::End end;
         double ms = 1, elapsed = 0, last = 0, held = 0, revealed = -1, fadeAt = -1;
         double notYet = 0; // on its way before Windows knows where to: for so long
+        double knownAt = -1; // Canvas::now as Windows had the area it goes to (AreaComes)
+        bool comes = false;  // it has not: what size its window has by now says nothing
         ULONGLONG since = 0; // told to go: it waits for its picture
         unsigned shown = 0; // as a flight's
         bool asked = false, going = false, drawn = false, under = false, moving = false;
@@ -594,6 +596,8 @@ private:
     void FitAgain(ULONGLONG now);
     ULONGLONG fitAt_ = 0;
     void LetChange(Slide& s);
+    bool AreaComes(Slide& s, double now) const;
+    bool AreaUnknown(const Slide& s) const; // to Windows, still
     void StartSlides();                  // kSlideTimer
     void SlidesShown();
     void PaintSlides(Canvas& c);

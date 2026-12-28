@@ -383,19 +383,34 @@ void Bar::UpdateAppBar(HMONITOR monitor, RECT bounds, int reserve, int air, bool
     }
     if (!(had == want))
         screen_air::Forget(hmonitor_);
+    // Asked here and there, other programs can send something to this thread that lays the bar out anew: that is done after.
+    if (stripsChange_) {
+        stripsAgain_ = true;
+        stripsAnew_ |= reRegister;
+        return;
+    }
+    stripsChange_ = true;
+    TakeStrips(want, reRegister);
+    for (int i = 0; i < kStripsMost && std::exchange(stripsAgain_, false); ++i)
+        TakeStrips(BarAirWant(strips_), std::exchange(stripsAnew_, false));
+    stripsChange_ = stripsAgain_ = stripsAnew_ = false;
+}
+
+void Bar::TakeStrips(const BarAirWant& want, bool reRegister)
+{
     const AppBarsTogether together; // one change of the work area, not one for each side
-    if (reserve <= 0 || !monitor) {
+    if (want.bar <= 0 || !want.monitor) {
         air_.Drop();
         if (appBar_.Release(input_, inputDetached_ ? 0 : kAppBarRemoveTimer, kGuardMs, inputDetached_))
             Log(L"bar: screen strip given back");
         return;
     }
-    const AppBarReserveResult res = appBar_.Reserve(input_, AppBarNotice(), kAppBarRemoveTimer, monitor, edge_, bounds, reserve, reRegister);
+    const AppBarReserveResult res = appBar_.Reserve(input_, AppBarNotice(), kAppBarRemoveTimer, want.monitor, want.edge, want.screen, want.bar, reRegister);
     if (res.ok && res.changed) {
         const RECT granted = appBar_.Rect();
         if (!res.exact) {
             MONITORINFO mi{sizeof(mi)};
-            GetMonitorInfoW(monitor, &mi);
+            GetMonitorInfoW(want.monitor, &mi);
             Log(L"bar: appbar granted (%ld,%ld,%ld,%ld) != want (%ld,%ld,%ld,%ld), monitor (%ld,%ld,%ld,%ld), work (%ld,%ld,%ld,%ld)", granted.left,
                 granted.top, granted.right, granted.bottom, res.want.left, res.want.top, res.want.right, res.want.bottom, mi.rcMonitor.left, mi.rcMonitor.top,
                 mi.rcMonitor.right, mi.rcMonitor.bottom, mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom);

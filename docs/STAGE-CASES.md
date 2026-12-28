@@ -129,6 +129,9 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 
 | Situation | Was zu sehen ist | Geprüft |
 | --- | --- | --- |
+| Zwei Fenster nebeneinander, dann der Vollbild-Knopf der Taskleiste (auch mehrmals schnell) | Leiste und Fenster gehen zusammen mit. Braucht Windows dafür lange, laufen die Bilder weiter. Bis 3.4.3 konnte WuYou dabei abstürzen | S, T |
+| Maximiertes Fenster, Taskleiste aus oder ein, der Windows-Explorer läuft und gibt den Platz in mehreren Schritten frei | Der Rand geht in einem Zug zum Ziel, ohne umzukehren. Was das Programm im neuen Bereich noch nicht gezeichnet hat, erscheint nicht schwarz | S |
+| WuYou ist abgestürzt oder hängt und wird neu gestartet | Das neue WuYou wartet 8 Sekunden (ohne Fenster 12) auf eine Antwort, beendet dann das alte und läuft. Läuft das alte ganz normal, öffnen sich nur die Einstellungen | S |
 | Taskleiste aus- und einblenden, auch schnell hintereinander und mitten in der Bewegung umgekehrt | Alle Fenster passen ihre Höhe gleichzeitig an und beginnen nach etwa einer Zehntelsekunde, zusammen mit der Leiste. WuYou weiß schon vor Windows, wie viel Platz danach frei ist, und sagt es Windows erst, wenn die Fenster angekommen sind: unterwegs gibt es keinen Halt. Neuer Inhalt erscheint sofort, ohne leere Lücke | S, T |
 | Dasselbe mit Programmen, die sich selbst in den neuen Platz setzen (Chrome, Claude, VS Code) | Kein Sprung und kein Fenster, das kurz am falschen Platz auftaucht: WuYou erkennt den eigenen Griff des Programms und setzt es zurück an seinen Platz | S, T |
 | Karten werden gewechselt oder dazugeholt, während die Taskleiste noch aus- oder einblendet | Alle Fenster stehen danach im neuen Platz, keines ragt über den Bildschirm hinaus | S |

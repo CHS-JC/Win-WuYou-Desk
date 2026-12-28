@@ -38,6 +38,8 @@ constexpr double kNoFrameMs = 320;       // from being put aside to the first of
 constexpr double kNotReadyMs = 260;      // and before it is: the capture not running yet
 constexpr double kInMs = 45;             // its new look comes over the old one, where it is laid out for another size: else at once
 constexpr double kWholeLateMs = 260;     // beside the screens for so long: seen as far as it has drawn itself
+constexpr double kGapLateMs = 900;       // one with a black part it did not have before is not shown for so long: what was seen last has none
+constexpr double kProvesMs = 130;        // seen in its new size: each frame is looked at first for so long still
 constexpr int kProved = 3;               // so many are shown only once they are known to show something
 constexpr double kBlankMs = 130;         // told to draw itself anew, and still nothing there
 constexpr double kLookAgainMs = 24;      // later on they are only looked at so often
@@ -266,7 +268,7 @@ bool StageManager::TakeLive(Canvas& c, Slide& s)
         if (const IconImage& image = Taken(s).image; image.Data() && image.width >= Taken(s).width + 2 * kPicturePad)
             l.was = StageLines::Of(image.Data() + (size_t(kPicturePad) * size_t(image.width) + kPicturePad) * 4, Taken(s).width, Taken(s).height,
                                    size_t(image.width) * 4);
-    const bool proving = l.proved < kProved || !l.good;
+    const bool proving = l.proved < kProved || !l.good || c.now - l.goodAt < kProvesMs;
     if (const auto seen = l.window->Look(proving || c.now - l.lookedAt >= kLookAgainMs)) {
         l.lookedAt = c.now;
         l.loose |= seen->lines.Loose();
@@ -275,8 +277,10 @@ bool StageManager::TakeLive(Canvas& c, Slide& s)
             l.waiting = false;
             if (blank) {
                 l.window->Back();
+            } else if (const bool gap = StageGap(seen->lines, l.was, int(l.next.size.cx)); gap && l.good && c.now - l.askedAt < kGapLateMs) {
+                l.window->Back(); // what was seen last was whole
             } else {
-                l.gap = StageGap(seen->lines, l.was, int(l.next.size.cx));
+                l.gap = gap;
                 ShowLive(s, std::exchange(l.next, {}), c.now);
                 ++l.proved;
             }
@@ -343,7 +347,7 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
     };
     const bool changed = s.itself || s.end.maximize || l.unzoom;
     if (!l.aside) {
-        const double sized = s.under && changed && !s.release ? glide_.SizedFor(h) : -1;
+        const double sized = s.under && changed && !s.release && !s.comes ? glide_.SizedFor(h) : -1;
         if (sized >= kChangedMs && s.revealed < 0) {
             if (state == LiveWindow::State::Runs) {
                 if (!PutAside(s, std::nullopt, c.now)) {
@@ -404,21 +408,23 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
     const SIZE to = SizeOf(s.to);
     glide_.Size(h, SIZE{to.cx + l.overFrame.cx, to.cy + l.overFrame.cy});
     if (to.cx != l.asked.cx || to.cy != l.asked.cy)
-        l.asked = to, l.askedAt = c.now;
+        l.asked = to, l.askedAt = c.now, l.drewAt = -1;
     const bool whole = l.frame.bitmap && l.drawn.stands && Near(l.drawn.size, to) && !l.gap;
     if (whole && l.drewAt < 0)
         l.drewAt = c.now;
-    if (!l.good && l.frame.bitmap && (whole || c.now - l.askedAt >= kWholeLateMs) && NewLookDue(s)) {
+    if (!l.good && l.frame.bitmap && (whole || (!l.gap && c.now - l.askedAt >= kWholeLateMs)) && NewLookDue(s)) {
         const SIZE was = LookSize(s);
         l.good = true;
         l.goodAt = c.now;
         l.inMs = Near(l.drawn.drawn, was) ? 0 : kInMs;
     }
     step = paced();
-    if (l.good && c.now - l.goodAt >= l.inMs && s.moving && (s.elapsed >= s.ms || StageNearRect(SlideRect(s), s.to, 1))) {
+    // Still black where it became larger: that is never shown. It draws the rest once it is back, its picture over it till then.
+    const bool unseen = !l.good && l.gap && c.now - l.askedAt >= kWholeLateMs;
+    if ((unseen || (l.good && c.now - l.goodAt >= l.inMs)) && s.moving && (s.elapsed >= s.ms || StageNearRect(SlideRect(s), s.to, 1))) {
         if (l.arrived < 0)
             l.arrived = c.now;
-        if (Covers(l.drawn.drawn, to) || c.now - l.arrived >= kLandLateMs) {
+        if (!AreaUnknown(s) && (Covers(l.drawn.drawn, to) || c.now - l.arrived >= kLandLateMs)) {
             glide_.Land(h);
             l.landing = c.now;
             l.proved = 0;

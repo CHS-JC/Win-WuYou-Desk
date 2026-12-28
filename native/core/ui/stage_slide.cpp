@@ -14,6 +14,7 @@
 #include "clock.h"
 #include "log.h"
 #include "shell/patient_call.h"
+#include "shell/screen_air.h"
 #include "ui/dock_slide.h"
 #include "ui/genie_windows.h"
 #include "ui/popup_theme.h"
@@ -53,6 +54,8 @@ constexpr LONG kWayPx = 24;                  // and lies over so much of it
 constexpr ULONGLONG kDockedOldMs = 60'000;   // a docked one's picture may be older: without any it jumped
 constexpr double kGuessMs = 200;             // unchanged for so long after the click: it was another button
 constexpr double kGoneMs = 260;              // hidden for so long: it was closed. Less: it hid while it changed
+constexpr double kComesMostMs = 1500;        // the bars leave another area: it is waited for so long until Windows has the last of it
+constexpr double kFittedMs = 250;            // and then so long until the window has its size
 constexpr double kStalledMs = 400;           // no frame of its picture for so long: its window is seen again
 constexpr double kNewWayPart = 0.45;         // of the time, at least, for the way to where it really went
 constexpr double kUnseenMostMs = 450;        // a way waits for its frames to be seen so long in all, then it goes on
@@ -389,7 +392,7 @@ bool StageManager::SlideAgain(Slide& s, std::function<void()>& release)
         s.tried = false;
     }
     s.told = s.drawn = false;
-    s.unseen = 0;
+    s.unseen = s.notYet = 0;
     s.elapsed = s.held = 0;
     s.revealed = s.fadeAt = -1;
     s.ms = kSlideMs * (inMs_ / kStageInMs);
@@ -766,7 +769,8 @@ void StageManager::PaintSlides(Canvas& c)
         if (!s.release && !s.by && !s.adopts && s.fadeAt < 0 && IsIconic(s.window))
             WentDown(s);
         AskZoom(s);
-        const double sized = s.under ? glide_.SizedFor(s.window) : -1; // -1: not under it yet
+        s.comes = AreaComes(s, c.now);
+        const double sized = s.under && !s.comes ? glide_.SizedFor(s.window) : -1; // -1: not under it yet
         if (RECT is{}; s.itself && !s.by && !s.release && !(s.live && s.live->aside) && sized >= 0 && s.revealed < 0 && SeenFrame(s.window, is) &&
                        !StageNearRect(is, s.to, 2))
             TurnTo(s, is); // it went elsewhere: on to there. (Before it goes beside the screens, where its place says nothing.)
@@ -798,7 +802,7 @@ void StageManager::PaintSlides(Canvas& c)
             s.elapsed += step;
         else
             s.held += step;
-        if (s.bar && s.itself && sized < 0 && PatientCallUnderWay())
+        if (s.comes || (s.bar && s.itself && sized < 0 && PatientCallUnderWay()))
             s.notYet += step; // Windows is only being told of the area it is to go into: its own time begins after that
         if (!s.by && !aside && s.revealed < 0 && s.elapsed >= kRevealPart * s.ms && (sized >= kDrawnMs || s.elapsed >= s.ms + kLateMs + s.notYet)) {
             s.revealed = s.elapsed;
@@ -863,6 +867,29 @@ void StageManager::PaintSlides(Canvas& c)
             PostMessageW(surface_.Hwnd(), kGlidedMessage, 0, 0);
     }
     CatchClicks();
+}
+
+bool StageManager::AreaUnknown(const Slide& s) const
+{
+    const RECT work = MonitorInfo().rcWork, ahead = screen_air::Ahead(monitor_, work, GetTickCount64());
+    return s.bar && s.itself && IsZoomed(s.window) && !EqualRect(&ahead, &work);
+}
+
+// Explorer, where it counts the strips, gives the work area they leave in steps, and Windows fits a maximized window into each of
+// them. Its picture turned back for those, up to three times, before it went where it was to go.
+bool StageManager::AreaComes(Slide& s, double now) const
+{
+    if (!s.bar || !s.itself || s.by || s.release || s.revealed >= 0 || s.notYet > kComesMostMs || !IsZoomed(s.window))
+        return false;
+    if (RECT is{}; SeenFrame(s.window, is) && StageNearRect(is, s.to, 2))
+        return false;
+    if (AreaUnknown(s)) {
+        s.knownAt = -1;
+        return true;
+    }
+    if (s.knownAt < 0)
+        s.knownAt = now;
+    return now - s.knownAt < kFittedMs;
 }
 
 // Minimized on its way: what was clicked among the buttons an app draws itself was that one, or it was done from the
