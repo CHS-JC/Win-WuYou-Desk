@@ -1,6 +1,6 @@
 # Stand
 
-**Weiter seit 28.12.2026, abends:** Codex ist wieder da und beginnt mit **Auftrag 005**, danach 004. Claude ändert den Code erst wieder nach dem ersten Zwischenbericht zu 005.
+**Weiter seit 28.12.2026, abends:** Codex ist wieder da und hat zu 005 berichtet und macht mit **Auftrag 006** weiter, danach 005 und 004. Claude baut inzwischen 3.4.5.
 
 | Thema | Wer | Stand |
 | --- | --- | --- |
