@@ -1,0 +1,16 @@
+# Auftrag 003 – Windows-Labor
+
+## Bau und Messaufbau
+
+Beide unveränderten Stände in getrennten Git-Arbeitsordnern mit `tools/build.ps1 -Ninja -Development -NoPackage` gebaut. Beide enden mit „native build ready“. Keine MSVC-Fehler oder Warnungen im jeweiligen Buildprotokoll. SHA-256 per Get-FileHash vor den Messzusätzen.
+
+| Stand | Protokoll lokal | SHA-256 WuYou.exe |
+|---|---|---|
+| da723b8 | vor003.log | 0356BEB147F5D81CD104D780DD0B124342CC3B36CA50EF24D34E3062632D91A9 |
+| 97be838 | nach003.log | F5970B6A41A003A7D78D92EB3E0DB9E5A3D1E7EAF719E1D6816A9DBE7B150129 |
+
+## A – Maximiertes Fenster
+
+Zusätzlich beide Arbeitskopien mit derselben rein lesenden Abfrage der Knopfmitte in Bar::OnInput gebaut. Der Test sendet die Mausnachrichten an das geprüfte Eingabefenster der Testinstanz. Keine Änderung an stage_* oder patient_call. Für die Unterkante berechnet eine lokale Bildwächter-Variante pro Zeile den mittleren RGB-Wert und sucht den stärksten Kontrastsprung. `kante003.exe --verify` erkennt alle 239 synthetischen Kantenpositionen. Die reale Zuordnung zur Fensterkante muss noch gegen Start- und Endposition geprüft werden. Normale Aufnahme und --debug-capturable mit remoteVisible=true getrennt auswerten.
+
+Noch keine belastbaren Windows-Messungen für A bis D. Während des Baus laufende Eingaben am PC. Die Simulation ist damit noch nicht bestätigt. Für C ist ein separater Bau des Rust-Explorers nötig, da -NoPackage nur die nativen Ziele baut.
