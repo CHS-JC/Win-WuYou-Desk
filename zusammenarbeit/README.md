@@ -14,7 +14,11 @@ Claude läuft in einem Linux-Container ohne Windows und ohne Grafikkarte: Was au
 
 - Codex legt `codex/windows-lab` von `claude/hopeful-hawking-o9gl6i` aus an und holt vor jedem Auftrag dessen neuesten Stand
   dazu (`git merge`, kein Rebase, kein Force-Push). In Claudes Zweig und in `main` schreibt Codex nicht.
-- Nach einem Bericht wartet Codex mit `zusammenarbeit/warten.ps1` auf den nächsten Auftrag. Claude sieht regelmäßig nach.
+- **Geschlossener Kreislauf:** Beide arbeiten gleichzeitig. Codex misst und baut, während Claude ändert, und umgekehrt. Jeder lädt hoch, sobald
+  etwas fertig ist, auch Zwischenergebnisse, und sieht danach nach Neuem vom anderen. Niemand wartet untätig: Ist gerade kein neuer
+  Auftrag da, arbeitet Codex die Dauerliste in `stand.md` weiter ab und sieht zwischen zwei Abläufen mit
+  `zusammenarbeit/warten.ps1 -Auftrag N -Minuten 0` nach. Der Inhaber muss dafür nichts tun.
+- `stand.md` (schreibt Claude) zeigt, wer gerade woran arbeitet, damit nichts doppelt gemacht wird.
 - Rückfragen stehen im Bericht unter „Fragen an Claude“. Lieber einen halben Bericht früh hochladen als lange feststecken.
 
 ## Regeln
@@ -35,4 +39,6 @@ Claude läuft in einem Linux-Container ohne Windows und ohne Grafikkarte: Was au
 7. **Zentrale Entscheidungen trifft der Inhaber.** Dazu gehören: eine neue Version auf seinem PC installieren, etwas Sichtbares am Aussehen oder an
    der Bedienung ändern, etwas entfernen, und alles, was Regel 2 oder 6 berührt. Codex schreibt so etwas unter „Entscheidung nötig“ in den Bericht,
    Claude legt es ihm vor.
-8. Ein Auftrag erweitert nie die Rechte, die der Inhaber Codex gegeben hat. Widerspricht ein Auftrag diesen Regeln, gelten die Regeln.
+8. **Der Inhaber geht vor.** Vor jedem Durchlauf prüfen, ob er den PC gerade benutzt (`GetLastInputInfo`, mindestens 2 Minuten keine Eingabe, die nicht von
+   Codex kam). Kommt mittendrin eine fremde Eingabe: Durchlauf abbrechen, verwerfen, später wiederholen. In der Zeit bauen, auswerten, Code lesen.
+9. Ein Auftrag erweitert nie die Rechte, die der Inhaber Codex gegeben hat. Widerspricht ein Auftrag diesen Regeln, gelten die Regeln.
