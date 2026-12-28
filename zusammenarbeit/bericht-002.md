@@ -28,3 +28,16 @@ Eine nachfolgende Serie r1 hatte weitgehend schwarze Messflächen und wird volls
 [Messpunkte als separater Patch](werkzeug/zeitpunkte.patch) für 462b8e0, mit git apply in einer Testkopie nutzbar. Es gibt keine Änderung am ausgelieferten Programm. StageGlide::StepVeils verwendet kRevealMs = 60. Nach stage_veil::Off beginnt die Zeit in clear_, dann greift kClearMs = 70. Bei Chromium prüfe ich außerdem die Höhenänderung um 1 Pixel in stage_glide.cpp (kNudgeStillMs, kNudgeMs). Noch kein Ursachennachweis.
 
 Bildwächter --verify prüft zusätzlich 6, 48, 80 und 81 ms Blitzdauer sowie 24, 25 und 50 ms Bildabstand. Alle Grenzfälle bestanden. Exit 4 markiert eine komplett schwarze Messfläche als unbrauchbar. Der Eingabeabbruch wurde beim erneuten Test beobachtet, keine CSV angelegt.
+
+### Leeres Profil vor 003 – Stand 462b8e0
+
+Aus [uebergabe.csv](messwerte-002/uebergabe.csv), Messfenster vom Loslassen der Karte bis 80 ms nach dem Ende der Blende, soweit DDA Updates meldet. QPC-Spalten in ms relativ zum Loslassen, height-Spalten und first_delta relativ zu Reveal. Leere Felder = kein passendes Ereignis. Nicht mit dem neuen, gefüllten Profil zusammenlegen.
+
+| VS Code | vollständige Logabläufe | Median Reveal bis Fade | ohne DDA-Verlust ab Reveal | Blitzkandidaten | längste Stage-Flight-Lücke |
+|---|---:|---:|---:|---:|---:|
+| gewöhnlich (ap1, r5a1_02, r6a1) | 15 | 138,911 ms | 3 | 0 | 71,8 ms |
+| maximiert (r6a2) | 15 | 138,929 ms | 15 | 0 | 27,1 ms |
+
+In 12 gewöhnlichen Läufen fehlen ab Reveal insgesamt 41 Updates. Damit sind diese Läufe für einen Einzelbild-Ausschluss ungeeignet. Kein Schluss auf Fehlerfreiheit. r5a1_01 ohne vollständige Logkette, r5a1_03 mit Fokusverlust und r7chrome_01 ohne gültige Aufnahme verworfen.
+
+GetWindowRect alle ca. 5 ms (lokale *_geom.csv, QPC-Abgleich). In allen 14 gewöhnlichen Läufen mit Geometrie war die Höhe bereits 354,6 bis 381,0 ms **vor** Reveal wiederhergestellt. Maximiert keine solche Folge. Der Ein-Pixel-Anstoß fällt in dieser Reihe nicht mit der Übergabe zusammen. Der erste neue Chromium-Frame ist hinter der Überblendung aus der Bildschirmdifferenz nicht sicher identifizierbar. Nächster Vergleich nach 003 mit gefülltem Testprofil.
