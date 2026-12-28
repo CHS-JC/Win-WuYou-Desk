@@ -238,6 +238,7 @@ void StageManager::AgainLive(Live& l)
 void StageManager::Unfollow(Slide& s, PCWSTR why)
 {
     const bool aside = s.live->aside, was = s.live->there;
+    s.ahead = false; // Windows is told now
     Log(L"stage: %p goes on as a picture: %s", s.window, why);
     s.live.reset();
     s.looked = false;
@@ -346,6 +347,20 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
         return l.elastic.Step(step, GivesWay(CalmOf(s), is, next) || Covers(Larger(is, SizeOf(s.from)), next) || (l.good && Covers(l.drawn.drawn, next)));
     };
     const bool changed = s.itself || s.end.maximize || l.unzoom;
+    if (!l.aside && s.ahead) { // it takes the size it will have there, before Windows knows of the area
+        if (state != LiveWindow::State::Runs && s.elapsed > kNotReadyMs) {
+            Unfollow(s, L"its frames come too late");
+            return step;
+        }
+        if (!s.under || state != LiveWindow::State::Runs)
+            return paced();
+        if (!PutAside(s, s.to, c.now)) {
+            Unfollow(s, L"no place of it");
+            return step;
+        }
+        l.blind = true;
+        return paced();
+    }
     if (!l.aside) {
         const double sized = s.under && changed && !s.release && !s.comes ? glide_.SizedFor(h) : -1;
         if (sized >= kChangedMs && s.revealed < 0) {
@@ -424,7 +439,9 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
     if ((unseen || (l.good && c.now - l.goodAt >= l.inMs)) && s.moving && (s.elapsed >= s.ms || StageNearRect(SlideRect(s), s.to, 1))) {
         if (l.arrived < 0)
             l.arrived = c.now;
-        if (!AreaUnknown(s) && (Covers(l.drawn.drawn, to) || c.now - l.arrived >= kLandLateMs)) {
+        const bool all = Covers(l.drawn.drawn, to) || c.now - l.arrived >= kLandLateMs;
+        s.ahead &= !all; // nothing moves any more: Windows is told (SlidesShown)
+        if (all && !AreaUnknown(s)) {
             glide_.Land(h);
             l.landing = c.now;
             l.proved = 0;

@@ -575,8 +575,11 @@ void ToggleBarAside()
     if (g_app.stage && g_app.stage->CoverRefit([sync, strips] {
             sync();
             g_app.stage->ZoomedAhead(); // Windows takes its time to answer (PatientCall)
-            strips();
-            g_app.stage->Refit();
+            g_app.stage->AreaAfter([strips] {
+                strips();
+                if (g_app.stage)
+                    g_app.stage->Refit();
+            });
         }))
         return;
     // Ordinary ones set off first, and Windows is told of the new work area once their pictures are over them: at the word of

@@ -112,10 +112,35 @@ bool StageManager::CoverRefit(std::function<void()> release)
     for (HWND h = GetTopWindow(nullptr); h && !front; h = GetWindow(h, GW_HWNDNEXT))
         if (InStage(h) && TileUp(h) && (!above_.contains(h) || IsZoomed(h))) // (what lies over it stays as it is)
             front = h;
-    if (Slide* s = front ? SlideOf(front) : nullptr)
+    if (Slide* s = front ? SlideOf(front) : nullptr; s && Arrived(*s)) {
+        // It is there, and Windows is just told so: turned round now, it would be seen in one jump.
+        turnLater_ = [first = std::move(turnLater_), then = std::move(release)] {
+            if (first)
+                first();
+            then();
+        };
+        return true;
+    } else if (s) {
         return (s->itself || IsZoomed(front)) && SlideAgain(*s, release);
+    }
     RECT is{};
     return front && IsZoomed(front) && SeenFrame(front, is) && SlideOver(front, is, true, release);
+}
+
+// It went along with the bars and is where they left it; its window is just to come up there.
+bool StageManager::Arrived(const Slide& s) const
+{
+    return s.bar && s.itself && s.moving && s.live && !s.release && !s.ahead && !s.by && s.revealed < 0 && !IsIconic(s.window) &&
+           StageNearRect(SlideRect(s), s.to, 1);
+}
+
+void StageManager::TurnLater()
+{
+    if (!turnLater_ || std::ranges::any_of(slides_, [this](const Slide& s) { return Arrived(s); }))
+        return;
+    std::function<void()> release = std::exchange(turnLater_, nullptr);
+    if (!CoverRefit(release))
+        release();
 }
 
 // A maximized window was just being fitted as the bars left yet another area: it was looked at while it still had its old
@@ -139,6 +164,13 @@ void StageManager::RefitAhead(std::function<void()> release)
     barAt_ = ClockMs();
     Refit(true, true);
     barMs_ = 0;
+    KeepArea(std::move(release));
+    if (slides_.empty() || (AreaFirst() && std::ranges::all_of(slides_, [](const Slide& s) { return s.under; })))
+        LetArea();
+}
+
+void StageManager::KeepArea(std::function<void()> release)
+{
     if (areaRelease_) // the bars turned round before
         areaRelease_ = [first = std::move(areaRelease_), then = std::move(release)] {
             first();
@@ -147,14 +179,30 @@ void StageManager::RefitAhead(std::function<void()> release)
     else
         areaRelease_ = std::move(release);
     areaSince_ = GetTickCount64();
-    if (slides_.empty() || (AreaFirst() && std::ranges::all_of(slides_, [](const Slide& s) { return s.under; })))
-        LetArea();
+}
+
+// Explorer, asked for the strips, gave the thread that draws no frame for up to a quarter of a second, however patiently it was
+// asked: Windows has other things to do in that time than to answer any question of this process's.
+void StageManager::AreaAfter(std::function<void()> release)
+{
+    bool any = false;
+    for (Slide& s : slides_)
+        if (s.going && s.bar && s.itself && !s.waits && !s.release && !s.by && s.live && !s.live->over && !s.live->aside && s.revealed < 0 &&
+            s.live->window->Now() != LiveWindow::State::Failed && IsZoomed(s.window))
+            s.ahead = any = true;
+    if (!any) {
+        release();
+        return;
+    }
+    Refit(true, true);
+    KeepArea(std::move(release));
+    areaAfter_ = true;
 }
 
 // A window that is to change itself, or is made as large as the work area, needs Windows to know that: it waits under its picture.
 bool StageManager::AreaFirst() const
 {
-    return std::ranges::any_of(slides_, [](const Slide& s) { return s.itself || s.end.maximize || IsZoomed(s.window); });
+    return std::ranges::any_of(slides_, [](const Slide& s) { return !s.ahead && (s.itself || s.end.maximize || IsZoomed(s.window)); });
 }
 
 // The taskbar goes, or comes: how long that takes (motion::BarSlide).
@@ -170,7 +218,12 @@ void StageManager::ZoomedAhead()
 {
     const RECT work = ZoomArea();
     for (Slide& s : slides_)
-        if (s.going && s.itself && s.waits && !s.release && !s.by && !s.moving && IsZoomed(s.window) && !StageNearRect(s.from, work, 2)) {
+        if (s.ahead && s.live && s.live->landing < 0 && !StageNearRect(s.to, work, 2)) { // the bar turned round on its way
+            TurnTo(s, work);
+            s.ms = BarMs(s.from, work);
+            barAt_ = ClockMs();
+            glide_.Home(s.window, work);
+        } else if (s.going && s.itself && s.waits && !s.release && !s.by && !s.moving && IsZoomed(s.window) && !StageNearRect(s.from, work, 2)) {
             s.ms = BarMs(s.from, work);
             barAt_ = ClockMs();
             s.to = work;
@@ -184,8 +237,10 @@ void StageManager::LetArea()
     if (!areaRelease_)
         return;
     const auto release = std::exchange(areaRelease_, nullptr);
+    areaAfter_ = false;
     const double from = ClockMs();
     release();
+    areaTold_ = ClockMs();
     Log(L"stage: Windows told of the work area, in %.0f ms, %zu on their way", ClockMs() - from, slides_.size());
     for (const auto& [h, to] : std::exchange(refitParked_, {}))
         if (IsWindow(h) && IsIconic(h) && parked_.contains(h))
@@ -197,6 +252,8 @@ bool StageManager::AreaWaits(ULONGLONG now)
 {
     if (!areaRelease_ || now - areaSince_ >= kAreaMostMs)
         return false;
+    if (areaAfter_) // or something else was clicked meanwhile, and flies
+        return !flights_.empty() || std::ranges::any_of(slides_, [](const Slide& s) { return s.ahead || (!s.bar && s.revealed < 0 && s.want != SC_MAXIMIZE); });
     if (!AreaFirst())
         return !slides_.empty();
     return now - areaSince_ < kAreaCoverMs &&

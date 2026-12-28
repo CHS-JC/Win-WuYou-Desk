@@ -698,6 +698,7 @@ void StageManager::RunReleases()
 {
     for (std::function<void()>& release : std::exchange(releases_, {}))
         release();
+    areaTold_ = ClockMs(); // that may have been part of it
 }
 
 void StageManager::PrimeCover(HWND window)

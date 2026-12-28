@@ -55,6 +55,7 @@ constexpr ULONGLONG kDockedOldMs = 60'000;   // a docked one's picture may be ol
 constexpr double kGuessMs = 200;             // unchanged for so long after the click: it was another button
 constexpr double kGoneMs = 260;              // hidden for so long: it was closed. Less: it hid while it changed
 constexpr double kComesMostMs = 1500;        // the bars leave another area: it is waited for so long until Windows has the last of it
+constexpr double kAnswersMs = 400;           // told of it: whatever it is by then is the last of it
 constexpr double kFittedMs = 250;            // and then so long until the window has its size
 constexpr double kStalledMs = 400;           // no frame of its picture for so long: its window is seen again
 constexpr double kNewWayPart = 0.45;         // of the time, at least, for the way to where it really went
@@ -383,7 +384,7 @@ bool StageManager::SlideAgain(Slide& s, std::function<void()>& release)
     s.way = {};
     TakeAfter(s);
     s.itself = s.waits = true;
-    s.under = s.moving = s.looked = false;
+    s.under = s.moving = s.looked = s.ahead = false;
     s.shown = 0;
     if (s.live && !s.live->over && s.live->good) {
         AgainLive(*s.live); // what it shows now is drawn over it
@@ -418,7 +419,7 @@ bool StageManager::SlideBack(Slide& s, const RECT& to, std::function<void()>& re
     s.ms = kSlideMs * (inMs_ / kStageInMs);
     s.elapsed = s.held = 0;
     s.revealed = s.fadeAt = -1;
-    s.moving = s.looked = s.waits = s.told = false;
+    s.moving = s.looked = s.waits = s.told = s.bar = s.ahead = false;
     s.since = GetTickCount64();
     TakeAfter(s);
     if (s.live && s.live->over)
@@ -492,6 +493,7 @@ void StageManager::TendSlides(ULONGLONG now)
         GlideDone();
     if (areaRelease_ && !AreaWaits(now))
         LetArea();
+    TurnLater();
 }
 
 void StageManager::LetChange(Slide& s)
@@ -646,6 +648,7 @@ void StageManager::StopSlides()
     KillTimer(surface_.Hwnd(), kSlideTimer);
     glide_.RevealAll();
     LetArea();
+    TurnLater();
 }
 
 // A frame with their pictures was shown: their windows go under them.
@@ -653,13 +656,18 @@ void StageManager::SlidesShown()
 {
     if (flightUnseen_)
         return; // no window goes before its picture is on the screen
+    if (turnLater_) {
+        releases_.push_back([this] { TurnLater(); });
+        if (!PostMessageW(flight_.Hwnd(), kReleaseMessage, 0, 0))
+            RunReleases();
+    }
     if (areaRelease_) {
         if (!AreaWaits(GetTickCount64())) {
             releases_.push_back([this] { LetArea(); }); // off any pass over the slides, as LetChange
             if (!PostMessageW(flight_.Hwnd(), kReleaseMessage, 0, 0))
                 RunReleases();
         }
-        if (AreaFirst())
+        if (!areaAfter_ && AreaFirst())
             return; // then they go
     }
     for (Slide& s : slides_)
@@ -872,7 +880,8 @@ void StageManager::PaintSlides(Canvas& c)
 bool StageManager::AreaUnknown(const Slide& s) const
 {
     const RECT work = MonitorInfo().rcWork, ahead = screen_air::Ahead(monitor_, work, GetTickCount64());
-    return s.bar && s.itself && IsZoomed(s.window) && !EqualRect(&ahead, &work);
+    return s.bar && s.itself && IsZoomed(s.window) && !EqualRect(&ahead, &work) &&
+           (areaRelease_ || PatientCallUnderWay() || ClockMs() - areaTold_ < kAnswersMs);
 }
 
 // Explorer, where it counts the strips, gives the work area they leave in steps, and Windows fits a maximized window into each of

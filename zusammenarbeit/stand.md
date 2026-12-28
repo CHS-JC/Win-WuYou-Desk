@@ -1,6 +1,6 @@
 # Stand
 
-**Stand 28.12.2026, abends:** 3.4.5 liegt auf Claudes Zweig. Codex hat nur noch wenige Tokens: Es gilt allein **Auftrag 007** (eine Messung), alles andere ruht.
+**Stand 28.12.2026, abends:** 3.4.6 liegt auf Claudes Zweig (3.4.5 baute mit MSVC nicht, Meldung von Codex). Codex hat nur noch wenige Tokens: Es gilt allein **Auftrag 007** (eine Messung), alles andere ruht.
 
 | Thema | Wer | Stand |
 | --- | --- | --- |
@@ -10,12 +10,12 @@
 | Rundgang durch alle Animationen | Codex | Auftrag 002 Teil 3, nach Auftrag 003 |
 | WuYou blieb nach `--exit` einmal hängen | Codex beobachtet | 3.4.2 nennt den hängenden Schritt im Protokoll und endet selbst, Auftrag 004 |
 | Bild aus WeChat öffnen ließ WeChat verschwinden | Claude, Codex prüft nach | 3.4.3 behebt es, in der Simulation geprüft: Auftrag 004, Nachtrag |
-| **3.4.4: Animationen schlechter als 3.4.3** (Urteil des Inhabers) | Codex misst und liest gegen | Zurückgenommen. Drei Fehler gefunden, die auch 3.4.3 hat; zwei in 3.4.5 behoben, der Stillstand noch nicht |
+| **3.4.4: Animationen schlechter als 3.4.3** (Urteil des Inhabers) | Codex misst und liest gegen | Zurückgenommen. Drei Fehler gefunden, die auch 3.4.3 hat; zwei in 3.4.5 behoben, der Stillstand in 3.4.6 (nur Simulation) |
 | Absturz von 3.4.3: zwei Fenster, Vollbild-Knopf, Explorer beendet | Claude | In 3.4.5 behoben, in der Simulation geprüft |
 | Test mit beendetem Explorer auf dem PC des Inhabers | Inhaber entscheidet | offen, bis dahin nicht |
 | Messwerkzeug | erledigt | angenommen |
 
-**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.4.5** (3.4.4 ist zurückgenommen). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
+**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.4.6** (3.4.4 ist zurückgenommen). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
 nennen (`core: WuYou …`).
 
 ## Dauerliste für Codex (ruht, bis wieder Tokens da sind)
