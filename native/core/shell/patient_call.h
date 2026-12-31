@@ -15,9 +15,6 @@ namespace wuyou {
 
 // The window whose frames (`message`, posted to it) go on during a PatientCall; null: none. From the thread that draws.
 void PatientFrames(HWND window, UINT message);
-// This thread makes its calls that way from now on, whether there are frames or not.
-void PatientHere();
-
 // Whom it is that is asked: one that does not answer keeps no question to the other waiting.
 enum class PatientTo { Explorer, Windows };
 constexpr double kPatientMostMs[] = {2000, 3000};

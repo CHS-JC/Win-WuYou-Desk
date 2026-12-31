@@ -26,6 +26,18 @@ LRESULT CALLBACK Count(HWND h, UINT m, WPARAM w, LPARAM l)
     return DefWindowProcW(h, m, w, l);
 }
 
+// The flight is over with this frame.
+LRESULT CALLBACK Ends(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == kFrame) {
+        EXPECT_TRUE(PatientCallUnderWay());
+        PatientFrames(nullptr, 0);
+        EXPECT_TRUE(PatientCallUnderWay()) << "whether there are frames or not";
+        EXPECT_FALSE(PatientCall(L"a test", [] {})) << "in the midst of another";
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
 HWND g_strip = nullptr;
 int g_height = 1, g_within = 0, g_most = 0;
 
@@ -116,7 +128,9 @@ TEST(PatientCallTest, TheFramesGoOnWhileItWaitsAndAllElseKeepsItsTurn)
 // of others meanwhile gets its own.
 TEST(PatientCallTest, NobodyIsWaitedForWithoutEnd)
 {
-    PatientHere();
+    const HWND window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 10, 10, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    ASSERT_NE(window, nullptr);
+    PatientFrames(window, kFrame);
     const HANDLE back = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     ASSERT_NE(back, nullptr);
     const auto came = std::make_shared<std::atomic<int>>(0);
@@ -141,6 +155,30 @@ TEST(PatientCallTest, NobodyIsWaitedForWithoutEnd)
     EXPECT_TRUE(PatientCall(L"a test", [&within] { within = PatientCall(L"a test", [] {}); }));
     EXPECT_TRUE(within) << "from another thread: there, at once";
     CloseHandle(back);
+    PatientFrames(nullptr, 0);
+    DestroyWindow(window);
+}
+
+// Its frames ended while it waited, and messages it does not take lay in the queue: the wait told of those again and again and
+// never of the call that was done. For good in 3.4.8, for 2 s with each question in 3.4.9.
+TEST(PatientCallTest, TheEndIsSeenWithOtherMessagesWaiting)
+{
+    const HWND window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 10, 10, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    ASSERT_NE(window, nullptr);
+    SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&Ends));
+    PatientFrames(window, kFrame);
+    const double from = ClockMs();
+    EXPECT_TRUE(PatientCall(L"a test", [=] {
+        PostMessageW(window, kFrame, 0, 0); // the last of them
+        for (int i = 0; i < 20; ++i) {
+            PostMessageW(window, kOther, 0, 0);
+            WaitForSingleObject(GetCurrentThread(), 5);
+        }
+    }));
+    EXPECT_LT(ClockMs() - from, 1000);
+    EXPECT_FALSE(PatientCallUnderWay());
+    PatientFrames(nullptr, 0);
+    DestroyWindow(window);
 }
 
 // Two windows moved while Windows was told of a new work area, and the bar asked for its strip again right then: WuYou locked

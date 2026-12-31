@@ -197,7 +197,12 @@ inline bool TryAppBarMessage(DWORD message, APPBARDATA& abd, UINT_PTR& out, UINT
         const auto answers = std::make_shared<bool>(false); // (busy with the strip before this one, it takes its time for that too)
         const UINT most = timeoutMs < 500u ? timeoutMs : 500u;
         const bool cooldown = honorCooldown && message != ABM_REMOVE;
-        if (!PatientCall(L"Explorer's sign of life", [=] { *answers = ShellResponsive(shell, most, cooldown); }, PatientTo::Explorer) || !*answers)
+        if (!PatientCall(L"Explorer's sign of life", [=] { *answers = ShellResponsive(shell, most, cooldown); }, PatientTo::Explorer)) {
+            if (!PatientCallUnderWay())
+                NoteShellResponsiveness(shell, false); // as below: one such wait, not one for each strip
+            return false;
+        }
+        if (!*answers)
             return false;
         HWND firstWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
         DWORD first = 0;
