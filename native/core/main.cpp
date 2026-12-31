@@ -125,6 +125,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     g_app.chrome = std::make_unique<SystemChrome>();
 
     CreateHostWindow(instance);
+    PatientHere();
     StartExplorerIfLeftOut(); // a run that ended with Explorer closed, its guard too
     g_app.explorer = std::make_unique<ExplorerRest>(g_app.host, WM_EXPLORER_NEWS);
     g_app.explorer->onReturning = [] { ApplyTrayHostSetting(g_app.tray.get(), false); };
