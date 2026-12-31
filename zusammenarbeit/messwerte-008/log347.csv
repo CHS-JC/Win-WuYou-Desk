@@ -1,0 +1,86 @@
+zeit,meldung
+2026-12-31 11:52:17.012,core: WuYou 3.4.7
+2026-12-31 11:52:17.616,waited: Explorer's sign of life took 69 ms
+2026-12-31 11:52:17.657,waited: Explorer's answer about a strip took 41 ms
+2026-12-31 11:52:17.683,waited: Explorer's answer about a strip took 15 ms
+2026-12-31 11:52:17.770,waited: Explorer's sign of life took 31 ms
+2026-12-31 11:52:17.793,waited: Explorer's answer about a strip took 22 ms
+2026-12-31 11:52:17.880,waited: Explorer's sign of life took 87 ms
+2026-12-31 11:52:17.912,waited: Explorer's answer about a strip took 32 ms
+2026-12-31 11:52:17.927,waited: Explorer's sign of life took 15 ms
+2026-12-31 11:52:17.950,waited: Explorer's answer about a strip took 24 ms
+2026-12-31 11:52:18.007,waited: Explorer's sign of life took 29 ms
+2026-12-31 11:52:18.076,waited: Explorer's answer about a strip took 68 ms
+2026-12-31 11:52:18.093,waited: Explorer's sign of life took 17 ms
+2026-12-31 11:52:18.116,waited: Explorer's answer about a strip took 13 ms
+2026-12-31 11:52:18.239,waited: Explorer's sign of life took 61 ms
+2026-12-31 11:52:18.333,waited: Explorer's sign of life took 30 ms
+2026-12-31 11:52:18.668,surface: WuYou Stage Flight stood still for 248 ms before its frame 13 (which took 0.4 ms)
+2026-12-31 11:52:18.668,"waited: 3 frames meanwhile, none for 250 ms"
+2026-12-31 11:52:18.668,waited: Explorer's answer about a strip took 256 ms
+2026-12-31 11:52:18.669,core: held for 280 ms by message 0x800A
+2026-12-31 11:52:18.692,waited: Explorer's sign of life took 19 ms
+2026-12-31 11:52:18.864,surface: [andere] stood still for 498 ms before its frame 3 (which took 0.2 ms)
+2026-12-31 11:52:19.419,"surface: WuYou Stage Flight animated 131 frames in 1040 ms (125 fps, compositor 165 Hz), longest gap 248.2 ms, paint 0.4 ms on average, slowest 3.9 ms; processor 108% of one core"
+2026-12-31 11:52:28.003,core: held for 424 ms by message 0x0113
+2026-12-31 11:52:28.154,waited: Explorer's sign of life took 85 ms
+2026-12-31 11:52:28.182,waited: Explorer's answer about a strip took 20 ms
+2026-12-31 11:52:28.213,waited: Explorer's answer about a strip took 13 ms
+2026-12-31 11:52:28.245,"core: held for 232 ms by message 0xC0E4, sent by another program"
+2026-12-31 11:52:28.296,waited: Explorer's answer about a strip took 21 ms
+2026-12-31 11:52:28.326,waited: Explorer's sign of life took 30 ms
+2026-12-31 11:52:28.347,core: held for 51 ms by message 0xC202
+2026-12-31 11:52:28.589,waited: laying out what lies at the screen's edges took 57 ms
+2026-12-31 11:52:29.473,"surface: WuYou Stage Flight animated 126 frames in 853 ms (147 fps, compositor 165 Hz), longest gap 57.2 ms, paint 0.3 ms on average, slowest 1.5 ms; processor 60% of one core"
+2026-12-31 11:52:31.105,bar: put aside for one window
+2026-12-31 11:52:31.469,"waited: 1 frames meanwhile, none for 56 ms"
+2026-12-31 11:52:31.469,waited: Explorer's answer about a strip took 58 ms
+2026-12-31 11:52:31.537,"waited: 1 frames meanwhile, none for 56 ms"
+2026-12-31 11:52:31.537,waited: Explorer's answer about a strip took 57 ms
+2026-12-31 11:52:31.663,surface: WuYou Stage Flight stood still for 118 ms before its frame 59 (which took 0.8 ms)
+2026-12-31 11:52:31.664,"waited: 3 frames meanwhile, none for 118 ms"
+2026-12-31 11:52:31.664,waited: Explorer's sign of life took 125 ms
+2026-12-31 11:52:31.681,waited: Explorer's answer about a strip took 17 ms
+2026-12-31 11:52:31.744,waited: Explorer's sign of life took 52 ms
+2026-12-31 11:52:31.772,waited: Explorer's answer about a strip took 29 ms
+2026-12-31 11:52:31.779,core: held for 367 ms by message 0x805D
+2026-12-31 11:52:31.783,surface: [andere] stood still for 372 ms before its frame 147 (which took 0.1 ms)
+2026-12-31 11:52:31.876,"surface: WuYou Stage Flight animated 75 frames in 769 ms (96 fps, compositor 165 Hz), longest gap 118.3 ms, paint 0.5 ms on average, slowest 3.6 ms; processor 45% of one core"
+2026-12-31 11:52:32.023,core: held for 45 ms by message 0x0113
+2026-12-31 11:52:32.065,waited: laying out what lies at the screen's edges took 41 ms
+2026-12-31 11:52:32.065,core: held for 41 ms by message 0x0113
+2026-12-31 11:52:34.786,"bar: in view again, Work&Flow is on"
+2026-12-31 11:52:35.235,"waited: 1 frames meanwhile, none for 58 ms"
+2026-12-31 11:52:35.235,waited: Explorer's answer about a strip took 60 ms
+2026-12-31 11:52:35.317,"waited: 1 frames meanwhile, none for 59 ms"
+2026-12-31 11:52:35.317,waited: Explorer's answer about a strip took 61 ms
+2026-12-31 11:52:35.340,waited: Explorer's sign of life took 21 ms
+2026-12-31 11:52:35.360,waited: Explorer's answer about a strip took 12 ms
+2026-12-31 11:52:35.417,waited: Explorer's sign of life took 42 ms
+2026-12-31 11:52:35.430,waited: Explorer's answer about a strip took 13 ms
+2026-12-31 11:52:35.496,"waited: 2 frames meanwhile, none for 59 ms"
+2026-12-31 11:52:35.496,waited: Explorer's answer about a strip took 62 ms
+2026-12-31 11:52:35.496,core: held for 321 ms by message 0x805D
+2026-12-31 11:52:35.498,surface: [andere] stood still for 323 ms before its frame 145 (which took 0.1 ms)
+2026-12-31 11:52:35.534,waited: Explorer's sign of life took 34 ms
+2026-12-31 11:52:35.545,core: held for 47 ms by message 0xC1FE
+2026-12-31 11:52:35.563,waited: Explorer's answer about a strip took 15 ms
+2026-12-31 11:52:35.673,"surface: WuYou Stage Flight animated 83 frames in 885 ms (93 fps, compositor 165 Hz), longest gap 92.0 ms, paint 0.4 ms on average, slowest 2.4 ms; processor 56% of one core"
+2026-12-31 11:52:35.687,"waited: 4 frames meanwhile, none for 73 ms"
+2026-12-31 11:52:35.687,waited: Explorer's sign of life took 121 ms
+2026-12-31 11:52:35.709,waited: Explorer's answer about a strip took 19 ms
+2026-12-31 11:52:35.709,core: held for 146 ms by message 0xC1FE
+2026-12-31 11:52:38.170,core: held for 230 ms by message 0x0010
+2026-12-31 11:52:38.230,waited: Explorer's answer about a strip took 30 ms
+2026-12-31 11:52:38.245,waited: Explorer's sign of life took 15 ms
+2026-12-31 11:52:38.258,core: held for 73 ms by message 0xC202
+2026-12-31 11:52:38.337,waited: Explorer's sign of life took 24 ms
+2026-12-31 11:52:38.350,core: held for 51 ms by message 0xC1FE
+2026-12-31 11:52:38.409,waited: Explorer's answer about a strip took 42 ms
+2026-12-31 11:52:38.428,core: held for 75 ms by message 0xC202
+2026-12-31 11:52:38.606,waited: Explorer's sign of life took 16 ms
+2026-12-31 11:52:38.625,waited: Explorer's answer about a strip took 18 ms
+2026-12-31 11:52:38.692,waited: Explorer's sign of life took 51 ms
+2026-12-31 11:52:38.755,waited: Explorer's answer about a strip took 63 ms
+2026-12-31 11:52:38.820,waited: Explorer's sign of life took 44 ms
+2026-12-31 11:52:38.904,waited: Explorer's answer about a strip took 85 ms
