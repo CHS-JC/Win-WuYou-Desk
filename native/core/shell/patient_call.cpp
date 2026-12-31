@@ -26,8 +26,7 @@ struct Frames {
     DWORD thread = 0;
 };
 Frames g_frames; // of the thread that draws, and only asked there
-std::atomic<DWORD> g_home{0}; // PatientHere
-std::atomic<bool> g_under = false; // one of its calls is under way
+std::atomic<DWORD> g_under{0}; // the thread whose call is under way: its frames may end in the midst of it
 
 struct Held {
     double from = 0, ms = 0;
@@ -129,22 +128,20 @@ Beside& Other(PatientTo to)
 
 void PatientFrames(HWND window, UINT message) { g_frames = {window, message, window ? GetCurrentThreadId() : 0}; }
 
-void PatientHere() { g_home = GetCurrentThreadId(); }
-
 bool PatientCall(const wchar_t* what, std::function<void()> call, PatientTo to)
 {
     const Took took(what);
     const DWORD here = GetCurrentThreadId();
-    if (g_frames.thread != here && g_home != here) {
+    if (g_under == here)
+        return false;
+    if (g_frames.thread != here) {
         call();
         return true;
     }
-    if (g_under)
-        return false;
     const auto errand = std::make_shared<Errand>(what, std::move(call));
     if (!errand->done || !Other(to).Give(errand))
         return false;
-    g_under = true;
+    g_under = here;
     int frames = 0;
     double last = errand->from, longest = 0;
     const auto ran = [&] { // up to a frame, or to the end
@@ -155,7 +152,14 @@ bool PatientCall(const wchar_t* what, std::function<void()> call, PatientTo to)
     const double until = errand->from + kPatientMostMs[size_t(to)];
     bool done = false;
     while (!done && ClockMs() < until) {
-        const DWORD r = MsgWaitForMultipleObjects(1, &errand->done, FALSE, kLookMs, QS_POSTMESSAGE | QS_SENDMESSAGE);
+        // Asked for by itself each time: with messages waiting that are not taken here, the wait below says only that, again
+        // and again. WuYou stood still at its start for that, 2 s with each question, and for good before there was an end.
+        if (WaitForSingleObject(errand->done, 0) == WAIT_OBJECT_0) {
+            done = true;
+            break;
+        }
+        const HWND window = g_frames.window; // none: they ended meanwhile, and what is posted wakes nobody
+        const DWORD r = MsgWaitForMultipleObjects(1, &errand->done, FALSE, kLookMs, window ? QS_POSTMESSAGE | QS_SENDMESSAGE : QS_SENDMESSAGE);
         if (r == WAIT_OBJECT_0) {
             done = true;
             break;
@@ -166,7 +170,6 @@ bool PatientCall(const wchar_t* what, std::function<void()> call, PatientTo to)
         }
         // What other programs send is answered by any look at the queue, as in a SendMessage of this thread's own; of what
         // was posted only the frames are taken, all else keeps its turn.
-        const HWND window = g_frames.window;
         MSG m;
         if (!window)
             PeekMessageW(&m, nullptr, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
@@ -178,7 +181,7 @@ bool PatientCall(const wchar_t* what, std::function<void()> call, PatientTo to)
         }
     }
     ran();
-    g_under = false;
+    g_under = 0;
     if (longest >= kStillMs && g_frames.window)
         Log(L"waited: %d frames meanwhile, none for %.0f ms", frames, longest);
     if (!done) {
@@ -188,7 +191,7 @@ bool PatientCall(const wchar_t* what, std::function<void()> call, PatientTo to)
     return done;
 }
 
-bool PatientCallUnderWay() { return g_under && (g_frames.thread == GetCurrentThreadId() || g_home == GetCurrentThreadId()); }
+bool PatientCallUnderWay() { return g_under == GetCurrentThreadId(); }
 
 Took::~Took()
 {
