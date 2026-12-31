@@ -1,6 +1,7 @@
 #include "shell/own_app_bars.h"
 #include "shell/patient_call.h"
 #include "shell/shell_taskbar.h"
+#include "ui/menu_bar_appbar.h"
 
 #include <gtest/gtest.h>
 
@@ -110,6 +111,29 @@ TEST(PatientCallTest, TheFramesGoOnWhileItWaitsAndAllElseKeepsItsTurn)
 
 // Two windows moved while Windows was told of a new work area, and the bar asked for its strip again right then: WuYou locked
 // itself out and crashed. And however often it is asked for, the last of it counts.
+TEST(PatientCallTest, StripsThatAskInTurnComeToRest)
+{
+    AppBarCalm calm;
+    int looked = 0;
+    for (int ms = 0; ms < 1000; ms += 10)
+        looked += calm.Now(5000 + ms);
+    EXPECT_EQ(looked, AppBarCalm::kMost) << "word of it a hundred times a second";
+    EXPECT_TRUE(calm.Now(6200)) << "and a while later as ever";
+}
+
+TEST(PatientCallTest, TheLogSaysWhatHeldTheFrames)
+{
+    const double from = ClockMs();
+    NoteHeld(0x1234, 5);
+    NoteHeld(0x4321, 30);
+    NoteHeld(0x1111, 0.1);
+    NoteCalled(ClockMs(), false);
+    const std::wstring said = HeldSince(from);
+    EXPECT_NE(said.find(L"2 messages held it for 35 ms, 0x4321 for 30"), std::wstring::npos);
+    EXPECT_NE(said.find(L"without a tick"), std::wstring::npos);
+    EXPECT_NE(HeldSince(ClockMs() + 1000).find(L"0 messages"), std::wstring::npos);
+}
+
 TEST(PatientCallTest, AStripAskedForWhileAnotherIsLaidOut)
 {
     const HWND window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 10, 10, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);

@@ -379,7 +379,6 @@ private:
         LiveWindow::Frame next;
         StageLines was; // what its picture shows
         bool waiting = false, loose = false, compared = false;
-        int proved = 0;
         double blankAt = -1, lookedAt = 0, inMs = 0, drewAt = -1; // drewAt: all of its new size, the first time
         // Turned on its way: how it was then, instead of its picture.
         winrt::com_ptr<ID2D1Bitmap1> base;
@@ -397,6 +396,7 @@ private:
         std::wstring key, largeKey;
         D2D1_COLOR_F tone{}; // the window's background, where the picture does not reach
         RECT from{}, to{};
+        StageCarry carry;   // of its movement before it was turned
         StageWay way;       // set as it sets off, with those it goes with (`fresh`: not yet)
         bool fresh = false;
         bool bar = false; // the taskbar goes or comes: in its time, and as it does (motion::BarSlide)
@@ -626,6 +626,7 @@ private:
     void LeaveMove(HWND h); // the same for one about to be minimized: unseen until it is, its picture goes on elsewhere
     void StopSlides();
     Slide* SlideOf(HWND h);
+    StageCarry CarryOf(const Slide& s, const RECT& to) const;
     RECT SlideRect(const Slide& s, double ahead = 0) const; // where it is now, or in `ahead` ms, px
     void TurnTo(Slide& s, const RECT& to); // on its way, from where it is, elsewhere
     void WentDown(Slide& s);

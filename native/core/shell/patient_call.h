@@ -8,6 +8,7 @@
 #include <windows.h>
 
 #include <functional>
+#include <string>
 
 namespace wuyou {
 
@@ -31,6 +32,12 @@ private:
     const wchar_t* what_;
     double from_;
 };
+
+// What the thread that draws was busy with, for the log where an animation of its stood still: each message it saw to, and the
+// tick a frame was called for. HeldSince: since `from`, in words; of a gap without any of it Windows, or the clock, is the cause.
+void NoteHeld(UINT message, double ms);
+void NoteCalled(double at, bool ticked); // from the frame pump's thread
+std::wstring HeldSince(double from);
 
 // In a window's procedure: says so where a message another thread sent (answered inside GetMessage, unseen by the loop's own
 // watch) held this one for several frames.

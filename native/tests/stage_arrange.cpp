@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <span>
 #include <vector>
 
 using namespace wuyou;
@@ -606,6 +607,60 @@ TEST(StageCalmTest, TheParts)
     }
     EXPECT_FALSE(StageOpensAt(run, 900, 800)) << "it gets smaller: its picture leaves that out";
     EXPECT_FALSE(StageOpensAt(StageRun{}, 800, 900));
+}
+
+TEST(StageArrangeTest, WindowsThatChangePlacesKeepApart)
+{
+    const auto most = [](std::span<const StageFromTo> all, const StageWay& way) {
+        double over = 0;
+        for (int i = 0; i <= 60; ++i) {
+            const RECT a = StageWayAt(all[0], way, float(i) / 60), b = StageWayAt(all[1], way, float(i) / 60);
+            EXPECT_EQ(a.right - a.left, all[0].to.right - all[0].to.left);
+            if (RECT both{}; IntersectRect(&both, &a, &b))
+                over = std::max(over, double(both.right - both.left) * double(both.bottom - both.top));
+        }
+        return over;
+    };
+    // The large one at the left was closed: one goes from the right to the left, the other up into its place.
+    const std::array<StageFromTo, 2> pair{StageFromTo{{1500, 100, 2300, 600}, {300, 300, 1100, 800}},
+                                          StageFromTo{{1650, 700, 2130, 1060}, {1600, 350, 2080, 710}}};
+    StageWay way;
+    EXPECT_GT(most(pair, way), 1000) << "over each other on the way, both directions at once";
+    way.ahead = StageApart(pair);
+    EXPECT_EQ(way.ahead, StageWay::Ahead::Across);
+    EXPECT_LT(most(pair, way), 100);
+    for (const StageFromTo& w : pair) {
+        const RECT start = StageWayAt(w, way, 0), end = StageWayAt(w, way, 1);
+        EXPECT_TRUE(EqualRect(&start, &w.from) && EqualRect(&end, &w.to));
+    }
+    const std::array<StageFromTo, 2> clear{StageFromTo{{0, 0, 800, 600}, {100, 0, 900, 600}}, StageFromTo{{900, 0, 1700, 600}, {1000, 0, 1800, 600}}};
+    EXPECT_EQ(StageApart(clear), StageWay::Ahead::None) << "side by side all the way";
+    EXPECT_EQ(StageApart(std::span(clear).first(1)), StageWay::Ahead::None);
+}
+
+TEST(StageArrangeTest, TurnedOnItsWayAWindowDoesNotStop)
+{
+    const RECT start{1100, 150, 2300, 1050}, there{12, 12, 2548, 1302};
+    constexpr double kMs = 400, kFrame = 1000.0 / 165;
+    for (const double turned : {40.0, 100.0, 180.0, 300.0})
+        for (const bool back : {true, false}) {
+            const RECT to = back ? start : RECT{12, 12, 1700, 1302};
+            const StageFromTo old{start, there};
+            const RECT was = StageWayAt(old, {}, float((turned - 12) / kMs)), is = StageWayAt(old, {}, float(turned / kMs));
+            const StageCarry carry = StageCarryOf(was, is, 12, there, to);
+            const auto at = [&](double t) { return carry.On(StageWayAt({is, to}, {}, float(t / kMs)), t); };
+            const RECT first = at(0), end = at(kMs);
+            EXPECT_TRUE(EqualRect(&first, &is) && EqualRect(&end, &to));
+            const double speed = double(is.left - was.left) / 12 * kFrame;
+            EXPECT_NEAR(double(at(kFrame).left - is.left), speed, std::abs(speed) * 0.35 + 2) << "goes on as fast as it was, at " << turned;
+            for (double t = 0; t <= kMs; t += 4) {
+                const RECT r = at(t);
+                EXPECT_GE(r.left, there.left - 1) << "never past where it was going";
+                EXPECT_LE(r.left, start.left + 1);
+            }
+        }
+    const StageCarry none = StageCarryOf(start, start, 12, there, there);
+    EXPECT_EQ(none.Of(0, 10), 0) << "it stood still";
 }
 
 TEST(StageArrangeTest, AnEdgeGoesWithTheMouse)

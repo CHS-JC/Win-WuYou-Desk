@@ -133,6 +133,10 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Maximiertes Fenster, Taskleiste aus oder ein, der Windows-Explorer läuft und gibt den Platz in mehreren Schritten frei | Der Rand geht in einem Zug zum Ziel, ohne umzukehren. Was das Programm im neuen Bereich noch nicht gezeichnet hat, erscheint nicht schwarz | S |
 | Maximiertes Fenster, Taskleiste aus oder ein, Windows braucht lange für den neuen Bereich | Erst geht das Fenster in seiner neuen Größe ganz zum Ziel, dann erfährt Windows davon. Die Lücke liegt so in der Ruhe danach. Nur ohne laufende Bilder des Fensters erfährt Windows es sofort | S |
 | … die App zeichnet sich dabei neu und liefert kurz schwarze oder falsch große Bilder | Das letzte vollständige Bild bleibt stehen, bis das Fenster selbst zu sehen ist | S |
+| Eine App liefert mitten in der Bewegung kurz schwarze Bilder | Sie erscheinen nicht, das letzte vollständige Bild bleibt stehen | S, T |
+| Ein Fenster ist unterwegs und bekommt ein neues Ziel | Es bleibt nicht erst stehen, sondern läuft weich in die neue Richtung weiter | S, T |
+| Ein Fenster der Gruppe wird geschlossen, und zwei andere tauschen dabei die Plätze | Sie gehen nacheinander quer und hoch, wenn sie sonst übereinander lägen | T |
+| WuYou beenden, während Explorer immer wieder neue Randstreifen meldet | WuYou endet trotzdem | C |
 | … dabei kehrt die Taskleiste um | Unterwegs dreht das Fenster an Ort und Stelle um. Ist es gerade angekommen, wartet die Umkehr, bis es selbst zu sehen ist. In der ersten halben Sekunde danach fehlt noch ein frisches Bild, dann geht der Rand in einem Schritt | S |
 | … dabei wird das Fenster wiederhergestellt oder minimiert | Es geht von dort weg, wo es gerade zu sehen ist; Windows erfährt vom neuen Bereich danach | S |
 | WuYou ist abgestürzt oder hängt und wird neu gestartet | Das neue WuYou wartet 8 Sekunden (ohne Fenster 12) auf eine Antwort, beendet dann das alte und läuft. Läuft das alte ganz normal, öffnen sich nur die Einstellungen | S |

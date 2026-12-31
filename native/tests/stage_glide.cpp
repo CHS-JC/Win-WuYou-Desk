@@ -296,6 +296,17 @@ TEST(StageEmptyTest, WhatAWindowShowsOnItsWayIsTold)
     late.Fill(1100, 100, 1200, 800, 0);
     EXPECT_TRUE(StageGap(late.Lines(), was, 1200));
     EXPECT_FALSE(StageGap(late.Lines(), late.Lines(), 1200)) << "it was so before";
+    for (const int high : {12, 24, 48, 100}) { // the taskbar gone, and what is new at the bottom not drawn yet
+        late = before;
+        late.Fill(0, 800 - high, 1200, 800, 0);
+        EXPECT_TRUE(StageGap(late.Lines(), was, 1200)) << high;
+    }
+    late = before;
+    late.Fill(0, 799, 1200, 800, 0);
+    EXPECT_FALSE(StageGap(late.Lines(), was, 1200)) << "a border";
+    EXPECT_TRUE(StageBlank(Look(1200, 800, 0xFF).Lines(), Look(1200, 800, 0x18).Lines(), true)) << "a dark one, white all over";
+    EXPECT_FALSE(StageBlank(Look(1200, 800, 0xFF).Lines(), Look(1200, 800, 0xFF).Lines(), true)) << "a white page in a dark app";
+    EXPECT_FALSE(StageBlank(Look(1200, 800, 0xFF).Lines(), Look(1200, 800, 0x18).Lines(), false));
     late = before;
     late.Fill(0, 700, 1200, 800, 0);
     EXPECT_TRUE(StageGap(late.Lines(), was, 1200));

@@ -1,5 +1,6 @@
 #include "bar_air.h"
 
+#include "clock.h"
 #include "log.h"
 #include "shell/own_app_bars.h"
 #include "shell/screen_air.h"
@@ -13,6 +14,7 @@ namespace wuyou {
 namespace {
 
 constexpr wchar_t kClass[] = L"WuYou.Air";
+constexpr UINT_PTR kLaterTimer = 1;
 constexpr BarEdge kEdges[] = {BarEdge::Bottom, BarEdge::Top, BarEdge::Left, BarEdge::Right};
 
 UINT Notice()
@@ -154,10 +156,17 @@ LRESULT CALLBACK BarAir::Proc(HWND h, UINT m, WPARAM w, LPARAM l)
     if (m == WM_NCCREATE)
         SetWindowLongPtrW(h, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(l)->lpCreateParams));
     auto* self = reinterpret_cast<BarAir*>(GetWindowLongPtrW(h, GWLP_USERDATA));
-    if (self && m == Notice() && m) {
-        if (w == ABN_POSCHANGED) // another bar came to that edge, or went
+    const bool later = m == WM_TIMER && w == kLaterTimer;
+    if (self && (later || (m == Notice() && m))) {
+        if (later)
+            KillTimer(h, kLaterTimer);
+        if (later || w == ABN_POSCHANGED) // another bar came to that edge, or went
             for (const BarEdge edge : kEdges)
                 if (Side& side = self->sides_[size_t(edge)]; side.window == h) {
+                    if (!later && !side.calm.Now(ClockMs())) {
+                        SetTimer(h, kLaterTimer, AppBarCalm::kLaterMs, nullptr);
+                        continue;
+                    }
                     side.strip.InvalidatePos();
                     self->Take(edge, false);
                 }

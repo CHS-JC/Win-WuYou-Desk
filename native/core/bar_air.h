@@ -50,6 +50,7 @@ private:
     struct Side {
         HWND window = nullptr; // never shown; a strip needs one of its own
         AppBarStrip strip;
+        AppBarCalm calm;
     };
     static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l);
     void Give(Side& side);

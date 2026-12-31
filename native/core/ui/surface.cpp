@@ -22,7 +22,7 @@ namespace {
 constexpr UINT_PTR kHideTimer = 0x5A01, kGlassWaitTimer = 0x5A03, kPresentFallbackTimer = 0x5A04;
 constexpr UINT kHideMs = 140;            // the closing pop (PopVisual) lasts 130 ms
 constexpr double kQuickPaintMs = 6;       // a frame that takes no longer does not keep input waiting
-constexpr double kStillMs = 100;          // an animation without a frame for so long is said in the log
+constexpr double kStillMs = 40;           // an animation without a frame for so long is said in the log
 constexpr UINT kPresentFallbackMs = 150; // force Present() if glass presentation does not arrive
 constexpr double kGlassWaitMs = 300;     // then a plain panel stands in for missing glass
 
@@ -1035,7 +1035,8 @@ void Surface::Present()
         if (const double still = end - burst_.last; still >= kStillMs) {
             wchar_t title[64] = {};
             GetWindowTextW(hwnd_, title, 64);
-            Log(L"surface: %s stood still for %.0f ms before its frame %d (which took %.1f ms)", title, still, burst_.frames + 1, ms);
+            Log(L"surface: %s stood still for %.0f ms before its frame %d (which took %.1f ms): %s", title, still, burst_.frames + 1, ms,
+                HeldSince(burst_.last).c_str());
         }
         burst_.maxGap = std::max(burst_.maxGap, end - burst_.last);
         burst_.maxPaint = std::max(burst_.maxPaint, ms);

@@ -3,6 +3,8 @@
 #include "log.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -23,6 +25,16 @@ struct Frames {
 };
 Frames g_frames; // of the thread that draws, and only asked there
 bool g_under = false; // so is this
+
+struct Held {
+    double from = 0, ms = 0;
+    UINT message = 0;
+};
+constexpr double kNotedMs = 0.5;
+std::array<Held, 64> g_held; // the last ones, of the main thread
+size_t g_heldAt = 0;
+std::atomic<double> g_calledAt{0};
+std::atomic<bool> g_calledTicked{true};
 
 // One thread for all of them, in turn. It is made with the first call and ends with the program, which is in none by then.
 class Beside {
@@ -142,11 +154,47 @@ Took::~Took()
         Log(L"waited: %s took %.0f ms", what_, ms);
 }
 
+void NoteHeld(UINT message, double ms)
+{
+    if (ms < kNotedMs)
+        return;
+    g_held[g_heldAt++ % g_held.size()] = {ClockMs() - ms, ms, message};
+}
+
+void NoteCalled(double at, bool ticked)
+{
+    g_calledTicked.store(ticked, std::memory_order_relaxed);
+    g_calledAt.store(at, std::memory_order_relaxed);
+}
+
+std::wstring HeldSince(double from)
+{
+    const double now = ClockMs(), called = g_calledAt.load(std::memory_order_relaxed);
+    double sum = 0;
+    int count = 0;
+    Held most;
+    for (const Held& h : g_held)
+        if (h.ms > 0 && h.from + h.ms > from) {
+            sum += h.ms;
+            ++count;
+            if (h.ms > most.ms)
+                most = h;
+        }
+    wchar_t text[200] = {};
+    swprintf(text, std::size(text), L"%d messages held it for %.0f ms, 0x%04X for %.0f of them; called for %.0f ms before, %ls", count, sum, most.message,
+             most.ms, called > 0 ? now - called : -1.0, g_calledTicked.load(std::memory_order_relaxed) ? L"at a tick" : L"without a tick");
+    return text;
+}
+
 SentHere::~SentHere()
 {
-    if (from_ > 0)
-        if (const double ms = ClockMs() - from_; ms >= kStillMs)
+    if (from_ > 0) {
+        const double ms = ClockMs() - from_;
+        if (g_frames.thread == GetCurrentThreadId())
+            NoteHeld(message_, ms);
+        if (ms >= kStillMs)
             Log(L"core: held for %.0f ms by message 0x%04X, sent by another program", ms, message_);
+    }
 }
 
 } // namespace wuyou
