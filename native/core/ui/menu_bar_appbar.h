@@ -25,6 +25,26 @@ struct AppBarReserveResult {
     RECT want{};
 };
 
+// Strips that make room for one another tell each other so, and may never come to rest: after so many words of it within a
+// second a strip only looks again a moment later.
+class AppBarCalm {
+public:
+    static constexpr int kMost = 8;
+    static constexpr double kWithinMs = 1000;
+    static constexpr UINT kLaterMs = 500;
+
+    bool Now(double now)
+    {
+        if (now - since_ > kWithinMs)
+            since_ = now, count_ = 0;
+        return ++count_ <= kMost;
+    }
+
+private:
+    double since_ = -1e9;
+    int count_ = 0;
+};
+
 class AppBarStrip {
 public:
     static constexpr int kMaxRemoveRetries = 10;
@@ -143,6 +163,13 @@ public:
         RECT rc = frame.FromArea(abd.rc);
         rc.top = rc.bottom - reserve;
         abd.rc = frame.ToArea(rc);
+        // Asked again and still its place: not set again, the other bars would only ask in turn, and this one after them.
+        if (sameConfirmedShell && !reRegister && monitor_ == monitor && edge_ == edge && EqualRect(&rect_, &abd.rc)) {
+            res.ok = true;
+            res.exact = EqualRect(&abd.rc, &res.want) != FALSE;
+            want_ = res.exact ? res.want : RECT{};
+            return res;
+        }
         if (!TryAppBarMessage(ABM_SETPOS, abd, out)) {
             needsReRegister_ = true;
             return res;

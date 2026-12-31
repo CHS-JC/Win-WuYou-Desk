@@ -165,6 +165,9 @@ TEST(StageSets, AWindowTakenOutByItsIconGoesWhereItIsLetGo)
     EXPECT_FALSE(StageMoveKeys(cards, {L"c|3"}, {})) << "alone already";
     EXPECT_FALSE(StageMoveKeys(cards, {L"b|2"}, {L"gone|9"}));
     EXPECT_FALSE(StageMoveKeys(cards, {L"gone|9"}, {L"d|4"}));
+    std::vector<StageKeys> odd{{L"a|1", L"b|2"}, {L"c|3"}, {L"d|4"}};
+    EXPECT_TRUE(StageMoveKeys(odd, {L"b|2", L"gone|9", L"c|3", L"b|2"}, {L"d|4"}));
+    EXPECT_EQ(odd, (std::vector<StageKeys>{{L"a|1"}, {L"d|4", L"b|2", L"c|3"}})) << "each once, and none that is closed";
     EXPECT_EQ(cards, before);
 }
 

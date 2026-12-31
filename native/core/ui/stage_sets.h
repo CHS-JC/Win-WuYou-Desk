@@ -93,11 +93,17 @@ inline bool StageMoveKeys(std::vector<StageKeys>& cards, const StageKeys& keys, 
     } else if (std::ranges::all_of(*from, [&](const std::wstring& k) { return std::ranges::find(keys, k) != keys.end(); })) {
         return false; // it is a card of its own already
     }
-    std::erase_if(*from, [&](const std::wstring& k) { return std::ranges::find(keys, k) != keys.end(); });
+    // Those there are, each once: one that was closed meanwhile does not come back, one on yet another card leaves that.
+    StageKeys goes;
+    for (const std::wstring& k : keys)
+        if (std::ranges::find(goes, k) == goes.end() && std::ranges::any_of(cards, [&](const StageKeys& c) { return holds(c, {k}); }))
+            goes.push_back(k);
+    for (StageKeys& card : cards)
+        std::erase_if(card, [&](const std::wstring& k) { return std::ranges::find(goes, k) != goes.end(); });
     if (to != cards.end())
-        to->insert(to->end(), keys.begin(), keys.end());
+        to->insert(to->end(), goes.begin(), goes.end());
     else
-        cards.insert(from + 1, keys);
+        cards.insert(from + 1, goes);
     std::erase_if(cards, [](const StageKeys& c) { return c.empty(); });
     return true;
 }

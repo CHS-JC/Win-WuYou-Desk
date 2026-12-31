@@ -4,6 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <vector>
+
 using namespace wuyou;
 
 namespace {
@@ -74,11 +77,23 @@ TEST(EdgeDock, TheirIconsLieBesideTheOneThatIsOut)
     EXPECT_EQ(EdgeDockTabsAt(RECT{8, 8, 708, 2052}, kFree, 3, false, 1.f).left, 716) << "docked at the left";
     const RECT none = EdgeDockTabsAt(RECT{8, 8, 3832, 2052}, kFree, 3, true, 1.f);
     EXPECT_TRUE(IsRectEmpty(&none)) << "never over the window: with no room beside it there are none";
-    EXPECT_EQ(EdgeDockTabAt(3, 3, 1.f), -1);
-    EXPECT_EQ(EdgeDockTabAt(30, 3, 1.f), 0);
-    EXPECT_EQ(EdgeDockTabAt(140, 3, 1.f), 2);
-    EXPECT_EQ(EdgeDockTabAt(151, 3, 1.f), -1);
-    EXPECT_EQ(EdgeDockTabAt(210, 3, 1.5f), 2);
+    EXPECT_EQ(EdgeDockTabAt(3, 3, 156, 1.f), -1);
+    EXPECT_EQ(EdgeDockTabAt(30, 3, 156, 1.f), 0);
+    EXPECT_EQ(EdgeDockTabAt(140, 3, 156, 1.f), 2);
+    EXPECT_EQ(EdgeDockTabAt(151, 3, 156, 1.f), -1);
+    EXPECT_EQ(EdgeDockTabAt(210, 3, 234, 1.5f), 2);
+    // More of them than there is room for: closer together, and the last one is still there to be clicked.
+    const RECT low{0, 0, 1366, 688};
+    for (const int count : {9, 12, 16}) {
+        const RECT all = EdgeDockTabsAt(RECT{800, 12, 1354, 676}, low, count, true, 1.5f);
+        const LONG high = all.bottom - all.top;
+        EXPECT_LE(high, 688);
+        std::vector<bool> hit(size_t(count), false);
+        for (LONG y = 0; y < high; ++y)
+            if (const int at = EdgeDockTabAt(y, count, high, 1.5f); at >= 0)
+                hit[size_t(at)] = true;
+        EXPECT_EQ(std::ranges::count(hit, true), count);
+    }
 }
 
 TEST(EdgeDock, TheirIconsAreNeverOverTheWindow)

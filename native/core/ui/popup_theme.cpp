@@ -6,6 +6,7 @@
 #include "log.h"
 #include "performance.h"
 #include "render/glass_panel.h"
+#include "shell/patient_call.h"
 
 #include <dwmapi.h>
 #include <shellscalingapi.h>
@@ -56,6 +57,8 @@ constexpr auto kBoostLingerMs = std::chrono::milliseconds(400);
 // kPeriodEveryMs). FrameTime counts on from that tick for at most kTickFreshMs.
 std::atomic<double> g_tickMs{0}, g_periodMs{0};
 constexpr double kPeriodEveryMs = 500, kTickFreshMs = 250;
+// How long a tick is waited for: while they come, a missing one costs an animation no more than two or three frames.
+constexpr DWORD kTickMs = 100, kTickSoonMs = 20;
 
 } // namespace
 
@@ -258,9 +261,10 @@ void FramePump::Run()
                 Boost(true);
         }
         // The next tick of the compositor's clock (WAIT_OBJECT_0: no handles given, the clock is the first); none
-        // within 100 ms (nothing composed) is a frame all the same. With no clock (before Windows 11, or the display
+        // within that time (nothing composed) is a frame all the same. With no clock (before Windows 11, or the display
         // off) the next composition, and failing that a short wait.
-        DWORD w = waitClock ? waitClock(0, nullptr, 100) : WAIT_FAILED;
+        const bool ticks = ClockMs() - g_tickMs.load(std::memory_order_relaxed) <= kTickFreshMs;
+        DWORD w = waitClock ? waitClock(0, nullptr, ticks ? kTickSoonMs : kTickMs) : WAIT_FAILED;
         bool ticked = w == WAIT_OBJECT_0 || w == WAIT_TIMEOUT;
         bool composed = w == WAIT_OBJECT_0;
         if (!ticked)
@@ -286,6 +290,7 @@ void FramePump::Run()
                 break;
             due.swap(wanting_);
         }
+        NoteCalled(ClockMs(), composed);
         for (HWND h : due)
             PostMessageW(h, WM_SURFACE_FRAME, 0, 0);
         due.clear();

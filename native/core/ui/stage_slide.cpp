@@ -90,7 +90,18 @@ RECT StageManager::SlideRect(const Slide& s, double ahead) const
 {
     const double at = s.elapsed + ahead;
     const float t = float(std::clamp(at / s.ms, 0.0, 1.0));
-    return s.by ? DockLeaveAt(s.from, *s.by, s.to, at, s.ms).at : s.bar ? StageRectAt(s.from, s.to, motion::BarSlide(t)) : StageWayAt({s.from, s.to}, s.way, t);
+    if (s.by)
+        return DockLeaveAt(s.from, *s.by, s.to, at, s.ms).at;
+    return s.carry.On(s.bar ? StageRectAt(s.from, s.to, motion::BarSlide(t)) : StageWayAt({s.from, s.to}, s.way, t), at);
+}
+
+// What it has of its movement as it is turned `to` elsewhere. One that goes along with the taskbar keeps to that.
+StageCarry StageManager::CarryOf(const Slide& s, const RECT& to) const
+{
+    constexpr double kBeforeMs = 12;
+    if (s.by || s.bar || !s.moving || s.elapsed < kBeforeMs || s.elapsed >= s.ms)
+        return {};
+    return StageCarryOf(SlideRect(s, -kBeforeMs), SlideRect(s), kBeforeMs, s.to, to);
 }
 
 void StageManager::TurnTo(Slide& s, const RECT& to)
@@ -99,6 +110,7 @@ void StageManager::TurnTo(Slide& s, const RECT& to)
         s.live->arrived = -1;
         s.live->turned |= std::abs((to.right - to.left) - (s.to.right - s.to.left)) > 2 || std::abs((to.bottom - to.top) - (s.to.bottom - s.to.top)) > 2;
     }
+    s.carry = CarryOf(s, to);
     s.from = SlideRect(s);
     s.to = to;
     s.shadeFrom = std::max(s.shade, 0.f);
@@ -133,11 +145,14 @@ void StageManager::SetWays()
     for (const Slide& s : slides_)
         if (s.going && s.fresh && !s.itself && !s.by)
             all.push_back({s.from, s.to});
-    const StageWay way = StageWayOf(all);
+    StageWay way = StageWayOf(all);
+    if (!way.two)
+        way.ahead = StageApart(all);
     for (Slide& s : slides_)
-        if (s.going && std::exchange(s.fresh, false) && !s.itself && !s.by && way.two) {
+        if (s.going && std::exchange(s.fresh, false) && !s.itself && !s.by) {
             s.way = way;
-            s.ms *= StageWay::kLonger;
+            if (way.two)
+                s.ms *= StageWay::kLonger;
         }
 }
 
@@ -238,6 +253,7 @@ bool StageManager::SlideTo(HWND h, const RECT& to, const StageGlide::End& end, d
     } else
         slides_.emplace_back(), old = &slides_.back();
     s.window = h;
+    s.carry = s.going && barMs_ <= 0 ? CarryOf(s, to) : StageCarry{};
     s.from = is;
     s.to = to;
     s.shadeFrom = s.going ? std::max(s.shade, 0.f) : IsZoomed(h) ? 0.f : 1.f;
@@ -414,6 +430,7 @@ bool StageManager::SlideBack(Slide& s, const RECT& to, std::function<void()>& re
     s.want = IsZoomed(s.window) ? SC_RESTORE : SC_MAXIMIZE;
     s.letAt = -1;
     s.from = SlideRect(s);
+    s.carry = {};
     s.to = to;
     s.way = {};
     s.ms = kSlideMs * (inMs_ / kStageInMs);

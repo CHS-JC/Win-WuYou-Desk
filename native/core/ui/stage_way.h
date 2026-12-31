@@ -11,6 +11,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <span>
 
@@ -21,8 +22,11 @@ struct StageWay {
     static constexpr double kLonger = 1.3;   // two steps take that much longer than one movement
     static constexpr LONG kLeastPx = 24;     // less is no step of its own
 
+    enum class Ahead { None, Across, Down };
+
     bool two = false;
     float share = 0.5f; // of the time, for the first
+    Ahead ahead = Ahead::None; // in one movement: this direction goes a little before the other
 
     // How far each step is, 0..1, at `t` of the whole time.
     float First(float t) const
@@ -67,6 +71,34 @@ inline StageWay StageWayOf(std::span<const StageFromTo> all)
     return way;
 }
 
+// Windows that change places would lie over each other on the way there: where one direction going before the other keeps them
+// apart, or all but, it does. Both take the same time as ever.
+inline RECT StageWayAt(const StageFromTo& w, const StageWay& way, float t);
+inline StageWay::Ahead StageApart(std::span<const StageFromTo> all)
+{
+    const auto over = [&](StageWay::Ahead ahead) { // the most any two of them lie over each other, px
+        StageWay way;
+        way.ahead = ahead;
+        double most = 0;
+        for (int step = 1; step < 24; ++step)
+            for (size_t i = 0; i < all.size(); ++i)
+                for (size_t j = i + 1; j < all.size(); ++j) {
+                    const RECT a = StageWayAt(all[i], way, float(step) / 24), b = StageWayAt(all[j], way, float(step) / 24);
+                    if (RECT both{}; IntersectRect(&both, &a, &b))
+                        most = std::max(most, double(both.right - both.left) * double(both.bottom - both.top));
+                }
+        return most;
+    };
+    constexpr double kLeastPx = 64;
+    const double none = all.size() < 2 ? 0 : over(StageWay::Ahead::None);
+    if (none < kLeastPx)
+        return StageWay::Ahead::None;
+    const double across = over(StageWay::Ahead::Across), down = over(StageWay::Ahead::Down);
+    if (std::min(across, down) * 2 > none)
+        return StageWay::Ahead::None;
+    return across <= down ? StageWay::Ahead::Across : StageWay::Ahead::Down;
+}
+
 // A window that changes its size on its way is seen as it was, then as it is in its new size, the one coming over the other.
 // The new look comes once it fills what is seen of the window, or all but: laid over the middle of a larger one, it would be a
 // window within a window. Where the old look no longer reaches, though, it comes at once.
@@ -106,8 +138,16 @@ inline bool StagePulled(const RECT& is, const RECT& had, const RECT& work)
 // Where it is at `t` (0..1) of its time.
 inline RECT StageWayAt(const StageFromTo& w, const StageWay& way, float t)
 {
-    if (!way.two)
-        return StageRectAt(w.from, w.to, StageSlideEase(t));
+    if (!way.two) {
+        const float e = StageSlideEase(t);
+        if (way.ahead == StageWay::Ahead::None)
+            return StageRectAt(w.from, w.to, e);
+        t = std::clamp(t, 0.f, 1.f);
+        const float late = StageSlideEase(t - 0.8f * t * (1 - t)); // sets off slowly, arrives with the other
+        const RECT x = StageRectAt(w.from, w.to, way.ahead == StageWay::Ahead::Across ? e : late),
+                   y = StageRectAt(w.from, w.to, way.ahead == StageWay::Ahead::Across ? late : e);
+        return RECT{x.left, y.top, x.right, y.bottom};
+    }
     if (t >= 1)
         return w.to;
     const float whole = StageSlideEase(t), first = way.First(t), second = way.Second(t);
@@ -125,6 +165,45 @@ inline RECT StageWayAt(const StageFromTo& w, const StageWay& way, float t)
     pace(y, x, goes, grows);
     const LONG top = at(w.from.top, y.goes, goes), tall = at(w.from.bottom - w.from.top, y.grows, grows);
     return RECT{left, top, left + wide, top + tall};
+}
+
+// Turned on its way, a window does not stop where it is: what it had of its old movement runs out within a moment, on top of
+// the new one. Never past where it was going, nor past where it goes now.
+struct StageCarry {
+    static constexpr double kMostMs = 140;
+    static constexpr double kLeast = 0.15; // px a ms: slower, nobody sees it stop
+
+    std::array<double, 4> speed{}, ms{}; // of its left, top, width, height
+
+    double Of(size_t i, double t) const
+    {
+        const double left = ms[i] > 0 && t >= 0 && t < ms[i] ? 1 - t / ms[i] : 0;
+        return speed[i] * t * left * left;
+    }
+    RECT On(const RECT& r, double t) const // t: ms since it was turned
+    {
+        const auto by = [&](size_t i) { return LONG(std::lround(Of(i, t))); };
+        const LONG left = r.left + by(0), top = r.top + by(1);
+        return RECT{left, top, left + (r.right - r.left) + by(2), top + (r.bottom - r.top) + by(3)};
+    }
+};
+
+// was: where it was `ms` before `is`; old, to: where it was going, and goes now.
+inline StageCarry StageCarryOf(const RECT& was, const RECT& is, double ms, const RECT& old, const RECT& to)
+{
+    const auto parts = [](const RECT& r) { return std::array<double, 4>{double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)}; };
+    const std::array<double, 4> a = parts(was), b = parts(is), had = parts(old), wants = parts(to);
+    StageCarry c;
+    for (size_t i = 0; i < 4 && ms > 0; ++i) {
+        const double v = (b[i] - a[i]) / ms, on = wants[i] - b[i];
+        const bool same = v * on > 0;
+        const double room = same ? 0.5 * std::abs(on) : v * (had[i] - b[i]) > 0 ? 0.8 * std::abs(had[i] - b[i]) : 0;
+        if (std::abs(v) < StageCarry::kLeast || room < 1)
+            continue;
+        c.speed[i] = v;
+        c.ms[i] = std::min(StageCarry::kMostMs, room * 6.75 / std::abs(v)); // (it gets no further than 4/27 of speed times time)
+    }
+    return c;
 }
 
 } // namespace wuyou

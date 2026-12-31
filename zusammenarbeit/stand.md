@@ -1,6 +1,6 @@
 # Stand
 
-**Stand 28.12.2026, abends:** 3.4.7 liegt auf Claudes Zweig. Codex hat nur noch wenige Tokens: Es gilt allein **Auftrag 008** (V1 noch einmal), alles andere ruht.
+**Stand 31.12.2026:** 3.4.8 liegt auf Claudes Zweig, mit den Korrekturen zu Bericht 008. Als Nächstes gilt **Auftrag 009**, alles andere ruht.
 
 | Thema | Wer | Stand |
 | --- | --- | --- |
@@ -8,14 +8,14 @@
 | WuYou-Explorer: Fenster flackert beim Löschen und Entpacken | Codex misst | Korrektur ist da, Auftrag 003 C |
 | VS Code blitzt beim Öffnen | Codex misst, Claude liest den Code dazu | Auftrag 002 Teil 2, Reihe wie in Auftrag 003 beschrieben |
 | Rundgang durch alle Animationen | Codex | Auftrag 002 Teil 3, nach Auftrag 003 |
-| WuYou blieb nach `--exit` einmal hängen | Codex beobachtet | 3.4.2 nennt den hängenden Schritt im Protokoll und endet selbst, Auftrag 004 |
+| WuYou blieb nach `--exit` hängen | Codex misst nach | Wahrscheinliche Ursache in 3.4.8 behoben, Auftrag 009 Punkt 3 |
 | Bild aus WeChat öffnen ließ WeChat verschwinden | Claude, Codex prüft nach | 3.4.3 behebt es, in der Simulation geprüft: Auftrag 004, Nachtrag |
-| **3.4.4: Animationen schlechter als 3.4.3** (Urteil des Inhabers) | Codex misst und liest gegen | Zurückgenommen. Drei Fehler gefunden, die auch 3.4.3 hat; zwei in 3.4.5 behoben, der Stillstand in 3.4.6, von Codex auf echtem Windows bestätigt. Drei dunkle Bilder beim Einblenden: in 3.4.7 behoben, Nachmessung in Auftrag 008 |
+| **3.4.4: Animationen schlechter als 3.4.3** (Urteil des Inhabers) | Codex misst und liest gegen | Zurückgenommen. Drei Fehler gefunden, die auch 3.4.3 hat; zwei in 3.4.5 behoben, der Stillstand in 3.4.6, von Codex auf echtem Windows bestätigt. Drei dunkle Bilder beim Einblenden: in 3.4.7 weg (ein Lauf). Neu dort: 91 ms Stillstand, siehe Auftrag 009 |
 | Absturz von 3.4.3: zwei Fenster, Vollbild-Knopf, Explorer beendet | Claude | In 3.4.5 behoben, in der Simulation geprüft |
 | Test mit beendetem Explorer auf dem PC des Inhabers | niemand | **Nein**, entschieden vom Inhaber am 28.12.2026: Der Windows-Explorer wird nicht beendet |
 | Messwerkzeug | erledigt | angenommen |
 
-**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.4.7** (3.4.4 ist zurückgenommen). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
+**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.4.8** (3.4.4 ist zurückgenommen). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
 nennen (`core: WuYou …`).
 
 ## Dauerliste für Codex (ruht, bis wieder Tokens da sind)

@@ -195,6 +195,12 @@ inline RECT EdgeDockTabsAt(const RECT& out, const RECT& free, int count, bool ri
     return RECT{left, top, left + w, top + h};
 }
 
+// How high each of them is, DIP, in `height` px for all: less where there are more than fit, so that none is out of reach.
+inline float EdgeDockTabStep(int count, LONG height, float scale)
+{
+    return std::min(kEdgeDockTab, (float(height) / scale - 2 * kEdgeDockTabsPad) / float(std::max(count, 1)));
+}
+
 // Dragged by its title bar: how much of the way that undocks it is made, 1: let go now, it is undocked (`elsewhere`: on
 // another screen).
 inline constexpr float kEdgeDockLeave = 96; // DIP from the edge
@@ -232,9 +238,9 @@ inline RECT EdgeDockHandleAt(const RECT& frame, const RECT& free, bool right, fl
     return RECT{};
 }
 
-inline int EdgeDockTabAt(LONG y, int count, float scale) // y: px from their top
+inline int EdgeDockTabAt(LONG y, int count, LONG height, float scale) // y: px from their top
 {
-    const float at = (float(y) / scale - kEdgeDockTabsPad) / kEdgeDockTab;
+    const float at = (float(y) / scale - kEdgeDockTabsPad) / std::max(1.f, EdgeDockTabStep(count, height, scale));
     return at < 0 || at >= float(count) ? -1 : int(at);
 }
 

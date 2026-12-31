@@ -38,11 +38,7 @@ constexpr double kNoFrameMs = 320;       // from being put aside to the first of
 constexpr double kNotReadyMs = 260;      // and before it is: the capture not running yet
 constexpr double kInMs = 45;             // its new look comes over the old one, where it is laid out for another size: else at once
 constexpr double kWholeLateMs = 260;     // beside the screens for so long: seen as far as it has drawn itself
-constexpr double kGapLateMs = 900;       // one with a black part it did not have before is not shown for so long: what was seen last has none
-constexpr double kProvesMs = 130;        // seen in its new size: each frame is looked at first for so long still
-constexpr int kProved = 3;               // so many are shown only once they are known to show something
 constexpr double kBlankMs = 130;         // told to draw itself anew, and still nothing there
-constexpr double kLookAgainMs = 24;      // later on they are only looked at so often
 constexpr double kLandLateMs = 260;      // on its place, and it has not drawn itself whole yet
 constexpr double kLandedMs = 24;         // back at its place for so long, it is on the screen under what is drawn of it
 constexpr double kNotLandedMs = 15'400;  // it does not come back, its app being busy: longer than it is waited for (kAsideBackMs)
@@ -228,7 +224,6 @@ void StageManager::AgainLive(Live& l)
     l.blindTo = 1e300;
     l.arrived = l.landing = l.blankAt = -1;
     l.elastic = {};
-    l.proved = 0;
     l.turned = true;
     if (std::exchange(l.waiting, false))
         l.window->Back();
@@ -275,11 +270,12 @@ bool StageManager::TakeLive(Canvas& c, Slide& s)
         if (const IconImage& image = Taken(s).image; image.Data() && image.width >= Taken(s).width + 2 * kPicturePad)
             l.was = StageLines::Of(image.Data() + (size_t(kPicturePad) * size_t(image.width) + kPicturePad) * 4, Taken(s).width, Taken(s).height,
                                    size_t(image.width) * 4);
-    // Where it goes, and Windows puts it there: it may draw itself anew with each step of the work area. What was seen last is
-    // whole and stays until it is seen itself.
-    const bool kept = l.good && (l.landing >= 0 || (s.bar && s.itself && !s.ahead));
-    const bool proving = kept || l.proved < kProved || !l.good || c.now - l.goodAt < kProvesMs;
-    if (const auto seen = l.window->Look(proving || c.now - l.lookedAt >= kLookAgainMs)) {
+    // Each frame is looked at before it is shown, a frame of ours later. Once it was seen whole in its new size, that stays
+    // until there is another whole one, or it is seen itself: an app draws itself anew whenever it likes.
+    const bool kept = l.good;
+    // Where it goes, and Windows puts it there: with each step of the work area it may have another size for a moment.
+    const bool settles = kept && (l.landing >= 0 || (s.bar && s.itself && !s.ahead));
+    if (const auto seen = l.window->Look(true)) {
         l.lookedAt = c.now;
         l.loose |= seen->lines.Loose();
         const bool blank = StageBlank(seen->lines, l.was, std::max({s.tone.r, s.tone.g, s.tone.b}) <= 0.12f);
@@ -287,20 +283,14 @@ bool StageManager::TakeLive(Canvas& c, Slide& s)
             l.waiting = false;
             if (blank) {
                 l.window->Back();
-            } else if (const bool gap = StageGap(seen->lines, l.was, int(l.next.size.cx)); gap && l.good && (kept || c.now - l.askedAt < kGapLateMs)) {
+            } else if (const bool gap = StageGap(seen->lines, l.was, int(l.next.size.cx)); gap && kept) {
                 l.window->Back(); // what was seen last was whole
-            } else if (kept && !Near(DrawnOf(l, l.next.size), SizeOf(s.to))) {
+            } else if (settles && !Near(DrawnOf(l, l.next.size), SizeOf(s.to))) {
                 l.window->Back(); // of a step in between
             } else {
                 l.gap = gap;
                 ShowLive(s, std::exchange(l.next, {}), c.now);
-                ++l.proved;
             }
-        } else if (blank && !l.waiting && l.good && !kept) {
-            l.good = false; // its picture again
-            l.proved = 0;
-            l.frame = {};
-            l.drawn.Forget();
         }
         if (!blank || kept || l.landing >= 0) { // (back on the screen it is drawn anew: until then as it was seen last)
             l.blankAt = -1;
@@ -318,13 +308,9 @@ bool StageManager::TakeLive(Canvas& c, Slide& s)
     if (l.waiting || !(l.there || !l.blind) || l.window->Now() != LiveWindow::State::Runs)
         return true;
     if (LiveWindow::Frame frame; l.window->Next(c.D2D(), 0, l.blind ? l.blindTo : -1, frame)) {
-        if (!proving) {
-            ShowLive(s, std::move(frame), c.now);
-        } else {
-            l.next = std::move(frame);
-            l.waiting = true;
-            l.window->Look(true); // known by the next frame
-        }
+        l.next = std::move(frame);
+        l.waiting = true;
+        l.window->Look(true); // known by the next frame
     }
     return true;
 }
@@ -403,7 +389,6 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
     if (const double out = l.there ? 0.0 : glide_.AsideFor(h); !l.there && out >= 0) {
         l.there = true;
         l.thereAt = c.now;
-        l.proved = 0; // from here on it draws where no screen shows it
         StageGlide::Redraw(h);
         if (l.blind)
             l.blindTo = ClockMs() - out + kBlindMs;
@@ -455,7 +440,6 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
         if (all && !AreaUnknown(s)) {
             glide_.Land(h);
             l.landing = c.now;
-            l.proved = 0;
         }
     }
     return step;

@@ -182,17 +182,22 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     }
 
     MSG msg;
-    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+    // WM_QUIT only comes once nothing posted is left, and Explorer's word that a strip has moved can come again and again: the
+    // host window gone is what ends it.
+    while (g_app.host && GetMessageW(&msg, nullptr, 0, 0) > 0) {
         TranslateMessage(&msg);
         const double from = wuyou::ClockMs();
         DispatchMessageW(&msg);
-        if (const double ms = wuyou::ClockMs() - from; ms >= kLongMs) { // nothing of WuYou moved meanwhile
+        const double ms = wuyou::ClockMs() - from;
+        NoteHeld(msg.message, ms);
+        if (ms >= kLongMs) { // nothing of WuYou moved meanwhile
             wchar_t name[64] = {};
             if (IsWindow(msg.hwnd) && !GetWindowTextW(msg.hwnd, name, 64)) // (our own windows' names)
                 GetClassNameW(msg.hwnd, name, 64);
             Log(L"core: held for %.0f ms by message 0x%04X (%llu) of %s", ms, msg.message, static_cast<unsigned long long>(msg.wParam), name);
         }
     }
+    PeekMessageW(&msg, nullptr, WM_QUIT, WM_QUIT, PM_REMOVE); // seen to: no other loop is to end by it
     ShutdownApp(mutex, startupThread);
     return 0;
 }

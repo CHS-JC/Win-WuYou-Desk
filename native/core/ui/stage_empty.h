@@ -32,10 +32,13 @@ inline bool StageEmptyPicture(const uint8_t* bgra, int width, int height, size_t
 // that little can be read back from the graphics card. An app does not always draw where no screen shows it, and one that did
 // a moment ago may have nothing there after the next size.
 struct StageLines {
-    static constexpr int kLines = 24;
+    // Evenly down it, and closer and closer together at the bottom: what an app has not drawn yet as it became a little taller
+    // is a strip there, no higher than the taskbar.
+    static constexpr int kEven = 24, kFoot = 5, kLines = kEven - 1 + kFoot;
     int seen = 0;   // px looked at
     int clear = 0;  // with nothing there
     int black = 0;  // black, or nothing there
+    int white = 0;
     int loose = 0;  // with a colour, but not opaque enough for it: drawn without opacity, as GDI does; solid on the screen
     int body = 0;   // below the title bar
     int edges = 0;  // of those, unlike the one before: letters, pictures, lines
@@ -43,7 +46,13 @@ struct StageLines {
     int tail = 0;   // black px at their right ends, of all but
     int foot = 0;   // the last ones, that are black from end to end
 
-    static int At(int line, int height) { return int(int64_t(height) * (2 * line + 1) / (2 * kLines)); }
+    static int At(int line, int height)
+    {
+        if (line < kEven - 1)
+            return int(int64_t(height) * (2 * line + 1) / (2 * kEven));
+        constexpr float kUp[kFoot] = {0.6f, 0.36f, 0.2f, 0.1f, 0.03f}; // of what is left below those
+        return std::max(0, height - 1 - std::max(2, int(float(height) / 16 * kUp[line - (kEven - 1)])));
+    }
 
     void Add(const uint8_t* bgra, int width, bool below)
     {
@@ -51,12 +60,13 @@ struct StageLines {
         int last = kEdge; // after the last one that is not black
         for (int x = kEdge; x < width - kEdge; ++x) {
             const uint8_t* p = bgra + size_t(x) * 4;
-            const int most = std::max({p[0], p[1], p[2]});
+            const int most = std::max({p[0], p[1], p[2]}), least = std::min({p[0], p[1], p[2]});
             if (most >= 4)
                 last = x + 1;
             ++seen;
             clear += p[3] < 8;
             black += most < 4;
+            white += least > 250;
             loose += most > p[3] + 6;
             if (!below)
                 continue;
@@ -91,6 +101,8 @@ inline bool StageBlank(const StageLines& now, const StageLines& before, bool dar
         return false; // not known
     if (now.black == now.seen && !dark)
         return true;
+    if (dark && now.white * 20LL > now.seen * 19LL && before.white * 2 < before.seen)
+        return true; // white all over: the page of a dark app before it has anything in it
     if (now.clear * 2 > now.seen && now.loose * 4 < now.clear)
         return true;
     // Laid out for another size, a window has more in it, or less, but never next to nothing.
