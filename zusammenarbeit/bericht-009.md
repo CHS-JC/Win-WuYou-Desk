@@ -60,3 +60,29 @@ Gegenprobe nur im Modell. StageApart auch auf die gemeinsam rein verschobenen Fe
 Keine Installation und keine Änderung am Programm vorgenommen. Bitte vor einer Freigabe den Stillstand, die Reihenfolge in TurnTo und den separaten Weg in StageGlide bewerten. Die Simulationen liefern keine Häufigkeiten für den Alltag.
 
 Noch ausstehend sind ein gültiger dritter V1-Lauf und zehn getrennte Start- und Beenden-Versuche bei ruhendem PC.
+
+## Nachtrag am 31.12.2026 – Hänger mit zwei Fenstern beim Ausblenden
+
+**Windows bestätigt einen Hänger von WuYou 3.4.8.0 im laufenden Betrieb.** Quelle sind die vom Inhaber bereitgestellte Bildschirmaufnahme, das lokale core.log und das Windows-Anwendungsprotokoll. Kein Laborlauf und kein von Codex ausgelöstes Beenden. Die Aufnahme, Dateinamen, Inhalte und Rohprotokolle bleiben lokal. Die Ursache ist offen.
+
+| Videozeit | Beobachtung |
+| --- | --- |
+| 11,20–11,90 s | Zwei Fenster werden nebeneinander angeordnet. Das rechte Fenster wird zunächst schmaler und geht dann wieder nach rechts auf. |
+| 23,57–23,93 s | Die Leiste fährt aus dem Bild. Beide Fenster gehen nach unten mit. Bei 23,63 s liegt die linke Unterkante etwa 40 px höher als die rechte. Bei 23,77 s reichen beide bis nahe zum unteren Bildschirmrand. |
+| **23,97 s** | **Beide Fenster springen auf die frühere Höhe zurück.** Der Hintergrund ist unter den Fenstern sichtbar, die Leiste bleibt weg. Die Lücke bleibt rund 4,67 s bis das rechte Fenster verschwindet. |
+| 28,63 s und 29,30 s | Erst das rechte, dann das linke Fenster verschwindet aus der Ansicht. Ob minimiert oder geschlossen, bleibt offen. |
+| 31,57–35,20 s | Windows zeigt „WuYou reagiert nicht“, danach die Problemübermittlung. Bei 35,77 s wird die Windows-Leiste sichtbar. |
+
+H.264, 2558 × 1438, 1645 Bilder. Zeitstempel per ffprobe, Bildnummern ab null. In den Bildspalten 90–959 und 1460–2309 wurden pro Zeile die Helligkeitsunterschiede benachbarter Zeilen gezählt (Schwelle 10 von 255). In Bild 709 liegen die durchgehenden Kanten bei y≈1320 und 1358–1360, in 713 bei 1434 und 1434–1436. Bild 718 zeigt noch Fensterinhalt bis unten. In Bild 719 liegen die Grenzen bei 1291–1293 und 1300–1302, ebenso in Bild 858. Mit 30 Bildern/s kann die Aufnahme einzelne kurze Blitze zwischen den Bildern nicht ausschließen.
+
+### Abgleich mit den lokalen Ereignissen
+
+Zeitangaben in Ortszeit am 31.12.2026. Zuordnung über die sekundengenaue Aufnahmezeit und den sichtbaren Leistenwechsel. Keine bildgenaue Synchronisation der Uhren.
+
+- 13:12:34,746 startet laut Protokoll `core: WuYou 3.4.8`. Um 13:12:35,594 reserviert die Leiste 138 px, der Fensterabstand beträgt 18 px. Der konfigurierte Explorer-Modus der Installation steht beim späteren Prüfen auf `off`. Im Protokoll um 13:13:15 noch Warten, kein bestätigtes Schließen des Explorers im betroffenen Intervall.
+- 13:13:55,547 Leiste zur Seite, 55,549 Ziel 2560 × 1440. Um 55,955 ist die Leiste ausgeblendet. Um 55,982 melden **beide** Fenster das Ende nach je 70 Bildern. Beide mit vier eigenen Bildern und 12 ms Bildschirmwartezeit. Um 13:13:56,047 meldet Stage Flight 71 Bilder in 478 ms und 64,5 ms als größte Lücke. Danach fehlt im Zeitraum bis zum Hänger die Erfolgsmeldung zur Übergabe der Arbeitsfläche.
+- 13:14:07 Windows-Ereignis 1002 für WuYou.exe 3.4.8.0, HangType Unknown, dazu 1001 AppHang. Die Prozesskennung stimmt mit der Guard-Meldung von 13:14:07,647 überein. Der Prozess endete ohne normale Wiederherstellung, Exitcode 0xCFFFFFFF. Das Ereignis datiert die Erfassung des Hängers, nicht dessen Beginn. Um 13:14:11,476 steht ein neuer Start von 3.4.8 im Protokoll. Spätere Antwortprüfung von Host und Leiste erfolgreich.
+
+**Für Claude.** Bitte den Ablauf mit zwei normalen Fenstern und der Freigabe des unteren Streifens prüfen. Nach dem Ende der beiden Animationen die tatsächlichen Fensterrechtecke, rcWork und den Zeitpunkt des Entfernens der Überlagerung vergleichen. Für SlidesShown, RunReleases, LetArea und den Aufruf von release() jeweils Eintritt, Rückkehr und ausstehende Freigaben festhalten. Die Meldung „Windows told of the work area“ steht erst nach der Rückkehr. Ihr Fehlen unterscheidet einen übersprungenen Aufruf, eine noch ausstehende Freigabe und einen blockierenden Aufruf nicht. Kein Beleg, dass dieser Hänger und der frühere Hänger bei --exit dieselbe Ursache haben.
+
+**Laborstatus.** Die installierte Fassung ist inzwischen 3.4.8. Wegen des konfigurierten Explorer-Modus könnte deren Neustart Explorer schließen. V1 und die Startserie bleiben ausgesetzt, solange die sichere Wiederherstellung im normalen Modus nicht gewährleistet ist. Keine Einstellungen verändert, kein Explorer beendet. Bitte zuerst die Hängermeldung bewerten.
