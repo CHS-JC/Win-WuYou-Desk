@@ -19,11 +19,10 @@ namespace wuyou {
 
 namespace {
 
-constexpr UINT_PTR kHideTimer = 0x5A01, kGlassWaitTimer = 0x5A03, kPresentFallbackTimer = 0x5A04, kLateFrameTimer = 0x5A05;
+constexpr UINT_PTR kHideTimer = 0x5A01, kGlassWaitTimer = 0x5A03, kPresentFallbackTimer = 0x5A04;
 constexpr UINT kHideMs = 140;            // the closing pop (PopVisual) lasts 130 ms
 constexpr double kQuickPaintMs = 6;       // a frame that takes no longer does not keep input waiting
 constexpr double kStillMs = 40;           // an animation without a frame for so long is said in the log
-constexpr UINT kLateFrameMs = 40; // no word of the next frame for so long after the last: drawn all the same
 constexpr UINT kPresentFallbackMs = 150; // force Present() if glass presentation does not arrive
 constexpr double kGlassWaitMs = 300;     // then a plain panel stands in for missing glass
 
@@ -374,12 +373,6 @@ bool Surface::HandleFrameMessage(UINT m, WPARAM w)
             KillTimer(hwnd_, kPresentFallbackTimer);
             if (presentPending_)
                 Present();
-            return true;
-        }
-        if (w == kLateFrameTimer) { // the clock's thread was held up somewhere, this one was not
-            KillTimer(hwnd_, kLateFrameTimer);
-            if (visible_ && frameWanted_ && ClockTicks())
-                Paint();
             return true;
         }
         return false;
@@ -1062,8 +1055,6 @@ void Surface::Present()
             NotePace(burst_.frames, span);
         }
         burst_ = Burst{};
-        if (hwnd_)
-            KillTimer(hwnd_, kLateFrameTimer);
     }
     if (nextResize_) {
         RECT next = *nextResize_;
@@ -1074,11 +1065,8 @@ void Surface::Present()
         ReserveResize(D2D1::SizeF());
     if (onPresented)
         onPresented();
-    if (frameWanted_ && visible_) {
+    if (frameWanted_ && visible_)
         FramePump::Get().Want(hwnd_);
-        if (hwnd_)
-            SetTimer(hwnd_, kLateFrameTimer, kLateFrameMs, nullptr);
-    }
 }
 
 } // namespace wuyou

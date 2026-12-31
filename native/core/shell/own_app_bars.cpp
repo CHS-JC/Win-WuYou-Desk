@@ -7,7 +7,6 @@
 #include <dwmapi.h>
 
 #include <algorithm>
-#include <memory>
 #include <mutex>
 #include <span>
 #include <utility>
@@ -31,8 +30,7 @@ struct Word {
 };
 Word g_word; // once Windows knows the last of it
 constexpr int kRoundsMost = 4;
-constexpr UINT kLaterMs = 60, kOwedMs = 500;
-bool g_owed = false; // the word about a work area Windows had not taken yet
+constexpr UINT kLaterMs = 60;
 
 bool Meets(const RECT& a, const RECT& b)
 {
@@ -40,20 +38,12 @@ bool Meets(const RECT& a, const RECT& b)
     return IntersectRect(&both, &a, &b) != FALSE;
 }
 
-// Windows fits every maximized window into it before this returns, and waits for their apps. `later`: for longer than WuYou
-// does, or it was not even asked; to be looked at again.
-bool SetWorkArea(const RECT& work, bool& later)
+// Windows fits every maximized window into it before this returns, and waits for their apps.
+bool SetWorkArea(RECT& work)
 {
-    struct Asked {
-        RECT work;
-        BOOL set;
-    };
-    const auto asked = std::make_shared<Asked>(Asked{work, FALSE});
-    if (!PatientCall(L"Windows' new work area", [asked] { asked->set = SystemParametersInfoW(SPI_SETWORKAREA, 0, &asked->work, 0); })) {
-        later = true;
-        return false;
-    }
-    return asked->set != FALSE;
+    BOOL set = FALSE;
+    PatientCall(L"Windows' new work area", [&] { set = SystemParametersInfoW(SPI_SETWORKAREA, 0, &work, 0); });
+    return set != FALSE;
 }
 
 bool Upright(UINT edge) { return edge == ABE_LEFT || edge == ABE_RIGHT; }
@@ -66,7 +56,7 @@ RECT BoundsAt(const RECT& at)
 }
 
 // Each display's work area as the strips leave it; whether one changed.
-bool TellWorkAreas(const AppBarTable& table, bool& later)
+bool TellWorkAreas(const AppBarTable& table)
 {
     std::vector<std::pair<RECT, RECT>> screens; // and their work areas
     EnumDisplayMonitors(
@@ -81,7 +71,7 @@ bool TellWorkAreas(const AppBarTable& table, bool& later)
     bool changed = false;
     for (const auto& [screen, work] : screens)
         if (RECT free = table.Free(screen); !EqualRect(&free, &work))
-            changed |= SetWorkArea(free, later);
+            changed |= SetWorkArea(free);
     return changed;
 }
 
@@ -108,7 +98,7 @@ void ApplyWorkAreas(bool tell, std::span<const HWND> from = {})
         if (std::exchange(g_telling, true))
             return;
     }
-    bool changed = false, more = false, later = false;
+    bool changed = false, more = false;
     Word word;
     for (int round = 0;; ++round) {
         {
@@ -122,15 +112,7 @@ void ApplyWorkAreas(bool tell, std::span<const HWND> from = {})
             g_changed = false;
             table = g_table;
         }
-        changed |= TellWorkAreas(table, later);
-    }
-    if (later) { // it has it by then, or is asked once more; and the word goes round then
-        const std::lock_guard lock(g_mutex);
-        g_owed = true;
-        g_word.from.insert(g_word.from.end(), word.from.begin(), word.from.end());
-    } else {
-        const std::lock_guard lock(g_mutex);
-        changed |= std::exchange(g_owed, false);
+        changed |= TellWorkAreas(table);
     }
     if (changed && word.goes) {
         PostMessageW(HWND_BROADCAST, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
@@ -138,8 +120,8 @@ void ApplyWorkAreas(bool tell, std::span<const HWND> from = {})
     }
     if (changed && !word.from.empty())
         TellOthers(word.from);
-    if (more || later) // they never came to rest: the last of it a moment later, and what else is waiting goes first
-        SetTimer(nullptr, 0, later ? kOwedMs : kLaterMs, [](HWND, UINT, UINT_PTR id, DWORD) {
+    if (more) // they never came to rest: the last of it a moment later, and what else is waiting goes first
+        SetTimer(nullptr, 0, kLaterMs, [](HWND, UINT, UINT_PTR id, DWORD) {
             KillTimer(nullptr, id);
             RenewWorkAreas();
         });
@@ -299,7 +281,8 @@ void SettleWorkArea(HMONITOR monitor, const RECT& work)
     MONITORINFO mi{sizeof(mi)};
     if (g_appBarHost.load() || !GetMonitorInfoW(monitor, &mi) || EqualRect(&mi.rcWork, &work))
         return;
-    if (bool later = false; !SetWorkArea(work, later))
+    RECT want = work;
+    if (!SetWorkArea(want))
         return;
     Log(L"bar: the work area (%ld,%ld,%ld,%ld) set ahead of Explorer, which had (%ld,%ld,%ld,%ld)", work.left, work.top, work.right, work.bottom,
         mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom);

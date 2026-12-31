@@ -9,7 +9,6 @@
 #include <shellapi.h>
 
 #include <atomic>
-#include <memory>
 #include <optional>
 
 namespace wuyou {
@@ -194,10 +193,10 @@ inline bool TryAppBarMessage(DWORD message, APPBARDATA& abd, UINT_PTR& out, UINT
         return AnswerAppBar(message, abd, out);
     HWND shell = ShellTaskbar();
     if (message != ABM_GETSTATE && message != ABM_SETSTATE) {
-        const auto answers = std::make_shared<bool>(false); // (busy with the strip before this one, it takes its time for that too)
-        const UINT most = timeoutMs < 500u ? timeoutMs : 500u;
-        const bool cooldown = honorCooldown && message != ABM_REMOVE;
-        if (!PatientCall(L"Explorer's sign of life", [=] { *answers = ShellResponsive(shell, most, cooldown); }, PatientTo::Explorer) || !*answers)
+        bool answers = false; // (busy with the strip before this one, it takes its time for that too)
+        PatientCall(L"Explorer's sign of life",
+                    [&] { answers = ShellResponsive(shell, timeoutMs < 500u ? timeoutMs : 500u, honorCooldown && message != ABM_REMOVE); });
+        if (!answers)
             return false;
         HWND firstWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
         DWORD first = 0;
@@ -212,18 +211,7 @@ inline bool TryAppBarMessage(DWORD message, APPBARDATA& abd, UINT_PTR& out, UINT
                 return false;
             }
         }
-        struct Asked {
-            APPBARDATA abd;
-            UINT_PTR out;
-        };
-        const auto asked = std::make_shared<Asked>(Asked{abd, 0});
-        if (!PatientCall(L"Explorer's answer about a strip", [=] { asked->out = SHAppBarMessage(message, &asked->abd); }, PatientTo::Explorer)) {
-            if (!PatientCallUnderWay()) // (it was not even asked)
-                NoteShellResponsiveness(shell, false); // not asked again right away
-            return false;
-        }
-        abd = asked->abd;
-        out = asked->out;
+        PatientCall(L"Explorer's answer about a strip", [&] { out = SHAppBarMessage(message, &abd); });
         return true;
     }
     if (!shell || IsHungAppWindow(shell) || (honorCooldown && IsShellCooldown(shell)))
