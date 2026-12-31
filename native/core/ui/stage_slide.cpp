@@ -110,8 +110,9 @@ void StageManager::TurnTo(Slide& s, const RECT& to)
         s.live->arrived = -1;
         s.live->turned |= std::abs((to.right - to.left) - (s.to.right - s.to.left)) > 2 || std::abs((to.bottom - to.top) - (s.to.bottom - s.to.top)) > 2;
     }
+    const RECT is = SlideRect(s); // before it has the new carry: that counts from its new start
     s.carry = CarryOf(s, to);
-    s.from = SlideRect(s);
+    s.from = is;
     s.to = to;
     s.shadeFrom = std::max(s.shade, 0.f);
     s.way = {};

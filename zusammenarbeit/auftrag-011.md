@@ -1,5 +1,7 @@
 # Auftrag 011: Warum läuft 3.4.9 auf echtem Windows nicht?
 
+> **Erledigt durch Bericht 010.** Der Hilfsfaden war jedes Mal fertig, die Schleife in `PatientCall` sah es nicht, weil `MsgWaitForMultipleObjects` bei wartenden Nachrichten nur diese meldet. Behoben in 3.4.11. Wenn wieder Tokens da sind, genügt: 3.4.11 bauen, zehnmal starten und beenden, und zwei Fenster nebeneinander mit 30-mal Leiste aus und ein. Kommt noch eine Zeile `did not come within`?
+
 **Auftrag 010 entfällt.** Der Inhaber meldet: Seit 3.4.9 funktioniert WuYou gar nicht mehr. Mehr ist nicht bekannt, auch nicht, ob es am Bau, am Start oder erst danach liegt. 3.4.10 nimmt alle Programmänderungen aus 3.4.9 zurück und ist bis auf die Versionsnummer gleich 3.4.8.
 
 Was ich hier geprüft habe: Das vollständige Programm startet unter Wine in beiden Versionen gleich, läuft und beendet sich, auch mit Work&Flow, mit WuYous eigenen Randstreifen und mit einem nachgebauten Explorer, der beim Setzen eines Streifens zurückfragt. Zeichnen auf der Grafikkarte und MSVC fehlen dort.

@@ -137,6 +137,10 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Ein Fenster ist unterwegs und bekommt ein neues Ziel | Es bleibt nicht erst stehen, sondern läuft weich in die neue Richtung weiter | S, T |
 | Ein Fenster der Gruppe wird geschlossen, und zwei andere tauschen dabei die Plätze | Sie gehen nacheinander quer und hoch, wenn sie sonst übereinander lägen | T |
 | WuYou beenden, während Explorer immer wieder neue Randstreifen meldet | WuYou endet trotzdem | C |
+| WuYou startet, während schon Nachrichten auf es warten | Die Leiste steht sofort, WuYou fragt Explorer ohne Wartezeit nach seinem Platz am Rand | C, T |
+| Eine Bewegung endet, während Windows noch den neuen Arbeitsbereich setzt | WuYou geht weiter, sobald Windows fertig ist | T |
+| Taskleiste geht oder kommt, und der Windows-Explorer antwortet nicht | Nach höchstens 2 Sekunden geht es ohne die Antwort weiter, jedes Fenster wird an seinen Platz gebracht, der Platz am Rand kommt später nach | S, T |
+| Ein Programm hält Windows beim neuen Arbeitsbereich auf | Nach höchstens 3 Sekunden geht es weiter, Windows wird später noch einmal gefragt | C |
 | … dabei kehrt die Taskleiste um | Unterwegs dreht das Fenster an Ort und Stelle um. Ist es gerade angekommen, wartet die Umkehr, bis es selbst zu sehen ist. In der ersten halben Sekunde danach fehlt noch ein frisches Bild, dann geht der Rand in einem Schritt | S |
 | … dabei wird das Fenster wiederhergestellt oder minimiert | Es geht von dort weg, wo es gerade zu sehen ist; Windows erfährt vom neuen Bereich danach | S |
 | WuYou ist abgestürzt oder hängt und wird neu gestartet | Das neue WuYou wartet 8 Sekunden (ohne Fenster 12) auf eine Antwort, beendet dann das alte und läuft. Läuft das alte ganz normal, öffnen sich nur die Einstellungen | S |

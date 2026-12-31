@@ -14,6 +14,7 @@
 #include "log.h"
 #include "shell/displays.h"
 #include "shell/own_app_bars.h"
+#include "shell/patient_call.h"
 #include "shell/restores_as.h"
 #include "shell/screen_air.h"
 #include "shell/shell_taskbar.h"
@@ -31,6 +32,7 @@ constexpr ULONGLONG kMisfitMs = 450; // TendZoomed: so long, and no way in sight
 constexpr int kMisfitTries = 2;
 constexpr ULONGLONG kPictureDockedMs = 700;
 constexpr ULONGLONG kFitAgainMs = 700; // after the bars left another area: any window still not in it?
+constexpr double kAreaLateMs = 900; // Windows, or Explorer, took that long, or did not answer: each window is looked at again
 constexpr ULONGLONG kAreaMostMs = 1200; // the longest Windows waits to know another work area: until those that go along are there
 constexpr ULONGLONG kAreaCoverMs = 450;  // one of them is to change itself for it: until their pictures are seen (kPictureWaitMs, and that)
 constexpr int kEmptyMost = 3; // an app with nothing to show is left alone after that
@@ -236,12 +238,24 @@ void StageManager::LetArea()
 {
     if (!areaRelease_)
         return;
+    if (PatientCallUnderWay()) { // from a frame, while Explorer or Windows is told something else: right after that
+        releases_.push_back([this] { LetArea(); });
+        PostMessageW(flight_.Hwnd(), kReleaseMessage, 0, 0);
+        return;
+    }
     const auto release = std::exchange(areaRelease_, nullptr);
     areaAfter_ = false;
     const double from = ClockMs();
+    Log(L"stage: Windows is told of the work area, %zu on their way", slides_.size());
     release();
     areaTold_ = ClockMs();
-    Log(L"stage: Windows told of the work area, in %.0f ms, %zu on their way", ClockMs() - from, slides_.size());
+    Log(L"stage: Windows told of the work area, in %.0f ms, %zu on their way", areaTold_ - from, slides_.size());
+    if (areaTold_ - from >= kAreaLateMs) { // their apps may have put them somewhere by themselves, and nobody saw to it
+        for (auto& [h, t] : tiles_)
+            if (!t.free)
+                t.settled = false, t.tries = 0;
+        SyncWatchTimer(GetTickCount64());
+    }
     for (const auto& [h, to] : std::exchange(refitParked_, {}))
         if (IsWindow(h) && IsIconic(h) && parked_.contains(h))
             PlaceParked(h, to, nullptr);

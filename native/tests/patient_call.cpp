@@ -5,6 +5,9 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <memory>
+
 using namespace wuyou;
 
 namespace {
@@ -20,6 +23,18 @@ LRESULT CALLBACK Count(HWND h, UINT m, WPARAM w, LPARAM l)
         SetEvent(g_drawn);
     }
     g_others += m == kOther;
+    return DefWindowProcW(h, m, w, l);
+}
+
+// The flight is over with this frame.
+LRESULT CALLBACK Ends(HWND h, UINT m, WPARAM w, LPARAM l)
+{
+    if (m == kFrame) {
+        EXPECT_TRUE(PatientCallUnderWay());
+        PatientFrames(nullptr, 0);
+        EXPECT_TRUE(PatientCallUnderWay()) << "whether there are frames or not";
+        EXPECT_FALSE(PatientCall(L"a test", [] {})) << "in the midst of another";
+    }
     return DefWindowProcW(h, m, w, l);
 }
 
@@ -109,6 +124,63 @@ TEST(PatientCallTest, TheFramesGoOnWhileItWaitsAndAllElseKeepsItsTurn)
     CloseHandle(g_drawn);
 }
 
+// Explorer never answered, and WuYou stood still until Windows ended it: it goes on without the answer, and whatever is asked
+// of others meanwhile gets its own.
+TEST(PatientCallTest, NobodyIsWaitedForWithoutEnd)
+{
+    const HWND window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 10, 10, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    ASSERT_NE(window, nullptr);
+    PatientFrames(window, kFrame);
+    const HANDLE back = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    ASSERT_NE(back, nullptr);
+    const auto came = std::make_shared<std::atomic<int>>(0);
+    double from = ClockMs();
+    EXPECT_FALSE(PatientCall(L"a test", [=] { WaitForSingleObject(back, 20000), ++*came; }, PatientTo::Explorer));
+    EXPECT_LT(ClockMs() - from, kPatientMostMs[size_t(PatientTo::Explorer)] + 1000);
+    EXPECT_FALSE(PatientCallUnderWay());
+    from = ClockMs();
+    EXPECT_FALSE(PatientCall(L"a test", [=] { *came += 100; }, PatientTo::Explorer));
+    EXPECT_LT(ClockMs() - from, 200) << "not back yet: said at once";
+    EXPECT_TRUE(PatientCall(L"a test", [=] { *came += 10; }, PatientTo::Windows));
+    EXPECT_EQ(*came, 10);
+    SetEvent(back);
+    bool again = false;
+    for (const double end = ClockMs() + 3000; !again && ClockMs() < end;) {
+        MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, 0);
+        again = PatientCall(L"a test", [=] { *came += 1000; }, PatientTo::Explorer);
+    }
+    EXPECT_TRUE(again);
+    EXPECT_EQ(*came, 1011) << "the late one came too, the one refused never";
+    bool within = true;
+    EXPECT_TRUE(PatientCall(L"a test", [&within] { within = PatientCall(L"a test", [] {}); }));
+    EXPECT_TRUE(within) << "from another thread: there, at once";
+    CloseHandle(back);
+    PatientFrames(nullptr, 0);
+    DestroyWindow(window);
+}
+
+// Its frames ended while it waited, and messages it does not take lay in the queue: the wait told of those again and again and
+// never of the call that was done. For good in 3.4.8, for 2 s with each question in 3.4.9.
+TEST(PatientCallTest, TheEndIsSeenWithOtherMessagesWaiting)
+{
+    const HWND window = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 10, 10, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    ASSERT_NE(window, nullptr);
+    SetWindowLongPtrW(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&Ends));
+    PatientFrames(window, kFrame);
+    const double from = ClockMs();
+    EXPECT_TRUE(PatientCall(L"a test", [=] {
+        PostMessageW(window, kFrame, 0, 0); // the last of them
+        for (int i = 0; i < 20; ++i) {
+            PostMessageW(window, kOther, 0, 0);
+            WaitForSingleObject(GetCurrentThread(), 5);
+        }
+    }));
+    EXPECT_LT(ClockMs() - from, 1000);
+    EXPECT_FALSE(PatientCallUnderWay());
+    PatientFrames(nullptr, 0);
+    DestroyWindow(window);
+}
+
 // Two windows moved while Windows was told of a new work area, and the bar asked for its strip again right then: WuYou locked
 // itself out and crashed. And however often it is asked for, the last of it counts.
 TEST(PatientCallTest, StripsThatAskInTurnComeToRest)
@@ -127,7 +199,7 @@ TEST(PatientCallTest, TheLogSaysWhatHeldTheFrames)
     NoteHeld(0x1234, 5);
     NoteHeld(0x4321, 30);
     NoteHeld(0x1111, 0.1);
-    NoteCalled(ClockMs(), false);
+    NoteCalled(ClockMs(), false, ClockMs(), 0);
     const std::wstring said = HeldSince(from);
     EXPECT_NE(said.find(L"2 messages held it for 35 ms, 0x4321 for 30"), std::wstring::npos);
     EXPECT_NE(said.find(L"without a tick"), std::wstring::npos);

@@ -108,6 +108,8 @@ bool WaitFrame()
     return true;
 }
 
+bool ClockTicks() { return ClockMs() - g_tickMs.load(std::memory_order_relaxed) <= kTickFreshMs; }
+
 void NotePace(int frames, double ms)
 {
     static FramePace pace; // the UI thread's
@@ -207,6 +209,8 @@ FramePump::~FramePump() { Shutdown(); }
 void FramePump::Want(HWND h)
 {
     std::lock_guard g(mutex_);
+    if (wanting_.empty())
+        wantedAt_ = ClockMs();
     if (std::ranges::find(wanting_, h) == wanting_.end())
         wanting_.push_back(h);
     painter_ = GetCurrentThreadId();
@@ -263,12 +267,15 @@ void FramePump::Run()
         // The next tick of the compositor's clock (WAIT_OBJECT_0: no handles given, the clock is the first); none
         // within that time (nothing composed) is a frame all the same. With no clock (before Windows 11, or the display
         // off) the next composition, and failing that a short wait.
-        const bool ticks = ClockMs() - g_tickMs.load(std::memory_order_relaxed) <= kTickFreshMs;
+        const bool ticks = ClockTicks();
+        const double waits = ClockMs();
         DWORD w = waitClock ? waitClock(0, nullptr, ticks ? kTickSoonMs : kTickMs) : WAIT_FAILED;
         bool ticked = w == WAIT_OBJECT_0 || w == WAIT_TIMEOUT;
         bool composed = w == WAIT_OBJECT_0;
         if (!ticked)
             ticked = composed = SUCCEEDED(DwmFlush());
+        const double clock = ClockMs() - waits;
+        double since = 0;
         if (composed) {
             // A tick of the compositor's clock, now: what FrameTime counts on from.
             const double at = ClockMs();
@@ -289,8 +296,9 @@ void FramePump::Run()
             if ((!ticked && cv_.wait_for(g, std::chrono::milliseconds(8), [&] { return stop_; })) || stop_)
                 break;
             due.swap(wanting_);
+            since = wantedAt_;
         }
-        NoteCalled(ClockMs(), composed);
+        NoteCalled(ClockMs(), composed, since, clock);
         for (HWND h : due)
             PostMessageW(h, WM_SURFACE_FRAME, 0, 0);
         due.clear();
