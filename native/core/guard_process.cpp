@@ -1,5 +1,6 @@
 #include "guard_process.h"
 
+#include "crash_dump.h"
 #include "log.h"
 #include "shell/explorer_rest.h"
 #include "shell/file_dialogs.h"
@@ -9,7 +10,10 @@
 #include "shell/process_integrity.h"
 #include "shell/shell_handover.h"
 #include "shell/shell_taskbar.h"
+#include "shell/stage_aside.h"
+#include "shell/stage_veil.h"
 #include "shell/system_chrome.h"
+#include "shell/undo_lasting.h"
 #include "shell/window_snap.h"
 
 #include <objbase.h>
@@ -128,6 +132,18 @@ private:
     HANDLE handle_ = nullptr;
 };
 
+// What a run takes from Windows for as long as it runs. A clean exit has put it back itself.
+void UndoSession()
+{
+    // Windows it was just showing on their way: back to their places, and seen.
+    stage_aside::Sweep();
+    stage_veil::Sweep();
+    SetFolderVerb(false);
+    SetFileDialogs(false);
+    window_snap::UndoLeftover();
+    StartExplorerIfLeftOut();
+}
+
 void CheckGuardTrayHost(DWORD corePid, DWORD& activeTrayOwnerPid, int& traySilent, bool& trayBack)
 {
     DWORD agentPid = 0;
@@ -166,6 +182,10 @@ void CheckGuardHostWindow(DWORD corePid, const wchar_t* hostClass, HWND& host, i
     DWORD_PTR answer = 0;
     const bool alive = !host || SendMessageTimeoutW(host, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 3000, &answer);
     silent = alive ? 0 : silent + 1;
+    if (silent == 2) { // about 8 s: where it stands, for whoever looks into it (it stays on this PC)
+        const std::wstring dump = WriteStandstillDump(corePid);
+        Log(L"guard: WuYou (%lu) has not answered twice, where it stands: %s", corePid, dump.empty() ? L"not known" : dump.c_str());
+    }
     if (silent >= 4 && !shown) {
         // About 15 s without an answer: the taskbar back (WuYou hides it again if it recovers).
         Log(L"guard: WuYou (%lu) is not responding: Windows' taskbar shown", corePid);
@@ -337,17 +357,32 @@ int RunGuard(DWORD pid, const wchar_t* hostClass, uint64_t generation)
             static_cast<unsigned long long>(activeGeneration));
         return 0;
     }
-    // A clean exit put everything back (system.json is gone); anything else is put back here.
-    SetFolderVerb(false);
-    SetFileDialogs(false);
-    window_snap::UndoLeftover();
-    StartExplorerIfLeftOut();
+    UndoSession();
     if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
         if (SystemChrome::UndoLeftover())
             Log(L"guard: WuYou (%lu) ended without putting Windows back (exit 0x%08lX): done here", pid, code);
         CoUninitialize();
     }
     return 0;
+}
+
+bool RestoreWindows()
+{
+    const ScopedMutexLock chromeLock(kChromeStateMutex, L"chrome state");
+    if (!chromeLock.Held())
+        return false;
+    Log(L"restore: putting back what WuYou changed in Windows");
+    UndoSession();
+    ChromeRecord left{};
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    SystemChrome::UndoLeftover(&left);
+    UndoLastingChanges();
+    DropEmptyKeys();
+    if (SUCCEEDED(com))
+        CoUninitialize();
+    const bool all = left.Empty() && !ExplorerNotedOut();
+    Log(L"restore: %s", all ? L"done" : L"done, but for what is said above");
+    return all;
 }
 
 // The guard of a copy that quits: it puts Windows' taskbar back as that copy ends.

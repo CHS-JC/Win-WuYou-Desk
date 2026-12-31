@@ -68,13 +68,13 @@ void EdgeDockTabs::Hide()
 
 HWND EdgeDockTabs::At(POINT screen) const
 {
-    const int i = Over(screen) ? EdgeDockTabAt(screen.y - place_.top, int(tabs_.size()), surface_.Scale()) : -1;
+    const int i = Over(screen) ? EdgeDockTabAt(screen.y - place_.top, int(tabs_.size()), place_.bottom - place_.top, surface_.Scale()) : -1;
     return i < 0 ? nullptr : tabs_[size_t(i)].window;
 }
 
 bool EdgeDockTabs::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
 {
-    const int at = EdgeDockTabAt(GET_Y_LPARAM(l), int(tabs_.size()), surface_.Scale());
+    const int at = EdgeDockTabAt(GET_Y_LPARAM(l), int(tabs_.size()), place_.bottom - place_.top, surface_.Scale());
     const auto hot = [&](int i) {
         if (std::exchange(hot_, i) != i)
             surface_.Invalidate();
@@ -121,7 +121,8 @@ bool EdgeDockTabs::Message(UINT m, WPARAM w, LPARAM l, LRESULT& result)
 void EdgeDockTabs::Paint(Canvas& c)
 {
     const float width = float(place_.right - place_.left) / c.scale;
-    const int px = int(std::lround(kIconSize * (1 + kGrow) * c.scale));
+    const float each = EdgeDockTabStep(int(tabs_.size()), place_.bottom - place_.top, c.scale), icons = kIconSize * each / kEdgeDockTab;
+    const int px = int(std::lround(icons * (1 + kGrow) * c.scale));
     bool moving = false;
     for (size_t i = 0; i < tabs_.size(); ++i) {
         Look& look = looks_[i];
@@ -130,8 +131,8 @@ void EdgeDockTabs::Paint(Canvas& c)
         const IconImage image = icon ? icon(tabs_[i].key, px) : IconImage{};
         if (image.Empty())
             continue;
-        const float size = kIconSize * (1 + kGrow * hot + 0.08f * on - (int(i) == pressed_ ? kPress : 0.f));
-        const float x = width / 2, y = kEdgeDockTabsPad + kEdgeDockTab * (float(i) + 0.5f);
+        const float size = icons * (1 + kGrow * hot + 0.08f * on - (int(i) == pressed_ ? kPress : 0.f));
+        const float x = width / 2, y = kEdgeDockTabsPad + each * (float(i) + 0.5f);
         c.Image(L"dock|" + tabs_[i].key + L"|" + std::to_wstring(px), image, D2D1::RectF(x - size / 2, y - size / 2, x + size / 2, y + size / 2),
                 kRest + (1 - kRest) * std::max(hot, on));
     }

@@ -49,7 +49,7 @@ template<class Panel, class OpenFn> void TogglePanel(Panel& panel, MenuBar& bar,
     g_app.notes->PanelsChanged();
 }
 
-// What Stage Manager's list keeps for an app (stage_excluded.h): its program's file name, else its
+// What Work&Flow's list keeps for an app (stage_excluded.h): its program's file name, else its
 // package's prefix (the AUMID's family, up to its '_'), else its AUMID.
 std::wstring StageEntryFor(const CatalogApp& app)
 {
@@ -177,7 +177,7 @@ void ToggleIme()
 void PickAppsForSettings(uint64_t id, PickPurpose purpose)
 {
     namespace json = winrt::Windows::Data::Json;
-    const wchar_t* title = purpose == PickPurpose::Stage ? Tr(L"Choose apps Stage Manager leaves alone") :
+    const wchar_t* title = purpose == PickPurpose::Stage ? Tr(L"Choose apps Work&Flow leaves alone") :
                            purpose == PickPurpose::Dock  ? Tr(L"Choose apps for the taskbar") :
                                                            Tr(L"Choose apps for the menu bar");
     g_app.extras->PickApps(title, {}, [id](const std::optional<std::vector<CatalogApp>>& picked) {

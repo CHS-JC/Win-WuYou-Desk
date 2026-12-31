@@ -17,6 +17,8 @@ bool FrameOf(HWND h, RECT& r);
 RECT MonitorRect(const RECT& r);
 // Where the window is, or comes back to when it is restored (minimized): its frame.
 bool PlaceOf(HWND h, RECT& place);
+// One its app has hidden is placed anew: its frame is `frame` when it is shown again.
+void PlaceHidden(HWND h, const RECT& frame, const RECT& border);
 // It has the keys (it, or a window of its own over it): it is in front.
 bool InFront(HWND h);
 // The part of its DWM picture (`source`: DwmQueryThumbnailSourceSize) that is the window as it looks;

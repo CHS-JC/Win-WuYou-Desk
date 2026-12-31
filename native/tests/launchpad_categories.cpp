@@ -350,7 +350,7 @@ TEST(LaunchpadCategoriesTest, BuildCustomCatalogAppFormats)
     EXPECT_EQ(uncSpec.target, L"\\\\fileserver\\Share\\Portable.exe");
     EXPECT_EQ(uncSpec.workingDirectory, L"\\\\fileserver\\Share");
 
-    // Category pin/exclusion matching + resolved custom .lnk identity round-trip for Stage Manager.
+    // Category pin/exclusion matching + resolved custom .lnk identity round-trip for Work&Flow.
     const LaunchpadCategory cat{L"cat:1", L"office", L"Office", {}, {}, {L"d:/portable/myapp.exe"}, {L"D:\\Program Files\\Word\\winword.exe"}};
     const CatalogApp pinnedUpper = MakeExeApp(L"MyApp", L"D:\\Portable\\MyApp.exe");
     const CatalogApp excludedSlash = MakeExeApp(L"Microsoft Word", L"d:/program files/word/winword.exe");

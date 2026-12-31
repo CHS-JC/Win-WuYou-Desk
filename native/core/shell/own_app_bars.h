@@ -46,10 +46,14 @@ bool MisfitsWorkArea(const RECT& frame, const RECT& work, const RECT& bounds, bo
 void RefitMaximized(bool shrink);
 // The work areas once more, should Windows have set its own (a display came or changed).
 void RenewWorkAreas();
+// Explorer there, it counts the strips, and gives the work area that comes of them in steps, the last ones up to a second
+// late. `work`, which it ends with: set at once, for all windows. Nothing to do where WuYou counts them itself.
+void SettleWorkArea(HMONITOR monitor, const RECT& work);
 // ABM_NEW, ABM_REMOVE, ABM_QUERYPOS and ABM_SETPOS while HoldAppBars is on. False: not one of these.
 bool AnswerAppBar(DWORD message, APPBARDATA& abd, UINT_PTR& out);
 
 // Several strips asked for at once: while one of these lives, the work areas wait, and follow in one step as the last goes.
+// With Explorer there it is asked for all of them in one go (AsideTogether).
 class AppBarsTogether {
 public:
     AppBarsTogether();

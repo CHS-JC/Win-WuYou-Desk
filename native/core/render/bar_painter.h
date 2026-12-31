@@ -9,6 +9,7 @@
 
 #include "../bar_edge.h"
 #include "../icon_image.h"
+#include "../motion.h"
 #include "../status.h"
 #include "bar_extras_painter.h"
 #include "glass_panel.h"
@@ -44,7 +45,7 @@ struct SceneItem {
     std::wstring glyph;        // Segoe Fluent Icons glyph instead of an image (bar entries)
     int badge = 0;             // > 0: count badge on the icon (unread notifications)
     double bounceMs = 0;       // ClockMs() when a launch bounce started; 0 = none
-    int windows = 0;           // the app's open windows: from two, their layers stack up behind its icon (two at most)
+    int windows = 0;           // the app's open windows: one dot below its icon, two for two and more
     bool docked = false;       // among the docked apps; as that changes it rises over the others on its way there
     double pourUntilMs = 0;    // ClockMs(): one of its windows pours into the icon or out of it until then, the icon raised a little
 };
@@ -68,7 +69,7 @@ struct BarScene {
     double imeMs = 0;
     float separatorX = -1;     // < 0: none
     float startSepX = -1;      // between the entries at the start and the apps
-    float splitSepX = -1;      // between Stage Manager's apps and the docked ones
+    float splitSepX = -1;      // between Work&Flow's apps and the docked ones
     D2D1_RECT_F clock{};       // empty: no clock
     float timePx = 0, datePx = 0;
     float plateRadius = 0;     // concentric with the bar's corners
@@ -136,7 +137,8 @@ public:
     // Auto-hide: going down eases in and out, in about the time Windows takes to
     // maximize a window (the bar goes as the window grows over it); coming up
     // decelerates with a slight overshoot.
-    static constexpr double kSlideOutMs = 220, kSlideInMs = 420;
+    static constexpr float kDotsApart = 3.4f; // DIP, each of two from the middle
+    static constexpr double kSlideOutMs = motion::kBarOutMs, kSlideInMs = motion::kBarInMs;
 
     // Advances animations to `nowMs` (ClockMs); reports which channels are still moving.
     BarAnimation Animate(const BarScene& scene, double nowMs, uint64_t sceneGen = 0);
@@ -186,7 +188,7 @@ private:
         float hop = 0;       // current bounce height, px
         float dot = 0;       // 0..1, the running dot
         float alert = 0;     // 0..1, the app asks for attention (its plate lit, as the system taskbar's button)
-        float stack = 0;     // 0..2, the layers behind the icon (SceneItem::windows - 1)
+        float pair = 0;      // 0..1, its dot parted into two (SceneItem::windows)
         float cross = 0;     // 0..1, on its way to the other group, over the others
         bool docked = false, crossing = false;
         float pour = 0;      // 0..1, raised while a window pours into the icon or out of it
@@ -198,7 +200,6 @@ private:
     };
     D2D1_ELLIPSE RunningDot(const BarScene& scene, const SceneItem& item, const Motion& motion) const;
     void DrawItem(ID2D1DeviceContext2* d2d, const BarScene& scene, const SceneItem& it, ID2D1SolidColorBrush* brush, D2D1_COLOR_F ink, D2D1_COLOR_F wash);
-    void DrawStackLayers(ID2D1DeviceContext2* d2d, const EdgeFrame& frame, ID2D1Bitmap1* bmp, D2D1_RECT_F iconArea, float size, float s, const Motion& m);
     winrt::com_ptr<IDWriteFactory3> dwrite_;
     winrt::com_ptr<ID2D1SolidColorBrush> contentBrush_;
     winrt::com_ptr<ID2D1Effect> shadow_;

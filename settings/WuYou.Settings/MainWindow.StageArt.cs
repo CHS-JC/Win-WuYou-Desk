@@ -8,7 +8,7 @@ using Windows.Graphics.Imaging;
 
 namespace WuYou.Settings;
 
-// Development only: `WuYou.Settings.exe --export-stage-art <folder>` draws the Stage Manager
+// Development only: `WuYou.Settings.exe --export-stage-art <folder>` draws the Work&Flow
 // page's windows (1280 x 800 px) and icons (192 x 192 px) from their elements and saves them as
 // PNG, for assets/stage. The page itself only shows those files.
 public sealed partial class MainWindow

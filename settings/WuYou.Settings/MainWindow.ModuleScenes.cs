@@ -332,7 +332,7 @@ public sealed partial class MainWindow
         private readonly WifiFan _wifi = new();
         private readonly TextBlock _bt = Symbol("\uE702", 15, WhiteInk);
         private readonly TextBlock[] _rowTitle = new TextBlock[2], _rowSub = new TextBlock[2];
-        // Battery (or power), casting, Stage Manager.
+        // Battery (or power), casting, Work&Flow.
         private readonly Path _battTrack = RingPath(4), _battLevel = RingPath(4);
         private readonly TextBlock _battGlyph, _battTitle, _battSub, _castGlyph, _castTitle, _castSub;
         // The optional modules (controlRows), a tile or round button for each place.
@@ -675,7 +675,7 @@ public sealed partial class MainWindow
         }
 
         // ControlCenter::PaintModule: a tile's round switch, its name and state; a round button's symbol alone, the whole
-        // button lit when on. Stage Manager's shows the setting; the system's switches are shown as they would be with
+        // button lit when on. Work&Flow's shows the setting; the system's switches are shown as they would be with
         // nothing read yet: off; the actions say what they open.
         private void ArrangeModules()
         {

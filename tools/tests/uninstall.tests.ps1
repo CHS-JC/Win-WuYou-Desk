@@ -67,7 +67,51 @@ function Stop-CaseProcesses([string]$CaseDir, [System.Collections.ArrayList]$Ext
     }
 }
 
+# The registry's part of the way back, in a key of its own that stands in for the user's.
+function Test-RegistryRestore {
+    $ast = [Management.Automation.Language.Parser]::ParseFile($sourceUninstall, [ref]$null, [ref]$null)
+    foreach ($name in 'Restore-WindowsRegistry', 'Test-OtherStartup') {
+        $function = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }.GetNewClosure(), $true)
+        . ([scriptblock]::Create($function.Extent.Text))
+    }
+    $rootName = 'Software\WuYou.UninstallTest.' + [Guid]::NewGuid().ToString('N')
+    $user = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($rootName)
+    $set = { param($Path, $Name, $Value) $k = $user.CreateSubKey($Path); try { $k.SetValue($Name, $Value) } finally { $k.Dispose() } }
+    $get = { param($Path, $Name) $k = $user.OpenSubKey($Path); if ($k) { try { $k.GetValue($Name) } finally { $k.Dispose() } } }
+    try {
+        $pad = 'Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad'; $kept = 'Software\WuYou\TouchpadSwipes'
+        $gpu = 'Software\Microsoft\DirectX\UserGpuPreferences'; $folder = 'Software\Classes\Directory\shell'; $drive = 'Software\Classes\Drive\shell'
+        $open = 'Software\Classes\CLSID\{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}\InprocServer32'
+        $save = 'Software\Classes\CLSID\{C0B4E2F3-BA21-4773-8DBA-335EC946EB8B}\InprocServer32'
+        & $set $folder '' 'open'; & $set $folder 'WuYouDefault' 1; & $set "$folder\open\command" '' '"C:\W\WuYouFiles.exe" "%1"'
+        & $set $drive '' 'other'; & $set "$drive\open\command" '' '"C:\Other\other.exe" "%1"' # another file manager's
+        & $set $open '' 'C:\D\dialogs\WuYouDialogs-1.dll'; & $set $save '' 'C:\Other\dialogs.dll'
+        & $set $pad 'ThreeFingerSlideEnabled' 0; & $set $kept 'ThreeFingerSlideEnabled' 2
+        & $set $pad 'FourFingerSlideEnabled' 0; & $set $kept 'FourFingerSlideEnabled' -1 # was not there
+        & $set $gpu 'C:\W\WuYou.exe' 'GpuPreference=1;'; & $set $gpu 'C:\G\game.exe' 'GpuPreference=2;'
+        if (Test-OtherStartup $user) { throw 'Case 0: no startup entry, yet one was seen' }
+        foreach ($round in 1, 2) { # the second one finds nothing to do
+            Restore-WindowsRegistry $user 'C:\W'
+            $seen = @((& $get $folder ''), (& $get $folder 'WuYouDefault'), (& $get "$folder\open\command" ''), (& $get $open ''),
+                (& $get $pad 'FourFingerSlideEnabled'), (& $get $kept 'ThreeFingerSlideEnabled'), (& $get $gpu 'C:\W\WuYou.exe')) -ne $null
+            if ($seen.Count) { throw "Case 0: left behind in round ${round}: $($seen -join ', ')" }
+            if ((& $get $pad 'ThreeFingerSlideEnabled') -ne 2) { throw 'Case 0: the three-finger swipe is not as it was' }
+            if ((& $get $drive '') -ne 'other' -or (& $get "$drive\open\command" '') -notlike '*other.exe*' -or
+                (& $get $save '') -ne 'C:\Other\dialogs.dll' -or (& $get $gpu 'C:\G\game.exe') -ne 'GpuPreference=2;') {
+                throw "Case 0: another program's entry was touched"
+            }
+        }
+        & $set 'Software\Microsoft\Windows\CurrentVersion\Run' 'WuYou' '"C:\Elsewhere\WuYou.exe"'
+        if (!(Test-OtherStartup $user)) { throw 'Case 0: the other copy''s startup entry was not seen' }
+    } finally {
+        $user.Dispose()
+        [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($rootName, $false)
+    }
+    Write-Host 'Uninstall Case 0 passed (Windows as it was; other programs'' entries untouched).'
+}
+
 try {
+    Test-RegistryRestore
     New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
     $stubSource = @'
 using System;
@@ -205,8 +249,10 @@ static class UninstallStub
         var m = ReadMode(dir);
         string tag = Get(m, "tag");
         string hostCls = Get(m, "host_class");
-        if (Array.IndexOf(args, "--exit") >= 0)
+        // --restore --quiet: what WuYou changed in Windows put back too (not played here), and out as with --exit.
+        if (Array.IndexOf(args, "--exit") >= 0 || Array.IndexOf(args, "--restore") >= 0)
         {
+            if (Array.IndexOf(args, "--restore") >= 0) Log(m, tag + ":restore" + (Array.IndexOf(args, "--quiet") >= 0 ? ":quiet" : ""));
             IntPtr w = FindForExe(hostCls, self);
             if (w == IntPtr.Zero) { Log(m, tag + ":exit-none"); return 0; }
             uint pid; GetWindowThreadProcessId(w, out pid);
@@ -267,7 +313,7 @@ static class UninstallStub
         Wait-Log $log 'c1:core:ready'; Wait-Log $log 'c1:settings:ready'
         $res = Invoke-Uninstaller $inst
         if ($res.ExitCode -ne 0) { throw "Case 1 failed (exit $($res.ExitCode)): $($res.Error)" }
-        Wait-Log $log 'c1:close-for-uninstall'; Wait-Log $log 'c1:core:wm_close'
+        Wait-Log $log 'c1:close-for-uninstall'; Wait-Log $log 'c1:core:wm_close'; Wait-Log $log 'c1:restore:quiet'
         foreach ($gone in @('WuYou.exe', 'LICENSE', 'Uninstall.ps1', 'package-manifest.json', 'development.txt',
             'Settings\WuYou.Settings.exe', 'Settings\WuYou.Settings.dll', 'locales\manifest.json')) {
             if (Test-Path -LiteralPath (Join-Path $inst $gone)) { throw "Case 1: official file remained: $gone" }

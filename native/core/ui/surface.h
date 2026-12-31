@@ -13,6 +13,7 @@
 #include "render/round_stroke.h"
 #include "render/wifi_glyph.h"
 #include "ui/popup_theme.h"
+#include "ui/stage_calm.h"
 #include "ui/touch_gestures.h"
 
 #include <windows.h>
@@ -23,6 +24,7 @@
 #include <dxgi1_3.h>
 #include <winrt/base.h>
 
+#include <algorithm>
 #include <functional>
 #include <array>
 #include <map>
@@ -55,6 +57,42 @@ struct ShapeDip {
 
 class Surface;
 class DrawDevice;
+
+// Which of the frames handed to Windows have been on the screen, by the swap chain's own statistics. Some drivers give
+// none, or stand still: then nobody waits for them.
+struct PresentsSeen {
+    static constexpr double kStillMs = 1200;   // no driver takes that long
+    static constexpr double kAskedMs = 100;    // asked again after a longer time than this: what was before does not count
+    unsigned handed = 0;  // our count of the newest frame
+    UINT chain = 0;       // the swap chain's of the same frame
+    unsigned seen = 0;    // ours, of the newest one known to have been shown
+    double movedAt = -1;  // when that went on, or there was nothing to wait for
+    double askedAt = -1;
+    bool useless = false;
+
+    void Handed(unsigned ours, UINT theirs, double now)
+    {
+        if (seen >= handed)
+            movedAt = now;
+        handed = ours, chain = theirs;
+    }
+    // ok: the statistics were given; shown: their PresentCount.
+    void Said(bool ok, UINT shown, double now)
+    {
+        if (askedAt < 0 || now - askedAt > kAskedMs)
+            movedAt = now;
+        askedAt = now;
+        const unsigned behind = ok ? unsigned(std::min<INT>(std::max<INT>(INT(chain - shown), 0), INT(handed))) : handed;
+        if (const unsigned is = ok ? handed - behind : 0; is > seen)
+            seen = is, movedAt = now;
+        if (seen < handed && now - movedAt > kStillMs)
+            useless = true;
+    }
+    // How long none of those handed over has come on the screen, while some wait (ms).
+    double Stalled(double now) const { return useless || seen >= handed || movedAt < 0 ? 0 : now - movedAt; }
+    bool Known() const { return !useless; }
+    void Fresh() { *this = PresentsSeen{.handed = handed, .seen = handed, .useless = useless}; } // another swap chain
+};
 
 // Drawing helpers bound to one surface's device context.
 class Canvas {
@@ -120,6 +158,9 @@ public:
     std::vector<D2D1_RECT_F> TextRange(const std::wstring& s, D2D1_RECT_F r, float size, DWRITE_FONT_WEIGHT w, size_t from, size_t to);
     // An icon by a stable cache key; `image` is only read the first time.
     void Image(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, float opacity = 1);
+    // An app's icon, made about twice as large as it is drawn: sharp at that size, on whole px once it stands still, and as it
+    // grows under the pointer. Its shadow has its own shape.
+    void AppIcon(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, float opacity = 1);
     void ImageCircle(const std::wstring& key, const IconImage& image, D2D1_RECT_F r);
     // Part of an image (`source`, px of the image) stretched over `r` (DIP), cached as Image caches it.
     void ImagePart(const std::wstring& key, const IconImage& image, D2D1_RECT_F source, D2D1_RECT_F r, float opacity = 1);
@@ -130,12 +171,27 @@ public:
     // content (what Px gives), before the group's transform.
     void Plain(D2D1_RECT_F r, float corner, D2D1_COLOR_F c); // `corner` px, as a window's
     // `image` at its own size, the px `pad` of its margin outside r's corner: cut at r, softly ending where r is larger.
-    void ImageWithin(const std::wstring& key, const IconImage& image, float pad, D2D1_RECT_F r, float corner, float opacity = 1);
-    // The same on a plain `tone`, made once, `size` px large with a margin of `pad`, as the image `made` (drawn by its key
-    // from then on). Not inside a layer.
-    void MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner);
+    // across: px it lies further right in r than at its corner; there, too, it begins softly.
+    void ImageWithin(const std::wstring& key, const IconImage& image, float pad, D2D1_RECT_F r, float corner, float opacity = 1, float across = 0,
+                     const StageCalm* calm = nullptr); // calm: it gives way there to be as large as r
+    // What a window shows right now (ui/live_window.h), its px one for one: `size` of them from `origin` on, cut and ending
+    // as ImageWithin does. loose: some of its px have a colour, but not the opacity for it (GDI leaves that out). Windows shows
+    // those solid; drawn as they are, what lies below would be added to them, a light that comes and goes with the movement.
+    void Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity = 1, bool loose = false,
+              const StageCalm* calm = nullptr);
+    winrt::com_ptr<ID2D1Bitmap1> Copied(ID2D1Bitmap* bitmap, D2D1_POINT_2U origin, D2D1_SIZE_U size); // a part of it, to keep. Null: it cannot be
+    // The same on a plain `tone`, `size` px large with a margin of `pad`, as the image `made` (drawn by its key from then on).
+    // of: how large what is in it is drawn there, 1 at its own size; made anew where that is another than `madeOf`, what it
+    // was made with last. Not inside a layer.
+    // A frame of a window on the graphics card, made a picture of it under the name `made`, as those are: rounded, `pad` round it.
+    // solid: parts of it have a colour and no opacity.
+    bool MakeSeen(const std::wstring& made, ID2D1Bitmap* frame, D2D1_POINT_2F from, D2D1_SIZE_U size, float pad, float corner, bool solid);
+    void MakeGrown(const std::wstring& made, const std::wstring& key, const IconImage& image, D2D1_COLOR_F tone, D2D1_SIZE_U size, float pad, float corner,
+                   float of, float& madeOf);
+    bool Hardware() const; // the graphics card draws
     void Ready(const std::wstring& key, const IconImage& image) { Bitmap(key, image); } // on the graphics card before it is needed
-    void ImagePerspective(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, const D2D1_MATRIX_4X4_F& perspective, float opacity = 1);
+    void ImagePerspective(const std::wstring& key, const IconImage& image, D2D1_RECT_F r, const D2D1_MATRIX_4X4_F& perspective, float opacity = 1,
+                          const D2D1_RECT_F* source = nullptr); // source: px of the image, else all of it
     bool Cached(const std::wstring& key) const;
     // A press ripple: a soft disc growing from (x, y) inside the rounded
     // rectangle r, at progress t (0..1).
@@ -157,7 +213,10 @@ public:
 private:
     ID2D1Bitmap* Bitmap(const std::wstring& key, const IconImage& image); // cached under key
     ID2D1Bitmap* Keep(const std::wstring& key, winrt::com_ptr<ID2D1Bitmap> bitmap, size_t bytes);
-    void WithinPx(ID2D1Bitmap* b, float pad, const D2D1_RECT_F& px, float corner, float opacity); // px of the target
+    // `size` of b's px from `origin` on, laid at px's corner.
+    void SolidPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity);
+    void WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, const D2D1_RECT_F& px, float corner, float opacity, bool loose = false,
+                  float across = 0, const StageCalm* calm = nullptr); // px of the target
     IDWriteTextFormat* Format(float px, DWRITE_FONT_WEIGHT w, bool glyph, int align, bool wrap);
     IDWriteTextLayout* Layout(const std::wstring& s, IDWriteTextFormat* f, float width, float height); // px, kept
     D2D1_COLOR_F InkAt(D2D1_RECT_F r, D2D1_COLOR_F c, D2D1_COLOR_F& haloInk) const; // c, and its halo, for what is under r
@@ -219,7 +278,18 @@ public:
     void ReserveResize(D2D1_SIZE_F sizeDip);
     // Plays the closing animation, then hides the window. Visible() is false at once.
     void Hide(bool animate = true);
+    // The same, but the window stays, unseen and out of the way, with the mouse and the keyboard it holds (what was taken out
+    // of it is still being dragged), until Hide.
+    void Vanish();
     bool Visible() const { return visible_; }
+    // Frames handed to Windows so far, and how many of them the graphics card has finished: only those can be on the screen.
+    unsigned Presents() const { return presents_; }
+    unsigned Done();
+    // Whether that frame (Presents() as it was handed over) has been on the screen. Finished is not yet shown: Windows may
+    // take a moment to bring a layer up, and what set off meanwhile was seen only once it was half way there.
+    bool Seen(unsigned frame);
+    double Stalled(); // ms: frames are handed over and none of them is shown (0 where Windows does not say)
+    const std::shared_ptr<DrawDevice>& Device() const { return shared_; } // null while it is not up
     // Input and content changes paint immediately; continuing animation frames use the frame pump.
     void Invalidate();
     HWND Hwnd() const { return hwnd_; }
@@ -227,7 +297,7 @@ public:
     RECT Rect() const { return rect_; } // the content, screen px
     // Corner radius of the glass shape (DIP), matching the bar's.
     void SetRadius(float dip);
-    // No glass at all: the content alone, transparent where nothing is drawn (Stage Manager's
+    // No glass at all: the content alone, transparent where nothing is drawn (Work&Flow's
     // strip, a widget with its own opaque face). May change while shown: the glass layer goes or comes.
     void SetGlassless(bool on);
     // Whose material its glass takes (the start menu's, the widgets', ...); the global one unless set.
@@ -264,6 +334,7 @@ private:
     bool PrepareSwapTarget(int w, int h);
     void SetupCanvasInk(Canvas& c);
     void Present();
+    void AskDone();
     bool EnsureDevice();
     void ResetDevice();
     void RecoverDevice();
@@ -292,9 +363,11 @@ private:
     float insetDip_;
     bool visible_ = false;
     bool hiding_ = false;    // closing animation running
+    bool vanished_ = false;  // Vanish: closed but for the window itself
     bool firstPaint_ = false;
     bool glassReady_ = false;
     bool frameWanted_ = false;
+    bool putOff_ = false;    // the last frame message: input went first
     unsigned glassGen_ = 0;  // of the panel last published
     unsigned glassShown_ = 0; // GlassPanel::shown
     bool glassPending_ = false; // published since the last content frame
@@ -306,6 +379,10 @@ private:
     bool releaseResize_ = false;
     unsigned presentGen_ = 0;
     double paintMs_ = 0;
+    unsigned presents_ = 0, done_ = 0, asked_ = 0; // asked_: the frame doneQuery_ waits for (0: none)
+    PresentsSeen seen_;
+    void AskSeen();
+    winrt::com_ptr<ID3D11Query> doneQuery_;
     double lastNow_ = 0; // the last frame's Canvas::now
     TouchPanTracker touchPan_;
     // An animation's frames, logged when it ends (smoothness checks).
@@ -353,6 +430,8 @@ private:
     winrt::com_ptr<ID2D1Bitmap> calloutMask_; // one current label mask, only allocated for the plain fallback
     std::array<float, 7> calloutMaskKey_{};
     winrt::com_ptr<ID2D1Effect> blur_; // Canvas::EndBlur; of the current device context only
+    winrt::com_ptr<ID2D1Effect> loose_, looseWide_; // Canvas::SolidPx; as well
+    winrt::com_ptr<ID2D1Effect> iconShadow_;        // Canvas::AppIcon; as well
     int failedFrames_ = 0;             // in a row, each on a fresh device (RetryFrame)
     winrt::com_ptr<ID2D1CommandList> roundedMask_;
     D2D1_RECT_F roundedMaskRect_{};

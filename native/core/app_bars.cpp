@@ -190,7 +190,12 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     SetUserGames(s.stageExcluded);
     Settings stageSettings = s;
     stageSettings.stageManager = g_app.userSettings.stageManager;
+    // Docking is part of Work&Flow. Those docked once more are so before that looks at the windows: it leaves them out.
+    if (stageSettings.stageManager && g_app.edgeDock->Pause(false))
+        g_app.edgeDock->Update(g_app.tasks->Snapshot(true));
     g_app.stage->ApplySettings(stageSettings, displays, g_app.gamePause.paused);
+    if (!stageSettings.stageManager)
+        g_app.edgeDock->Pause(true);
     if (g_app.edgeDock->SetApps(s.edgeDockApps)) {
         const std::vector<TaskItem> all = g_app.tasks->Snapshot(true);
         g_app.edgeDock->Update(all);
@@ -381,7 +386,7 @@ GamePauseStep StepAndWatchGamePause(bool manualResume, bool fromTimer, const std
     return step;
 }
 
-// What applies now: the user's settings, a game's pause and Stage Manager's taskbar.
+// What applies now: the user's settings, a game's pause and Work&Flow's taskbar.
 Settings RuntimeSettings() { return WithStageBar(EffectiveSettingsForRuntime(g_app.userSettings, g_app.gamePause), g_app.barAside); }
 
 void PrepareForGamePauseTransition()
@@ -555,20 +560,35 @@ void ToggleBarAside()
     if (g_app.displaySettings.stageBar == StageBar::Free)
         return;
     g_app.barAside = !g_app.barAside;
-    Log(L"bar: %s", g_app.barAside ? L"put aside for one window" : L"in view again, Stage Manager is on");
+    Log(L"bar: %s", g_app.barAside ? L"put aside for one window" : L"in view again, Work&Flow is on");
     if (g_app.barAside) {
         CloseBarPopups();
         ForBars([](Bar& bar) { bar.PutAside(); });
     }
     // The windows go along with the bar, not after it in one jump: a maximized one under its picture.
     const auto sync = [] {
+        ForBars([](Bar& bar) { bar.HoldStrips(true); });
         g_app.displaySettings = RuntimeSettings();
         SyncDisplayBars(g_app.displaySettings, false);
-        if (g_app.stage)
-            g_app.stage->Refit();
     };
-    if (!g_app.stage || !g_app.stage->CoverRefit(sync))
-        sync();
+    const auto strips = [] { ForBars([](Bar& bar) { bar.HoldStrips(false); }); };
+    if (g_app.stage && g_app.stage->CoverRefit([sync, strips] {
+            sync();
+            g_app.stage->ZoomedAhead(); // Windows takes its time to answer (PatientCall)
+            g_app.stage->AreaAfter([strips] {
+                strips();
+                if (g_app.stage)
+                    g_app.stage->Refit();
+            });
+        }))
+        return;
+    // Ordinary ones set off first, and Windows is told of the new work area once their pictures are over them: at the word of
+    // it many an app puts its window into it by itself, at once.
+    sync();
+    if (g_app.stage)
+        g_app.stage->RefitAhead(strips);
+    else
+        strips();
 }
 
 // Without Explorer the tray icons have no other place; one that comes back is to find the place free.
@@ -626,7 +646,7 @@ void ApplySettings(const Settings& s)
 {
     ScopedFlag updating(g_app.gamePauseUpdating);
     g_app.userSettings = s;
-    g_app.barAside = g_app.barAside && s.stageManager; // Stage Manager turned on anew begins with the bar in view
+    g_app.barAside = g_app.barAside && s.stageManager; // Work&Flow turned on anew begins with the bar in view
     SetUserGames(s.stageExcluded);
     const GamePauseStep step = StepAndWatchGamePause(false, false);
     if (step.action == GamePauseAction::EnterPause) {
@@ -691,6 +711,10 @@ void ConfigureBar(Bar& bar)
     bar.onNotifyClick = [](RECT) { g_app.notes->ToggleCenter(); };
     bar.onTrayClick = ToggleTray;
     bar.onDesktopClick = [] { SendWinShortcut('D'); }; // the system's Show Desktop: a second click brings the windows back
+    bar.onAsideSoon = [] {
+        if (g_app.stage)
+            g_app.stage->AreaSoon();
+    };
     bar.onAsideClick = ToggleBarAside;
     bar.onStatusClick = ToggleControl;
     g_app.extras->ConfigureBar(bar);

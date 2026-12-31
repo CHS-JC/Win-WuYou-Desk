@@ -155,8 +155,8 @@ TEST(DisplaySettingsTest, SettingsRoundTripAndDefaults)
     settings.language = L"en";
     EXPECT_TRUE(Settings::FromJson(settings.ToJson(), Settings{}, parsed) && parsed.language == L"en") << "the interface language survives saving";
     settings.stageExcluded = {L"wechat.exe", L"tencent.qq_"};
-    EXPECT_TRUE(Settings::FromJson(settings.ToJson(), Settings{}, parsed)) << "the Stage Manager blacklist survives saving";
-    EXPECT_EQ(parsed.stageExcluded, (std::vector<std::wstring>{L"wechat.exe", L"tencent.qq_"})) << "the Stage Manager blacklist survives saving";
+    EXPECT_TRUE(Settings::FromJson(settings.ToJson(), Settings{}, parsed)) << "the Work&Flow blacklist survives saving";
+    EXPECT_EQ(parsed.stageExcluded, (std::vector<std::wstring>{L"wechat.exe", L"tencent.qq_"})) << "the Work&Flow blacklist survives saving";
     EXPECT_TRUE(Settings{}.edgeDockApps.empty()) << "no app is docked at the edge unless chosen";
     settings.edgeDockApps = {L"wechat.exe"};
     EXPECT_TRUE(Settings::FromJson(settings.ToJson(), Settings{}, parsed) && parsed.edgeDockApps == settings.edgeDockApps) << "docked apps survive saving";
@@ -165,7 +165,7 @@ TEST(DisplaySettingsTest, SettingsRoundTripAndDefaults)
     EXPECT_TRUE(Settings::FromJson(LR"({"stageExcluded":"wechat.exe"})", Settings{}, parsed) && parsed.stageExcluded == DefaultStageExcluded())
         << "a malformed blacklist keeps the current list";
     EXPECT_TRUE(Settings::FromJson(LR"({})", Settings{}, parsed) && parsed.stageExcluded == DefaultStageExcluded())
-        << "old settings leave the screenshot tools out of Stage Manager";
+        << "old settings leave the screenshot tools out of Work&Flow";
     EXPECT_TRUE(Settings::FromJson(LR"({})", Settings{}, parsed) && parsed.language == L"auto") << "old settings follow the system language";
     EXPECT_TRUE(Settings::FromJson(LR"({"language":"bad tag"})", Settings{}, parsed) && parsed.language == L"auto") << "an unknown language follows the system";
     EXPECT_TRUE(Settings::FromJson(settings.ToJson(), Settings{}, parsed)) << "restore settings round trip";
@@ -304,7 +304,10 @@ TEST(DisplaySettingsTest, StageDragMergeAndFlags)
                 Settings::FromJson(LR"({"stageArrange":false,"stageAdjust":false,"stageInSpeed":"slow","stageOutSpeed":"fastest"})", Settings{}, parsed) &&
                 Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && !parsed.stageArrange && !parsed.stageAdjust && parsed.stageInSpeed == L"slow" &&
                 parsed.stageOutSpeed == L"fastest" && Settings::FromJson(LR"({"stageInSpeed":"warp"})", Settings{}, parsed) && parsed.stageInSpeed == L"normal")
-        << "a group is laid out by default; that and Stage Manager's two speeds survive saving";
+        << "a group is laid out by default; that and Work&Flow's two speeds survive saving";
+    EXPECT_TRUE(defaults.stageLive && Settings::FromJson(LR"({"stageLive":false})", Settings{}, parsed) && !parsed.stageLive &&
+                Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && !parsed.stageLive)
+        << "windows show what is in them on their way by default; turned off, it stays off";
     EXPECT_TRUE(defaults.fastSearch && defaults.filesExplorer && !defaults.filesDefault && defaults.filesDialogs &&
                 Settings::FromJson(LR"({"fastSearch":false,"filesExplorer":false,"filesDefault":true,"filesDialogs":false})", Settings{}, parsed) &&
                 !parsed.fastSearch && !parsed.filesExplorer && parsed.filesDefault && !parsed.filesDialogs)
@@ -315,10 +318,9 @@ TEST(DisplaySettingsTest, StageDragMergeAndFlags)
         << "Explorer closes only when asked for by name";
     EXPECT_TRUE(defaults.stageReserve && Settings::FromJson(LR"({"stageReserve":false})", Settings{}, parsed) && !parsed.stageReserve)
         << "stageReserve is on by default and can be turned off";
-    EXPECT_TRUE(!defaults.stageOneAtATime && Settings::FromJson(LR"({"stageOneAtATime":true})", Settings{}, parsed) && parsed.stageOneAtATime &&
-                Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && parsed.stageOneAtATime && Settings::FromJson(LR"({})", parsed, parsed) &&
-                parsed.stageOneAtATime)
-        << "stageOneAtATime is off by default (all of an app's windows together, as macOS), and on survives saving";
+    EXPECT_TRUE(Settings::FromJson(LR"({"stageOneAtATime":true,"stageReserve":false})", Settings{}, parsed) && !parsed.stageReserve &&
+                parsed.ToJson().find(L"stageOneAtATime") == std::wstring::npos)
+        << "a setting that is gone (every window has its own card now) is passed over";
     EXPECT_TRUE(defaults.imeBubble && Settings::FromJson(LR"({"imeBubble":false})", Settings{}, parsed) && !parsed.imeBubble &&
                 Settings::FromJson(parsed.ToJson(), Settings{}, parsed) && !parsed.imeBubble)
         << "imeBubble is on by default, and off survives saving";
@@ -460,7 +462,7 @@ TEST(DisplaySettingsTest, ExtrasSettings)
         << "folderStackFiles trims, drops empty, and caps at 32";
 
     Settings modules;
-    EXPECT_EQ(modules.controlRows, std::vector<std::wstring>{L"wide:stage"}) << "controlRows defaults to Stage Manager across a row";
+    EXPECT_EQ(modules.controlRows, std::vector<std::wstring>{L"wide:stage"}) << "controlRows defaults to Work&Flow across a row";
     modules.controlRows = {L" left : darkmode , wifi ,stage", L"bogus:dnd", L"four:dnd,darkmode,nightlight", L"pair", L"right:airplane,hotspot,x,extra"};
     modules.Clamp();
     EXPECT_EQ(modules.controlRows, (std::vector<std::wstring>{L"left:darkmode,,stage", L"four:dnd,,,", L"pair:,", L"right:airplane,hotspot,"}))

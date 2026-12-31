@@ -3,7 +3,7 @@
 // bar first; one the bar restores pours back out of its icon the same way and dissolves into the window.
 // A minimized window has nothing to show, so a picture of the window in front is taken once it has settled
 // there (at each size it takes), fresher ones while the pointer is near its caption buttons (where a
-// minimize comes from), at its monitor's resolution, as Stage Manager keeps its pictures, and one as its
+// minimize comes from), at its monitor's resolution, as Work&Flow keeps its pictures, and one as its
 // minimize button is pressed unless one was taken a moment ago; otherwise one every few seconds while it is
 // used, as each one has the app draw itself once more. Win+Down goes as the bar's click does (OnKey); a window
 // that goes down any other way (Win+M, its menu, the app itself) pours from the picture there is. While a window is in front, the press and the release of its
@@ -11,7 +11,7 @@
 // until the picture covers the window, and only then reaches the app, so the window goes down under its picture, never a frame before. Windows' own minimize
 // animation is turned off (DWMWA_TRANSITIONS_FORCEDISABLED) for that window just then and back on once it is down, so its other animations (maximize, snap,
 // restore) stay Windows' own. Apps drawing their own caption buttons (no HTMINBUTTON) are held while the pointer is at their buttons, as there is no telling
-// which one is pressed. The bar's own click takes a fresh picture first. Windows Stage Manager flies itself are left to it.
+// which one is pressed. The bar's own click takes a fresh picture first. Windows Work&Flow flies itself are left to it.
 #pragma once
 
 #include "render/genie_mesh.h"
@@ -173,7 +173,7 @@ public:
     void SetStandInIcon(std::function<IconImage(HWND, int)> icon) { standInIcon_ = std::move(icon); }
     // A window `skip` names (another animation owns it) still has the gate on its caption buttons: its
     // minimize button's release waits until `handOff(window, release)` has it covered, which then runs
-    // `release` (false: it goes at once). Stage Manager covers its windows this way. `prime(window)`: the pointer
+    // `release` (false: it goes at once). Work&Flow covers its windows this way. `prime(window)`: the pointer
     // is near that window's minimize button (null: near none), for the cover to be made ready ahead.
     void SetHandOff(std::function<bool(HWND, std::function<void()>)> handOff, std::function<void(HWND)> prime = {})
     {
@@ -182,7 +182,12 @@ public:
     }
     // Its maximize button's release, and the second click of a double click on its title bar, wait likewise until `zoom` has
     // that window covered (false: they go at once).
-    void SetZoom(std::function<bool(HWND, std::function<void()>)> zoom) { zoom_ = std::move(zoom); }
+    // soon: a button that may do that is pressed, its release is still to come.
+    void SetZoom(std::function<bool(HWND, std::function<void()>, bool guess)> zoom, std::function<void(HWND)> soon = {})
+    {
+        zoom_ = std::move(zoom);
+        zoomSoon_ = std::move(soon);
+    }
     bool Restore(HWND window, std::function<void()> restore);
     // The bar's click on an app whose window is open behind others: a fresh picture of it pours out of the
     // icon to where the window is, and `raise` brings it to the front as it lands (as a restore does), so it
@@ -198,6 +203,18 @@ public:
     {
         const auto hit = window ? LookupCachedPicture(window) : std::nullopt;
         return hit ? hit->picture : nullptr;
+    }
+    // ... if it is newer than `than` (GetTickCount64). `full`: the window's size then, px.
+    std::shared_ptr<const WindowPicture> KeptPicture(HWND window, ULONGLONG than, SIZE& full)
+    {
+        const auto meta = pictureMeta_.find(window);
+        if (meta == pictureMeta_.end() || meta->second.taken <= than)
+            return nullptr;
+        const auto hit = LookupCachedPicture(window);
+        if (!hit)
+            return nullptr;
+        full = SIZE{hit->frame.right - hit->frame.left, hit->frame.bottom - hit->frame.top};
+        return hit->picture;
     }
 
 private:
@@ -353,6 +370,7 @@ private:
     // A release at `pt` after a press on the minimize button is on it too (Windows minimizes only then): where
     // the probe found it, not asked again (the release waits on this); else as the app says.
     bool ReleasedOnMin(HWND window, POINT pt);
+    static bool AmongOwnButtons(HWND window, POINT pt);
     void OpenGate(uint32_t seq) const;
     void ProbeButtons(HWND window, PictureMeta& meta);
     void HandOffGate(HWND window, PictureMeta& meta, bool settled, ULONGLONG now);
@@ -370,7 +388,9 @@ private:
     WindowSnapshots snapshots_;
     std::function<std::optional<RECT>(HWND)> target_;
     std::function<bool(HWND)> skip_;
-    std::function<bool(HWND, std::function<void()>)> handOff_, zoom_;
+    std::function<bool(HWND, std::function<void()>)> handOff_;
+    std::function<bool(HWND, std::function<void()>, bool guess)> zoom_;
+    std::function<void(HWND)> zoomSoon_;
     std::function<void(HWND)> handPrime_;
     HWND handPrimed_ = nullptr; // the window handPrime_ was last told of
     bool HandedOff(HWND window) const { return window && handOff_ && skip_ && skip_(window); }

@@ -35,7 +35,7 @@ struct TaskItem {
     uint64_t iconVersion = 0;  // changes when the icon should be fetched again
     bool multipleWindows = false;
     uint32_t pid = 0;
-    bool docked = false;       // its app is docked at the screen's edge: beside Stage Manager's apps on the bar (Bar::GroupItems)
+    bool docked = false;       // its app is docked at the screen's edge: beside Work&Flow's apps on the bar (Bar::GroupItems)
 };
 
 bool AllowsMultipleWindows(const PinnedApp& app);
@@ -65,7 +65,7 @@ public:
 
     // Pinned items first in pin order, then running unpinned groups in the
     // order they first appeared. Unpinned groups are omitted if !showRunning,
-    // unless `all` (Stage Manager sees every app).
+    // unless `all` (Work&Flow sees every app).
     std::vector<TaskItem> Snapshot(bool all = false) const;
 
     void SetPins(const std::vector<PinnedApp>& pins);
@@ -176,6 +176,10 @@ bool OpenFilesWithTaskApp(const std::wstring& desktopExe, const std::wstring& au
 bool SendTaskSysCommand(HWND h, WPARAM command);
 // On a window docked at the screen's edge (ui/edge_dock.h): it waits outside the screen by intention.
 inline constexpr wchar_t kDockedMark[] = L"WuYou.EdgeDock";
+inline constexpr INT_PTR kDockedAway = 1, kDockedSeen = 2; // its value
+// On our file manager's window as it asks for a file in place of another program's dialog (rust/explorer/src/pick.rs): that
+// program's process.
+inline constexpr wchar_t kPickForMark[] = L"WuYou.PickFor";
 void RaiseTaskWindow(HWND h, HWND ui, UINT restoreMsg, const std::function<void(HWND)>& deferActivate, const std::function<bool(HWND)>& isPending);
 
 // Window identity, scanning, and pin resolution helpers (task_model_windows.cpp).
@@ -207,6 +211,7 @@ TaskWinInfo ComputeTaskWinInfo(HWND h, DWORD pid, const wchar_t* cls);
 bool IsTaskAppWindow(HWND h, DWORD previousPid, IVirtualDesktopManager* desktops, DWORD& pid, wchar_t* cls, int clsCap, std::wstring& title);
 bool ReadTaskLink(const std::wstring& path, std::wstring& target, std::wstring& aumid, std::wstring* args = nullptr);
 std::wstring TaskFileDescription(const std::wstring& path);
+std::wstring TaskFileText(const std::wstring& path, const wchar_t* name); // of its version information: CompanyName, ...
 std::wstring TaskShellDisplayName(const std::wstring& parsingName);
 bool TaskWindowDirectIcon(HWND h, int size, IconImage& out);
 bool TaskWindowIcon(HWND h, int size, IconImage& out);

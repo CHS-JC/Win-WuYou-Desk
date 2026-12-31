@@ -266,7 +266,7 @@ bool PanelGlassHost::DesktopBackdropPending() const { return hasActiveDesktopPan
 PanelGlassHost::StepResult PanelGlassHost::SyncPanelCaptures(const std::vector<GlassPanel>& panels, bool barKeepsOwnWindowsOut,
                                                              const std::wstring& widgetBackdrop)
 {
-    // A menu or Stage Manager can remain on a different display from the Dock.
+    // A menu or Work&Flow can remain on a different display from the Dock.
     std::erase_if(panelCaptures_, [&](const auto& entry) {
         return std::none_of(panels.begin(), panels.end(), [&](const GlassPanel& p) {
             return !p.desktop && p.visible && MonitorFromRect(&p.window, MONITOR_DEFAULTTONEAREST) == entry.first;

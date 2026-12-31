@@ -1,10 +1,11 @@
-// Still pictures of windows for Stage Manager's strip: taken just before a window is put away
+// Still pictures of windows for Work&Flow's strip: taken just before a window is put away
 // (a minimized window has nothing to show), on worker threads, since PrintWindow waits for the
 // window's app. A picture is small (about the size it is shown at), its corners rounded, with a soft
 // shadow of its own; both premultiplied BGRA, ready for Canvas::ImagePerspective.
 #pragma once
 
 #include "icon_image.h"
+#include "ui/stage_calm.h"
 
 #include <windows.h>
 #include <d2d1.h>
@@ -25,6 +26,7 @@ struct WindowPicture {
     IconImage shadow; // its shadow at half the size, kShadowPad of the picture's px around it
     int width = 0, height = 0; // the window's part of `image`, px
     float corner = 0; // its corner radius, px
+    StageCalm calm;   // of a large one: where it can give way
     bool ok = false;
 };
 
@@ -34,6 +36,8 @@ constexpr int kShadowPad = 24;
 // The soft shadow of a w x h rounded rectangle, at half its size, kShadowPad of its px around it.
 IconImage SoftShadow(int w, int h);
 
+float WindowCornerPx(HWND window); // of its own corners, as Windows shows them now
+
 D2D1_COLOR_F PictureTone(const WindowPicture& picture); // the window's background (ui/picture_tone.h)
 
 // The picture of a placeholder window: `icon` in the middle of a plain rounded panel (a window
@@ -42,6 +46,8 @@ WindowPicture PlaceholderPicture(const IconImage& icon, int width, int height, b
 
 // `picture` (a large one, no shadow) at most `largeMax` px either way.
 WindowPicture Smaller(const WindowPicture& picture, int largeMax);
+// ... at most maxWidth x maxHeight px, with corners of `radius` px and a shadow of its own.
+WindowPicture CardOf(const WindowPicture& large, int maxWidth, int maxHeight, float radius);
 
 // Builds a premultiplied rounded snapshot from BGRA pixels (`sw` x `sh`, byte `stride`)
 // at size `tw` x `th`, preserving legacy area-average math without full-image temp buffers.
@@ -111,6 +117,12 @@ public:
     void Request(HWND window, int maxWidth, int maxHeight, float radius, int largeMax = 0, bool urgent = false, uint64_t requestId = 0);
     // Downsamples an existing `large` snapshot on the worker thread, announcing completion with `shrinkGen == gen`.
     void RequestShrink(HWND window, unsigned gen, std::shared_ptr<const WindowPicture> large, int largeMax);
+    // A picture as Request's, made of an existing `large` one, on the worker thread too: announced with `shrinkGen == gen`.
+    void RequestCard(HWND window, unsigned gen, std::shared_ptr<const WindowPicture> large, int maxWidth, int maxHeight, float radius);
+    // Request's pictures, made of what is at hand already: `bgra`, `stride` bytes a row, there as long as `hold` is. Before all
+    // others: it is wanted for a flight under way.
+    void RequestOf(HWND window, std::shared_ptr<const void> hold, const uint8_t* bgra, SIZE size, int stride, float corner, int maxWidth, int maxHeight,
+                   float radius, int largeMax, uint64_t requestId);
     void SignalStop();
     bool WaitStop(DWORD timeoutMs) const;
     struct Result {
@@ -130,13 +142,21 @@ private:
         float radius = 0.0f;
         WindowSnapshotKey key{};
         uint64_t requestId = 0;
+        std::shared_ptr<const void> hold; // RequestOf
+        const uint8_t* bgra = nullptr;
+        SIZE size{};
+        int stride = 0;
+        float corner = 0;
     };
     struct ShrinkJob {
         HWND window = nullptr;
         unsigned gen = 0;
         std::shared_ptr<const WindowPicture> large;
         int largeMax = 0;
+        int maxWidth = 0, maxHeight = 0; // RequestCard
+        float radius = 0.0f;
     };
+    void QueueShrink(ShrinkJob job);
     void Worker();
 
     std::mutex lock_;

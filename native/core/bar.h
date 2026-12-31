@@ -72,7 +72,7 @@ inline TaskReorderPlan PlanTaskbarReorder(bool wasPinned, int pinnedLeft, int to
     return {true, std::clamp(to, 0, std::max(0, pinnedLeft))};
 }
 
-// Stage Manager's apps and the docked ones side by side, each as they were in order, on the side their windows are on.
+// Work&Flow's apps and the docked ones side by side, each as they were in order, on the side their windows are on.
 inline void GroupTaskItems(std::vector<TaskItem>& items, bool dockedFirst)
 {
     std::ranges::stable_partition(items, [dockedFirst](const TaskItem& t) { return t.docked == dockedFirst; });
@@ -146,7 +146,7 @@ public:
     const std::wstring& DisplayOverride() const { return displayOverride_; }
     HMONITOR TaskMonitor() const { return filterTasks_ ? hmonitor_ : nullptr; }
     HMONITOR Monitor() const { return hmonitor_; }
-    // A window is about to fill the screen (a maximized one flying back out of Stage Manager's strip): the
+    // A window is about to fill the screen (a maximized one flying back out of Work&Flow's strip): the
     // bar goes now, with it, rather than show again for a moment once it lands. For `ms`, then as usual.
     void ExpectCover(UINT ms);
     // A window pours out of its icon to lie maximized over this bar's screen: the bar goes now, under the
@@ -173,6 +173,10 @@ public:
     void Reveal();
     // About to wait at the edge (StageBar::Aside): it goes at once, the pointer still on it from the click.
     void PutAside();
+    // The strips it keeps of the screen stay as they are until this is off again (then they change at once); what becomes of
+    // the work area is told right away (shell/screen_air.h, Ahead).
+    void HoldStrips(bool on);
+    void KeepWorkArea(); // Windows says it is another one: not the one told, for the moment
     // A window pours into its icon or out of it (the genie): an auto-hidden bar comes up for it and stays
     // until it has landed, as macOS's Dock rises for a minimize. For `ms` (again: longer), then as usual.
     void HoldUp(UINT ms);
@@ -233,7 +237,8 @@ public:
     std::function<void(POINT)> onStartMenu;         // right click on the WuYou logo
     std::function<void(RECT anchor)> onNotifyClick; // the notification bell
     std::function<void(RECT anchor)> onTrayClick;   // the tray entry (WuYou's tray panel)
-    std::function<void()> onAsideClick;             // with Stage Manager: the bar put aside for one window, or back to stay
+    std::function<void()> onAsideSoon;              // the pointer is on that button, or has just pressed it
+    std::function<void()> onAsideClick;             // with Work&Flow: the bar put aside for one window, or back to stay
     std::function<void()> onDesktopClick;           // the Show Desktop slot at the bar's right end
     std::function<void(RECT anchor)> onStatusClick; // the status icon (Wi-Fi, battery: the control centre)
     std::function<void()> onImeClick;               // the input method entry: Chinese/English, or the next language
@@ -428,8 +433,19 @@ private:
     HWND visual_ = nullptr;
     HWND input_ = nullptr;
     void UpdateAppBar(HMONITOR monitor, RECT bounds, int reserve, int air = 0, bool reRegister = false);
+    void TakeStrips(const BarAirWant& want, bool reRegister);
     AppBarStrip appBar_;
     BarAir air_; // the room it keeps free round the windows on the other sides
+    BarAirWant strips_; // all of them, as last asked for
+    bool stripsHeld_ = false;
+    bool stripsChange_ = false; // under way: Windows and Explorer are being asked
+    bool stripsAgain_ = false;  // asked for others meanwhile
+    bool stripsAnew_ = false;   // and to register them anew
+    ULONGLONG stripsSince_ = 0;
+    int settles_ = 0; // SettleWorkArea, since the strips last changed
+    static constexpr int kStripsMost = 4; // rounds of it, should something always ask again
+    static constexpr int kSettleMost = 3; // then whoever says otherwise is right
+    static constexpr ULONGLONG kStripsMostMs = 1700; // whoever holds them forgot: not longer
     BarEdge edge_ = BarEdge::Bottom;
     std::unique_ptr<Surface> tooltip_;
     std::wstring tooltipText_;

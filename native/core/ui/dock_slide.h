@@ -16,10 +16,16 @@ namespace wuyou {
 // How far it is on its way, 0..1. In: it comes at once and settles softly; out: it sets off softly.
 float DockSlideEase(float t, bool in);
 RECT DockSlideAt(const RECT& from, const RECT& to, float t, bool in);
-// Away from another size than it has at the edge (`from`): in byMs as large as it is there (`by`), and a little before that
-// is done it sets off to `to`, there at `ms`. The two run into each other, as one movement.
-inline constexpr double kDockLeaveFrom = 0.8; // of byMs
-RECT DockLeaveAt(const RECT& from, const RECT& by, const RECT& to, double elapsed, double byMs, double ms);
+// Away from another size than it has at the edge (`from`), in two steps: first it gets as narrow as it is docked (`by`), its
+// outer side staying where it is; then it goes over the edge (`to`), as large as that. The second sets off as the first comes
+// to rest, so that it does not stand still in between. One that is as narrow already has the second only.
+struct DockLeave {
+    RECT at{};
+    LONG over = 0; // px it has gone in the second step; to the left: less than 0
+};
+bool DockLeaveNarrows(const RECT& from, const RECT& by, const RECT& to);
+double DockLeaveMs(const RECT& from, const RECT& by, const RECT& to); // at normal speed
+DockLeave DockLeaveAt(const RECT& from, const RECT& by, const RECT& to, double elapsed, double ms);
 
 class DockSlide {
 public:

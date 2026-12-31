@@ -7,14 +7,18 @@
 #include "shell/displays.h"
 #include "shell/games.h"
 #include "shell/let_forward.h"
+#include "shell/opened_from.h"
 #include "shell/process_integrity.h"
 #include "shell/screen_air.h"
 #include "shell/shell_taskbar.h"
+#include "shell/stage_aside.h"
 #include "shell/task_model.h"
+#include "shell/window_border.h"
 #include "stage_excluded.h"
 #include "ui/popup_theme.h"
 #include "ui/stage_arrange.h"
 #include "ui/window_place.h"
+#include "win32_path.h"
 
 #include <dwmapi.h>
 
@@ -30,9 +34,11 @@ namespace {
 
 constexpr wchar_t kClass[] = L"WuYou.EdgeDock";
 constexpr const wchar_t* kMark = detail::kDockedMark; // on a docked window; kOnTop: over all others, while it is seen
-constexpr INT_PTR kIn = 1, kOnTop = 2;
+constexpr wchar_t kStays[] = L"WuYou.DockedSince"; // on it, too, also once WuYou has ended: docked again as it starts anew
+constexpr INT_PTR kIn = detail::kDockedAway, kOnTop = detail::kDockedSeen;
+constexpr INT_PTR kStood = 1, kFree = 2; // of kStays; kFree: it has been an ordinary one meanwhile, put where the user wants it
 constexpr UINT WM_GLIDED = WM_APP + 1, WM_LEFT = WM_APP + 2, WM_DROPPED = WM_APP + 3;
-constexpr UINT_PTR kTimer = 1;
+constexpr UINT_PTR kTimer = 1, kDownsTimer = 2; // kDownsTimer: downs_
 constexpr UINT kIdleMs = 50, kBusyMs = 15, kRestMs = 200, kAsleepMs = 1000;
 constexpr DWORD kRestAfterMs = 3000; // no one has touched anything for so long
 constexpr double kInMs = 340, kAwayMs = 260;
@@ -47,6 +53,9 @@ constexpr ULONGLONG kAwayLostMs = 3000;
 constexpr ULONGLONG kPullMs = 60, kPullSeamMs = 300; // held at the edge this long, it is docked when let go
 constexpr ULONGLONG kWantedMs = 3000;
 constexpr ULONGLONG kIntroMs = 1500, kTuckMs = 450, kLostMs = 1500;
+constexpr ULONGLONG kPicturedMs = 6000; // one that is out is pictured so often: minimized unawares, it goes with that
+constexpr ULONGLONG kFreshMs = 3000;    // open for so long at most: its app opened it out of the docked one
+constexpr ULONGLONG kAnsweredMs = 1500; // its dialog was closed: it stays this long at least
 constexpr ULONGLONG kTabHeldMs = 450, kTurnMs = 700; // dragged onto a tab this long; one brought by its tab stays this long at least
 constexpr ULONGLONG kTitleMs = 220, kTitleLeftMs = 260; // on the title bar this long: how it is undocked is said; gone from it
 constexpr UINT kPutFlags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
@@ -70,14 +79,17 @@ DWORD PidOf(HWND h)
     return pid;
 }
 
+bool SameProgram(DWORD a, DWORD b)
+{
+    const std::wstring one = ProcessImagePath(a);
+    return !one.empty() && _wcsicmp(one.c_str(), ProcessImagePath(b).c_str()) == 0;
+}
+
 // The frame as it looks to the window rectangle, and back: its invisible borders.
 RECT WindowRectFor(HWND h, const RECT& frame)
 {
-    RECT window{}, is{};
-    if (IsIconic(h) || !GetWindowRect(h, &window) || !FrameOf(h, is))
-        return frame;
-    return RECT{frame.left + window.left - is.left, frame.top + window.top - is.top, frame.right + window.right - is.right,
-                frame.bottom + window.bottom - is.bottom};
+    const RECT b = BorderOf(h);
+    return RECT{frame.left + b.left, frame.top + b.top, frame.right + b.right, frame.bottom + b.bottom};
 }
 
 void MoveAtOnce(HWND h, const RECT& frame, HWND after)
@@ -122,6 +134,42 @@ bool SwitcherOf(HWND h)
         return false;
     const wchar_t* const known[] = {L"TaskSwitcherWnd", L"XamlExplorerHostIslandWindow", L"MultitaskingViewFrame", L"ForegroundStaging", L"#32771"};
     return std::ranges::any_of(known, [&](const wchar_t* k) { return wcscmp(cls, k) == 0; });
+}
+
+// Of one that is minimized or maximized: where it is as an ordinary window.
+void PlaceNormal(HWND h, const RECT& frame, const std::optional<RECT>& seen, bool down = false)
+{
+    WINDOWPLACEMENT wp{sizeof(wp)};
+    MONITORINFO mi{sizeof(mi)};
+    if (IsRectEmpty(&frame) || !GetWindowPlacement(h, &wp) || !GetMonitorInfoW(MonitorFromRect(&frame, MONITOR_DEFAULTTONEAREST), &mi))
+        return;
+    RECT border = seen.value_or(RECT{});
+    if (!seen && (GetWindowLongPtrW(h, GWL_STYLE) & WS_THICKFRAME)) { // as Windows makes them (PlaceOf)
+        const UINT dpi = GetDpiForWindow(h);
+        const int b = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+        border = RECT{-b, 0, b, b};
+    }
+    wp.rcNormalPosition = RECT{frame.left + border.left, frame.top + border.top, frame.right + border.right, frame.bottom + border.bottom};
+    if (!(GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOOLWINDOW))
+        OffsetRect(&wp.rcNormalPosition, mi.rcMonitor.left - mi.rcWork.left, mi.rcMonitor.top - mi.rcWork.top);
+    wp.showCmd = down || IsIconic(h) ? SW_SHOWMINNOACTIVE : SW_SHOWMAXIMIZED; // down: told to minimize just now
+    wp.flags = (down ? 0 : wp.flags & WPF_RESTORETOMAXIMIZED) | WPF_ASYNCWINDOWPLACEMENT;
+    SetWindowPlacement(h, &wp);
+}
+
+// One is there that was docked when WuYou ended, and has not been docked again yet (whose it is is not known at once).
+bool Stays()
+{
+    bool there = false;
+    EnumWindows(
+        [](HWND h, LPARAM to) -> BOOL {
+            if (!GetPropW(h, kStays) || GetPropW(h, kMark) || !IsWindowVisible(h))
+                return TRUE;
+            *reinterpret_cast<bool*>(to) = true;
+            return FALSE;
+        },
+        reinterpret_cast<LPARAM>(&there));
+    return there;
 }
 
 void GiveDesktopTheKeys(HWND from)
@@ -178,6 +226,22 @@ std::wstring SizesPath()
     return path.substr(0, path.find_last_of(L'\\')) + L"\\edge-dock.txt";
 }
 
+// They are ordinary windows for now (EdgeDock::Pause): closed meanwhile, or hidden in the tray, one is not docked again.
+void TendFree()
+{
+    EnumWindows(
+        [](HWND h, LPARAM) -> BOOL {
+            if (!GetPropW(h, kStays))
+                return TRUE;
+            if (IsWindowVisible(h))
+                SetPropW(h, kStays, reinterpret_cast<HANDLE>(kFree));
+            else
+                RemovePropW(h, kStays);
+            return TRUE;
+        },
+        0);
+}
+
 // Left outside by a WuYou that ended without giving them back.
 void Sweep()
 {
@@ -230,6 +294,17 @@ EdgeDock::~EdgeDock()
 LRESULT CALLBACK EdgeDock::Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
 {
     auto* self = reinterpret_cast<EdgeDock*>(GetWindowLongPtrW(h, GWLP_USERDATA));
+    if (self && msg == WM_TIMER && w == kDownsTimer) {
+        std::erase_if(self->downs_, [](const auto& down) {
+            const bool there = !IsWindow(down.first) || IsIconic(down.first) || GetTickCount64() - down.second > 1500;
+            if (there && IsWindow(down.first) && !EdgeDocked(down.first))
+                Transitions(down.first, true);
+            return there;
+        });
+        if (self->downs_.empty())
+            KillTimer(h, kDownsTimer);
+        return 0;
+    }
     if (self && (msg == WM_TIMER || msg == WM_GLIDED)) {
         self->Watch();
         return 0;
@@ -239,7 +314,7 @@ LRESULT CALLBACK EdgeDock::Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
         return 0;
     }
     if (self && msg == WM_LEFT) {
-        std::vector<std::wstring> gone;
+        std::vector<std::wstring> gone = std::exchange(self->forgotten_, {});
         for (const auto& d : self->docked_)
             if (d->leave)
                 gone.push_back(d->key);
@@ -254,38 +329,96 @@ LRESULT CALLBACK EdgeDock::Proc(HWND h, UINT msg, WPARAM w, LPARAM l)
 void EdgeDock::Load()
 {
     const std::wstring text = ReadTextFile(SizesPath());
-    for (size_t at = 0; at < text.size() && sizes_.size() < 256;) {
+    for (size_t at = 0; at < text.size() && kept_.size() < 256;) {
         const size_t end = std::min(text.find(L'\n', at), text.size());
         const std::wstring line = text.substr(at, end - at);
         at = end + 1;
         EdgeDockSize size;
+        RECT was{};
         int key = 0;
         if (swscanf_s(line.c_str(), L"%ld %ld %ld %n", &size.width, &size.height, &size.top, &key) == 3 && key > 0 && size.width > 0 && size.height > 0 &&
             size_t(key) < line.size())
-            sizes_[line.substr(size_t(key))] = size;
+            kept_[line.substr(size_t(key))].size = size;
+        else if (key = 0; swscanf_s(line.c_str(), L"was %ld %ld %ld %ld %n", &was.left, &was.top, &was.right, &was.bottom, &key) == 4 && key > 0 &&
+                          !IsRectEmpty(&was) && size_t(key) < line.size())
+            kept_[line.substr(size_t(key))].before = was; // a line an earlier version passes over
     }
 }
 
 void EdgeDock::Save() const
 {
     std::wstring text;
-    for (const auto& [key, size] : sizes_)
-        text += std::to_wstring(size.width) + L' ' + std::to_wstring(size.height) + L' ' + std::to_wstring(size.top) + L' ' + key + L'\n';
+    for (const auto& [key, kept] : kept_) {
+        const auto& [size, was] = kept;
+        if (size.width > 0 && size.height > 0)
+            text += std::to_wstring(size.width) + L' ' + std::to_wstring(size.height) + L' ' + std::to_wstring(size.top) + L' ' + key + L'\n';
+        if (!IsRectEmpty(&was))
+            text += L"was " + std::to_wstring(was.left) + L' ' + std::to_wstring(was.top) + L' ' + std::to_wstring(was.right) + L' ' +
+                    std::to_wstring(was.bottom) + L' ' + key + L'\n';
+    }
     if (!WriteTextFile(SizesPath(), text))
         Log(L"edge dock: could not write the sizes");
 }
 
 bool EdgeDock::SetApps(std::vector<std::wstring> apps)
 {
+    const bool first = !std::exchange(told_, true);
     if (apps == apps_)
         return false;
-    // One that is new: its window is to be docked, though it stood there as an ordinary one.
+    // One that is new: its window is to be docked, though it stood there as an ordinary one. As WuYou starts, only those
+    // that have been docked all along (kStays).
+    if (!first)
+        for (const std::wstring& app : apps)
+            if (std::ranges::find(apps_, app) == apps_.end())
+                asked_.push_back(app);
     std::erase_if(refused_, [&](HWND h) {
         const auto it = windows_.find(h);
         return it == windows_.end() || !StageAppExcluded(apps_, it->second);
     });
     apps_ = std::move(apps);
+    std::erase_if(asked_, [&](const std::wstring& app) { return std::ranges::find(apps_, app) == apps_.end(); });
     return true;
+}
+
+// Its window was closed: its app is an ordinary one again. Told later (WM_LEFT): the settings change with it, and that
+// comes back here.
+void EdgeDock::Forget(const std::wstring& key)
+{
+    const std::wstring entry = EdgeDockEntry(key);
+    if (std::ranges::find(forgotten_, entry) != forgotten_.end())
+        return;
+    forgotten_.push_back(entry);
+    PostMessageW(host_, WM_LEFT, 0, 0);
+}
+
+// Those closed since: their window has gone, or its app keeps it unseen.
+void EdgeDock::TendClosed(ULONGLONG now)
+{
+    for (const auto& d : docked_) {
+        const bool window = IsWindow(d->window), visible = window && IsWindowVisible(d->window);
+        d->unseenAt = visible ? 0 : d->unseenAt ? d->unseenAt : now;
+        d->hidden |= !visible;
+        if (d->closed || d->leave || !EdgeDockGone(window, visible, d->unseenAt, now))
+            continue;
+        d->closed = true;
+        Log(L"edge dock: %s was closed%s: an ordinary window the next time", d->key.c_str(), window ? L" (its app keeps it, unseen)" : L"");
+        Forget(d->key);
+    }
+}
+
+// One that has come up as large as it was docked, since its app keeps where it was closed: back to its own place, before
+// the user sees much of it.
+void EdgeDock::TendOpened(HWND window, const std::wstring& key)
+{
+    const auto known = kept_.find(EdgeDockEntry(key));
+    RECT is{};
+    if (known == kept_.end() || IsIconic(window) || IsZoomed(window) || !FrameOf(window, is) || !EdgeDockLeftover(is, known->second) ||
+        WindowHasHigherIntegrity(window))
+        return;
+    const RECT& was = known->second.before;
+    const RECT to = EdgeDockFreed(was, SIZE{was.right - was.left, was.bottom - was.top}, Free(MonitorFromRect(&was, MONITOR_DEFAULTTONEAREST)));
+    Log(L"edge dock: %s comes up as large as it was docked, and gets its own size", key.c_str());
+    MoveAtOnce(window, to, HWND_NOTOPMOST);
 }
 
 HMONITOR EdgeDock::Monitor(const Docked& d) const { return MonitorFromPoint(d.at, MONITOR_DEFAULTTONEAREST); }
@@ -328,21 +461,36 @@ EdgeDockAway EdgeDock::Away(const Docked& d) const
 
 void EdgeDock::Update(const std::vector<TaskItem>& items)
 {
-    std::unordered_set<HWND> still;
-    windows_.clear();
+    const ULONGLONG now = GetTickCount64();
+    const std::unordered_map<HWND, std::wstring> before = std::exchange(windows_, {});
+    const bool first = !std::exchange(looked_, true);
     for (const TaskItem& t : items)
         for (HWND h : t.windows)
             windows_.emplace(h, t.key);
+    std::erase_if(fresh_, [&](const auto& f) { return now - f.second > kFreshMs || !windows_.contains(f.first); });
+    if (!first)
+        for (const auto& [h, key] : windows_)
+            if (!before.contains(h))
+                fresh_[h] = now;
     std::erase_if(refused_, [&](HWND h) { return !windows_.contains(h); });
+    if (paused_) {
+        if (!apps_.empty())
+            TendFree();
+        for (const auto& [h, key] : windows_)
+            if (!first && !before.contains(h))
+                TendOpened(h, key);
+        return;
+    }
     for (const auto& d : docked_)
-        if (const bool was = std::exchange(d->here, windows_.contains(d->window)); was && !d->here)
-            d->hidden = !IsWindowVisible(d->window); // else it was only not listed for a moment
-        else if (d->here && !was && std::exchange(d->hidden, false) && !IsIconic(d->window) && IsWindow(d->window))
-            Go(*d, true); // back from the tray, wherever the app put it
+        d->here = windows_.contains(d->window);
+    TendClosed(now);
+    for (const auto& d : docked_)
+        if (d->here && !d->unseenAt && !d->closed && !IsIconic(d->window) && std::exchange(d->hidden, false))
+            Go(*d, true); // only hidden for a moment: wherever the app put it
     for (size_t i = 0; i < docked_.size();) {
         Docked& d = *docked_[i];
         const bool alive = IsWindow(d.window);
-        if (alive && StageAppExcluded(apps_, d.key)) {
+        if (alive && !d.closed && StageAppExcluded(apps_, d.key)) {
             ++i;
             continue;
         }
@@ -353,8 +501,13 @@ void EdgeDock::Update(const std::vector<TaskItem>& items)
         docked_.erase(docked_.begin() + ptrdiff_t(i));
     }
     for (const TaskItem& t : items) {
-        if (t.windows.empty() || !StageAppExcluded(apps_, t.key))
+        const bool mine = StageAppExcluded(apps_, t.key);
+        if (!mine) {
+            for (HWND h : t.windows)
+                if (!first && !before.contains(h)) // just opened
+                    TendOpened(h, t.key);
             continue;
+        }
         const auto docked = std::ranges::find_if(docked_, [&](const auto& d) { return d->key == t.key; });
         const bool wanted = wanted_.window && std::ranges::find(t.windows, wanted_.window) != t.windows.end();
         HWND best = wanted ? wanted_.window : nullptr;
@@ -364,14 +517,16 @@ void EdgeDock::Update(const std::vector<TaskItem>& items)
         } else if (docked != docked_.end()) {
             best = (*docked)->window;
         }
-        // Its app is started: its window is docked. One more window of an app that has some is an ordinary one, also
-        // after the one docked was closed.
-        if (!best && std::ranges::none_of(t.windows, [&](HWND h) { return refused_.contains(h); }))
+        // Never one only because its app is started: the user has just asked for it, or it has been docked all along.
+        const auto asked = std::ranges::find_if(asked_, [&](const std::wstring& app) { return StageAppExcluded({app}, t.key); });
+        if (!best)
             for (HWND h : t.windows)
-                if (Fits(h) && (!best || AreaOf(h) > AreaOf(best)))
+                if ((asked != asked_.end() || GetPropW(h, kStays)) && !refused_.contains(h) && Fits(h) && (!best || AreaOf(h) > AreaOf(best)))
                     best = h;
         if (!best)
             continue;
+        if (asked != asked_.end())
+            asked_.erase(asked);
         for (HWND h : t.windows)
             if (h != best && Fits(h))
                 refused_.insert(h);
@@ -380,14 +535,77 @@ void EdgeDock::Update(const std::vector<TaskItem>& items)
         if (wanted)
             wanted_ = {};
     }
-    if (wanted_.window && GetTickCount64() - wanted_.since > kWantedMs)
+    if (wanted_.window && now - wanted_.since > kWantedMs)
         wanted_ = {};
+    // An app without one: closed while WuYou was not there, or none of its windows can be docked.
+    if (!items.empty()) {
+        asked_.clear();
+        for (const std::wstring& app : apps_)
+            if (std::ranges::none_of(docked_, [&](const auto& d) { return StageAppExcluded({app}, d->key); }) && !wanted_.window && !Stays())
+                Forget(app);
+    }
+    tidy_ = false;
     SyncTimer();
+}
+
+// No window is open once Work&Flow is off: one in sight goes into the taskbar, one that is away has nothing to show.
+void EdgeDock::SendDown(Docked& d)
+{
+    const HWND h = d.window;
+    RemovePropW(h, kMark);
+    SetPropW(h, kStays, reinterpret_cast<HANDLE>(kFree));
+    glide_->Stop(h);
+    slide_->Stop(h);
+    if (d.way == Way::Away && stopAway)
+        stopAway(h);
+    const auto minimize = [h, before = d.before, border = d.border] {
+        if (!IsIconic(h))
+            ShowWindowAsync(h, GetForegroundWindow() == h ? SW_MINIMIZE : SW_SHOWMINNOACTIVE);
+        PlaceNormal(h, before, border, true);
+    };
+    const bool seen = d.out && !Gone(h);
+    Transitions(h, seen);
+    if (seen && bringDown) {
+        bringDown(h, minimize);
+    } else {
+        minimize();
+        if (!seen)
+            downs_.emplace_back(h, GetTickCount64()), SetTimer(host_, kDownsTimer, 60, nullptr);
+    }
+    glide_->Reveal(h, true);
+    if (!d.wasTop)
+        SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, kPutFlags);
+    Log(L"edge dock: %s undocked, minimized as long as Work&Flow is off", d.key.c_str());
+}
+
+bool EdgeDock::Pause(bool on)
+{
+    if (std::exchange(paused_, on) == on)
+        return false;
+    if (!on) {
+        refused_.clear();
+        tidy_ = true;
+        return true;
+    }
+    for (const auto& d : docked_)
+        if (IsWindow(d->window))
+            d->closed ? Undock(*d, false, false) : SendDown(*d);
+    docked_.clear();
+    asked_.clear();
+    drag_ = wanted_ = {};
+    if (hint_)
+        hint_->Hide();
+    if (tabs_)
+        tabs_->Hide();
+    TendFree();
+    SyncTimer();
+    return true;
 }
 
 void EdgeDock::Dock(const TaskItem& item, HWND window)
 {
     if (WindowHasHigherIntegrity(window) || !SetPropW(window, kMark, reinterpret_cast<HANDLE>(kIn))) {
+        RemovePropW(window, kStays);
         refused_.insert(window);
         Log(L"edge dock: %s cannot be docked (it runs with higher rights)", item.key.c_str());
         return;
@@ -396,8 +614,7 @@ void EdgeDock::Dock(const TaskItem& item, HWND window)
         glide_ = std::make_unique<StageGlide>(host_, WM_GLIDED);
     if (!slide_)
         slide_ = std::make_unique<DockSlide>(host_, WM_GLIDED);
-    if (taken)
-        taken(window);
+    const RECT own = taken ? taken(window) : RECT{};
     auto docked = std::make_unique<Docked>();
     Docked& d = *docked;
     d.window = window;
@@ -409,10 +626,24 @@ void EdgeDock::Dock(const TaskItem& item, HWND window)
     d.at = POINT{(d.before.left + d.before.right) / 2, (d.before.top + d.before.bottom) / 2};
     if (wanted_.window == window)
         d.before = wanted_.before, d.from = wanted_.at, d.at = wanted_.pointer;
+    if (!IsRectEmpty(&own))
+        d.before = own;
+    if (!IsIconic(window) && !IsZoomed(window))
+        d.border = BorderOf(window);
     const HMONITOR monitor = Monitor(d);
     const RECT free = Free(monitor);
-    const auto known = sizes_.find(EdgeDockEntry(item.key));
-    d.size = known != sizes_.end() ? known->second : EdgeDockFirstSize(d.before, free, PopupScale(free));
+    EdgeDockKept& kept = kept_[EdgeDockEntry(item.key)];
+    // As the last time WuYou was there; or it was on its way back to there.
+    if (const INT_PTR stays = reinterpret_cast<INT_PTR>(GetPropW(window, kStays)); stays && !IsRectEmpty(&kept.before))
+        if (std::erase_if(back_, [&](const Freed& b) { return b.window == window; }) || stays == kStood)
+            d.before = kept.before;
+    d.size = kept.size.width > 0 ? kept.size : EdgeDockFirstSize(d.before, free, PopupScale(free));
+    if (!EqualRect(&kept.before, &d.before)) {
+        kept.before = d.before;
+        kept.size = d.size;
+        Save();
+    }
+    SetPropW(window, kStays, reinterpret_cast<HANDLE>(kStood));
     docked_.push_back(std::move(docked));
     Log(L"edge dock: %s docked (%p)", item.key.c_str(), window);
     const ULONGLONG now = GetTickCount64();
@@ -420,39 +651,87 @@ void EdgeDock::Dock(const TaskItem& item, HWND window)
         d.tuckAt = now;
         return;
     }
-    d.showUntil = now + kIntroMs; // the user sees where it goes
-    Go(d, true);
+    if (!tidy_)
+        d.showUntil = now + kIntroMs; // the user sees where it goes
+    Go(d, !tidy_);
 }
 
-// leave: where it is (the user put it there), as large as it was.
-void EdgeDock::Undock(Docked& d, bool leave)
+// leave: where it is (the user put it there), as large as it was. pause: to be docked again.
+void EdgeDock::Undock(Docked& d, bool leave, bool pause)
 {
     const HWND h = d.window;
     RemovePropW(h, kMark);
+    if (pause)
+        SetPropW(h, kStays, reinterpret_cast<HANDLE>(kFree));
+    else
+        RemovePropW(h, kStays);
     Transitions(h, true);
     glide_->Stop(h);
     slide_->Stop(h);
     glide_->Reveal(h, true);
     if (d.way == Way::Away && stopAway)
         stopAway(h);
-    refused_.insert(h);
-    Log(L"edge dock: %s undocked", d.key.c_str());
-    if (IsIconic(h))
-        return;
+    if (!pause)
+        refused_.insert(h);
+    Log(L"edge dock: %s undocked%s", d.key.c_str(), pause ? L" as long as Work&Flow is off" : L"");
     const HWND after = d.wasTop ? HWND_TOPMOST : HWND_NOTOPMOST;
-    RECT is{};
-    if (IsZoomed(h)) {
+    if (d.closed) { // as it was, for the next time its app shows it
         SetWindowPos(h, after, 0, 0, 0, 0, kPutFlags);
-    } else if (leave && FrameOf(h, is)) {
+        PlaceHidden(h, d.before, d.border.value_or(RECT{}));
+        return;
+    }
+    if (d.way == Way::Unfold || IsIconic(h) || IsZoomed(h)) {
+        SetWindowPos(h, after, 0, 0, 0, 0, kPutFlags);
+        if (IsIconic(h) || IsZoomed(h))
+            PlaceNormal(h, d.before, d.border);
+        else
+            MoveAtOnce(h, d.before, after);
+        return;
+    }
+    if (RECT is{}; leave && FrameOf(h, is)) {
         const SIZE was{d.before.right - d.before.left, d.before.bottom - d.before.top};
         SetWindowPos(h, after, 0, 0, 0, 0, kPutFlags);
         freed_.push_back({h, EdgeDockFreed(is, was, Free(MonitorFromRect(&is, MONITOR_DEFAULTTONEAREST)))});
-    } else if ((staged && staged()) || !Away(d).slide) {
+    } else if (staged && staged()) {
         MoveAtOnce(h, d.before, after);
     } else {
-        SetWindowPos(h, after, 0, 0, 0, 0, kPutFlags);
-        slide_->Go({h, {}, d.before, Away(d).frame, kInMs, true});
+        GoBack(d);
     }
+}
+
+void EdgeDock::GoBack(Docked& d)
+{
+    const HWND h = d.window, front = FrontRoot();
+    const HWND after = d.wasTop ? HWND_TOPMOST : HWND_NOTOPMOST;
+    RECT over{}, hit{};
+    const bool under = !d.out && !d.wasTop && front && front != h && !Gone(front) && FrameOf(front, over) && IntersectRect(&hit, &over, &d.before);
+    if (under && !(GetWindowLongPtrW(front, GWL_EXSTYLE) & WS_EX_TOPMOST)) { // not called, and it would cover that
+        MoveAtOnce(h, d.before, front);
+        return;
+    }
+    // Outside it is given its size, and slides to its place with that; its picture does (DockSlide).
+    const HMONITOR monitor = Monitor(d);
+    const RECT screen = Info(monitor).rcMonitor;
+    const EdgeDockAway from = EdgeDockOutside(d.before, screen, Screens(), !onRight || onRight(monitor), PopupScale(screen));
+    if (under || !from.slide) {
+        MoveAtOnce(h, d.before, after);
+        return;
+    }
+    SetWindowPos(h, after, 0, 0, 0, 0, kPutFlags);
+    slide_->Go({h, {}, d.before, from.frame, kInMs, true});
+    back_.push_back({h, d.before});
+}
+
+// Those on their way to where they were: there without a picture, too.
+void EdgeDock::TendBack()
+{
+    std::erase_if(back_, [&](const Freed& b) {
+        if (!slide_ || slide_->Failed(b.window))
+            MoveAtOnce(b.window, b.to, HWND_TOP);
+        else if (slide_->Moving(b.window))
+            return false;
+        return true;
+    });
 }
 
 void EdgeDock::RestoreAll()
@@ -473,11 +752,16 @@ void EdgeDock::RestoreAll()
             continue;
         RemovePropW(d->window, kMark);
         Transitions(d->window, true);
-        if (!IsIconic(d->window) && !IsZoomed(d->window)) // under the others: the user did not call it
+        if (IsIconic(d->window) || IsZoomed(d->window))
+            PlaceNormal(d->window, d->before, d->border);
+        else // under the others: the user did not call it
             MoveAtOnce(d->window, d->before, d->wasTop ? HWND_TOPMOST : d->out ? HWND_NOTOPMOST : HWND_BOTTOM);
     }
     docked_.clear();
+    back_.clear();
     apps_.clear();
+    asked_.clear();
+    told_ = false;
     glide_.reset();
 }
 
@@ -507,10 +791,69 @@ void EdgeDock::SyncTimer()
     }
 }
 
-// A menu, a picker or a tip of the app that is no window of its own to the user.
-bool EdgeDock::OwnPopup(const Docked& d, HWND root) const { return root && !windows_.contains(root) && PidOf(root) == PidOf(d.window); }
+// A menu, a picker or a tip of the app that is no window of its own to the user; or its dialog, though that is one.
+bool EdgeDock::OwnPopup(const Docked& d, HWND root) const
+{
+    return root && ((!windows_.contains(root) && PidOf(root) == PidOf(d.window)) || DialogOf(d, root));
+}
 
-bool EdgeDock::InUse(const Docked& d) const { return front_ && (front_ == d.window || (d.out && OwnPopup(d, front_))); }
+// Some apps open a dialog without saying for which window. Windows' own is known by its class, our file manager's says whose
+// it is (another process of the app may have asked, too).
+bool EdgeDock::DialogOf(const Docked& d, HWND root) const
+{
+    if (!root || root == d.window)
+        return false;
+    if (root == d.dialog)
+        return true;
+    const DWORD pid = PidOf(d.window);
+    if (const DWORD asked = DWORD(reinterpret_cast<UINT_PTR>(GetPropW(root, detail::kPickForMark))))
+        return asked == pid || SameProgram(asked, pid);
+    wchar_t cls[16]{};
+    return PidOf(root) == pid && GetClassNameW(root, cls, int(std::size(cls))) && wcscmp(cls, L"#32770") == 0;
+}
+
+// As long as a dialog of its is open it is in use, whichever window is in front: a file is dragged there from another one,
+// or looked for. A dialog that is a window by itself lies over the docked one, which is over all others.
+void EdgeDock::TendDialog(Docked& d, ULONGLONG now)
+{
+    const HWND h = d.window;
+    if (d.dialog && (!IsWindow(d.dialog) || !IsWindowVisible(d.dialog)))
+        d.dialog = nullptr;
+    if (d.out && !d.dialog && DialogOf(d, front_))
+        d.dialog = front_;
+    const HWND over = GetLastActivePopup(h);
+    const bool modal = over && over != h && IsWindowVisible(over) && (!IsWindowEnabled(h) || GetPropW(over, detail::kPickForMark));
+    if (const bool asks = d.out && (d.dialog || modal); asks != std::exchange(d.asks, asks) && !asks && d.out)
+        d.showUntil = std::max(d.showUntil, now + kAnsweredMs); // its app has the answer: the keys come back to it in a moment
+    if (d.asks && d.dialog && !(GetWindowLongPtrW(d.dialog, GWL_EXSTYLE) & WS_EX_TOPMOST) && (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOPMOST))
+        SetWindowPos(d.dialog, HWND_TOPMOST, 0, 0, 0, 0, kPutFlags);
+}
+
+// A window its app opened out of it (a picture out of a chat) lies over it, and it stays as long as the user is at either.
+// It is over all others only by itself: under that one it is an ordinary window.
+void EdgeDock::TendOver(Docked& d, ULONGLONG now)
+{
+    const HWND h = d.window;
+    if (d.over && (!IsWindow(d.over) || !IsWindowVisible(d.over) || IsIconic(d.over))) {
+        d.over = nullptr;
+        if (d.out)
+            d.showUntil = std::max(d.showUntil, now + kAnsweredMs); // the keys come back to it in a moment
+    }
+    if (d.out && front_ && front_ != h && front_ != d.over && !EdgeDocked(front_) && fresh_.erase(front_) > 0 && // (looked at once)
+        (SameProgramWindow(front_, h) || OpenedFrom(front_, std::span(&h, 1)))) {
+        d.over = front_;
+        Log(L"edge dock: %p lies over %s, whose app opened it", front_, d.key.c_str());
+    }
+    if (!d.out || d.wasTop || (d.over != front_ && h != front_))
+        return;
+    const bool top = (GetWindowLongPtrW(h, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+    if (top && d.over && d.over == front_ && !(GetWindowLongPtrW(d.over, GWL_EXSTYLE) & WS_EX_TOPMOST))
+        SetWindowPos(h, d.over, 0, 0, 0, 0, kPutFlags);
+    else if (!top && h == front_)
+        SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, kPutFlags);
+}
+
+bool EdgeDock::InUse(const Docked& d) const { return d.asks || (front_ && (front_ == d.window || (d.out && (front_ == d.over || OwnPopup(d, front_))))); }
 
 bool EdgeDock::PointerOn(const Docked& d, POINT p) const
 {
@@ -597,7 +940,6 @@ void EdgeDock::Arrive(Docked& d, ULONGLONG now)
             glide_->Under(h, Away(d).frame, {});
             return;
         }
-        Transitions(h, true);
     } else if (d.way == Way::Slide) {
         if (slide_->Failed(h)) { // no live picture of it: it goes itself
             d.since = now;
@@ -607,7 +949,6 @@ void EdgeDock::Arrive(Docked& d, ULONGLONG now)
         if ((slide_->Moving(h) || glide_->Moving(h)) && !lost)
             return;
         slide_->Stop(h);
-        Transitions(h, true);
     } else {
         if ((glide_->SizedFor(h) < 0 || IsIconic(h)) && !lost)
             return;
@@ -624,13 +965,18 @@ void EdgeDock::Arrive(Docked& d, ULONGLONG now)
             return;
         }
         glide_->Reveal(h, !d.out);
-        Transitions(h, true);
     }
+    Transitions(h, !slideGone); // all it does from here on is drawn, its minimizing too (WentDown)
     d.way = Way::None;
     FrameOf(h, d.rest);
     if (d.out) {
+        if (!IsZoomed(h))
+            d.border = BorderOf(h);
         if (std::exchange(d.keys, false) && focus)
             focus(h);
+        if (arrived)
+            arrived(h);
+        d.picturedAt = now;
         // An app that takes another size than asked: that one, at the edge all the same.
         if (const EdgeDockSize is{d.rest.right - d.rest.left, d.rest.bottom - d.rest.top, d.size.top};
             !IsZoomed(h) && !std::exchange(d.fitted, true) &&
@@ -659,6 +1005,8 @@ void EdgeDock::LetGo()
         handle_->Hide();
     if (std::exchange(slot_, false) && hint_)
         hint_->Hide();
+    if (std::exchange(joins_, false) && welcome)
+        welcome(nullptr, {});
     pulledFar_ = false;
     titleSince_ = 0;
 }
@@ -672,13 +1020,15 @@ void EdgeDock::Settle(Docked& d)
     const bool moved = std::abs(is.left - d.rest.left) > 2 && std::abs(is.right - d.rest.right) > 2; // else: sized by one border
     if (moved && Leaves(d, is) >= 1) {
         d.leave = true;
+        if (POINT p{}; joins_ && join && GetCursorPos(&p))
+            join(d.window, p);
         LetGo();
         d.rest = is;
         PostMessageW(host_, WM_LEFT, 0, 0);
         return;
     }
     d.size = {is.right - is.left, is.bottom - is.top, is.top - free.top};
-    sizes_[EdgeDockEntry(d.key)] = d.size;
+    kept_[EdgeDockEntry(d.key)].size = d.size;
     Save();
     Go(d, true);
 }
@@ -688,7 +1038,8 @@ bool EdgeDock::Drag(HWND window, bool start)
     if (start) {
         drag_ = {};
         const auto it = windows_.find(window);
-        if (it == windows_.end() || !dock || !staged || !staged() || EdgeDocked(window) || SizingPointer() || !Fits(window) || WindowHasHigherIntegrity(window))
+        if (it == windows_.end() || paused_ || !dock || !staged || !staged() || EdgeDocked(window) || SizingPointer() || !Fits(window) ||
+            WindowHasHigherIntegrity(window))
             return false;
         drag_.window = window;
         drag_.key = it->second;
@@ -754,8 +1105,8 @@ void EdgeDock::StepDrag(ULONGLONG now)
     }
     if (!hint_)
         hint_ = std::make_unique<EdgeDockHint>(instance_);
-    const auto known = sizes_.find(EdgeDockEntry(drag_.key));
-    const EdgeDockSize size = known != sizes_.end() ? known->second : EdgeDockFirstSize(drag_.before, free, scale);
+    const auto known = kept_.find(EdgeDockEntry(drag_.key));
+    const EdgeDockSize size = known != kept_.end() && known->second.size.width > 0 ? known->second.size : EdgeDockFirstSize(drag_.before, free, scale);
     const bool tabs = std::ranges::any_of(docked_, [&](const auto& d) { return d->here && !d->leave && Monitor(*d) == monitor; });
     hint_->Show(EdgeDockOut(size, free, right, scale, tabs), screen, right, pull == EdgeDockPull::In);
 }
@@ -780,6 +1131,31 @@ bool EdgeDock::Minimize(HWND window, std::function<void()> release)
     return true;
 }
 
+bool EdgeDock::AwayOf(HWND window, RECT& docked, RECT& away) const
+{
+    const auto it = std::ranges::find_if(docked_, [&](const auto& d) { return d->window == window; });
+    if (it == docked_.end() || !(*it)->here)
+        return false;
+    const EdgeDockAway to = Away(**it);
+    docked = Out(**it);
+    away = to.frame;
+    return to.slide;
+}
+
+void EdgeDock::WentDown(HWND window)
+{
+    const auto it = std::ranges::find_if(docked_, [&](const auto& d) { return d->window == window; });
+    if (it == docked_.end() || !(*it)->here || !(*it)->out || !slideGone || !IsIconic(window) || Sliding(window))
+        return;
+    Docked& d = **it;
+    if (d.way != Way::None && d.way != Way::Slide)
+        return;
+    const EdgeDockAway away = Away(d);
+    if (away.slide && slideGone(window, IsRectEmpty(&d.rest) || d.way == Way::Slide ? Out(d) : d.rest, Out(d), away.frame))
+        slide_->Stop(window);
+    SyncTimer();
+}
+
 bool EdgeDock::CoverMinimize(HWND window, std::function<void()> release)
 {
     const auto it = std::ranges::find_if(docked_, [&](const auto& d) { return d->window == window; });
@@ -792,7 +1168,6 @@ bool EdgeDock::CoverMinimize(HWND window, std::function<void()> release)
     Transitions(window, false); // nothing of Windows' beneath; on again once it is up, unseen (Arrive)
     if (slideAway(window, IsZoomed(window) ? Out(d) : Seen(d), away.frame, release))
         return true;
-    Transitions(window, true);
     return false;
 }
 
@@ -824,6 +1199,16 @@ void EdgeDock::Grow()
             glide_->To(f.window, f.to, kInMs, {});
 }
 
+bool EdgeDock::Glide(HWND window, const RECT& frame)
+{
+    if (!host_ || !IsWindow(window) || IsIconic(window) || IsHungAppWindow(window) || WindowHasHigherIntegrity(window))
+        return false;
+    if (!glide_)
+        glide_ = std::make_unique<StageGlide>(host_, WM_GLIDED);
+    glide_->To(window, frame, kInMs, {});
+    return true;
+}
+
 float EdgeDock::Leaves(const Docked& d, const RECT& is) const
 {
     const HMONITOR monitor = Monitor(d);
@@ -839,7 +1224,8 @@ void EdgeDock::SyncHandle(POINT p, ULONGLONG now)
     const Docked* moved = nullptr;
     RECT is{}, frame{};
     for (const auto& d : docked_) {
-        if (!d->here || !d->out || d->leave || d->release || d->way != Way::None || IsZoomed(d->window) || !FrameOf(d->window, is))
+        if (!d->here || !d->out || d->leave || d->release || d->way != Way::None || IsZoomed(d->window) || stage_aside::Is(d->window) ||
+            !FrameOf(d->window, is))
             continue;
         if (d->held && !EdgeDockSized(d->rest, is) && !StageNearRect(d->rest, is, 2))
             moved = d.get(), frame = is;
@@ -852,11 +1238,15 @@ void EdgeDock::SyncHandle(POINT p, ULONGLONG now)
     titleSeen_ = title ? now : titleSeen_;
     const Docked* shown = moved ? moved : title && now - titleSince_ >= kTitleMs ? on : nullptr;
     const float part = moved ? Leaves(*moved, frame) : 0.f;
+    const bool joins =
+        moved && part >= 1 && welcome && EdgeDockJoins(p.x, Free(MonitorFromRect(&frame, MONITOR_DEFAULTTONEAREST))) && welcome(moved->window, p);
+    if (std::exchange(joins_, joins) && !joins)
+        welcome(nullptr, {});
     if (shown) {
         if (!handle_)
             handle_ = std::make_unique<EdgeDockHandle>(instance_);
         const HMONITOR monitor = moved ? MonitorFromRect(&frame, MONITOR_DEFAULTTONEAREST) : Monitor(*shown);
-        handle_->Show(frame, Free(monitor), !onRight || onRight(Monitor(*shown)), part);
+        handle_->Show(frame, Free(monitor), !onRight || onRight(Monitor(*shown)), part, joins);
     } else if (handle_ && (AnyButton() || now - titleSeen_ >= kTitleLeftMs)) {
         handle_->Hide();
     }
@@ -876,7 +1266,8 @@ void EdgeDock::SyncHandle(POINT p, ULONGLONG now)
 bool EdgeDock::Lost(const Docked& d, ULONGLONG now) const
 {
     RECT is{};
-    if (!d.out || d.way != Way::None || d.held || d.release || now - d.since < kLostMs || IsZoomed(d.window) || !FrameOf(d.window, is))
+    if (!d.out || d.way != Way::None || d.held || d.release || now - d.since < kLostMs || IsZoomed(d.window) || stage_aside::Is(d.window) ||
+        (d.over && d.over == front_) || !FrameOf(d.window, is))
         return false;
     return MonitorFromRect(&is, MONITOR_DEFAULTTONULL) != Monitor(d) || !(GetWindowLongPtrW(d.window, GWL_EXSTYLE) & WS_EX_TOPMOST);
 }
@@ -1014,11 +1405,13 @@ void EdgeDock::Step(Docked& d, bool called, ULONGLONG now)
         if (d.way == Way::Unfold)
             return;
     }
-    if (d.way == Way::None && Sliding(h))
-        return; // maximized or restored, its picture over it
+    if (d.way == Way::None && (Sliding(h) || stage_aside::Is(h)))
+        return; // maximized or restored, its picture over it, itself maybe beside the screens
     if (d.out)
         d.tuckAt = 0;
     d.sent = d.sent && front_ == h;
+    TendDialog(d, now);
+    TendOver(d, now);
     const bool used = InUse(d) && !d.sent && (d.out || (!passed_ && now - d.frontAt >= kFrontMs));
     if (IsZoomed(h) && used) {
         d.out = true; // as large as it gets, until another window is in front
@@ -1026,6 +1419,10 @@ void EdgeDock::Step(Docked& d, bool called, ULONGLONG now)
         return;
     }
     if (d.out && d.way == Way::None && !d.leave) {
+        if (arrived && now - d.picturedAt >= kPicturedMs) {
+            d.picturedAt = now;
+            arrived(h);
+        }
         RECT is{};
         if (Held(h)) {
             d.held = true;
@@ -1061,8 +1458,10 @@ void EdgeDock::Foreground()
 void EdgeDock::Watch()
 {
     const ULONGLONG now = GetTickCount64();
+    TendBack();
     if (drag_.window)
         StepDrag(now);
+    TendClosed(now);
     LookAtKeys(now);
     POINT p{};
     std::vector<Docked*> there;

@@ -624,6 +624,10 @@ $versionChecks = @(
     @{ File = 'native/core/core.rc'; Pattern = '"FileVersion",\s*"(\d+\.\d+\.\d+)"'; Label = 'FileVersion ' }
     @{ File = 'native/core/core.rc'; Pattern = '"ProductVersion",\s*"(\d+\.\d+\.\d+)"'; Label = 'ProductVersion ' }
 )
+if (Test-Path (Join-Path $Root 'rust/Cargo.toml')) {
+    $versionChecks += @{ File = 'rust/Cargo.toml'; Pattern = '\[workspace\.package\]\r?\nversion = "(\d+\.\d+\.\d+)"'; Label = '' }
+    $versionChecks += @{ File = 'rust/taskmanager/app.rc'; Pattern = '"FileVersion",\s*"(\d+\.\d+\.\d+)"'; Label = 'FileVersion ' }
+}
 $versionText = @{}
 $found = foreach ($chk in $versionChecks) {
     if (-not $versionText.ContainsKey($chk.File)) {

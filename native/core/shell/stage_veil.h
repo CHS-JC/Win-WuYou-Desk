@@ -10,8 +10,11 @@
 
 namespace wuyou::stage_veil {
 
-// Whether it is unseen now. False: hung, not ours to change (elevated, our own), or has an opacity of its own.
-bool On(HWND window);
+// Unseen is On. Busy: it did not answer in time, asked again a frame later it may. Never: hung, not ours to change
+// (elevated, our own), or it has a transparency of its own.
+enum class Said { On, Busy, Never };
+Said Try(HWND window);
+inline bool On(HWND window) { return Try(window) == Said::On; }
 bool Is(HWND window);
 void Alpha(HWND window, BYTE alpha); // on its way back: 255 is seen whole
 void Off(HWND window);               // as it was before On()

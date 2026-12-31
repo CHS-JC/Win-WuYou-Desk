@@ -52,7 +52,6 @@ public sealed partial class MainWindow
 
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (args.DidPositionChange) UpdateWindowMinimumSize();
         UpdateScenesPause(!sender.IsVisible ? false : null);
     }
 

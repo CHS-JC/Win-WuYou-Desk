@@ -45,7 +45,7 @@ inline constexpr size_t kMaterialSurfaces = 6;
 inline constexpr const wchar_t* kMaterialKeys[kMaterialSurfaces] = {
     nullptr, L"materialTaskbar", L"materialStart", L"materialLaunchpad", L"materialSpotlight", L"materialWidgets"};
 
-// What Stage Manager makes of the taskbar (shell/stage_bar.h).
+// What Work&Flow makes of the taskbar (shell/stage_bar.h).
 enum class StageBar : uint8_t { Free, Stays, Aside };
 
 struct Settings {
@@ -127,7 +127,7 @@ struct Settings {
     std::wstring autoHide = L"fullscreen";
     bool barDodge = false;           // always or fullscreen: also hide whenever any window overlaps the bar
     bool barReserve = true;          // always shown: the bar keeps its strip of the screen, maximized windows end before it (#40, #129)
-    StageBar stageBar = StageBar::Free; // at run time only, never in the file: with Stage Manager the bar stays, or is put aside
+    StageBar stageBar = StageBar::Free; // at run time only, never in the file: with Work&Flow the bar stays, or is put aside
     bool barFullscreenHide = true;   // always shown: a full-screen app in front (a video, F11) has the screen, the bar goes (#134)
     bool desktopIconsAvoid = false;  // desktop icons where the bar may be move to the next free places (shell/desktop_icons.h)
     std::wstring barEdge = L"bottom"; // bottom | top | left | right
@@ -143,7 +143,7 @@ struct Settings {
     std::wstring dockDisplayMode = L"follow"; // follow (at the active display) | primary | fixed | all
     double dockDisplayDelay = 450;   // milliseconds at another display's bottom edge (100..2000)
     std::wstring dockDisplay;        // fixed display's device-interface ID
-    std::wstring desktopDisplay;     // widgets and Stage Manager; empty follows the system primary
+    std::wstring desktopDisplay;     // widgets and Work&Flow; empty follows the system primary
     std::wstring taskbarApps = L"all"; // all | primaryAndWindow | window
     bool taskbarRightPrimaryOnly = false; // hide the right-side group on non-primary displays
     // An icon's right-click menu lists the app's own jump list entries (recent
@@ -175,13 +175,13 @@ struct Settings {
     bool attentionBounce = false;    // its icon hops a few times
     bool barBadges = true;           // unread count badges on taskbar icons
     // Three independent modules: the bar (with its popups and WuYou's notification cards), the
-    // desktop widgets and Stage Manager. Any of them may run alone.
+    // desktop widgets and Work&Flow. Any of them may run alone.
     bool bar = true;                 // the glass bar; off: Windows' own taskbar and banners stay in charge
     bool widgets = true;             // desktop widgets (their layout is widgets.json)
     std::wstring widgetDisplayMode = L"all"; // all (every connected display) | desktop (desktopDisplay only)
     bool widgetsOnRight = false;     // mirror the logical grid without rewriting widgets.json
     std::wstring widgetBackdrop = L"desktop"; // the widgets' glass: desktop (captured live, D38) | wallpaper (the files, least work)
-    // Stage Manager (ui/stage_manager.h): the app in front on the stage, the others in a strip at the side.
+    // Work&Flow (ui/stage_manager.h): the app in front on the stage, the others in a strip at the side.
     bool stageManager = false;
     std::wstring stageDisplayMode = L"desktop"; // desktop (desktopDisplay only) | all (independent per display)
     bool stageOnRight = false;       // the strip's side; left by default (the widgets take the other side)
@@ -189,21 +189,21 @@ struct Settings {
     bool stageAutoHide = false;      // the strip only comes out while the pointer rests on its edge of the screen
     bool stageMinimize = false;      // a window minimized on the stage goes to the strip
     bool stageDragMerge = true;      // a window released over a group in the strip joins it; beside the cards, leaves its set
-    bool stageOneAtATime = false;    // one window of each app on the stage, its others on its card (macOS's One at a Time)
     bool stageReserve = true;        // always shown, the strip keeps its edge of the screen: maximized windows end beside it
     bool stageShortcut = true;       // Ctrl+Alt+G: the window in front alone on the stage, or grouped again
     bool stageArrange = true;        // windows brought together on the stage are laid out beside each other
     bool stageAdjust = true;         // laid out, they keep the borders between them: one sized, the others follow
+    bool stageLive = true;           // a window going to another size there shows what is in it meanwhile, not a picture
     std::wstring stageInSpeed = L"normal";  // windows coming onto the stage: fastest | fast | normal | slow (motion::SpeedPace)
     std::wstring stageOutSpeed = L"normal"; // windows going into the strip: the same
     bool stageAvoid = true;          // always shown, a window taking the stage over the strip moves beside it
     bool stageCloseButton = true;    // a card in the strip shows a close button (its top right) under the pointer
     bool stageScrollWrap = true;     // scrolling the strip wraps past the last card back to the first
     bool stageNotFullscreen = true;  // the flight layer a pixel short of the screen: not taken for a full-screen app
-    // Apps Stage Manager leaves alone: their windows are never put away. Defaults cover the
+    // Apps Work&Flow leaves alone: their windows are never put away. Defaults cover the
     // screenshot tools whose own overlay/control bar must stay on screen while recording.
     std::vector<std::wstring> stageExcluded = DefaultStageExcluded();
-    std::vector<std::wstring> edgeDockApps; // docked at the screen's edge (ui/edge_dock.h); entries as in stageExcluded
+    std::vector<std::wstring> edgeDockApps; // docked at the screen's edge until closed (ui/edge_dock.h); entries as in stageExcluded
     // The widgets' material: glass (the bar's, its ink adapting) | dusk (the glass dimmed, white ink;
     // macOS's dimmed desktop widgets) | color (their own opaque faces, as macOS's full-colour widgets).
     std::wstring widgetMaterial = L"glass";

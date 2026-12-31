@@ -29,7 +29,7 @@ public sealed partial class MainWindow
 
     private static string ModuleTitle(string id) => id switch
     {
-        "stage" => "Stage Manager",
+        "stage" => "Work&Flow",
         "energysaver" => "Energy saver",
         "darkmode" => "Dark mode",
         "hotspot" => "Mobile hotspot",

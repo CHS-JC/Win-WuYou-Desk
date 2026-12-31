@@ -30,6 +30,7 @@ const CANCEL: isize = 13;
 struct Want {
     save: bool,
     owner: isize,
+    pid: u32, // the program's process
     options: u32,
     title: String,
     ok: String,
@@ -68,6 +69,7 @@ fn parse(text: &str) -> Option<Want> {
         match key {
             "mode" => { mode = true; v.save = value == "save"; }
             "owner" => v.owner = value.parse::<usize>().ok()? as isize,
+            "pid" => v.pid = value.parse().ok()?,
             "options" => v.options = value.parse().ok()?,
             "title" => v.title = value,
             "ok" => v.ok = value,
@@ -234,6 +236,8 @@ pub(super) unsafe fn create(cls: &[u16], inst: HINSTANCE) -> HWND {
     let style = (WS_OVERLAPPEDWINDOW & !WS_MINIMIZEBOX) | WS_CLIPCHILDREN; // minimized, it would leave its program locked behind
     let h = CreateWindowExW(0, cls.as_ptr(), w(title()).as_ptr(), style, x, y, width, height, owner, 0 as _, inst, ptr::null());
     if h.is_null() { return h; }
+    // Whose dialog this is, for WuYou's windows at the screen's edge and Work&Flow: some programs name no window for it.
+    if want().pid != 0 { SetPropW(h, w("WuYou.PickFor").as_ptr(), want().pid as usize as HANDLE); }
     ShowWindow(h, SW_SHOWNORMAL);
     if GetForegroundWindow() != h { wuyou_common::fg::force(h); }
     SetFocus(EDIT.get());
@@ -633,8 +637,8 @@ mod tests {
 
     #[test]
     fn a_request_is_read_with_its_types() {
-        let v = said(&["mode=save", "owner=131844", "options=2", "title=Save = as", "name=report.pdf", "ext=.pdf", r"folder=C:\Users\A", "type=PDF", "patterns=*.pdf", "type=All", "patterns=*.*", "index=2"]).unwrap();
-        assert!(v.save && v.owner == 131844 && v.options == 2 && v.index == 1);
+        let v = said(&["mode=save", "owner=131844", "pid=4711", "options=2", "title=Save = as", "name=report.pdf", "ext=.pdf", r"folder=C:\Users\A", "type=PDF", "patterns=*.pdf", "type=All", "patterns=*.*", "index=2"]).unwrap();
+        assert!(v.save && v.owner == 131844 && v.pid == 4711 && v.options == 2 && v.index == 1);
         assert_eq!((v.title.as_str(), v.name.as_str(), v.ext.as_str(), v.folder.as_str()), ("Save = as", "report.pdf", "pdf", r"C:\Users\A"));
         assert_eq!(v.types, [("PDF".to_string(), "*.pdf".to_string()), ("All".into(), "*.*".into())]);
         assert_eq!(said(&["mode=open", "index=7"]).unwrap().index, 0); // no such type

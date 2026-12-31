@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>更快、更好看的 Windows 桌面。</b><br>
-  像 Mac 一样的台前调度、边输入边找文件、快速的文件管理器，还有玻璃质感的任务栏。
+  工作流（窗口成组、整齐并排）、边输入边找文件、快速的文件管理器，还有玻璃质感的任务栏。
 </p>
 
 <p align="center">
@@ -24,6 +24,8 @@
 **系统要求：** Windows 11（推荐），或 Windows 10 2004（内部版本 19041）及以上，64 位（x64）。WuYou 不需要管理员权限。
 
 有两种方式。[Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases) 页面里有 ZIP 文件就用方式 A；页面是空的就用方式 B。
+
+如果那里只有 `WuYou-Einrichtung-<版本>.zip`，它会替你完成方式 B：下载、**全部解压缩**，再双击 **`START.cmd`**。它会安装缺少的开发工具，编译并启动 WuYou（提示文字是德语）。
 
 ### 方式 A：现成的 ZIP 文件
 
@@ -63,7 +65,7 @@ winget install Ninja-build.Ninja
 
 | 工具 | 用途 |
 | --- | --- |
-| Visual Studio 生成工具（含 C++ 和 Windows SDK） | 任务栏、台前调度和动画 |
+| Visual Studio 生成工具（含 C++ 和 Windows SDK） | 任务栏、工作流和动画 |
 | .NET SDK 10.0.4xx（10.0.403 或更新） | 设置 |
 | Rust | 文件管理器、文件搜索和任务管理器 |
 | CMake 和 Ninja | 执行构建 |
@@ -90,7 +92,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 
 | 想要的功能 | 在哪里打开 | 默认 |
 | --- | --- | --- |
-| **台前调度** | 右键点击任务栏空白处 › 台前调度 | 关 |
+| **工作流** | 右键点击任务栏空白处 › 工作流 | 关 |
 | 最小化时的**神奇效果** | 设置 › 任务栏 › 神奇效果 | 关 |
 | 用 **Win 键**打开 WuYou 开始菜单 | 设置 › 系统 › Win 键打开 WuYou 开始菜单 | 关 |
 | 屏幕顶部的**菜单栏** | 设置 › 菜单栏 | 关 |
@@ -105,7 +107,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 
 ## 使用方法
 
-### 台前调度
+### 工作流
 
 <p align="center">
   <img src="docs/images/readme/stage.jpg" alt="一个窗口在中间，其他窗口是左侧的倾斜卡片" width="100%">
@@ -113,14 +115,16 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 
 正在使用的窗口在中间，其他窗口以小卡片的形式在边上等待。
 
-- **切换：** 点击卡片。
+- **切换：** 点击卡片，卡片上看得见的那个窗口就到中间来。每个应用只有一张卡片，不管开了几个窗口；图标下面有两个小圆点，表示有好几个。与别的应用组合在一起的窗口，在那一组自己的卡片上。
+- **挑选窗口：** 点按卡片下面的图标，这个应用的所有窗口会横向排开，每个都有画面和标题。点按想要的那个，或直接把它拖出来：拖到中间，就排在那里的窗口旁边；拖到另一张卡片上，就加入那一组。键盘：方向键加回车，Esc 关闭。
 - **组成一组：** 把卡片拖到中间，或把窗口拖到卡片上。按住 Shift 点击卡片也可以。窗口会自动并排放好，不会互相叠住；拖动时，轮廓显示每个窗口将放到哪里。
 - **改变大小：** 放大或缩小组里的一个窗口，其他窗口立即跟着调整；关闭一个，其余的填满空出的地方。
-- **调节快慢：** 设置 › 台前调度里，窗口上台和收到侧边的速度可以分别选择。
+- **调节快慢：** 设置 › 工作流里，窗口上台和收到侧边的速度可以分别选择。
+- **内容实时变化：** 窗口放大或缩小时，里面的内容一路跟着重新排版，而不是到最后才变。需要 Windows 11，可在 设置 › 工作流 里关闭。
 - **临时拆开一组：** **Ctrl+Alt+G**，再按一次就恢复。
 - **关闭卡片里的窗口：** 指向卡片，点击叉号。
 
-关闭台前调度或退出 WuYou 后，所有窗口都会回到原来的位置。
+**打开或关闭**工作流时，桌面总是先变干净：打开后，所有窗口以卡片形式在边上等待；关闭后，所有窗口都最小化到任务栏，再从那里以各自原来的大小回来：曾经组合在一起的窗口回到屏幕中央，其他窗口回到原来的位置。退出 WuYou 时，所有窗口直接回到原处。
 
 ### 查找和打开文件
 
@@ -152,7 +156,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 
 ## WuYou 会改动 Windows 的哪些地方
 
-WuYou 不替换系统文件，不侵入其他程序，也不安装服务。它只改动当前用户账户的以下内容：
+WuYou 不替换系统文件，不侵入其他程序，也不安装服务。它只改动当前用户账户的以下内容，而且每一项都可以撤销：
 
 | 改动 | 何时恢复 |
 | --- | --- |
@@ -162,8 +166,20 @@ WuYou 不替换系统文件，不侵入其他程序，也不安装服务。它�
 | 开始菜单和已安装应用列表中的条目 | 卸载时 |
 | 其他程序的文件夹也用 WuYou 打开（仅在你开启后） | 关闭该选项、退出 WuYou 或注销时 |
 | Windows 资源管理器已结束（仅在你选择**关闭**后） | 改回其他选项或退出 WuYou 后 |
+| 其他程序的打开和保存对话框由 WuYou 显示（可关闭） | 关闭该选项、退出 WuYou 或注销时 |
+| 关闭窗口在屏幕边缘的贴靠 | 关闭工作流或退出 WuYou 后 |
+| 关闭 Windows 自带的三指和四指滑动（仅在使用 WuYou 触控板手势时） | 关闭该选项或退出 WuYou 后 |
+| 双显卡笔记本：Windows 为 `WuYou.exe` 记住使用省电显卡 | 恢复原样或卸载时 |
 
 设置和文件索引保存在 `%LOCALAPPDATA%\WuYou`。
+
+### 回到原来的 Windows
+
+一键恢复到使用 WuYou 之前的样子：**设置 › 系统 › 回到原来的 Windows › 恢复**。如果设置窗口打不开，请双击 WuYou 文件夹中的 `RestoreWindows.cmd`。
+
+WuYou 会退出（即使已卡死），撤销表中除开始菜单和应用列表条目以外的全部改动，并且不再随 Windows 启动。崩溃之后也有效。你的窗口保持打开，设置也会保留：再次启动 WuYou，一切照旧。
+
+你通过 WuYou 在 Windows 里做的个人选择（深色模式、夜间模式、壁纸）会保留，可随时在 Windows 中更改。隐藏的桌面图标和控制中心里的节电模式则会恢复。
 
 **退出：** 右键点击任务栏空白处或 WuYou 图标 › **退出 WuYou**，Windows 任务栏随即恢复。
 
@@ -180,7 +196,7 @@ WuYou 会自动在 [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases)
 
 打开 **Windows 设置 › 应用 › 安装的应用 › WuYou › 卸载**，然后确认。
 
-程序、开机启动项、Windows 中的条目和文件索引都会被删除。个人设置会保留，供以后重新安装时使用。如果也想删除设置，请再删除文件夹 `%LOCALAPPDATA%\WuYou`。
+首先恢复 WuYou 对 Windows 的全部改动（见[回到原来的 Windows](#回到原来的-windows)），然后删除程序、开机启动项、注册表中 WuYou 的所有条目和文件索引。个人设置会保留，供以后重新安装时使用；如果也想删除，请在确认时勾选**同时删除我的设置**。
 
 ## 遇到问题
 
@@ -223,6 +239,6 @@ WuYou 没有数字签名，所以 Windows 不认识这些文件。请只运行�
 
 - 基于 [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop)（MIT），版本 3.3.0。
 - 文件管理器和任务管理器来自 [WinRust](https://github.com/HuhDept/WinRust)（MIT / Apache-2.0），采用和修改的内容见 [rust/NOTICE.md](rust/NOTICE.md)。
-- 台前调度参考了 [CueStage](https://github.com/XXLDinosaur/CueStage-releases) 的思路，不包含它的代码。
+- 工作流参考了 [CueStage](https://github.com/XXLDinosaur/CueStage-releases) 的思路，不包含它的代码。
 
 WuYou 与 Apple、Microsoft 无关。<sub>图片按 WuYou 的真实尺寸和材质渲染，图标和内容均为虚构。</sub>

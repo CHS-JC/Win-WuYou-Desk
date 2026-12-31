@@ -7,7 +7,7 @@ Shot 'three-opened'
 $w = @{ Red = $red; Green = $green; Blue = $blue }
 function State { ($w.Keys | Sort-Object | ForEach-Object { "$_=" + $(if ([Lab.Native]::IsMinimized($w[$_])) { 'strip' } else { 'stage' }) }) -join ' ' }
 Check 'the app opened last is alone on the stage' ((State) -eq 'Blue=stage Green=strip Red=strip') (State)
-$strip = [Lab.Native]::Named('WuYou Stage Manager')
+$strip = [Lab.Native]::Named('WuYou Work&Flow')
 Check 'the strip is out' ([Lab.Native]::Visible($strip)) ''
 $f = [Lab.Native]::Frame($strip)
 $cx = $f.Left + [int](($f.Right - $f.Left) * 0.45); $mid = [int](($f.Top + $f.Bottom) / 2)

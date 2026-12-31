@@ -35,6 +35,7 @@ public sealed partial class MainWindow
         {
             _adminHooked = true;
             MainSystem.AdminActionClicked += OnAdminActionClick;
+            MainSystem.RestoreClicked += OnRestoreClick;
         }
         RefreshAdminCard();
     }
@@ -80,6 +81,20 @@ public sealed partial class MainWindow
         try { await quit.WaitForExitAsync(waitTimeout.Token); }
         catch (OperationCanceledException) { throw new TimeoutException(Loc.T("WuYou has not quit yet. Try again later.")); }
         return quit.ExitCode == 0;
+    }
+
+    // WuYou.exe asks, does it and says how it went (app_launch.cpp): the same as RestoreWindows.cmd and the uninstaller.
+    private void OnRestoreClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string exe = CoreClient.CoreExe() ?? throw new FileNotFoundException(Loc.T("WuYou.exe was not found"));
+            Process.Start(new ProcessStartInfo(exe, "--restore") { UseShellExecute = false })?.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
+        {
+            ShowMessage(InfoBarSeverity.Error, Loc.T("Could not start WuYou.exe"), ex.Message);
+        }
     }
 
     private async void OnAdminActionClick(object sender, RoutedEventArgs e)

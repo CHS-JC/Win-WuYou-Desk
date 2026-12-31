@@ -1,0 +1,3 @@
+lauf,richtung,stichproben,takt_median_ms,halt_median_ms,halt_max_ms,halt_summe_ms,luecke_max_ms,in_luecken
+P343V102,aus,480,5.0137,0.7012,2.2239,357.848,362,195
+P343V102,ein,480,5.0114,0.8444,1.6532,388.415,172,146

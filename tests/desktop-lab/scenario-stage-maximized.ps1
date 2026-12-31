@@ -5,7 +5,7 @@ $green = Open-App Green 460 130 520 360 maximized
 $blue = Open-App Blue 380 110 520 360 maximized
 [Lab.Native]::Glide([int]([Lab.Native]::ScreenW / 2), 300, 200); Start-Sleep -Milliseconds 1200
 Shot 'three-maximized'
-$strip = [Lab.Native]::Named('WuYou Stage Manager')
+$strip = [Lab.Native]::Named('WuYou Work&Flow')
 Check 'the strip is out beside a maximized window' ([Lab.Native]::Visible($strip)) ''
 $b = [Lab.Native]::Frame($blue); $f = [Lab.Native]::Frame($strip)
 Check 'the maximized window leaves the strip its place' ($b.Left -ge $f.Right - 60) "window from $($b.Left), strip to $($f.Right)"

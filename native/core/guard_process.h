@@ -24,5 +24,8 @@ void ClearAgentPid(const std::wstring& path = AgentPidPath());
 void EnsureGuard(HANDLE& guard);
 int RunGuard(DWORD pid, const wchar_t* hostClass, uint64_t generation = 0);
 void WaitForGuard();
+// All that WuYou may have left changed in Windows, put back, whoever ended how (`--restore`): what the guard sees to and
+// what outlives a sign-out (shell/undo_lasting.h). Not while a WuYou runs. False: something is left, core.log says what.
+bool RestoreWindows();
 
 } // namespace wuyou

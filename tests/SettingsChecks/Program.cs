@@ -22,14 +22,14 @@ static void Require(bool condition, string message)
     [
         new("Material", "", "", "", SettingsSearch.PageWords["Material"], 0),
         new("Mit Windows starten", "System", "Windows", "WuYou bei der Anmeldung starten.", SettingsSearch.Synonyms["Start with Windows"], 7),
-        new("Stage Manager", "", "", "", SettingsSearch.PageWords["Stage Manager"], 5),
-        new("Gruppierte Fenster anordnen", "Stage Manager", "Fenster", "", "", 5),
-        new("Tempo ankommender Fenster", "Stage Manager", "Fenster", "", "Aus Schnell Normal", 5),
+        new("Work&Flow", "", "", "", SettingsSearch.PageWords["Work&Flow"], 5),
+        new("Gruppierte Fenster anordnen", "Work&Flow", "Fenster", "", "", 5),
+        new("Tempo ankommender Fenster", "Work&Flow", "Fenster", "", "Aus Schnell Normal", 5),
         new("Größe der Symbole", "Taskleiste", "", "", SettingsSearch.Synonyms["Icon size"], 2),
     ];
     string First(string query) => SettingsSearch.Find(all, e => e, query, 5).FirstOrDefault()?.Title ?? "";
     Require(First("Systemstart") == "Mit Windows starten" && First("autostart") == "Mit Windows starten", "Search: other words for a setting.");
-    Require(First("stagemanager") == "Stage Manager" && First("STAGE man") == "Stage Manager", "Search: without spaces, case or the end.");
+    Require(First("stagemanager") == "Work&Flow" && First("STAGE man") == "Work&Flow", "Search: without spaces, case or the end.");
     Require(First("stage tempo") == "Tempo ankommender Fenster", "Search: every word, the page's name among them.");
     Require(First("grosse") == "Größe der Symbole" && First("große") == "Größe der Symbole", "Search: accents and ß.");
     Require(First("materail") == "Material" && First("fesnter") != "", "Search: one slip in a longer word.");
@@ -86,7 +86,7 @@ parsed = BarSettings.FromJson(JsonNode.Parse("""{"startStatus":false}""")!.AsObj
 Require(!parsed.StartStatus && parsed.StartTray && BarSettings.FromJson(parsed.ToJson(), new()).SameAs(parsed),
     "The start menu's status buttons must turn off on their own and survive a round trip.");
 Require(!new BarSettings().SameAs(parsed), "The start menu's status buttons must participate in the Save/Revert dirty state.");
-Require(!BarSettings.FromJson([], new()).StageMinimize, "Old files must keep minimized windows out of Stage Manager.");
+Require(!BarSettings.FromJson([], new()).StageMinimize, "Old files must keep minimized windows out of Work&Flow.");
 parsed = BarSettings.FromJson(JsonNode.Parse("""{"genieMinimize":true}""")!.AsObject(), new());
 Require(!new BarSettings().GenieMinimize && parsed.GenieMinimize &&
         BarSettings.FromJson(parsed.ToJson(), new()).GenieMinimize && !new BarSettings().SameAs(parsed),
@@ -115,20 +115,24 @@ Require(new BarSettings().WindowPeek && !peekOff.WindowPeek && !BarSettings.From
     "Peeking at windows is on by default, and off survives a round trip and marks the settings dirty.");
 parsed = BarSettings.FromJson(JsonNode.Parse("""{"stageMinimize":true}""")!.AsObject(), new());
 Require(parsed.StageMinimize && BarSettings.FromJson(parsed.ToJson(), new()).StageMinimize && !new BarSettings().SameAs(parsed),
-    "Minimizing to Stage Manager must survive a round trip and mark the settings dirty.");
+    "Minimizing to Work&Flow must survive a round trip and mark the settings dirty.");
 Require(new BarSettings().StageDragMerge && BarSettings.FromJson([], new()).StageDragMerge,
-    "Dragging onto a Stage Manager group is on by default, also for old files.");
+    "Dragging onto a Work&Flow group is on by default, also for old files.");
 var avoidOff = BarSettings.FromJson(JsonNode.Parse("""{"stageAvoid":false}""")!.AsObject(), new());
 Require(new BarSettings().StageAvoid && !avoidOff.StageAvoid &&
         !BarSettings.FromJson(avoidOff.ToJson(), new()).StageAvoid && !new BarSettings().SameAs(avoidOff),
-    "Windows avoiding the Stage Manager strip is on by default, and off survives a round trip.");
+    "Windows avoiding the Work&Flow strip is on by default, and off survives a round trip.");
 var stageLook = BarSettings.FromJson(JsonNode.Parse(
     """{"stageArrange":false,"stageAdjust":false,"stageInSpeed":"slow","stageOutSpeed":"fastest"}""")!.AsObject(), new());
 Require(new BarSettings() is { StageArrange: true, StageAdjust: true, StageInSpeed: "normal", StageOutSpeed: "normal" } &&
         BarSettings.FromJson(stageLook.ToJson(), new()) is { StageArrange: false, StageAdjust: false, StageInSpeed: "slow", StageOutSpeed: "fastest" } &&
         BarSettings.FromJson(JsonNode.Parse("""{"stageInSpeed":"warp"}""")!.AsObject(), new()).StageInSpeed == "normal" &&
         !new BarSettings().SameAs(stageLook),
-    "Stage Manager lays out a group by default; that and its two speeds survive a round trip, an unknown speed is the normal one.");
+    "Work&Flow lays out a group by default; that and its two speeds survive a round trip, an unknown speed is the normal one.");
+var stageStill = BarSettings.FromJson(JsonNode.Parse("""{"stageLive":false}""")!.AsObject(), new());
+Require(new BarSettings().StageLive && !stageStill.StageLive && !BarSettings.FromJson(stageStill.ToJson(), new()).StageLive &&
+        !new BarSettings().SameAs(stageStill),
+    "Windows show their content on their way by default, and off survives a round trip.");
 var ownFiles = BarSettings.FromJson(JsonNode.Parse(
     """{"fastSearch":false,"filesExplorer":false,"filesDefault":true,"filesDialogs":false,"taskManager":false,"explorerMode":"off"}""")!.AsObject(), new());
 Require(new BarSettings() is { FastSearch: true, FilesExplorer: true, FilesDefault: false, FilesDialogs: true, TaskManager: true, ExplorerMode: "light" } &&
@@ -138,42 +142,35 @@ Require(new BarSettings() is { FastSearch: true, FilesExplorer: true, FilesDefau
     "The file search and the file manager are on by default, other programs' folders are not taken unasked, and each choice survives a round trip.");
 var shortcutOff = BarSettings.FromJson(JsonNode.Parse("""{"stageShortcut":false}""")!.AsObject(), new());
 Require(new BarSettings().StageShortcut && !BarSettings.FromJson(shortcutOff.ToJson(), new()).StageShortcut && !new BarSettings().SameAs(shortcutOff),
-    "Stage Manager's shortcut is on by default and can be turned off.");
+    "Work&Flow's shortcut is on by default and can be turned off.");
 var reserveOff = BarSettings.FromJson(JsonNode.Parse("""{"stageReserve":false}""")!.AsObject(), new());
 Require(new BarSettings().StageReserve && !reserveOff.StageReserve &&
         !BarSettings.FromJson(reserveOff.ToJson(), new()).StageReserve && !new BarSettings().SameAs(reserveOff),
-    "The Stage Manager strip keeping its edge of the screen is on by default, and off survives a round trip.");
+    "The Work&Flow strip keeping its edge of the screen is on by default, and off survives a round trip.");
 var closeOff = BarSettings.FromJson(JsonNode.Parse("""{"stageCloseButton":false}""")!.AsObject(), new());
 Require(new BarSettings().StageCloseButton && !closeOff.StageCloseButton && !BarSettings.FromJson(closeOff.ToJson(), new()).StageCloseButton &&
         !new BarSettings().SameAs(closeOff),
-    "The Stage Manager cards' close button is on by default, and off survives a round trip.");
+    "The Work&Flow cards' close button is on by default, and off survives a round trip.");
 var scrollWrapOff = BarSettings.FromJson(JsonNode.Parse("""{"stageScrollWrap":false}""")!.AsObject(), new());
 Require(new BarSettings().StageScrollWrap && BarSettings.FromJson([], new()).StageScrollWrap &&
         !scrollWrapOff.StageScrollWrap && !BarSettings.FromJson(scrollWrapOff.ToJson(), new()).StageScrollWrap &&
         !BarSettings.FromJson([], scrollWrapOff).StageScrollWrap &&
         !BarSettings.FromJson(JsonNode.Parse("""{"stageScrollWrap":"bad"}""")!.AsObject(), scrollWrapOff).StageScrollWrap &&
         !new BarSettings().SameAs(scrollWrapOff),
-    "Stage Manager strip scroll wrap is on by default, and off survives round trips, partial updates, and malformed values.");
+    "Work&Flow strip scroll wrap is on by default, and off survives round trips, partial updates, and malformed values.");
 var notFullscreenOff = BarSettings.FromJson(JsonNode.Parse("""{"stageNotFullscreen":false}""")!.AsObject(), new());
 Require(new BarSettings().StageNotFullscreen && BarSettings.FromJson([], new()).StageNotFullscreen &&
         !notFullscreenOff.StageNotFullscreen && !BarSettings.FromJson(notFullscreenOff.ToJson(), new()).StageNotFullscreen &&
         !BarSettings.FromJson([], notFullscreenOff).StageNotFullscreen &&
         !BarSettings.FromJson(JsonNode.Parse("""{"stageNotFullscreen":"bad"}""")!.AsObject(), notFullscreenOff).StageNotFullscreen &&
         !new BarSettings().SameAs(notFullscreenOff),
-    "Stage Manager's flight layer stays clear of full-screen detection by default, and off survives round trips, partial updates, and malformed values.");
-var oneAtATime = BarSettings.FromJson(JsonNode.Parse("""{"stageOneAtATime":true}""")!.AsObject(), new());
-Require(!new BarSettings().StageOneAtATime && !BarSettings.FromJson([], new()).StageOneAtATime &&
-        oneAtATime.StageOneAtATime && BarSettings.FromJson(oneAtATime.ToJson(), new()).StageOneAtATime &&
-        BarSettings.FromJson([], oneAtATime).StageOneAtATime &&
-        BarSettings.FromJson(JsonNode.Parse("""{"stageOneAtATime":"bad"}""")!.AsObject(), oneAtATime).StageOneAtATime &&
-        !new BarSettings().SameAs(oneAtATime),
-    "Stage Manager shows all of an app's windows at once by default; one at a time survives round trips, partial updates, and malformed values.");
+    "Work&Flow's flight layer stays clear of full-screen detection by default, and off survives round trips, partial updates, and malformed values.");
 var dragMergeOff = BarSettings.FromJson(JsonNode.Parse("""{"stageDragMerge":false}""")!.AsObject(), new());
 Require(!dragMergeOff.StageDragMerge && !BarSettings.FromJson(dragMergeOff.ToJson(), new()).StageDragMerge &&
         !BarSettings.FromJson([], dragMergeOff).StageDragMerge &&
         !BarSettings.FromJson(JsonNode.Parse("""{"stageDragMerge":"bad"}""")!.AsObject(), dragMergeOff).StageDragMerge &&
         !new BarSettings().SameAs(dragMergeOff),
-    "Stage Manager drag-to-group off survives round trips, partial updates, and malformed values.");
+    "Work&Flow drag-to-group off survives round trips, partial updates, and malformed values.");
 var pauseDuringGamesOn = BarSettings.FromJson(JsonNode.Parse("""{"pauseDuringGames":true}""")!.AsObject(), new());
 Require(!new BarSettings().PauseDuringGames && !BarSettings.FromJson([], new()).PauseDuringGames &&
         pauseDuringGamesOn.PauseDuringGames &&
@@ -192,17 +189,17 @@ var excludedDefault = new BarSettings();
 Require(excludedDefault.StageExcluded.SequenceEqual(BarSettings.StageExcludedDefaults) &&
         excludedDefault.StageExcluded.Contains("snippingtool.exe") && excludedDefault.StageExcluded.Contains("microsoft.screensketch_") &&
         !excludedDefault.StageExcluded.Contains("wechat.exe") && !excludedDefault.StageExcluded.Contains("notepad.exe"),
-    "The Stage Manager blacklist must start with the Windows screenshot tools.");
+    "The Work&Flow blacklist must start with the Windows screenshot tools.");
 var excluded = BarSettings.FromJson(JsonNode.Parse("""{"stageExcluded":["wechat.exe","tencent.qq_"]}""")!.AsObject(), new());
 Require(excluded.StageExcluded.SequenceEqual(["wechat.exe", "tencent.qq_"]) &&
         BarSettings.FromJson(excluded.ToJson(), new()).SameAs(excluded) && !new BarSettings().SameAs(excluded),
-    "The Stage Manager blacklist must survive a round trip and mark the settings dirty.");
+    "The Work&Flow blacklist must survive a round trip and mark the settings dirty.");
 var excludedEmpty = BarSettings.FromJson(JsonNode.Parse("""{"stageExcluded":[]}""")!.AsObject(), new());
 Require(excludedEmpty.StageExcluded.Count == 0 && BarSettings.FromJson(excludedEmpty.ToJson(), new()).SameAs(excludedEmpty),
-    "An empty Stage Manager blacklist must stay empty and survive a round trip.");
+    "An empty Work&Flow blacklist must stay empty and survive a round trip.");
 var excludedMalformed = BarSettings.FromJson(JsonNode.Parse("""{"stageExcluded":false}""")!.AsObject(), excluded);
 Require(excludedMalformed.StageExcluded.SequenceEqual(excluded.StageExcluded),
-    "A malformed Stage Manager blacklist must retain the current list.");
+    "A malformed Work&Flow blacklist must retain the current list.");
 var docked = BarSettings.FromJson(JsonNode.Parse("""{"edgeDockApps":["wechat.exe"]}""")!.AsObject(), new());
 Require(new BarSettings().EdgeDockApps.Count == 0 && docked.EdgeDockApps.SequenceEqual(["wechat.exe"]) && !new BarSettings().SameAs(docked) &&
         BarSettings.FromJson(docked.ToJson(), new()).SameAs(docked) && BarSettings.FromJson([], docked).SameAs(docked),
@@ -387,7 +384,7 @@ Require(new PinnedApp("Explorer", "", "", "Microsoft.Windows.Explorer").AllowsMu
     "The Explorer AUMID must default to allowing multiple windows.");
 {
     var modulesDefault = new BarSettings();
-    Require(modulesDefault.ControlRows.SequenceEqual(["wide:stage"]), "Control centre rows must default to Stage Manager across a row.");
+    Require(modulesDefault.ControlRows.SequenceEqual(["wide:stage"]), "Control centre rows must default to Work&Flow across a row.");
     var modules = BarSettings.FromJson(
         JsonNode.Parse("""
             {"controlRows":[" left : darkmode , wifi ,stage","bogus:dnd","four:dnd,darkmode,nightlight","pair","right:airplane,hotspot,x,extra"]}

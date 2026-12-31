@@ -1,7 +1,9 @@
-﻿# Removes this distribution only. Personal settings and widget layouts are retained.
+﻿# Removes this distribution only, after everything it changed in Windows is put back. Personal settings and widget
+# layouts are retained unless -RemoveSettings is given (WuYou.exe --uninstall asks).
 param(
     [switch]$Confirmed,
     [switch]$Quiet,
+    [switch]$RemoveSettings,
     [string]$LegacyManifestPath = ''
 )
 
@@ -164,6 +166,51 @@ function Remove-PackageFile([string]$Path) {
     }
 }
 
+# What `WuYou.exe --restore` puts back in the registry, once more without it: the program may be damaged or missing. Only
+# what carries WuYou's own mark or name, or still is as WuYou set it and noted; nothing else is touched.
+function Restore-WindowsRegistry($User, [string]$InstallRoot) {
+    $names = { param($Path) $k = $User.OpenSubKey($Path); if ($k) { try { $k.GetValueNames() } finally { $k.Dispose() } } }
+    $read = { param($Path, $Name) $k = $User.OpenSubKey($Path); if ($k) { try { $k.GetValue($Name) } finally { $k.Dispose() } } }
+    $drop = { param($Path, $Name) $k = $User.OpenSubKey($Path, $true); if ($k) { try { $k.DeleteValue($Name, $false) } finally { $k.Dispose() } } }
+    # Folders of other programs, and their open and save dialogs.
+    foreach ($class in 'Directory', 'Drive') {
+        $shellKey = "Software\Classes\$class\shell"
+        if ((& $names $shellKey) -contains 'WuYouDefault') {
+            if ((& $read $shellKey '') -eq 'open') { & $drop $shellKey '' }
+            & $drop $shellKey 'WuYouDefault'
+        }
+        if ([string](& $read "$shellKey\open\command" '') -like '*WuYouFiles.exe*') { $User.DeleteSubKeyTree("$shellKey\open", $false) }
+    }
+    foreach ($class in '{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}', '{C0B4E2F3-BA21-4773-8DBA-335EC946EB8B}') {
+        $server = "Software\Classes\CLSID\$class\InprocServer32"
+        if ([string](& $read $server '') -like '*WuYouDialogs*') { $User.DeleteSubKeyTree($server, $false) }
+    }
+    # The touchpad's swipes: what they were is in WuYou's own key, -1 for a value that was not there.
+    $kept = 'Software\WuYou\TouchpadSwipes'
+    $pad = 'Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad'
+    foreach ($name in @(& $names $kept)) {
+        $before = & $read $kept $name
+        if ((& $read $pad $name) -eq 0) {
+            if ($before -eq -1) { & $drop $pad $name } else {
+                $k = $User.OpenSubKey($pad, $true)
+                try { $k.SetValue($name, $before, [Microsoft.Win32.RegistryValueKind]::DWord) } finally { $k.Dispose() }
+            }
+        }
+        & $drop $kept $name
+    }
+    # The graphics card Windows was told to use for the program that is going.
+    $gpu = 'Software\Microsoft\DirectX\UserGpuPreferences'
+    $core = $InstallRoot.TrimEnd('\') + '\WuYou.exe'
+    if ((& $read $gpu $core) -eq 'GpuPreference=1;') { & $drop $gpu $core }
+}
+
+# Whether WuYou starts with Windows from another folder: then what is not this folder's own is that one's.
+function Test-OtherStartup($User) {
+    $k = $User.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run')
+    if (!$k) { return $false }
+    try { return $null -ne $k.GetValue('WuYou') } finally { $k.Dispose() }
+}
+
 $installMutex = $null
 $installMutexAcquired = $false
 $failed = $false
@@ -273,9 +320,10 @@ try {
         } finally { $process.Dispose() }
     }
     if (Test-Path -LiteralPath $coreExe -PathType Leaf) {
-        $quit = Start-Process -FilePath $coreExe -ArgumentList '--exit' -WindowStyle Hidden -PassThru
+        # Ends WuYou, and puts back what it changed in Windows. 2: ended, but something is left; the registry's part follows.
+        $quit = Start-Process -FilePath $coreExe -ArgumentList '--restore', '--quiet' -WindowStyle Hidden -PassThru
         try {
-            if (!$quit.WaitForExit(35000) -or $quit.ExitCode -ne 0) { throw 'WuYou 未能退出，请关闭后重试。' }
+            if (!$quit.WaitForExit(120000) -or $quit.ExitCode -notin 0, 2) { throw 'WuYou 未能退出，请关闭后重试。' }
         } finally { $quit.Dispose() }
     }
     # The search service ends with WuYou; the file manager's and the task manager's windows are the user's own and are closed here.
@@ -327,6 +375,27 @@ try {
     $startup = (Get-ItemProperty -LiteralPath $runKey -Name WuYou -ErrorAction SilentlyContinue).WuYou
     if ($startup -eq ('"' + $coreExe + '"') -or $startup -eq ('"' + (Join-Path $installRoot 'WuYou.Core.exe') + '"')) {
         Remove-ItemProperty -LiteralPath $runKey -Name WuYou
+    }
+
+    # Another copy of WuYou, running or registered, keeps what it has set.
+    $otherRuns = @(Get-Process -Name 'WuYou' -ErrorAction SilentlyContinue | Where-Object { $_.Path -ne $coreExe })
+    $ours = [string]::IsNullOrWhiteSpace($normalizedRegistered) -or
+        [string]::Equals($normalizedRegistered, $installRoot, [StringComparison]::OrdinalIgnoreCase)
+    if ($ours -and $otherRuns.Count -eq 0 -and !(Test-OtherStartup ([Microsoft.Win32.Registry]::CurrentUser))) {
+        try {
+            Restore-WindowsRegistry ([Microsoft.Win32.Registry]::CurrentUser) $installRoot
+            $approved = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(
+                'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', $true)
+            if ($approved) { try { $approved.DeleteValue('WuYou', $false) } finally { $approved.Dispose() } }
+            [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree('Software\WuYou', $false)
+        } catch { }
+        if ($RemoveSettings) {
+            $ownData = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'WuYou'
+            if ((Test-Path -LiteralPath $ownData -PathType Container) -and
+                !($installRoot + '\').StartsWith($ownData + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                try { Remove-Item -LiteralPath $ownData -Recurse -Force } catch { }
+            }
+        }
     }
 
     foreach ($file in $filesToDelete) {

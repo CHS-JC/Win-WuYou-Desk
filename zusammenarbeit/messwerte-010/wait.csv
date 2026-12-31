@@ -1,0 +1,3 @@
+recipient,limit_ms,elapsed_ms,refused_ms,independent_ms,after_release_ms,callbacks
+Explorer,2000,2014.793,0.006,0.115,15.237,1011
+Windows,3000,3004.172,0.007,0.073,16.257,1011

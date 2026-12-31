@@ -124,7 +124,7 @@
                                       Toggled="OnRemoteVisibleToggled" />
                     <local:ToggleTile x:Name="PauseDuringGamesSwitch" Title="Pause WuYou during games" SwitchName="Pause WuYou during games"
                                       Toggled="OnPauseDuringGamesToggled"
-                                      Note="Suspend WuYou's taskbar, menus, widgets, Stage Manager, and Win-key shortcuts and restore Windows' taskbar while a game runs; WuYou resumes automatically when the game exits." />
+                                      Note="Suspend WuYou's taskbar, menus, widgets, Work&amp;Flow, and Win-key shortcuts and restore Windows' taskbar while a game runs; WuYou resumes automatically when the game exits." />
                 </local:ResponsiveGrid>
             </StackPanel>
         </StackPanel>
@@ -145,6 +145,24 @@
                 </Grid>
             </Border>
             <TextBlock x:Name="AdminNoteText" Style="{StaticResource FootnoteStyle}" Margin="16,8,16,0" />
+        </StackPanel>
+        <StackPanel x:Name="RestoreSection">
+            <TextBlock Text="Back to plain Windows" Style="{StaticResource SectionStyle}" />
+            <Border Style="{StaticResource TileStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="Put Windows back as it was" Style="{StaticResource RowTitleStyle}" />
+                        <TextBlock Style="{StaticResource RowNoteStyle}"
+                                   Text="WuYou quits and undoes all it has changed in Windows: the taskbar, banners, folders and file dialogs, touchpad, and starting with Windows. Your windows stay open and your settings are kept; start WuYou again and all is as it was. Uninstalling does the same first." />
+                    </StackPanel>
+                    <Button x:Name="RestoreButton" Grid.Column="1" VerticalAlignment="Center" MinWidth="140" Content="Put back…"
+                            Click="OnRestoreClicked" />
+                </Grid>
+            </Border>
         </StackPanel>
     </StackPanel>
 </UserControl>

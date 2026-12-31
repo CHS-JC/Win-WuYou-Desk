@@ -4,6 +4,7 @@
 #include "app_launch.h"
 #include "bar.h"
 #include "clock.h"
+#include "closing_watch.h"
 #include "crash_dump.h"
 #include "desktop_helpers.h"
 #include "extras_host.h"
@@ -25,6 +26,7 @@
 #include "shell/notification_listener.h"
 #include "shell/process_integrity.h"
 #include "shell/screen_air.h"
+#include "shell/shell_duties.h"
 #include "shell/shell_icon.h"
 #include "shell/shell_launch.h"
 #include "shell/system_chrome.h"
@@ -145,7 +147,7 @@ void RiseForGenie(HWND window, double holdMs, double pourMs)
     }
 }
 
-// Where Stage Manager's flight layer goes: right under the lowest of the bars and the menu bar, as the windows
+// Where Work&Flow's flight layer goes: right under the lowest of the bars and the menu bar, as the windows
 // it flies lie under them, over every other window. A picture never shows in front of a bar its window then
 // comes up under. HWND_TOPMOST with none of them up. (The genie's goes over the bars, as macOS draws it over
 // the Dock.)
@@ -166,7 +168,7 @@ HWND UnderBars()
     return lowest;
 }
 
-// A window's picture as it last looked, kept by the genie or Stage Manager (Alt+Tab's cards, Win+Tab's overview,
+// A window's picture as it last looked, kept by the genie or Work&Flow (Alt+Tab's cards, Win+Tab's overview,
 // when DWM gives no live one).
 std::shared_ptr<const WindowPicture> KeptPicture(HWND h)
 {
@@ -184,7 +186,7 @@ void QuietWindow(HWND h, bool on)
         g_app.genie->Quiet(h, on);
 }
 
-// Games seen running join Stage Manager's exclusions (stageExcluded), so the settings app lists them.
+// Games seen running join Work&Flow's exclusions (stageExcluded), so the settings app lists them.
 // A window is looked at once; an entry the user removed comes back the next time the game runs.
 void RecordGames(const std::vector<TaskItem>& all)
 {
@@ -390,6 +392,7 @@ RECT AreaBesideBars(HMONITOR monitor, bool stays, bool air)
     MONITORINFO mi{sizeof(mi)};
     if (!GetMonitorInfoW(monitor, &mi))
         return RECT{};
+    mi.rcWork = screen_air::Ahead(monitor, mi.rcWork, GetTickCount64());
     const RECT work = air ? mi.rcWork : screen_air::Without(monitor, mi.rcWork, mi.rcMonitor);
     RECT a = work;
     auto cut = [&](RECT b) {
@@ -416,7 +419,7 @@ RECT AreaBesideBars(HMONITOR monitor, bool stays, bool air)
     return a.right - a.left > 200 && a.bottom - a.top > 200 ? a : work;
 }
 
-// Where Stage Manager lays windows out. While the taskbar is in view they float: its margin is part of the work area
+// Where Work&Flow lays windows out. While the taskbar is in view they float: its margin is part of the work area
 // (bar_air.h). Put aside, or hidden for good, it leaves them the whole screen.
 RECT StageFreeArea(HMONITOR monitor)
 {
@@ -588,7 +591,7 @@ void SetWidgetsModule(bool on)
     g_app.server->Modify([on](Settings& s) { s.widgets = on; });
 }
 
-// Stage Manager from the bar (its menu, the control centre); the widgets keep their side and leave the strip room.
+// Work&Flow from the bar (its menu, the control centre); the widgets keep their side and leave the strip room.
 void SetStageManager(bool on)
 {
     g_app.server->Modify([on](Settings& s) { s.stageManager = on; });
@@ -739,14 +742,29 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
     g_app.edgeDock = std::make_unique<EdgeDock>(instance);
     g_app.edgeDock->freeArea = DockFreeArea;
     g_app.edgeDock->onRight = [](HMONITOR monitor) { return !g_app.stage->StripOnRight(monitor); };
-    g_app.edgeDock->taken = [](HWND window) { g_app.stage->Release(window); };
+    g_app.edgeDock->taken = [](HWND window) { return g_app.stage->Release(window); };
     g_app.edgeDock->staged = [] { return g_app.stage->Enabled(); };
+    g_app.edgeDock->arrived = [](HWND window) { g_app.stage->PictureDocked(window); };
     g_app.edgeDock->icon = [](const std::wstring& key, int px) { return g_app.tasks ? g_app.tasks->Icon(key, px) : IconImage{}; };
     g_app.edgeDock->focus = [](HWND window) { SetForegroundWindow(window); };
     g_app.edgeDock->grow = [](HWND window, const RECT& to) { return g_app.stage->Grow(window, to); };
     g_app.edgeDock->slideAway = [](HWND window, const RECT& docked, const RECT& away, std::function<void()>& release) {
         return g_app.stage->SlideAway(window, docked, away, release);
     };
+    g_app.edgeDock->slideGone = [](HWND window, const RECT& from, const RECT& docked, const RECT& away) {
+        return g_app.stage->SlideGone(window, from, docked, away);
+    };
+    g_app.stage->dockedDown = [](HWND window) {
+        if (g_app.edgeDock)
+            g_app.edgeDock->WentDown(window);
+    };
+    g_app.stage->bringDown = g_app.edgeDock->bringDown = [](HWND window, std::function<void()> minimize) {
+        if (!g_app.genie || !g_app.genie->Minimize(window, minimize))
+            minimize();
+    };
+    g_app.stage->keptElsewhere = [](HWND window, ULONGLONG than, SIZE& full) { return g_app.genie ? g_app.genie->KeptPicture(window, than, full) : nullptr; };
+    g_app.edgeDock->welcome = [](HWND window, POINT at) { return g_app.stage->Welcome(window, at); };
+    g_app.edgeDock->join = [](HWND window, POINT at) { g_app.stage->Join(window, at); };
     g_app.edgeDock->sliding = [](HWND window) { return g_app.stage->Sliding(window); };
     g_app.edgeDock->stopAway = [](HWND window) { return g_app.stage->StopAway(window); };
     g_app.edgeDock->undocked = [](const std::wstring& key) { DockAtEdge(key, false); };
@@ -760,6 +778,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
         g_app.stage->Update(all);
     };
     g_app.stage->dragged = [](HWND window, bool start) { return g_app.edgeDock && g_app.edgeDock->Drag(window, start); };
+    g_app.stage->dockedAway = [](HWND window, RECT& docked, RECT& away) { return g_app.edgeDock && g_app.edgeDock->AwayOf(window, docked, away); };
     g_app.stage->docking = [](HWND window) { return g_app.edgeDock && g_app.edgeDock->Taking(window); };
     g_app.genie = std::make_unique<GenieMinimize>(instance, GenieIconTarget,
                                                   [](HWND window) { return EdgeDocked(window) || (g_app.stage && g_app.stage->OwnsMinimize(window)); });
@@ -777,7 +796,21 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
                 g_app.stage->PictureDocked(window);
             g_app.stage->PrimeCover(docked ? nullptr : window);
         });
-    g_app.genie->SetZoom([](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverZoom(window, std::move(release)); });
+    g_app.genie->SetZoom(
+        [](HWND window, std::function<void()> release, bool guess) { return g_app.stage && g_app.stage->CoverZoom(window, std::move(release), guess); },
+        [](HWND window) {
+            if (g_app.stage)
+                g_app.stage->LiveSoon(window);
+        });
+    SetWindowMoves(
+        {[](HWND window, std::function<void()> release) { return g_app.stage && g_app.stage->CoverZoom(window, std::move(release)); },
+         [](HWND window, std::function<void()> release) {
+             return (g_app.edgeDock && g_app.edgeDock->Minimize(window, release)) || (g_app.stage && g_app.stage->CoverMinimize(window, std::move(release)));
+         },
+         [](HWND window, const RECT& frame) {
+             return !EdgeDocked(window) && ((g_app.stage && g_app.stage->ToSide(window, frame)) || (g_app.edgeDock && g_app.edgeDock->Glide(window, frame)));
+         },
+         [](std::vector<HWND>& open) { return g_app.stage && g_app.stage->ToDesktop(open); }, [] { return g_app.stage && g_app.stage->FromDesktop(); }});
     g_app.genie->SetRise(RiseForGenie);
     g_app.genie->SetHardwareHost(g_app.bar.get());
     g_app.genie->SetLand([](HWND window) {
@@ -805,7 +838,7 @@ void InitializeSubsystems(HINSTANCE instance, Settings& settings)
         return spot && g_app.tasks ? g_app.tasks->Icon(spot->key, px) : IconImage{};
     });
     g_app.tasks->SetMinimizeTarget(GenieIconTarget); // Windows' own minimize goes into the icon too, genie or not
-    // A window of a stage goes to its strip and comes back out of its card, Stage Manager's way: covered
+    // A window of a stage goes to its strip and comes back out of its card, Work&Flow's way: covered
     // before it goes, the bar's click on one waiting brings its set back.
     TaskModel::SetWindowSteps(
         [](HWND w, std::function<void()> step) {
@@ -964,6 +997,8 @@ void HandleAgentDropFilesMessage(LPARAM l)
 
 void ShutdownApp(HANDLE mutex, std::thread& startupThread)
 {
+    ClosingWatch closing;
+    closing.Step(L"the desktop's helper");
     g_app.desktopAgentStopping.store(true);
     g_app.displaysReady = false;
     ClearGamePauseWatch();
@@ -976,24 +1011,30 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     ClearAgentPid();
     if (g_app.chrome)
         g_app.chrome->RestoreForExit();
+    closing.Step(L"the docked windows");
     g_app.edgeDock.reset(); // its windows on the screen again
+    closing.Step(L"the windows of Work&Flow");
     g_app.stage->RestoreAll();
     g_app.stage->SignalSnapshotStop();
     if (g_app.genie) {
         g_app.genie->SetHardwareHost(nullptr);
         g_app.genie->SignalSnapshotStop();
     }
+    closing.Step(L"the keys");
     g_app.winKey.reset(), g_app.switchKey.reset(), g_app.imeWatcher.reset(), g_app.status.reset();
     g_app.touchpad.reset(); // Windows' own swipes as they were
     SetFolderTakeover(false);
     SetFolderVerb(false);
     SetFileDialogs(false);
     g_app.taskKey.reset();
+    closing.Step(L"Windows Explorer", 50000); // (it may have to start again)
     if (g_app.explorer)
         g_app.explorer->RestoreForExit();
+    closing.Step(L"the search");
     if (g_app.search)
         g_app.search->Leave();
     g_app.search.reset();
+    closing.Step(L"the overviews");
     if (g_app.switcher)
         g_app.switcher->Stop();
     if (g_app.overview)
@@ -1004,6 +1045,7 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
     g_app.activeMenuBar = nullptr;
     g_app.secondaryMenuBars.clear();
     g_app.menuBar.reset();
+    closing.Step(L"the bars' drawing");
     std::vector<Bar*> stopBars;
     ForBars([&](Bar& bar) {
         bar.DetachInput();
@@ -1019,15 +1061,20 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
         AbortStuckShutdown(mutex, L"core: exited (render thread stuck)");
         return;
     }
+    closing.Step(L"the settings and the updates");
     g_app.lifecycle.reset(), g_app.server.reset(), g_app.updates.reset(), g_app.listener.reset();
+    closing.Step(L"the notes and the panels");
     g_app.wechat.reset(), g_app.feishu.reset(), g_app.usb.reset();
     g_app.notes.reset(), g_app.widgets.reset(), g_app.calendar.reset(), g_app.control.reset();
     g_app.desktopIcons.reset();
     g_app.trayPanel.reset(), g_app.tray.reset(), g_app.start.reset();
+    closing.Step(L"the menus");
     StopAppMenuJumpWorker();
     g_app.menu.reset(), g_app.preview.reset(), g_app.overview.reset(), g_app.switcher.reset();
     g_app.desktopSwipe.reset();
+    closing.Step(L"the pictures of the windows");
     TaskModel::SetWindowSteps({}, {});
+    SetWindowMoves({});
     if (g_app.tasks)
         g_app.tasks->SetMinimizeTarget({}); // Windows' own answer again while the bars go
     if (g_app.genie)
@@ -1041,14 +1088,18 @@ void ShutdownApp(HANDLE mutex, std::thread& startupThread)
         AbortStuckShutdown(mutex, L"core: exited (snapshot worker stuck)");
         return;
     }
+    closing.Step(L"Work&Flow");
     g_app.genie.reset();
     g_app.stage.reset(), g_app.ime.reset(), g_app.layouts.reset();
     Surface::SetGlassHost(nullptr);
+    closing.Step(L"the apps");
     g_app.extras.reset(), g_app.catalog.reset();
     g_app.tasks.reset();
+    closing.Step(L"the bars");
     g_app.drainingBars.clear(), g_app.secondaryBars.clear(), g_app.bar.reset();
     g_app.cachedDisplays.clear();
     g_app.chrome.reset();
+    closing.Step(L"what was being started");
     StopShellLaunch();
     ShutdownUiFont();
     if (g_app.guard) {

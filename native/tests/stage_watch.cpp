@@ -94,6 +94,27 @@ TEST(StageWatchTest, ClickOnTheDesktopCountsWhileASetComes)
     EXPECT_TRUE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, 1360, 250, true)) << "changed one's mind: put away";
 }
 
+TEST(StageWatch, DesktopInFrontByItselfKeepsTheStage)
+{
+    // The window in front was minimized, and Windows gave the desktop the front: the pointer is elsewhere, on a card or on
+    // a window of the stage. However long it stays there, the stage's windows stay.
+    wuyou::StageDesktopStowState state;
+    const POINT at{600, 400};
+    for (const ULONGLONG now : {1000ULL, 1260ULL, 1600ULL, 5000ULL})
+        EXPECT_FALSE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, now, 250, false, false)) << now;
+    // The pointer crosses it: still no click.
+    EXPECT_FALSE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, 5016, 250, false, true));
+    EXPECT_FALSE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, 5400, 250, false, true));
+    // A click on it is one.
+    EXPECT_FALSE(wuyou::StepStageDesktopStow(state, true, true, at, 4, 4, 5500, 250, false, true));
+    EXPECT_FALSE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, 5560, 250, false, true));
+    EXPECT_TRUE(wuyou::StepStageDesktopStow(state, true, false, at, 4, 4, 5820, 250, false, false)) << "wherever the pointer went since";
+    // One too quick to be seen: the desktop comes in front with the pointer on it.
+    wuyou::StageDesktopStowState quick;
+    EXPECT_FALSE(wuyou::StepStageDesktopStow(quick, true, false, at, 4, 4, 1000, 250, false, true));
+    EXPECT_TRUE(wuyou::StepStageDesktopStow(quick, true, false, at, 4, 4, 1260, 250, false, false));
+}
+
 TEST(StageWatchTest, RestingNearTheEdgeCounts)
 {
     const RECT screen{0, 0, 3840, 2160}, work{0, 0, 3840, 2060};
@@ -141,10 +162,22 @@ TEST(StagePeekTest, StaysWhileACardIsHeldAndGoesAfterAPick)
     EXPECT_TRUE(peek.At(700, 9000, true)) << "a card is carried";
     EXPECT_TRUE(peek.At(100, 9100));
     wuyou::SpendStagePeek(peek.state, POINT{100, 500}); // a card was clicked, the pointer rests there
-    EXPECT_TRUE(peek.At(100, 9200));
-    EXPECT_FALSE(peek.At(101, 9500)) << "it goes without waiting for the pointer to leave";
+    EXPECT_TRUE(peek.At(100, 9200, true)) << "a window flies into it still";
+    EXPECT_TRUE(peek.At(140, 9210));
+    EXPECT_FALSE(peek.At(150, 9220)) << "it goes without waiting for the pointer to leave";
     EXPECT_FALSE(peek.At(0, 9600));
     EXPECT_TRUE(peek.At(0, 9640)) << "and comes again at the edge";
+}
+
+TEST(StageDesktopTest, GapsAndTheStripsSideAreNoOpenDesktop)
+{
+    using wuyou::StageOpenDesktop;
+    const RECT band{0, 0, 208, 1000}, windows[]{{220, 12, 900, 900}, {912, 12, 1588, 900}};
+    EXPECT_FALSE(StageOpenDesktop({100, 980}, band, windows, 24)) << "beside the cards";
+    EXPECT_FALSE(StageOpenDesktop({906, 400}, band, windows, 24)) << "between two windows";
+    EXPECT_FALSE(StageOpenDesktop({1595, 400}, band, windows, 24)) << "at the margin";
+    EXPECT_TRUE(StageOpenDesktop({700, 960}, band, windows, 24));
+    EXPECT_TRUE(StageOpenDesktop({100, 980}, RECT{}, windows, 24)) << "no strip there";
 }
 
 TEST(StageOrderTest, OnlyAWindowThatShouldBeSeenIsMissedUnderTheDesktop)

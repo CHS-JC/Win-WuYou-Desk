@@ -95,9 +95,11 @@ add_library(wuyou_core_lib STATIC
     shell/media_session.cpp
     shell/netease_memory.cpp
     shell/netease_tracks.cpp
+    shell/opened_from.cpp
     shell/projection.cpp
     shell/quick_links.cpp
     shell/quick_toggles.cpp
+    shell/undo_lasting.cpp
     shell/games.cpp
     shell/launchpad_categories.cpp
     shell/launchpad_order.cpp
@@ -123,6 +125,7 @@ add_library(wuyou_core_lib STATIC
     shell/shell_duties.cpp
     shell/shell_handover.cpp
     shell/own_app_bars.cpp
+    shell/patient_call.cpp
     shell/shell_stand_in.cpp
     shell/keyboard_layouts.cpp
     shell/windows_settings.cpp
@@ -136,6 +139,7 @@ add_library(wuyou_core_lib STATIC
     ui/popup_theme.cpp
     ui/canvas.cpp
     ui/draw_device.cpp
+    ui/live_window.cpp
     ui/start_menu.cpp
     ui/start_menu_data.cpp
     ui/start_menu_input.cpp
@@ -184,13 +188,20 @@ add_library(wuyou_core_lib STATIC
     ui/stage_layout.cpp
     ui/stage_paint.cpp
     ui/stage_pluck.cpp
+    ui/stage_fan.cpp
     ui/stage_fade.cpp
     ui/stage_glide.cpp
+    ui/stage_catch.cpp
+    ui/stage_follow.cpp
+    ui/stage_seen.cpp
     ui/stage_slide.cpp
     ui/stage_tiles.cpp
+    ui/stage_turn.cpp
     ui/stage_zoom.cpp
     shell/stage_order.cpp
+    shell/stage_aside.cpp
     shell/stage_veil.cpp
+    shell/window_border.cpp
     shell/window_snap.cpp
     ui/stage_windows.cpp
     ui/window_snapshot.cpp
@@ -237,7 +248,7 @@ target_link_libraries(wuyou_core_lib PUBLIC
     dwmapi version propsys shlwapi xmllite oleaut32 uuid imm32 powrprof wlanapi windowscodecs winhttp setupapi taskschd
     iphlpapi advapi32 comctl32 icu wbemuuid secur32 winsqlite3 bcrypt wtsapi32 hid rstrtmgr userenv dxva2)
 
-add_executable(wuyou_core WIN32 main.cpp app_launch.cpp app_runtime.cpp app_bars.cpp app_menubar.cpp app_handlers.cpp core.rc core.manifest)
+add_executable(wuyou_core WIN32 main.cpp app_launch.cpp closing_watch.cpp app_runtime.cpp app_bars.cpp app_menubar.cpp app_handlers.cpp core.rc core.manifest)
 # build/win-x64/<Config>/WuYou.exe
 set_target_properties(wuyou_core PROPERTIES OUTPUT_NAME "WuYou" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 # The interface face (D40) next to the exe, as in the package.

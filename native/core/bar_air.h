@@ -29,6 +29,10 @@ struct BarAirWant {
 // The strip at `side`; empty: none there. Those at the left and the right end where those at the top and bottom begin.
 RECT BarAirBounds(const BarAirWant& want, BarEdge side);
 RECT BarAirInsets(const BarAirWant& want);
+// The room of all of them, the bar's own strip included, px on each side.
+RECT BarStripInsets(const BarAirWant& want);
+// The work area with the strips of `want` instead of those of `had`.
+RECT BarWorkAhead(const RECT& work, const BarAirWant& had, const BarAirWant& want);
 
 class BarAir {
 public:
@@ -46,6 +50,7 @@ private:
     struct Side {
         HWND window = nullptr; // never shown; a strip needs one of its own
         AppBarStrip strip;
+        AppBarCalm calm;
     };
     static LRESULT CALLBACK Proc(HWND h, UINT m, WPARAM w, LPARAM l);
     void Give(Side& side);

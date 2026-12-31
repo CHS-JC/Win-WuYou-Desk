@@ -4,7 +4,7 @@ using Microsoft.Win32;
 
 namespace WuYou.Settings;
 
-// Installed games, for Stage Manager to leave alone (the user picks which): Steam's and Epic's
+// Installed games, for Work&Flow to leave alone (the user picks which): Steam's and Epic's
 // libraries by their folders (an entry ending in a backslash: every program in it is the game's,
 // also after an update renames one), and the games Windows' Game Bar has seen, by program.
 internal static partial class GameFinder

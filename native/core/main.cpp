@@ -5,6 +5,7 @@
 #include "app_handlers.h"
 #include "app_launch.h"
 #include "app_runtime.h"
+#include "clock.h"
 #include "crash_dump.h"
 #include "host_messages.h"
 #include "launch_args.h"
@@ -20,6 +21,7 @@
 #include "shell/explorer_rest.h"
 #include "shell/keyboard_hook.h"
 #include "shell/logon_task.h"
+#include "shell/patient_call.h"
 #include "shell/shell_handover.h"
 #include "shell/system_chrome.h"
 #include "shell/task_model.h"
@@ -44,8 +46,11 @@ using namespace wuyou;
 
 namespace {
 
+constexpr double kLongMs = 40; // of one message: several frames
+
 LRESULT CALLBACK HostProc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
+    const SentHere sent(m);
     LRESULT result = 0;
     if (g_app.tasks && g_app.tasks->HandleMessage(m, w, l, result))
         return result;
@@ -107,6 +112,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     }
     SetCurrentProcessExplicitAppUserModelID(kAppId);
     g_app.instance = instance;
+    Log(L"core: WuYou %s", AppVersion().c_str());
     if (const auto since = SecondsSinceSignIn())
         Log(L"core: starting, %llu s after the sign-in", *since);
     else
@@ -119,6 +125,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     g_app.chrome = std::make_unique<SystemChrome>();
 
     CreateHostWindow(instance);
+    PatientHere();
     StartExplorerIfLeftOut(); // a run that ended with Explorer closed, its guard too
     g_app.explorer = std::make_unique<ExplorerRest>(g_app.host, WM_EXPLORER_NEWS);
     g_app.explorer->onReturning = [] { ApplyTrayHostSetting(g_app.tray.get(), false); };
@@ -176,10 +183,22 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     }
 
     MSG msg;
-    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+    // WM_QUIT only comes once nothing posted is left, and Explorer's word that a strip has moved can come again and again: the
+    // host window gone is what ends it.
+    while (g_app.host && GetMessageW(&msg, nullptr, 0, 0) > 0) {
         TranslateMessage(&msg);
+        const double from = wuyou::ClockMs();
         DispatchMessageW(&msg);
+        const double ms = wuyou::ClockMs() - from;
+        NoteHeld(msg.message, ms);
+        if (ms >= kLongMs) { // nothing of WuYou moved meanwhile
+            wchar_t name[64] = {};
+            if (IsWindow(msg.hwnd) && !GetWindowTextW(msg.hwnd, name, 64)) // (our own windows' names)
+                GetClassNameW(msg.hwnd, name, 64);
+            Log(L"core: held for %.0f ms by message 0x%04X (%llu) of %s", ms, msg.message, static_cast<unsigned long long>(msg.wParam), name);
+        }
     }
+    PeekMessageW(&msg, nullptr, WM_QUIT, WM_QUIT, PM_REMOVE); // seen to: no other loop is to end by it
     ShutdownApp(mutex, startupThread);
     return 0;
 }

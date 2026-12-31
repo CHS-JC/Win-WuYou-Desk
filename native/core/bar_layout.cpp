@@ -194,7 +194,7 @@ void Bar::FitAppStrip(LayoutMetrics& m, float scale, int screenW, int maxW, int 
     bool more = false;
     auto padFor = [&](int p) { return (m.barH - p) / 2 + Px(4, scale); }; // ends: plate gap plus a little air
     const int split = TaskItemsSplit(items_);
-    const auto startGap = [&](int g) { return settings_.stageManager ? std::max(0, 2 * m.sepGap - g) : 0; };
+    const auto startGap = [&](int g) { return std::max(0, 2 * m.sepGap - g); };
     auto contentWidth = [&](int count, int p, int g, bool overflow) {
         int slots = count + (overflow ? 1 : 0);
         const int leftCount = int(st.showStart) + int(st.showLaunchpad) + int(st.spotlight);

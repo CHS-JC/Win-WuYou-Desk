@@ -1,0 +1,273 @@
+// Isolated harness. No window creation, desktop access or input simulation.
+// The generator adds the production methods and the headers from each revision.
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include "ui/stage_empty.h"
+#include "ui/stage_live.h"
+#include "ui/stage_way.h"
+#include "motion.h"
+#include <map>
+#include <string>
+#include <utility>
+#include <cstdio>
+#include <cstdlib>
+#include <stdexcept>
+using namespace wuyou;
+using namespace std::literals;
+constexpr int kPicturePad=0;
+struct IconImage { int width=0; const uint8_t* Data() const { return nullptr; } };
+struct Picture { IconImage image; int width=0,height=0; };
+struct Canvas { double now; int D2D() const {return 0;} };
+enum class CaptureOf {Frame};
+struct StageGlide {static void Redraw(HWND){}};
+// The readback of a frame is available on the following call (or later).
+struct LiveWindow {
+    enum class State {Runs};
+    State Now() const {return State::Runs;}
+    int Origin() const {return int(CaptureOf::Frame);}
+    struct Frame {int bitmap=0; SIZE size{}; int nth=0; StageLines pixels{};};
+    struct Seen {StageLines lines; int nth;};
+    Frame current{}, input{};
+    int pending=0, answered=0, delay=0, skip=0;
+    bool Next(int,double,double,Frame& f) {
+        if(!input.nth) return false;
+        current=f=std::exchange(input,{});
+        return true;
+    }
+    void Back() {} // only the choice of frame, no GPU ownership
+    std::optional<Seen> Look(bool ask) {
+        if(!current.nth) return {};
+        std::optional<Seen> result;
+        if(pending){
+            if(skip>0){ --skip; return {}; }
+            answered=std::exchange(pending,0);
+            result=Seen{current.pixels,answered};
+        }
+        if(ask && current.nth!=answered){pending=current.nth; skip=delay;}
+        return result;
+    }
+};
+struct Live {
+    LiveWindow *window=nullptr;
+    LiveWindow::Frame frame{},next{};
+    StageDrawn drawn;
+    StageLines was;
+    SIZE overFrame{},overWhole{};
+    bool good=true,compared=true,blind=false,there=true,waiting=false,gap=false,loose=false,turned=false;
+    int frames=0,proved=5;
+    double drewAt=0,inMs=0,landing=-1,goodAt=0,askedAt=0,lookedAt=0,blankAt=-1,blindTo=-1,arrived=-1;
+};
+struct Slide {
+    HWND window=nullptr;
+    Live *live=nullptr;
+    struct {float r=0,g=0,b=0;} tone;
+    bool bar=false,itself=false,ahead=false,fresh=false;
+    RECT from{},to{};
+    double elapsed=0,ms=400;
+    float shade=0,shadeFrom=0;
+    StageWay way;
+};
+struct StageManager {
+    std::map<HWND,int> liveBad_;
+    bool flightUnseen_=false;
+    struct {bool ready=true; bool Seen(unsigned) const {return ready;} double Stalled() const {return 0;}} flight_;
+    Picture Taken(const Slide&) const {return {};}
+    void Unfollow(Slide&,const wchar_t*) {throw std::runtime_error("unexpected fallback");}
+    static SIZE DrawnOf(const Live&,SIZE);
+    void ShowLive(Slide&,LiveWindow::Frame,double);
+    bool TakeLive(Canvas&,Slide&);
+    double SeenStep(bool,unsigned,double&,double);
+    bool NewLookDue(const Slide&) const {return true;} // content eligible for handover
+    SIZE LookSize(const Slide& s) const {return s.live->drawn.drawn;}
+    void qualify(Canvas& c,Slide& s);
+    void TurnTo(Slide&,const RECT&);
+    RECT SlideRect(const Slide& s) const {
+        const float t=float(std::clamp(s.elapsed/s.ms,0.,1.));
+        return s.bar ? StageRectAt(s.from,s.to,motion::BarSlide(t)) : StageWayAt({s.from,s.to},s.way,t);
+    }
+};
+/*SOURCE*/
+
+void StageManager::qualify(Canvas& c,Slide& s){
+    Live& l=*s.live;
+    l.drawn.Look(c.now);
+    if(l.landing>=0)return;
+    const SIZE to=SizeOf(s.to);
+    /*REQUALIFY*/
+}
+struct Case { char id; bool bar,dark; int hz; };
+constexpr Case cases[]={{'A',true,false,165},{'B',true,true,60},{'C',false,false,60},{'D',false,true,165}};
+StageLines pixels(int w,int h,bool dark,std::string_view kind) {
+    // Opaque lines on a document, or a nearly empty dark editor.
+    std::vector<uint32_t> bgra(size_t(w)*h);
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++){
+        int v=dark?26:((x%64<3)?54:228);
+        if(kind=="black" || (kind=="foot48" && y>=h-48) || (kind=="foot100" && y>=h-100)) v=0;
+        if(kind=="white") v=255;
+        if(kind=="gray4") v=4;
+        bgra[size_t(y)*w+x]=0xff000000u+0x10101u*unsigned(v);
+    }
+    if(kind=="unknown") return {};
+    return StageLines::Of(reinterpret_cast<const uint8_t*>(bgra.data()),w,h,size_t(w)*4);
+}
+void probe(Case a,bool grows,int phase,const char* name) {
+    StageManager manager;
+    LiveWindow window;
+    Live l;
+    Slide s;
+    s.live=&l;
+    l.window=&window;
+    s.itself=s.bar=a.bar;
+    s.ahead=a.bar && phase==0;
+    l.landing=phase>=2?490:-1;
+    if(phase==3)l.proved=0; // reset by StepLive when Land starts
+    s.tone.r=s.tone.g=s.tone.b=a.dark?0.10f:0.89f;
+    const int w=a.bar?2560:1200,h=grows?1440:1302;
+    const auto kind=std::string_view(name);
+    s.to={0,0,w,h};
+    const int actual=h+(kind=="step"?(grows?-64:64):0);
+    l.was=pixels(w,grows?1302:1440,a.dark,"ok");
+    auto ok=pixels(w,h,a.dark,"ok");
+    auto bad=pixels(w,actual,a.dark,kind=="lateBlack"?"black"sv:kind);
+    window.delay=kind=="lateBlack"?2:0;
+    const double t=phase==0?200:phase==1?350:500;
+    l.lookedAt=t-1;
+    l.frame={1,{w,h},1,ok};
+    l.drawn.Frame({w,h},0);
+    l.drawn.Frame({w,h},10);
+    bool accepted=false, recovered=false;
+    for(int i=0;i<10;i++){
+        Canvas c{t+i*1000./a.hz};
+        if(i==0)window.input={2,{w,actual},2,bad};
+        if(i==4)window.input={3,{w,h},3,ok};
+        if(!manager.TakeLive(c,s))std::abort();
+        manager.qualify(c,s);
+        accepted|=l.good && l.frame.bitmap==2;
+        recovered|=l.good && l.frame.bitmap==3;
+    }
+    printf("P,%c,%d,%s,%s,%s,%d,%d,%d,%d\n",a.id,a.hz,grows?"grow":"shrink",
+        phase==0?"moving":phase==1?"target":phase==2?"landing":"landStart",name,bad.foot,bad.edges,int(accepted),int(recovered));
+}
+
+// Largest component of (left, top, width, height). Cards use centre and size.
+using Point=std::array<double,4>;
+Point pose(RECT r){return {double(r.left),double(r.top),double(r.right-r.left),double(r.bottom-r.top)};}
+double distance(Point a,Point b){
+    double d=0;
+    for(size_t j=0;j<a.size();j++) d=std::max(d,std::abs(a[j]-b[j]));
+    return d;
+}
+void motionCase(Case a,int path,int load){
+    const double dt=1000./a.hz,cap=std::min(34.,std::max(2.5*dt,20.));
+    const bool card=path==2||path==3, back=path==1||path==3, pop=path==6;
+    const char* names[]={"grow","shrink","toCard","fromCard","reverse","retarget","popup"};
+    const char* loads[]={"normal","gap100","notSeen","slowRedraw"};
+    StageManager m;
+    Slide s;
+    s.bar=a.bar;
+    s.from=a.bar?RECT{0,0,2560,1302}:RECT{1100,150,2300,1050};
+    s.to=a.bar?RECT{0,0,2560,1440}:RECT{0,0,2560,1302};
+    if(back)std::swap(s.from,s.to);
+    s.ms=a.bar?(back?motion::kBarInMs:motion::kBarOutMs):kSlideMs;
+    if(!a.bar){
+        const StageFromTo pair{s.from,s.to};
+        s.way=StageWayOf(std::span(&pair,1));
+        if(s.way.two)s.ms*=StageWay::kLonger;
+    }
+    const RECT start=s.from;
+    if(card)s.ms=back?kStageInMs:kStageOutMs;
+    float x=0,v=0;
+    auto at=[&]()->Point {
+        if(pop)return {double(x)*200,0,0,0};
+        if(!card)return pose(m.SlideRect(s));
+        const auto f=StageFlightStep(float(s.elapsed/s.ms),!back);
+        auto mix=[back](float p,float q,float t){return back?q+(p-q)*t:p+(q-p)*t;};
+        auto len=[back](float p,float q,float t){return back?StageLength(q,p,t):StageLength(p,q,t);};
+        return {mix(1280,120,f.x),mix(651,1140,f.y),len(2200,200,f.size),len(1200,110,f.size)};
+    };
+    double now=0,waited=0,last=0,pause=0,jump=0,reset=0,anchor=0,peak=0,opposite=0;
+    StageElastic elastic;
+    Point prev=at(),dir=prev;
+    Point goal=card?(back?Point{1280,651,2200,1200}:Point{120,1140,200,110}):pose(s.to);
+    if(pop)goal={200,0,0,0};
+    int turns=0;
+    const int event=int(std::lround(100/dt));
+    double beforeTurn=-1,afterTurn=-1,previousBy=0;
+    for(int i=1;i<=400;i++){
+        if((path==4||path==5) && (i==event || (path==5 && (i==2*event||i==3*event)))){
+            const RECT alt{1300,90,2480,1200};
+            const RECT next=path==4?start:turns%2?RECT{50,100,1230,1210}:alt;
+            beforeTurn=previousBy;
+            m.TurnTo(s,next);
+            if(a.bar)s.ms=motion::kBarInMs; // ZoomedAhead resets the time
+            anchor=now;
+            reset=std::max(reset,distance(prev,at()));
+            dir=prev;
+            goal=pose(next);
+            ++turns;
+        }
+        const double real=load==1 && i==event?100:dt;
+        now+=real;
+        if(pop){
+            const bool open=now<500;
+            const float target=open?1.f:0.f;
+            (open?motion::kPop:kFolderClose).Step(x,v,target,float(real<=50?real:16)/1000);
+            if(motion::Spring::AtRest(x,v,target)||(!open&&x<.01f)){x=target;v=0;}
+            if(!open)goal={};
+            peak=std::max(peak,200.*(x-1));
+        }else{
+            m.flight_.ready=!(load==2 && now>=100 && now<200);
+            double step=m.SeenStep(true,1,waited,std::min(real,cap));
+            if(!card && a.bar)step=std::clamp(now-anchor-s.elapsed,step,step*kCatchUp);
+            if(load==3)step=elastic.Step(step,now>=260);
+            s.elapsed+=step;
+        }
+        Point cur=at();
+        const double by=distance(cur,prev);
+        if((path==4||path==5)&&i==event*(turns))afterTurn=by;
+        previousBy=by;
+        if(by>0.0001){
+            if(distance(prev,goal)>1 && (!pop||now<500))pause=std::max(pause,now-last);
+            last=now;
+        }
+        jump=std::max(jump,by);
+        if(!pop)for(size_t j=0;j<4;j++){
+            if((goal[j]-dir[j])*(cur[j]-prev[j])<0)
+                opposite=std::max(opposite,std::abs(cur[j]-prev[j]));
+        }
+        prev=cur;
+        if(pop?(now>=500 && x==0):s.elapsed>=s.ms)break;
+    }
+    printf("M,%c,%d,%s,%s,%.3f,%.3f,%.3f,%.3f,%.4f,%.3f,%.3f,%.3f,%.3f\n",
+        a.id,a.hz,names[path],loads[load],now,pause,jump,reset,distance(prev,goal),opposite,peak,beforeTurn,afterTurn);
+}
+void thresholds(){
+    for(int h:{1302,1440}){
+        const int boundary=h-StageLines::At(22,h);
+        auto reference=pixels(2560,h,false,"ok");
+        for(int height:{boundary-1,boundary}){
+            std::vector<uint32_t> bgra(2560u*h,0xffeeeeee);
+            std::fill(bgra.end()-height*2560,bgra.end(),0xff000000u);
+            const auto black=StageLines::Of(reinterpret_cast<const uint8_t*>(bgra.data()),2560,h,2560u*4);
+            printf("T,%d,%d,%d,%d\n",h,height,black.foot,int(StageGap(black,reference,2560)));
+        }
+    }
+}
+int main(){
+    thresholds();
+    for(const Case a:cases){
+        for(bool grow:{true,false})for(int phase=0;phase<4;phase++)
+            for(auto name:{"ok","black","lateBlack","white","gray4","foot48","foot100","step","unknown"})
+                probe(a,grow,phase,name);
+        for(int p=0;p<=6;p++){
+            if((p==2||p==3||p==6)&&!a.bar)continue;
+            if(p==5 && a.bar)continue;
+            for(int load=0;load<=3;load++){
+                if(load==3 && p!=0)continue;
+                if(load==2 && p==6)continue;
+                motionCase(a,p,load);
+            }
+        }
+    }
+}

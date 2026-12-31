@@ -1,7 +1,8 @@
-// Pure multi-monitor Stage Manager topology, side-resolution, and state JSON helpers.
+// Pure multi-monitor Work&Flow topology, side-resolution, and state JSON helpers.
 #pragma once
 
 #include "shell/displays.h"
+#include "ui/stage_sets.h"
 
 #include <windows.h>
 #include <winrt/Windows.Data.Json.h>
@@ -22,6 +23,8 @@ struct StageDisplayTarget {
     HMONITOR monitor = nullptr;
     bool onRight = false;
 };
+
+inline constexpr int kStageStateVersion = 3; // of stage.json
 
 struct StageSavedWindow {
     uintptr_t hwnd = 0;
@@ -183,17 +186,24 @@ inline bool ParseStageHostStateJson(const std::wstring& text, StageHostSavedStat
     json::JsonObject root{nullptr};
     if (text.empty() || !json::JsonObject::TryParse(text, root))
         return false;
+    // Before version 3 an app's windows could share a card without the user having put them together.
+    const auto apart = [&](StageDisplaySavedState& state) {
+        if (root.GetNamedNumber(L"version", 1) < kStageStateVersion)
+            StageSplitSameApps(state.sets);
+    };
     if (root.HasKey(L"displays") && root.GetNamedValue(L"displays").ValueType() == json::JsonValueType::Object) {
         for (const auto& kv : root.GetNamedObject(L"displays")) {
             if (kv.Value().ValueType() != json::JsonValueType::Object)
                 continue;
             StageDisplaySavedState ds = ParseSingleStageState(kv.Value().GetObject());
+            apart(ds);
             if (!ds.Empty())
                 out.byDisplay[std::wstring(kv.Key())] = std::move(ds);
         }
         return true;
     }
     StageDisplaySavedState legacy = ParseSingleStageState(root);
+    apart(legacy);
     if (!legacy.Empty())
         out.legacy = std::move(legacy);
     return true;
@@ -231,7 +241,7 @@ inline std::wstring SerializeStageHostStateJson(const std::unordered_map<std::ws
         displaysObj.SetNamedValue(id, entry);
     }
     json::JsonObject root;
-    root.SetNamedValue(L"version", json::JsonValue::CreateNumberValue(2));
+    root.SetNamedValue(L"version", json::JsonValue::CreateNumberValue(kStageStateVersion));
     root.SetNamedValue(L"displays", displaysObj);
     return std::wstring(root.Stringify());
 }

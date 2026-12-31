@@ -72,6 +72,8 @@ void StageHost::OnMinimized(HWND window)
     if (!Active())
         return;
     const StageManager::BusyScope busy;
+    if (dockedDown && GetPropW(window, detail::kDockedMark))
+        dockedDown(window);
     const HMONITOR mon = WindowDisplayMonitor(window);
     const int owner = OwnerStageForMinimize(window, mon);
     for (const auto& stage : stages_)
@@ -164,7 +166,6 @@ void StageHost::ApplyParamsToStage(StageManager& stage, bool onRight) const
     stage.SetReserve(reserve_);
     stage.SetMinimizeToStrip(minimizeToStrip_);
     stage.SetDragMerge(dragMerge_);
-    stage.SetOneAtATime(oneAtATime_);
     stage.SetExcluded(excluded_);
     stage.SetCloseButton(closeButton_);
     stage.SetScrollWrap(scrollWrap_);
@@ -172,6 +173,8 @@ void StageHost::ApplyParamsToStage(StageManager& stage, bool onRight) const
     stage.SetAvoid(avoid_);
     stage.SetArrange(arrange_);
     stage.SetAdjust(adjust_);
+    stage.SetLive(live_);
+    stage.dockedAway = dockedAway;
     stage.SetPace(inPace_, outPace_);
 }
 
@@ -183,6 +186,8 @@ void StageHost::ConfigureStage(StageManager& stage, const StageDisplayTarget& ta
     };
     stage.underBars = [this] { return underBars ? underBars() : HWND_TOPMOST; };
     stage.freeArea = [this](HMONITOR monitor) { return freeArea ? freeArea(monitor) : RECT{}; };
+    stage.bringDown = [this](HWND window, std::function<void()> minimize) { bringDown ? bringDown(window, std::move(minimize)) : minimize(); };
+    stage.keptElsewhere = [this](HWND window, ULONGLONG than, SIZE& full) { return keptElsewhere ? keptElsewhere(window, than, full) : nullptr; };
     stage.docking = [this](HWND window) { return docking && docking(window); };
     stage.onStateChanged = [this] {
         if (!suppressSave_)
@@ -233,10 +238,10 @@ void StageHost::ApplySettings(const Settings& s, const std::vector<DisplayInfo>&
     autoHide_ = s.stageAutoHide;
     minimizeToStrip_ = s.stageMinimize;
     dragMerge_ = s.stageDragMerge;
-    oneAtATime_ = s.stageOneAtATime;
     avoid_ = s.stageAvoid;
     arrange_ = s.stageArrange;
     adjust_ = s.stageAdjust;
+    live_ = s.stageLive;
     inPace_ = motion::SpeedPace(s.stageInSpeed);
     outPace_ = motion::SpeedPace(s.stageOutSpeed);
     reserve_ = s.stageReserve;
@@ -364,19 +369,47 @@ bool StageHost::CoverMinimize(HWND window, std::function<void()> release)
     return owner >= 0 && stages_[static_cast<size_t>(owner)]->CoverMinimize(window, std::move(release));
 }
 
-bool StageHost::CoverZoom(HWND window, std::function<void()> release)
+bool StageHost::CoverZoom(HWND window, std::function<void()> release, bool guess)
 {
     if (GetPropW(window, detail::kDockedMark)) {
         StageManager* stage = StageAt(window);
-        return stage && stage->CoverZoom(window, std::move(release));
+        return stage && stage->CoverZoom(window, std::move(release), guess);
     }
     const int owner = OwnerStageForMinimize(window, WindowDisplayMonitor(window));
-    return owner >= 0 && stages_[static_cast<size_t>(owner)]->CoverZoom(window, std::move(release));
+    return owner >= 0 && stages_[static_cast<size_t>(owner)]->CoverZoom(window, std::move(release), guess);
+}
+
+void StageHost::LiveSoon(HWND window)
+{
+    const int owner = GetPropW(window, detail::kDockedMark) ? -1 : OwnerStageForMinimize(window, WindowDisplayMonitor(window));
+    if (StageManager* stage = owner >= 0 ? stages_[static_cast<size_t>(owner)].get() : GetPropW(window, detail::kDockedMark) ? StageAt(window) : nullptr)
+        stage->LiveSoon(window);
+}
+
+bool StageHost::ToSide(HWND window, const RECT& half)
+{
+    return std::ranges::any_of(stages_, [&](const auto& stage) { return stage->ToSide(window, half); });
 }
 
 bool StageHost::Grow(HWND window, const RECT& to)
 {
     return std::ranges::any_of(stages_, [&](const auto& stage) { return stage->Grow(window, to); });
+}
+
+bool StageHost::ToDesktop(std::vector<HWND>& open)
+{
+    bool any = false;
+    for (const auto& stage : stages_)
+        any |= stage->ToDesktop(open);
+    return any;
+}
+
+bool StageHost::FromDesktop()
+{
+    bool any = false;
+    for (const auto& stage : stages_)
+        any |= stage->FromDesktop();
+    return any;
 }
 
 StageManager* StageHost::StageAt(HWND window) const
@@ -405,6 +438,26 @@ bool StageHost::Sliding(HWND window) const
     return std::ranges::any_of(stages_, [&](const auto& stage) { return stage->Sliding(window); });
 }
 
+bool StageHost::Welcome(HWND window, POINT at)
+{
+    bool any = false;
+    for (const auto& stage : stages_)
+        any |= stage->Welcome(window, at);
+    return any;
+}
+
+void StageHost::Join(HWND window, POINT at)
+{
+    if (StageManager* stage = StageAt(window))
+        stage->Join(window, at);
+}
+
+bool StageHost::SlideGone(HWND window, const RECT& from, const RECT& docked, const RECT& away)
+{
+    const HMONITOR monitor = MonitorFromRect(&from, MONITOR_DEFAULTTONEAREST);
+    return Active() && std::ranges::any_of(stages_, [&](const auto& s) { return s->Monitor() == monitor && s->SlideGone(window, from, docked, away); });
+}
+
 void StageHost::PictureDocked(HWND window)
 {
     if (StageManager* stage = StageAt(window))
@@ -425,6 +478,50 @@ bool StageHost::CoverRefit(const std::function<void()>& release)
             --*waiting;
     }
     return *waiting > 0;
+}
+
+namespace {
+
+// Asked of every stage; the last one lets Windows know.
+void OnEach(const auto& stages, const std::function<void()>& release, const auto& ask)
+{
+    const auto waiting = std::make_shared<size_t>(stages.size() + 1);
+    const auto one = [waiting, release] {
+        if (--*waiting == 0)
+            release();
+    };
+    for (const auto& stage : stages)
+        ask(*stage, one);
+    one();
+}
+
+} // namespace
+
+void StageHost::RefitAhead(const std::function<void()>& release)
+{
+    OnEach(stages_, release, [](StageManager& stage, const auto& one) { stage.RefitAhead(one); });
+}
+
+void StageHost::AreaAfter(const std::function<void()>& release)
+{
+    OnEach(stages_, release, [](StageManager& stage, const auto& one) { stage.AreaAfter(one); });
+}
+
+void StageHost::ZoomedAhead()
+{
+    for (const auto& stage : stages_)
+        stage->ZoomedAhead();
+}
+
+bool StageHost::OnTheWay() const
+{
+    return std::ranges::any_of(stages_, [](const auto& stage) { return stage->OnTheWay(); });
+}
+
+void StageHost::AreaSoon()
+{
+    for (const auto& stage : stages_)
+        stage->AreaSoon();
 }
 
 void StageHost::Refit()
@@ -456,11 +553,16 @@ bool StageHost::BringBack(HWND window)
     return owner >= 0 && stages_[static_cast<size_t>(owner)]->BringBack(window);
 }
 
-void StageHost::Release(HWND window)
+RECT StageHost::Release(HWND window)
 {
     const StageManager::BusyScope busy;
-    for (const auto& stage : stages_)
+    RECT own{};
+    for (const auto& stage : stages_) {
+        if (IsRectEmpty(&own))
+            own = stage->OwnPlace(window);
         stage->ReleaseWindow(window);
+    }
+    return own;
 }
 
 void StageHost::Update(const std::vector<TaskItem>& items)

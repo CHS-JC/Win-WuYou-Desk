@@ -1,8 +1,7 @@
 #include "ui/window_place.h"
 
+#include "shell/window_border.h"
 #include "ui/window_preview.h"
-
-#include <dwmapi.h>
 
 #include <algorithm>
 #include <array>
@@ -12,9 +11,14 @@
 
 namespace wuyou {
 
-bool FrameOf(HWND h, RECT& r)
+bool FrameOf(HWND h, RECT& r) { return UpFrame(h, r) && r.right > r.left && r.bottom > r.top; }
+
+void PlaceHidden(HWND h, const RECT& frame, const RECT& border)
 {
-    return (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r))) || GetWindowRect(h, &r)) && r.right > r.left && r.bottom > r.top;
+    const RECT to{frame.left + border.left, frame.top + border.top, frame.right + border.right, frame.bottom + border.bottom};
+    if (IsWindow(h) && !IsIconic(h) && !IsZoomed(h))
+        SetWindowPos(h, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top,
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
 }
 
 RECT MonitorRect(const RECT& r)
@@ -29,8 +33,8 @@ RECT MonitorRect(const RECT& r)
 // coordinates (stage_windows.cpp, PlaceDown); maximized again, it fills its work area.
 bool PlaceOf(HWND h, RECT& place)
 {
-    if (!IsIconic(h))
-        return FrameOf(h, place);
+    if (FrameOf(h, place))
+        return true;
     WINDOWPLACEMENT wp{sizeof(wp)};
     if (!GetWindowPlacement(h, &wp))
         return false;

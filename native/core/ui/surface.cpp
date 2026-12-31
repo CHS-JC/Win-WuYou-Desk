@@ -5,6 +5,7 @@
 #include "log.h"
 #include "performance.h"
 #include "render/glass_renderer.h"
+#include "shell/patient_call.h"
 #include "ui/draw_device.h"
 
 #include <windowsx.h>
@@ -18,9 +19,11 @@ namespace wuyou {
 
 namespace {
 
-constexpr UINT_PTR kHideTimer = 0x5A01, kGlassWaitTimer = 0x5A03, kPresentFallbackTimer = 0x5A04;
+constexpr UINT_PTR kHideTimer = 0x5A01, kGlassWaitTimer = 0x5A03, kPresentFallbackTimer = 0x5A04, kLateFrameTimer = 0x5A05;
 constexpr UINT kHideMs = 140;            // the closing pop (PopVisual) lasts 130 ms
-constexpr double kQuickPaintMs = 2;       // a frame that takes no longer does not keep input waiting
+constexpr double kQuickPaintMs = 6;       // a frame that takes no longer does not keep input waiting
+constexpr double kStillMs = 40;           // an animation without a frame for so long is said in the log
+constexpr UINT kLateFrameMs = 40; // no word of the next frame for so long after the last: drawn all the same
 constexpr UINT kPresentFallbackMs = 150; // force Present() if glass presentation does not arrive
 constexpr double kGlassWaitMs = 300;     // then a plain panel stands in for missing glass
 
@@ -299,7 +302,7 @@ bool Surface::HandleMouse(UINT m, LPARAM& l)
             onDismiss();
         return true;
     }
-    if (hiding_)
+    if (hiding_ && !vanished_)
         return true;
     l = MAKELPARAM(x, y);
     return false;
@@ -373,15 +376,25 @@ bool Surface::HandleFrameMessage(UINT m, WPARAM w)
                 Present();
             return true;
         }
+        if (w == kLateFrameTimer) { // the clock's thread was held up somewhere, this one was not
+            KillTimer(hwnd_, kLateFrameTimer);
+            if (visible_ && frameWanted_ && ClockTicks())
+                Paint();
+            return true;
+        }
         return false;
     case WM_SURFACE_FRAME:
         if (visible_) {
-            // Input first where a frame takes long; a quick one is drawn in its turn: behind the messages of a mouse that
-            // sends a thousand a second, WM_PAINT came late or not at all, and the animation with it.
-            if (paintMs_ > kQuickPaintMs && HasPendingUserInput())
-                InvalidateRect(hwnd_, nullptr, FALSE);
-            else
+            // Input first where a frame takes long: it has until the screen's next one, and only once. Left to WM_PAINT, which
+            // comes behind all other messages, the frame came late, or, while Windows was being told of a new work area, not
+            // at all (PatientCall takes nothing but frames): with the pointer over the bar one was always waiting.
+            if (paintMs_ > kQuickPaintMs && !putOff_ && !PatientCallUnderWay() && HasPendingUserInput()) {
+                putOff_ = true;
+                FramePump::Get().Want(hwnd_);
+            } else {
+                putOff_ = false;
                 Paint();
+            }
         }
         return true;
     case WM_GLASS_PRESENTED:
@@ -411,6 +424,7 @@ LRESULT CALLBACK Surface::Proc(HWND h, UINT m, WPARAM w, LPARAM l)
     auto* self = reinterpret_cast<Surface*>(GetWindowLongPtrW(h, GWLP_USERDATA));
     if (!self)
         return DefWindowProcW(h, m, w, l);
+    const SentHere sent(m);
     if (self->clickThrough_ && m == WM_NCHITTEST)
         return HTTRANSPARENT;
     if (self->HandleFrameMessage(m, w))
@@ -543,6 +557,8 @@ void Surface::ApplyRegion()
 void Surface::Show(RECT rect, bool activate, POINT anchor, bool pop, bool raiseTopmost)
 {
     KillTimer(hwnd_, kHideTimer);
+    if (std::exchange(vanished_, false))
+        SetRegion(region_);
     Place(rect, !raiseTopmost);
     anchor_ = anchor;
     const bool wasVisible = visible_;
@@ -633,10 +649,21 @@ void Surface::ReserveResize(D2D1_SIZE_F sizeDip)
     }
 }
 
+void Surface::Vanish()
+{
+    vanished_ = visible_;
+    Hide();
+}
+
 void Surface::Hide(bool animate)
 {
     KillTimer(hwnd_, kGlassWaitTimer);
     KillTimer(hwnd_, kPresentFallbackTimer);
+    if (!visible_ && std::exchange(vanished_, false)) {
+        FinishHide();
+        SetRegion(region_);
+        return;
+    }
     if (!visible_)
         return;
     visible_ = false;
@@ -666,7 +693,10 @@ void Surface::FinishHide()
     hiding_ = false;
     visible_ = false;
     glassReady_ = false;
-    ShowWindow(hwnd_, SW_HIDE);
+    if (vanished_)
+        SetRegionNone();
+    else
+        ShowWindow(hwnd_, SW_HIDE);
     PublishPanel(); // not visible: the glass layer goes too
     if (painting_) {
         // Hidden from its own paint callback (an animation ending on its last frame): that frame is still
@@ -696,7 +726,7 @@ void Surface::SetInk(bool dark, const InkGrid& grid)
     if (!visible_)
         return;
     if (HasPendingUserInput())
-        InvalidateRect(hwnd_, nullptr, FALSE);
+        FramePump::Get().Want(hwnd_);
     else
         Invalidate();
 }
@@ -721,10 +751,14 @@ void Surface::ResetDevice()
     visual_ = nullptr;
     target_ = nullptr;
     backTarget_ = nullptr;
+    doneQuery_ = nullptr;
+    done_ = presents_;
+    asked_ = 0;
     swap_ = nullptr;
     brush_ = nullptr;
     calloutMask_ = nullptr;
     roundedMask_ = nullptr;
+    loose_ = looseWide_ = iconShadow_ = nullptr;
     blur_ = nullptr; // an effect belongs to the device context that made it
     bitmaps_.clear();
     bitmapBytes_ = 0;
@@ -920,6 +954,56 @@ void Surface::PaintFrame()
     }
 }
 
+unsigned Surface::Done()
+{
+    if (asked_ && doneQuery_ && shared_) {
+        winrt::com_ptr<ID3D11DeviceContext> context;
+        shared_->d3d->GetImmediateContext(context.put());
+        if (const HRESULT hr = context->GetData(doneQuery_.get(), nullptr, 0, 0); hr != S_FALSE)
+            done_ = std::exchange(asked_, 0u); // (an error: the device is gone, nobody need wait for it)
+    }
+    return done_;
+}
+
+void Surface::AskSeen()
+{
+    if (!swap_ || !seen_.Known() || seen_.seen >= seen_.handed)
+        return;
+    DXGI_FRAME_STATISTICS is{};
+    const HRESULT hr = swap_->GetFrameStatistics(&is);
+    seen_.Said(SUCCEEDED(hr), is.PresentCount, ClockMs());
+    if (!seen_.Known())
+        Log(L"surface: Windows does not say which frames were shown (0x%08X)", unsigned(hr));
+}
+
+bool Surface::Seen(unsigned frame)
+{
+    AskSeen();
+    return seen_.Known() && swap_ ? seen_.seen >= frame : Done() > frame;
+}
+
+double Surface::Stalled()
+{
+    AskSeen();
+    return swap_ ? seen_.Stalled(ClockMs()) : 0;
+}
+
+void Surface::AskDone()
+{
+    Done();
+    if (asked_)
+        return; // one question at a time: the frames after it are asked for next
+    const D3D11_QUERY_DESC desc{D3D11_QUERY_EVENT, 0};
+    if (!doneQuery_ && FAILED(shared_->d3d->CreateQuery(&desc, doneQuery_.put()))) {
+        done_ = presents_;
+        return;
+    }
+    winrt::com_ptr<ID3D11DeviceContext> context;
+    shared_->d3d->GetImmediateContext(context.put());
+    context->End(doneQuery_.get());
+    asked_ = presents_;
+}
+
 void Surface::Present()
 {
     if (hwnd_)
@@ -945,12 +1029,22 @@ void Surface::Present()
         return;
     }
     failedFrames_ = 0;
+    ++presents_;
+    if (UINT count = 0; SUCCEEDED(swap_->GetLastPresentCount(&count)))
+        seen_.Handed(presents_, count, ClockMs());
+    AskDone();
     const double ms = paintMs_;
     // Frame statistics of an animation (a run of frames that asked for more).
     double end = ClockMs();
     if (frameWanted_) {
         if (!burst_.frames)
             burst_ = Burst{end, end, 0, 0, 0, ProcessCpuMs(), 0};
+        if (const double still = end - burst_.last; still >= kStillMs) {
+            wchar_t title[64] = {};
+            GetWindowTextW(hwnd_, title, 64);
+            Log(L"surface: %s stood still for %.0f ms before its frame %d (which took %.1f ms): %s", title, still, burst_.frames + 1, ms,
+                HeldSince(burst_.last).c_str());
+        }
         burst_.maxGap = std::max(burst_.maxGap, end - burst_.last);
         burst_.maxPaint = std::max(burst_.maxPaint, ms);
         burst_.sumPaint += ms;
@@ -968,6 +1062,8 @@ void Surface::Present()
             NotePace(burst_.frames, span);
         }
         burst_ = Burst{};
+        if (hwnd_)
+            KillTimer(hwnd_, kLateFrameTimer);
     }
     if (nextResize_) {
         RECT next = *nextResize_;
@@ -978,8 +1074,11 @@ void Surface::Present()
         ReserveResize(D2D1::SizeF());
     if (onPresented)
         onPresented();
-    if (frameWanted_ && visible_)
+    if (frameWanted_ && visible_) {
         FramePump::Get().Want(hwnd_);
+        if (hwnd_)
+            SetTimer(hwnd_, kLateFrameTimer, kLateFrameMs, nullptr);
+    }
 }
 
 } // namespace wuyou

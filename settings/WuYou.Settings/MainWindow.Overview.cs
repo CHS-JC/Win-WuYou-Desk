@@ -78,7 +78,7 @@ public sealed partial class MainWindow
         {
             ("\uE718", Loc.T("Taskbar"), Loc.T("Pinned apps, where the bar is, when it hides"), 2),
             ("\uE790", Loc.T("Material"), Loc.T("How the glass looks: for everything, or for one part"), 0),
-            ("\uE7C4", Loc.T("Stage Manager"), Loc.T("Windows in groups, and side by side"), 5),
+            ("\uE7C4", Loc.T("Work&Flow"), Loc.T("Windows in groups, and side by side"), 5),
             ("\uE8FC", Loc.T("Start menu"), Loc.T("Its size, what it shows, how it opens"), 10),
             ("\uE8B7", Loc.T("Rust tools"), Loc.T("File manager, task manager, fast file search"), 20),
             ("\uEA8F", Loc.T("Notifications"), Loc.T("Where messages appear, and how long"), 3),
@@ -126,25 +126,25 @@ public sealed partial class MainWindow
         ]),
         new(Loc.T("Keyboard shortcuts"), "shortcut hotkey key keys tastenkürzel tastenkombination kurzbefehl hotkey 快捷键",
         [
-            new(Loc.T("Stage Manager"), 5, Loc.T("Group and ungroup with Ctrl+Alt+G")), new(Loc.T("Launchpad"), 17, Loc.T("Keyboard shortcut")),
+            new(Loc.T("Work&Flow"), 5, Loc.T("Group and ungroup with Ctrl+Alt+G")), new(Loc.T("Launchpad"), 17, Loc.T("Keyboard shortcut")),
             new(Loc.T("Spotlight"), 19, Loc.T("Keyboard shortcut")), new("Alt+Tab", 7, Loc.T("Switch windows with Alt+Tab")),
             new("Win+Tab", 7, Loc.T("See all windows with Win+Tab")),
         ]),
         new(Loc.T("Animations and speed"), "animation speed motion fast slow tempo geschwindigkeit bewegung schnell langsam 动画 速度",
         [
-            new(Loc.T("Stage Manager"), 5, Loc.T("Speed of windows coming in")),
+            new(Loc.T("Work&Flow"), 5, Loc.T("Speed of windows coming in")),
             new("Alt+Tab", 7, Loc.T("Alt+Tab speed")), new("Win+Tab", 7, Loc.T("Win+Tab speed")),
             new(Loc.T("Now Playing"), 15),
         ]),
         new(Loc.T("Position"), "position place edge side corner where rand seite ecke platz 位置",
         [
-            new(Loc.T("Taskbar"), 2, Loc.T("Position")), new(Loc.T("Stage Manager"), 5, Loc.T("Recent apps")),
+            new(Loc.T("Taskbar"), 2, Loc.T("Position")), new(Loc.T("Work&Flow"), 5, Loc.T("Recent apps")),
             new(Loc.T("Notifications"), 3, Loc.T("Notification position")),
         ]),
         new(Loc.T("Show or hide"), "hide show visible auto hide ausblenden einblenden verstecken anzeigen sichtbar 隐藏 显示",
         [
             new(Loc.T("Taskbar"), 2, Loc.T("Visibility")), new(Loc.T("Windows' taskbar"), 7, Loc.T("Hide the system taskbar")),
-            new(Loc.T("Stage Manager"), 5), new(Loc.T("Menu bar"), 18), new(Loc.T("Tray"), 11), new(Loc.T("Time"), 13), new(Loc.T("Status bar"), 12),
+            new(Loc.T("Work&Flow"), 5), new(Loc.T("Menu bar"), 18), new(Loc.T("Tray"), 11), new(Loc.T("Time"), 13), new(Loc.T("Status bar"), 12),
         ]),
     ];
 

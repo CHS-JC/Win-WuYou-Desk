@@ -120,6 +120,21 @@ bool Start(const std::wstring& program, HANDLE in, HANDLE out, Handle& process)
     return true;
 }
 
+// The window the dialog belongs to. Some programs name none, or one nobody sees: then it is the one in front, if that is
+// the program's. A dialog beside its program's window is taken for another program, and gets lost behind the others.
+HWND OwnerFor(HWND given)
+{
+    if (const HWND root = given ? GetAncestor(given, GA_ROOT) : nullptr; root && IsWindowVisible(root))
+        return given;
+    const HWND front = GetForegroundWindow(), root = front ? GetAncestor(front, GA_ROOTOWNER) : nullptr;
+    DWORD pid = 0;
+    if (!root || !GetWindowThreadProcessId(root, &pid) || pid != GetCurrentProcessId() || !IsWindowVisible(root) || IsIconic(root) || !IsWindowEnabled(root))
+        return given;
+    // Not one that is about to go itself (a menu, a panel): the dialog would go with it.
+    const bool window = (GetWindowLongPtrW(root, GWL_STYLE) & (WS_THICKFRAME | WS_MINIMIZEBOX)) && !(GetWindowLongPtrW(root, GWL_EXSTYLE) & WS_EX_TOOLWINDOW);
+    return window ? root : given;
+}
+
 } // namespace
 
 std::string Encode(const Request& r)
@@ -133,6 +148,7 @@ std::string Encode(const Request& r)
     };
     add("mode", r.save ? "save" : "open");
     add("owner", std::to_string(reinterpret_cast<uintptr_t>(r.owner)));
+    add("pid", std::to_string(r.process));
     add("options", std::to_string(r.options));
     add("title", Utf8(r.title));
     add("ok", Utf8(r.okLabel));
@@ -187,7 +203,10 @@ std::wstring ProgramPath()
 Reply Ask(const std::wstring& program, const Request& request, const std::atomic<bool>& closing)
 {
     auto talk = std::make_shared<Talk>();
-    talk->text = Encode(request);
+    Request sent = request;
+    sent.owner = OwnerFor(request.owner);
+    sent.process = GetCurrentProcessId();
+    talk->text = Encode(sent);
     Handle theirIn, theirOut, process;
     if (!Pipe(theirIn, talk->request, true) || !Pipe(talk->reply, theirOut, false) || !Start(program, theirIn.get(), theirOut.get(), process))
         return {};

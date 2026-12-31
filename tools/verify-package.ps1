@@ -30,7 +30,7 @@ try {
     $pkg = Join-Path $temp 'WuYou'; if (!(Test-Path -LiteralPath $pkg -PathType Container)) { $pkg = $temp }
     $required = @('WuYou.exe', 'WuYouFiles.exe', 'WuYouSearch.exe', 'WuYouTasks.exe', 'WuYouDialogs.dll',
         'Settings\WuYou.Settings.exe', 'Settings\WuYou.Settings.dll', 'Settings\Update.ps1',
-        'Uninstall.ps1', 'LICENSE', 'locales\manifest.json', 'package-manifest.json')
+        'Uninstall.ps1', 'RestoreWindows.cmd', 'LICENSE', 'locales\manifest.json', 'package-manifest.json')
     foreach ($rel in $required) {
         if (!(Test-Path -LiteralPath (Join-Path $pkg $rel) -PathType Leaf)) { throw "Missing package file: $rel" }
     }

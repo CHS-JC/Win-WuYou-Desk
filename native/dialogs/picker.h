@@ -12,6 +12,7 @@ namespace wuyou::dialogs {
 
 struct Request {
     HWND owner = nullptr;
+    DWORD process = 0; // whose dialog it is: written on the file manager's window (native/core/ui/edge_dock.h)
     bool save = false;
     DWORD options = 0; // FILEOPENDIALOGOPTIONS
     std::wstring title, okLabel, nameLabel, name, extension, folder, defaultFolder;

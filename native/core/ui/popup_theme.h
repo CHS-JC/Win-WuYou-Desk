@@ -65,11 +65,15 @@ double FrameTime(double nowMs);
 // Waits for the next frame this PC is to draw (performance.h), for the threads that move windows: false if the compositor
 // gave none.
 bool WaitFrame();
+// The compositor's clock has ticked lately: a frame that does not come is late.
+bool ClockTicks();
 // Told of each animation as it ends: how many frames it had in how many ms (FramePace).
 void NotePace(int frames, double ms);
 // How far one frame may move an animation on (ms). A frame later than that (the UI thread held up) moves it only
 // that far: the motion waits rather than jumps.
 double FrameStepCap();
+// The same for a window's picture on its way: late, it goes on from where it was, a step no longer than usual.
+inline double StageStepCap() { return std::min(34.0, FrameStepCap()); }
 
 // Frames for the popups' animations, in step with the compositor: a thread
 // waits for each tick of its clock (DCompositionWaitForCompositorClock; before
@@ -94,6 +98,7 @@ private:
     std::mutex mutex_;
     std::condition_variable cv_;
     std::vector<HWND> wanting_;
+    double wantedAt_ = 0; // since when, the first of them
     DWORD painter_ = 0; // the thread the windows are drawn on: it goes first while they move
     bool stop_ = false, boosted_ = false;
     std::thread thread_;

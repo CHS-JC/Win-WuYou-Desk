@@ -1,5 +1,5 @@
-// The taskbar while Stage Manager is on: as macOS's Dock, it stays where it is and maximized windows end before it. The
-// user may put it aside for one window; then it waits at the screen's edge for the pointer. Without Stage Manager,
+// The taskbar while Work&Flow is on: as macOS's Dock, it stays where it is and maximized windows end before it. The
+// user may put it aside for one window; then it waits at the screen's edge for the pointer. Without Work&Flow,
 // and when chosen to be always hidden, it goes by its own settings alone.
 #pragma once
 

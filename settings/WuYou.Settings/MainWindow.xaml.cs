@@ -68,7 +68,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private static string[] PageTitles =>
     [
         Loc.T("Material"), Loc.T("Shape"), Loc.T("Taskbar"), Loc.T("Notifications"), Loc.T("Widgets"),
-        Loc.T("Stage Manager"), Loc.T("Displays"), Loc.T("System"), Loc.T("Design language"), Loc.T("About"),
+        Loc.T("Work&Flow"), Loc.T("Displays"), Loc.T("System"), Loc.T("Design language"), Loc.T("About"),
         Loc.T("Start menu"), Loc.T("Tray"), Loc.T("Status bar"), Loc.T("Time"), Loc.T("Input method"), Loc.T("Now Playing"), Loc.T("File Stacks"),
         Loc.T("Launchpad"), Loc.T("Menu bar"), Loc.T("Spotlight"), Loc.T("Rust tools"), Loc.T("Overview"),
     ];
@@ -123,7 +123,7 @@ public sealed partial class MainWindow : Window, IDisposable
             Loc.Localize(RootGrid);
             Loc.Localize(InspectorStack);
             ContinuousCorners.Install(RootGrid);
-            LoadStageArt(); // the Stage Manager page's pictures, ready before it opens
+            LoadStageArt(); // the Work&Flow page's pictures, ready before it opens
 #if WUYOU_DEVELOPMENT
             ExportStageArtIfAsked();
 #endif
@@ -146,7 +146,6 @@ public sealed partial class MainWindow : Window, IDisposable
             int width = Math.Min((int)(1440 * scale), work.Width * 92 / 100), height = Math.Min((int)(920 * scale), work.Height * 92 / 100);
             AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
         }
-        UpdateWindowMinimumSize();
         AppWindow.Closing += OnClosing;
         AppWindow.Changed += OnAppWindowChanged;
         VisibilityChanged += OnWindowVisibilityChanged;
@@ -154,14 +153,19 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             if (message == App.OpenPageMessage) { if (wparam.ToUInt64() < (ulong)_mains.Length) SelectPage((int)wparam.ToUInt64()); return IntPtr.Zero; }
             if (message == App.CloseForUninstallMessage) { _client.Dispose(); Close(); return IntPtr.Zero; }
-            if (message == 0x02E0) UpdateWindowMinimumSize((uint)(wparam.ToUInt64() & 0xFFFF), lparam);
+            if (message == 0x0024) // WM_GETMINMAXINFO
+            {
+                IntPtr answer = DefSubclassProc(handle, message, wparam, lparam);
+                KeepMinimumSize(handle, lparam);
+                return answer;
+            }
+            if (message is 0x00A1 or 0x00A2 && wparam.ToUInt64() == 9) SeeMaximized(handle, message == 0x00A2); // WM_NCLBUTTONDOWN, -UP on HTMAXBUTTON
             if (message is 0x007E or 0x02E0 || (message == 0x001A && wparam.ToUInt64() == 0x002F))
             {
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     if (_session.Closed) return;
                     RefreshDisplays();
-                    UpdateWindowMinimumSize();
                 }); // hotplug, DPI or work-area changed
             }
 
@@ -593,7 +597,7 @@ public sealed partial class MainWindow : Window, IDisposable
         }
     }
 
-    // Stage Manager's own way with the taskbar (native/core/shell/stage_bar.h): said where the taskbar's is chosen.
+    // Work&Flow's own way with the taskbar (native/core/shell/stage_bar.h): said where the taskbar's is chosen.
     private void UpdateStageBarNote() =>
         StageBarNote.Visibility = CurrentSettings.StageManager ? Visibility.Visible : Visibility.Collapsed;
 

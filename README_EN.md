@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A faster and better-looking Windows desktop.</b><br>
-  Stage Manager as on the Mac, files found as you type, a fast file manager and a taskbar made of glass.
+  Work&Flow (windows in groups, neatly side by side), files found as you type, a fast file manager and a taskbar made of glass.
 </p>
 
 <p align="center">
@@ -24,6 +24,8 @@ The program is called **WuYou**, its files and folders too. Up to version 3.2 th
 **You need:** Windows 11 (recommended) or Windows 10 version 2004 (build 19041) or later, 64-bit (x64). WuYou needs no administrator rights.
 
 There are two ways. Take way A if there is a ZIP file under [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases). If that page is empty, take way B.
+
+If there is only `WuYou-Einrichtung-<version>.zip`, that file does way B for you: download it, **Extract all…**, then double-click **`START.cmd`**. It installs the missing developer tools, builds WuYou and starts it (its messages are in German).
 
 ### Way A: the ready-made ZIP file
 
@@ -63,7 +65,7 @@ winget install Ninja-build.Ninja
 
 | Tool | What for |
 | --- | --- |
-| Visual Studio Build Tools with C++ and the Windows SDK | taskbar, Stage Manager and animations |
+| Visual Studio Build Tools with C++ and the Windows SDK | taskbar, Work&Flow and animations |
 | .NET SDK 10.0.4xx, 10.0.403 or later | settings |
 | Rust | file manager, file search and task manager |
 | CMake and Ninja | run the build |
@@ -90,7 +92,7 @@ Open the settings with a **double-click on WuYou's icon** in the notification ar
 
 | What you want | Where to turn it on | At first |
 | --- | --- | --- |
-| **Stage Manager** | Right-click an empty spot of the bar › Stage Manager | off |
+| **Work&Flow** | Right-click an empty spot of the bar › Work&Flow | off |
 | **Genie effect** when minimizing | Settings › Taskbar › Genie effect | off |
 | **Windows key** opens WuYou's Start menu | Settings › System › Win key opens Start menu | off |
 | **Menu bar** at the top of the screen | Settings › Menu bar | off |
@@ -108,7 +110,7 @@ WuYou speaks English, German, Chinese, Russian and Turkish. The taskbar, the men
 
 ## How to use it
 
-### Stage Manager
+### Work&Flow
 
 <p align="center">
   <img src="docs/images/readme/stage.jpg" alt="One window in the middle, the others as tilted cards at the left edge" width="100%">
@@ -116,34 +118,38 @@ WuYou speaks English, German, Chinese, Russian and Turkish. The taskbar, the men
 
 The window you work with is in the middle. All others wait as small cards at the edge.
 
-- **Switch:** click a card.
+- **Switch:** click a card. The window you see on it comes. Every app has only one card, however many windows it has; two small dots below the icon mean that there are several. A window you have put together with other apps is on that group's own card.
+- **Pick a window:** click the icon below a card and all windows of that app spread out side by side, each with its picture and title. Click the one you want, or drag it straight out: to the middle, and it lines up beside the windows there; onto another card, and it belongs to that group. With the keyboard: arrow keys and Enter; Esc closes.
 - **Make a group:** drag a card to the middle, or a window onto a card. Shift-clicking a card works too. The windows line up side by side; they overlap only where there is no room for all. While you drag, the rest steps back: the place the window will get has a blue border, and an icon in each of the other places shows which app moves there. A card shows up to four of its windows; all of them come.
-- **Move one window:** under a card with several windows, each has its icon. Drag the icon onto another card, and the window belongs to that group; to the middle, and it joins the windows there; to a free spot beside the cards, and it gets a card of its own.
+- **Move one window:** under a group's card, each app has its icon. Drag the icon onto another card, and the window belongs to that group; to the middle, and it joins the windows there; to a free spot beside the cards, and it gets a card of its own.
 - **Resize:** make one window of the group larger or smaller and the others adapt at once. If that leaves room beside a window, it grows into it by itself as you let go. Close one and the rest fill the space.
-- **Set the pace:** Settings › Stage Manager has one speed for windows coming in and one for windows going to the side.
+- **Set the pace:** Settings › Work&Flow has one speed for windows coming in and one for windows going to the side.
+- **Content in real time:** As a window grows or shrinks, its content is laid out for the new size while it is still on its way, not only at the end. If it also comes to another place, it moves there first and then opens up. This needs Windows 11. You can turn it off under Settings › Work&Flow.
 - **Break the group up for a moment:** **Ctrl+Alt+G**. Pressed again, it comes back.
 - **Close a card's windows:** point at the card and click the cross.
 
 The taskbar stays where it is, as on the Mac: maximized windows end before it and keep a little distance from the left, right and top edges, too, so that they seem to float. When you want the whole screen for one window, click the button with the two arrows at the right of the bar (or right-click the bar › **Hide the taskbar for a full-size window**). Everything then reaches to the edges, and the windows of a group grow along. Point at the edge of the screen and the bar comes back; a second click on the button keeps it there, and the windows make room for it again. Videos and other full-screen apps (F11) get the screen without a click.
 
-While Stage Manager is on, Windows does not split the screen itself: the bar at the top edge and snapping at the sides (with Win+arrow keys, too) are off, so that they do not get in your way while you drag. When you turn Stage Manager off or quit WuYou, whatever is set in Windows holds again. One exception: while a maximized window is in sight, Windows does react to Win+arrow keys, as you could not drag that window down by its title otherwise.
+While Work&Flow is on, Windows does not split the screen itself: the bar at the top edge and snapping at the sides (with Win+arrow keys, too) are off, so that they do not get in your way while you drag. When you turn Work&Flow off or quit WuYou, whatever is set in Windows holds again. One exception: while a maximized window is in sight, Windows does react to Win+arrow keys, as you could not drag that window down by its title otherwise.
 
-When you turn Stage Manager off or quit WuYou, all windows are back where they were.
+**Turning it on or off** always begins with an empty desktop: turn Work&Flow on, and all windows wait as cards at the edge. Turn it off, and all are minimized to the taskbar; from there they come back in their own size. Windows that were in a group come back in the middle of the screen, all others in their old place. When you quit WuYou, all windows are right back where they were.
 
 ### Chats at the screen's edge
 
-For narrow windows such as WeChat or WhatsApp: drag the window with the mouse to the edge across from Stage Manager's cards. As you come near, WuYou shows you the place; let go, and the window is docked. It then waits outside the screen and takes no room.
+For narrow windows such as WeChat or WhatsApp: drag the window with the mouse to the edge across from Work&Flow's cards. As you come near, WuYou shows you the place; let go, and the window is docked. It then waits outside the screen and takes no room.
 
 - **Bring it in:** let the pointer rest on that edge for a moment, or click the app on the bar. You can also drag a file to the edge and drop it on the chat.
-- **Away:** it stays while you use it and goes when you work elsewhere.
+- **Away:** it stays while you use it and goes when you work elsewhere. When you attach a file, it also stays as long as the file dialog is open.
 - **Resize:** drag its frame; WuYou remembers the size.
-- **Undock:** drag the window away from the edge by its title bar. Point at the title bar and a note beside it says so; while you drag, it shows from where on letting go is enough. The window then grows to its old size.
+- **Undock:** drag the window away from the edge by its title bar. Point at the title bar and a note beside it says so; while you drag, it shows from where on letting go is enough. In the middle of the screen the window grows to its old size. Let go in the left or right third, and it takes a place beside the windows that are there; the note tells you beforehand which it will be.
 - **Switch between several:** beside the window are the icons of all docked apps. Click one, or turn the wheel over them.
 - **Without dragging:** right-click the app on the bar › **Dock at the Screen's Edge**. Click it again to undock.
 
-With several docked apps, the one used last comes at the edge. WuYou remembers docked apps: started anew, an app is docked again. There is nothing to set up.
+With several docked apps, the one used last comes at the edge. Close a docked app with **X** and it is no longer docked, even if the app keeps running in the background: opened again, it is an ordinary window of its own size. The same goes for sets in Work&Flow. There is nothing to set up.
 
-On the taskbar, docked apps have a place of their own: Start and Launchpad, then Stage Manager's apps, then the docked ones, then the rest, with a soft line between them. When Stage Manager changes sides, the two groups swap places.
+Docking is part of Work&Flow: turn it off, and docked windows become ordinary windows and wait on the taskbar like all others. Turn it on again, and those still open are docked again.
+
+On the taskbar, docked apps have a place of their own: Start and Launchpad, then Work&Flow's apps, then the docked ones, then the rest, with a soft line between them. The line after Start and search is there without Work&Flow, too. When Work&Flow changes sides, the two groups swap places.
 
 If you do not need Launchpad: right-click its icon › **Hide Launchpad**. Settings › Taskbar brings it back.
 
@@ -189,7 +195,7 @@ With **Closed**, WuYou asks the first time and after each Windows update whether
 
 ## What WuYou changes in Windows
 
-WuYou replaces no system files, does not reach into other programs and installs no services. It changes things for your user account only:
+WuYou replaces no system files, does not reach into other programs and installs no services. It changes things for your user account only, and each of them can be undone:
 
 | Change | When it goes away |
 | --- | --- |
@@ -199,8 +205,20 @@ WuYou replaces no system files, does not reach into other programs and installs 
 | Entry in the Start menu and in the list of installed apps | when uninstalled |
 | Folders from other programs open in WuYou (only if you turn it on) | when turned off, on quitting or signing out |
 | Windows Explorer is closed (only if you choose **Closed**) | as soon as you change it back or quit WuYou |
+| Open and save dialogs of other programs come from WuYou (can be turned off) | when turned off, on quitting or signing out |
+| Snapping windows at the screen's edges is off | as soon as you turn Work&Flow off or quit WuYou |
+| Windows' own three- and four-finger swipes are off (only with WuYou's touchpad gestures) | when turned off or on quitting |
+| Laptops with two graphics cards: Windows remembers the power-saving one for `WuYou.exe` | when put back or uninstalled |
 
 Settings and the file index are in `%LOCALAPPDATA%\WuYou`.
+
+### Back to plain Windows
+
+One click makes Windows what it was before WuYou: **Settings › System › Back to plain Windows › Put back**. If the settings no longer open, double-click `RestoreWindows.cmd` in WuYou's folder.
+
+WuYou then quits (even if it hangs), undoes everything in the table except the entries in the Start menu and the list of apps, and no longer starts with Windows. This works after a crash, too. Your windows stay open and your settings are kept: start WuYou again and all is as before.
+
+What you have set in Windows itself through WuYou, such as dark mode, night light or a wallpaper, stays. Those are your settings, and Windows lets you change them at any time. Hidden desktop icons and the energy saver from the control center are put back.
 
 **Quit:** right-click an empty spot of the bar or WuYou's icon › **Quit WuYou**. Windows' own taskbar is then back.
 
@@ -217,7 +235,7 @@ WuYou looks for new versions under [Releases](https://github.com/CHS-JC/Win-WuYo
 
 Open **Windows Settings › Apps › Installed apps › WuYou › Uninstall** and confirm.
 
-This removes the program, the start with Windows, the entries in Windows and the file index. Your settings stay for a later installation. To remove them as well, delete the folder `%LOCALAPPDATA%\WuYou` afterwards.
+First, everything WuYou has changed in Windows is put back (see [Back to plain Windows](#back-to-plain-windows)). Then the program, the start with Windows, all of WuYou's registry entries and the file index are removed. Your settings stay for a later installation, unless you tick **Delete my settings too** as you confirm.
 
 ## Troubleshooting
 
@@ -232,7 +250,7 @@ WuYou is not digitally signed, so Windows does not know its files. Only start a 
 
 | Problem | What to do |
 | --- | --- |
-| Windows' taskbar is missing although WuYou no longer runs | Start `WuYou.exe` once more and quit it with **Quit WuYou**. If that does not help, restart "Windows Explorer" in Task Manager. |
+| Windows' taskbar is missing although WuYou no longer runs | Double-click `RestoreWindows.cmd` in WuYou's folder. If that does not help, restart "Windows Explorer" in Task Manager. |
 | WuYou is missing in remote control or screen recordings | Turn on Settings › System › Remote control compatibility |
 | `build.ps1` says `Rust is missing` or cannot find `cmake` | Close PowerShell, open it again and restart the build |
 | `build.ps1` says `dist/WuYou is in use` | WuYou is running from the `dist` folder. Quit it first, then build. |
@@ -260,6 +278,6 @@ Licence: [MIT](LICENSE).
 
 - It is based on [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop) (MIT), as of 3.3.0.
 - The file manager and the task manager come from [WinRust](https://github.com/HuhDept/WinRust) (MIT / Apache-2.0). What was taken over and changed is in [rust/NOTICE.md](rust/NOTICE.md).
-- [CueStage](https://github.com/XXLDinosaur/CueStage-releases) was an inspiration for Stage Manager. None of its code is included.
+- [CueStage](https://github.com/XXLDinosaur/CueStage-releases) was an inspiration for Work&Flow. None of its code is included.
 
 WuYou is not affiliated with Apple or Microsoft. <sub>The pictures are rendered at WuYou's real sizes and materials; icons and contents are made up.</sub>

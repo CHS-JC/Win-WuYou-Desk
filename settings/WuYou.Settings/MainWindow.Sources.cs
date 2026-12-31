@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace WuYou.Settings;
 
-// A row of a list of apps under a preview (the notification sources, the apps Stage Manager
+// A row of a list of apps under a preview (the notification sources, the apps Work&Flow
 // leaves alone): the app's icon, found from its program, and its name.
 public abstract partial class AppRowVm : INotifyPropertyChanged
 {
@@ -107,7 +107,7 @@ public sealed partial class SourceVm : AppRowVm
     }
 }
 
-// An app Stage Manager leaves alone: one entry of stageExcluded (or the Snipping Tool's three).
+// An app Work&Flow leaves alone: one entry of stageExcluded (or the Snipping Tool's three).
 public sealed partial class ExcludedVm : AppRowVm
 {
     private readonly MainWindow _owner;
@@ -289,7 +289,7 @@ public sealed partial class MainWindow
         Changed();
     }
 
-    // The installed games, listed for the user to choose which Stage Manager leaves alone.
+    // The installed games, listed for the user to choose which Work&Flow leaves alone.
     private async void OnFindGames(object sender, RoutedEventArgs e)
     {
         var button = (Button)sender;

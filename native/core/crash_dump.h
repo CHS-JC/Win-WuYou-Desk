@@ -41,6 +41,8 @@ size_t FormatCrashSummary(wchar_t* buffer, size_t capacity, const SYSTEMTIME& lo
                           const EXCEPTION_RECORD* record, const void* const* frames, size_t frameCount, const CrashDumpResult& dump);
 unsigned PruneCrashDumps(const wchar_t* logDir, unsigned maxRetained);
 CrashDumpResult WriteCrashDump(const wchar_t* logDir, const wchar_t* dumpName, DWORD threadId, EXCEPTION_POINTERS* exceptionPointers, unsigned maxRetained = 5);
+// Another process that stands still: where its threads are, into the same folder; the file's name, or nothing.
+std::wstring WriteStandstillDump(DWORD pid);
 bool AppendEmergencyLogLine(const wchar_t* logFilePath, const wchar_t* text);
 
 } // namespace wuyou

@@ -4,6 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <vector>
+
 using namespace wuyou;
 
 namespace {
@@ -74,11 +77,23 @@ TEST(EdgeDock, TheirIconsLieBesideTheOneThatIsOut)
     EXPECT_EQ(EdgeDockTabsAt(RECT{8, 8, 708, 2052}, kFree, 3, false, 1.f).left, 716) << "docked at the left";
     const RECT none = EdgeDockTabsAt(RECT{8, 8, 3832, 2052}, kFree, 3, true, 1.f);
     EXPECT_TRUE(IsRectEmpty(&none)) << "never over the window: with no room beside it there are none";
-    EXPECT_EQ(EdgeDockTabAt(3, 3, 1.f), -1);
-    EXPECT_EQ(EdgeDockTabAt(30, 3, 1.f), 0);
-    EXPECT_EQ(EdgeDockTabAt(140, 3, 1.f), 2);
-    EXPECT_EQ(EdgeDockTabAt(151, 3, 1.f), -1);
-    EXPECT_EQ(EdgeDockTabAt(210, 3, 1.5f), 2);
+    EXPECT_EQ(EdgeDockTabAt(3, 3, 156, 1.f), -1);
+    EXPECT_EQ(EdgeDockTabAt(30, 3, 156, 1.f), 0);
+    EXPECT_EQ(EdgeDockTabAt(140, 3, 156, 1.f), 2);
+    EXPECT_EQ(EdgeDockTabAt(151, 3, 156, 1.f), -1);
+    EXPECT_EQ(EdgeDockTabAt(210, 3, 234, 1.5f), 2);
+    // More of them than there is room for: closer together, and the last one is still there to be clicked.
+    const RECT low{0, 0, 1366, 688};
+    for (const int count : {9, 12, 16}) {
+        const RECT all = EdgeDockTabsAt(RECT{800, 12, 1354, 676}, low, count, true, 1.5f);
+        const LONG high = all.bottom - all.top;
+        EXPECT_LE(high, 688);
+        std::vector<bool> hit(size_t(count), false);
+        for (LONG y = 0; y < high; ++y)
+            if (const int at = EdgeDockTabAt(y, count, high, 1.5f); at >= 0)
+                hit[size_t(at)] = true;
+        EXPECT_EQ(std::ranges::count(hit, true), count);
+    }
 }
 
 TEST(EdgeDock, TheirIconsAreNeverOverTheWindow)
@@ -240,6 +255,25 @@ TEST(EdgeDock, FreedItIsAsLargeAsItWas)
     EXPECT_TRUE(low.right == 3840 && low.bottom == 2060) << "on the screen";
 }
 
+TEST(EdgeDock, ClosedItIsForgottenAlsoIntoTheTray)
+{
+    EXPECT_TRUE(EdgeDockGone(false, false, 1'000, 1'000)) << "no window any more: at once";
+    EXPECT_FALSE(EdgeDockGone(true, true, 0, 9'000)) << "seen, or minimized";
+    EXPECT_FALSE(EdgeDockGone(true, false, 1'000, 1'100)) << "some hide their window for a moment as they change it";
+    EXPECT_TRUE(EdgeDockGone(true, false, 1'000, 1'000 + kEdgeDockClosedMs)) << "kept by its app, unseen";
+}
+
+TEST(EdgeDock, OpenedAsLargeAsItWasDockedItGetsItsOwnSize)
+{
+    const EdgeDockKept kept{{760, 1300, 10}, RECT{400, 200, 1600, 1100}};
+    EXPECT_TRUE(EdgeDockLeftover(RECT{1790, 10, 2550, 1310}, kept));
+    EXPECT_TRUE(EdgeDockLeftover(RECT{900, 60, 1661, 1359}, kept)) << "wherever its app puts it";
+    EXPECT_FALSE(EdgeDockLeftover(RECT{400, 200, 1600, 1100}, kept));
+    EXPECT_FALSE(EdgeDockLeftover(RECT{900, 400, 1220, 860}, kept)) << "its sign-in box";
+    EXPECT_FALSE(EdgeDockLeftover(RECT{1790, 10, 2550, 1310}, EdgeDockKept{kept.size, {}})) << "not known where it was";
+    EXPECT_FALSE(EdgeDockLeftover(RECT{1790, 10, 2550, 1310}, EdgeDockKept{kept.size, RECT{100, 0, 860, 1300}})) << "its own size is the same";
+}
+
 TEST(EdgeDock, KeysPassedOnToItDoNotCallIt)
 {
     EXPECT_FALSE(EdgeDockPassed({})) << "its app wants to be seen, the window before is still there";
@@ -253,26 +287,57 @@ TEST(EdgeDock, KeysPassedOnToItDoNotCallIt)
     EXPECT_TRUE(EdgeDockPassed({.gone = true, .let = true})) << "a click in the tray before does not count for a window that goes";
 }
 
-TEST(DockSlide, FromMaximizedFirstNarrowThenAway)
+// A step each 4 ms: first narrow, its outer side staying where it is, then away, as large as it is docked.
+void LeavesInTwoSteps(const RECT& from, const RECT& docked, const RECT& away)
 {
-    const RECT whole{0, 0, 3840, 2060}, docked{3000, 8, 3832, 2052}, away{3880, 8, 4712, 2052};
-    constexpr double kBy = 320, kAll = kBy * kDockLeaveFrom + 280;
-    const RECT first = DockLeaveAt(whole, docked, away, 0, kBy, kAll), last = DockLeaveAt(whole, docked, away, kAll, kBy, kAll);
-    EXPECT_TRUE(EqualRect(&first, &whole) && EqualRect(&last, &away));
+    const bool right = away.left >= docked.left;
+    const double all = DockLeaveMs(from, docked, away);
+    const auto rect = [&](double ms) { return DockLeaveAt(from, docked, away, ms, all).at; };
+    const RECT first = rect(0), last = rect(all);
+    EXPECT_TRUE(EqualRect(&first, &from) && EqualRect(&last, &away));
+    const LONG wide = docked.right - docked.left;
     RECT was = first;
-    LONG widest = 0;
-    for (double ms = 4; ms <= kAll; ms += 4) {
-        const RECT at = DockLeaveAt(whole, docked, away, ms, kBy, kAll);
-        EXPECT_GE(at.left, was.left) << "never back";
-        EXPECT_LE(at.right - at.left, was.right - was.left) << "never wider again";
-        if (ms <= kBy * kDockLeaveFrom)
-            EXPECT_LE(at.right, 3840) << "narrow first";
-        widest = std::max(widest, at.left - was.left);
+    LONG fastest = 0, slowest = LONG_MAX;
+    bool narrow = false, left = false;
+    for (double ms = 4; ms <= all; ms += 4) {
+        const RECT at = rect(ms);
+        const LONG step = right ? at.left - was.left : was.right - at.right, width = at.right - at.left;
+        const LONG out = right ? at.right - std::max(from.right, docked.right) : std::min(from.left, docked.left) - at.left; // of its outer side
+        EXPECT_GE(step, 0) << "never back";
+        EXPECT_LE(width, was.right - was.left + 1) << "never wider again";
+        EXPECT_GE(width, wide - 1) << "nor narrower than it is docked";
+        if (width > wide + (from.right - from.left - wide) / 10)
+            EXPECT_LE(out, 0) << "it does not go before it is as good as narrow";
+        narrow |= width <= wide + 2;
+        left |= out > 40;
+        EXPECT_TRUE(!left || narrow || width < wide + (from.right - from.left - wide) / 10);
+        fastest = std::max(fastest, step);
+        if (ms > all / 4)
+            slowest = std::min(slowest, step);
         was = at;
     }
-    EXPECT_LT(widest, 180) << "and no jump on the way";
-    const RECT small = DockLeaveAt(docked, docked, away, 0, 0, 280);
-    EXPECT_TRUE(EqualRect(&small, &docked)) << "as narrow already: it only goes away";
+    EXPECT_TRUE(narrow && left);
+    EXPECT_GE(slowest, 2) << "nowhere does it stand still";
+    EXPECT_GT(slowest, fastest / 10);
+}
+
+TEST(DockSlide, FromMaximizedFirstNarrowThenAway)
+{
+    const RECT docked{3000, 8, 3832, 2052}, away{3880, 8, 4712, 2052};
+    LeavesInTwoSteps(RECT{0, 0, 3840, 2060}, docked, away);
+    LeavesInTwoSteps(RECT{2000, 8, 3832, 2052}, docked, away);
+    LeavesInTwoSteps(RECT{0, 0, 3840, 2060}, RECT{8, 8, 840, 2052}, RECT{-872, 8, -40, 2052}); // docked at the left edge
+    EXPECT_DOUBLE_EQ(DockLeaveMs(docked, docked, away), 280) << "as narrow already: the second step only";
+    EXPECT_FALSE(DockLeaveNarrows(docked, docked, away));
+    const RECT half = DockLeaveAt(docked, docked, away, 140, 280).at;
+    EXPECT_TRUE(half.left > docked.left && half.right - half.left == docked.right - docked.left);
+    const double all = DockLeaveMs(RECT{0, 0, 3840, 2060}, docked, away);
+    EXPECT_TRUE(all > 500 && all < 600);
+    // What is in it stays where it is as it gets narrow, and goes with it after that.
+    EXPECT_EQ(DockLeaveAt(RECT{0, 0, 3840, 2060}, docked, away, all * 0.4, all).over, 0);
+    EXPECT_EQ(DockLeaveAt(RECT{0, 0, 3840, 2060}, docked, away, all, all).over, away.left - docked.left);
+    const RECT small{3200, 300, 3832, 1500}, called = DockLeaveAt(small, docked, away, 140, 280).at; // called back on its way in
+    EXPECT_TRUE(called.left > small.left && called.right > called.left);
 }
 
 TEST(StageSlide, APictureOnItsWayNeverStandsStillAgain)
@@ -281,7 +346,7 @@ TEST(StageSlide, APictureOnItsWayNeverStandsStillAgain)
     EXPECT_FALSE(StageSlideGoes(false, false, true, -1, true, 500)) << "nobody knows where to";
     EXPECT_TRUE(StageSlideGoes(false, false, true, 0, true, 0));
     EXPECT_FALSE(StageSlideGoes(false, false, false, -1, false, 60)) << "the window beneath is still seen";
-    EXPECT_TRUE(StageSlideGoes(false, false, false, -1, false, 130));
+    EXPECT_TRUE(StageSlideGoes(false, false, false, -1, false, 250));
     EXPECT_TRUE(StageSlideGoes(true, false, true, -1, false, 0)) << "the window is seen again: the picture still has to fade";
     // From the hand-over to the end, as the taskbar goes: 4 ms a frame.
     bool moving = false;

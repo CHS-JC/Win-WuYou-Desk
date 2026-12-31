@@ -822,6 +822,10 @@ void DesktopWidgets::OnHostTimer(WPARAM timerId)
 {
     switch (timerId) {
     case kTickTimer: Tick(); break;
+    case kAreaTimer:
+        KillTimer(host_, kAreaTimer);
+        OnDisplayChanged();
+        break;
     case kSafetyTimer:
         if (std::exchange(safetyDirty_, false) || wasShowDesktop_ ||
             std::ranges::any_of(widgets_, [this](const auto& w) { return NeedsVisibilityRestore(*w); }))
@@ -885,8 +889,10 @@ LRESULT CALLBACK DesktopWidgets::HostProc(HWND h, UINT m, WPARAM w, LPARAM l)
     case WM_DISPLAYCHANGE:
     case WM_DPICHANGED: self->OnDisplayChanged(); return 0;
     case WM_SETTINGCHANGE:
+        // Several words of it come while the bars leave another area, and Windows waits for this thread at each: laid out once,
+        // after the last. In the midst of a movement it took the frames their time.
         if (w == SPI_SETWORKAREA)
-            self->OnDisplayChanged();
+            SetTimer(h, kAreaTimer, kAreaMs, nullptr);
         return 0;
     case WM_WIDGET_REMOVE:
         if (auto* gone = reinterpret_cast<Widget*>(l); self->Has(gone))

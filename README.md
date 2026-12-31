@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Ein schnellerer und schönerer Windows-Desktop.</b><br>
-  Stage Manager wie auf dem Mac, Dateisuche beim Tippen, ein schneller Dateimanager und eine Taskleiste aus Glas.
+  Work&Flow (Fenster in Gruppen, ordentlich nebeneinander), Dateisuche beim Tippen, ein schneller Dateimanager und eine Taskleiste aus Glas.
 </p>
 
 <p align="center">
@@ -24,6 +24,8 @@ Das Programm heißt **WuYou**, auch seine Dateien und Ordner. Bis Version 3.2 hi
 **Du brauchst:** Windows 11 (empfohlen) oder Windows 10 ab Version 2004 (Build 19041), 64 Bit (x64). Administratorrechte sind für WuYou nicht nötig.
 
 Es gibt zwei Wege. Nimm Weg A, wenn unter [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases) eine ZIP-Datei liegt. Ist die Seite leer, nimm Weg B.
+
+Liegt dort nur `WuYou-Einrichtung-<Version>.zip`, erledigt diese Datei Weg B für dich: herunterladen, **Alle extrahieren…**, dann **`START.cmd`** doppelklicken. Sie installiert die fehlenden Entwicklerprogramme, baut WuYou und startet es.
 
 ### Weg A: fertige ZIP-Datei
 
@@ -63,7 +65,7 @@ winget install Ninja-build.Ninja
 
 | Programm | Wofür |
 | --- | --- |
-| Visual Studio Build Tools mit C++ und Windows SDK | Taskleiste, Stage Manager und Animationen |
+| Visual Studio Build Tools mit C++ und Windows SDK | Taskleiste, Work&Flow und Animationen |
 | .NET SDK 10.0.4xx, ab 10.0.403 | Einstellungen |
 | Rust | Dateimanager, Dateisuche und Task-Manager |
 | CMake und Ninja | steuern den Bau |
@@ -90,7 +92,7 @@ Die Einstellungen öffnest du mit einem **Doppelklick auf das WuYou-Symbol** im 
 
 | Was du willst | Wo du es einschaltest | Anfangs |
 | --- | --- | --- |
-| **Stage Manager** | Rechtsklick auf eine freie Stelle der Leiste › Stage Manager | aus |
+| **Work&Flow** | Rechtsklick auf eine freie Stelle der Leiste › Work&Flow | aus |
 | **Genie-Effekt** beim Minimieren | Einstellungen › Taskleiste › Flaschengeist-Effekt | aus |
 | **Windows-Taste** öffnet das Startmenü von WuYou | Einstellungen › System › Win-Taste öffnet das Startmenü | aus |
 | **Menüleiste** oben am Bildschirm | Einstellungen › Menüleiste | aus |
@@ -108,7 +110,7 @@ WuYou gibt es auf Deutsch, Englisch, Chinesisch, Russisch und Türkisch. Tasklei
 
 ## So benutzt du es
 
-### Stage Manager
+### Work&Flow
 
 <p align="center">
   <img src="docs/images/readme/stage.jpg" alt="Ein Fenster in der Mitte, die anderen als schräge Karten am linken Rand" width="100%">
@@ -116,34 +118,38 @@ WuYou gibt es auf Deutsch, Englisch, Chinesisch, Russisch und Türkisch. Tasklei
 
 Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als kleine Karten am Rand.
 
-- **Wechseln:** Klick auf eine Karte.
+- **Wechseln:** Klick auf eine Karte. Es kommt das Fenster, das du auf ihr siehst. Jedes Programm hat nur eine Karte, egal wie viele Fenster es hat; zwei kleine Punkte unter dem Symbol heißen: Hier sind es mehrere. Hast du ein Fenster mit anderen Programmen zu einer Gruppe verbunden, hat diese Gruppe ihre eigene Karte.
+- **Fenster auswählen:** Klick auf das Symbol unter einer Karte, und alle Fenster dieses Programms verteilen sich nebeneinander, jedes mit Bild und Titel. Klick auf das gewünschte, oder zieh es direkt heraus: in die Mitte, und es stellt sich neben die Fenster dort; auf eine andere Karte, und es gehört zu dieser Gruppe. Mit der Tastatur: Pfeiltasten und Enter, Esc schließt.
 - **Gruppe bilden:** Ziehe eine Karte in die Mitte oder ein Fenster auf eine Karte. Umschalt+Klick auf eine Karte geht auch. Die Fenster ordnen sich nebeneinander an; übereinander liegen sie nur, wenn der Platz für alle nicht reicht. Beim Ziehen tritt der Rest in den Hintergrund: Blau umrandet ist der Platz, den das Fenster bekommt, und an den anderen Plätzen zeigt ein Symbol, welches Programm dorthin rückt. Eine Karte zeigt bis zu vier ihrer Fenster; geholt werden immer alle.
-- **Einzelnes Fenster umhängen:** Unter einer Karte mit mehreren Fenstern hat jedes sein Symbol. Zieh das Symbol auf eine andere Karte, und das Fenster gehört zu dieser Gruppe; in die Mitte, und es kommt zu den Fenstern dort; auf eine freie Stelle neben den Karten, und es bekommt eine eigene.
+- **Einzelnes Fenster umhängen:** Unter der Karte einer Gruppe hat jedes Programm sein Symbol. Zieh das Symbol auf eine andere Karte, und das Fenster gehört zu dieser Gruppe; in die Mitte, und es kommt zu den Fenstern dort; auf eine freie Stelle neben den Karten, und es bekommt eine eigene.
 - **Größe ändern:** Mach ein Fenster der Gruppe größer oder kleiner, die anderen passen sich sofort an. Wird dabei neben einem Fenster Platz frei, wächst es von selbst hinein, sobald du loslässt. Schließt du eines, füllen die übrigen den Platz.
-- **Tempo einstellen:** Unter Einstellungen › Stage Manager gibt es je ein Tempo für Fenster, die kommen, und für Fenster, die an den Rand gehen.
+- **Tempo einstellen:** Unter Einstellungen › Work&Flow gibt es je ein Tempo für Fenster, die kommen, und für Fenster, die an den Rand gehen.
+- **Inhalt in Echtzeit:** Wird ein Fenster größer oder kleiner, ordnet sich sein Inhalt schon unterwegs für die neue Größe, nicht erst am Ende. Kommt es zugleich an einen anderen Platz, schiebt es sich erst dorthin und zieht sich dann auf. Das braucht Windows 11. Abschalten kannst du es unter Einstellungen › Work&Flow.
 - **Gruppe kurz auflösen:** **Strg+Alt+G**. Noch einmal gedrückt, kommt sie zurück.
 - **Fenster einer Karte schließen:** Zeige auf die Karte und klicke auf das Kreuz.
 
 Die Taskleiste bleibt dabei stehen, wie auf dem Mac: Maximierte Fenster enden davor und halten auch links, rechts und oben etwas Abstand zum Rand, sodass sie zu schweben scheinen. Brauchst du für ein Fenster den ganzen Bildschirm, klicke auf die Taste mit den zwei Pfeilen rechts in der Leiste (oder Rechtsklick auf die Leiste › **Taskleiste für ein großes Fenster ausblenden**). Dann reicht alles bis an den Rand, auch die Fenster einer Gruppe wachsen mit. Zeigst du auf den Bildschirmrand, kommt die Leiste wieder; ein zweiter Klick auf die Taste lässt sie dort stehen, und die Fenster machen ihr wieder Platz. Videos und andere Programme im Vollbild (F11) bekommen den Bildschirm auch ohne Klick.
 
-Solange der Stage Manager an ist, teilt Windows den Bildschirm nicht selbst auf: Die Leiste am oberen Rand und das Einrasten an den Seiten (auch mit Win+Pfeiltaste) sind aus, damit sie dir beim Ziehen nicht in die Quere kommen. Schaltest du den Stage Manager aus oder beendest WuYou, gilt wieder, was in Windows eingestellt ist. Ausnahme: Solange ein maximiertes Fenster zu sehen ist, reagiert Windows auf Win+Pfeiltaste, weil du das Fenster sonst nicht am Titel herunterziehen könntest.
+Solange Work&Flow an ist, teilt Windows den Bildschirm nicht selbst auf: Die Leiste am oberen Rand und das Einrasten an den Seiten (auch mit Win+Pfeiltaste) sind aus, damit sie dir beim Ziehen nicht in die Quere kommen. Schaltest du Work&Flow aus oder beendest WuYou, gilt wieder, was in Windows eingestellt ist. Ausnahme: Solange ein maximiertes Fenster zu sehen ist, reagiert Windows auf Win+Pfeiltaste, weil du das Fenster sonst nicht am Titel herunterziehen könntest.
 
-Schaltest du den Stage Manager aus oder beendest WuYou, stehen alle Fenster wieder dort, wo sie waren.
+**Ein- und ausschalten** beginnt immer mit einem leeren Desktop: Schaltest du Work&Flow ein, warten alle Fenster als Karten am Rand. Schaltest du es aus, sind alle in die Taskleiste minimiert und kommen von dort in ihrer eigenen Größe zurück. Fenster, die in einer Gruppe waren, kommen dabei in die Mitte des Bildschirms, alle anderen an ihren alten Platz. Beendest du WuYou, stehen alle Fenster gleich wieder dort, wo sie waren.
 
 ### Chats am Bildschirmrand
 
-Für schmale Fenster wie WeChat oder WhatsApp: Zieh das Fenster mit der Maus an den Rand gegenüber den Karten des Stage Managers. Sobald du in die Nähe kommst, zeigt dir WuYou den Platz; lass los, und das Fenster ist angedockt. Es wartet dann außerhalb des Bildschirms und braucht keinen Platz.
+Für schmale Fenster wie WeChat oder WhatsApp: Zieh das Fenster mit der Maus an den Rand gegenüber den Karten von Work&Flow. Sobald du in die Nähe kommst, zeigt dir WuYou den Platz; lass los, und das Fenster ist angedockt. Es wartet dann außerhalb des Bildschirms und braucht keinen Platz.
 
 - **Holen:** Lass den Mauszeiger kurz an diesem Rand ruhen oder klicke auf das Programm in der Leiste. Du kannst auch eine Datei an den Rand ziehen und im Chat ablegen.
-- **Weg:** Es bleibt, solange du es benutzt, und verschwindet, wenn du woanders weiterarbeitest.
+- **Weg:** Es bleibt, solange du es benutzt, und verschwindet, wenn du woanders weiterarbeitest. Hängst du eine Datei an, bleibt es auch, solange das Auswahlfenster offen ist.
 - **Größe ändern:** Zieh an seinem Rahmen; WuYou merkt sich die Größe.
-- **Lösen:** Zieh das Fenster an der Titelleiste vom Rand weg. Zeigst du auf die Titelleiste, steht daneben, wie es geht; beim Ziehen siehst du, ab wo Loslassen genügt. Das Fenster wächst dann auf seine alte Größe.
+- **Lösen:** Zieh das Fenster an der Titelleiste vom Rand weg. Zeigst du auf die Titelleiste, steht daneben, wie es geht; beim Ziehen siehst du, ab wo Loslassen genügt. In der Mitte des Bildschirms wächst das Fenster auf seine alte Größe. Lässt du es im linken oder rechten Drittel los, stellt es sich neben die Fenster, die gerade da sind; der Hinweis sagt dir vorher, was passiert.
 - **Zwischen mehreren wechseln:** Neben dem Fenster stehen die Symbole aller angedockten Programme. Klick auf eines, oder dreh das Mausrad darüber.
 - **Ohne Ziehen:** Rechtsklick auf das Programm in der Leiste › **Am Bildschirmrand andocken**. Noch einmal geklickt, löst es sich.
 
-Bei mehreren angedockten Programmen kommt am Rand das zuletzt benutzte. WuYou merkt sich angedockte Programme: Startest du eines neu, ist es wieder angedockt. Einzustellen gibt es dafür nichts.
+Bei mehreren angedockten Programmen kommt am Rand das zuletzt benutzte. Schließt du ein angedocktes Programm mit **X**, ist das Andocken vorbei, auch wenn das Programm im Hintergrund weiterläuft: Beim nächsten Öffnen ist es wieder ein gewöhnliches Fenster in seiner eigenen Größe. Dasselbe gilt für Gruppen im Work&Flow. Einzustellen gibt es dafür nichts.
 
-Auf der Taskleiste stehen die angedockten Programme für sich: Start und Launchpad, dann die Programme des Stage Managers, dann die angedockten, dann der Rest, mit einer feinen Linie dazwischen. Wechselt der Stage Manager die Seite, tauschen die beiden Gruppen den Platz.
+Das Andocken gehört zu Work&Flow: Schaltest du es aus, werden angedockte Fenster zu gewöhnlichen Fenstern und warten wie alle anderen in der Taskleiste. Schaltest du es wieder ein, sind die noch offenen wieder angedockt.
+
+Auf der Taskleiste stehen die angedockten Programme für sich: Start und Launchpad, dann die Programme von Work&Flow, dann die angedockten, dann der Rest, mit einer feinen Linie dazwischen. Die Linie hinter Start und Suche ist auch ohne Work&Flow da. Wechselt Work&Flow die Seite, tauschen die beiden Gruppen den Platz.
 
 Brauchst du das Launchpad nicht: Rechtsklick auf sein Symbol › **Launchpad ausblenden**. Unter Einstellungen › Taskleiste holst du es zurück.
 
@@ -189,7 +195,7 @@ Bei **Beendet** fragt WuYou beim ersten Mal und nach jedem Windows-Update, ob al
 
 ## Was WuYou an Windows ändert
 
-WuYou ersetzt keine Systemdateien, greift nicht in andere Programme ein und installiert keine Dienste. Es ändert nur Dinge für dein Benutzerkonto:
+WuYou ersetzt keine Systemdateien, greift nicht in andere Programme ein und installiert keine Dienste. Es ändert nur Dinge für dein Benutzerkonto, und jede davon lässt sich zurücknehmen:
 
 | Änderung | Wann sie verschwindet |
 | --- | --- |
@@ -199,8 +205,20 @@ WuYou ersetzt keine Systemdateien, greift nicht in andere Programme ein und inst
 | Eintrag im Startmenü und in der Liste der installierten Apps | beim Deinstallieren |
 | Ordner aus anderen Programmen öffnen in WuYou (nur wenn du es einschaltest) | beim Ausschalten, Beenden oder Abmelden |
 | Der Windows-Explorer ist beendet (nur wenn du **Beendet** wählst) | sobald du es zurückstellst oder WuYou beendest |
+| Öffnen- und Speichern-Fenster anderer Programme kommen von WuYou (abschaltbar) | beim Ausschalten, Beenden oder Abmelden |
+| Einrasten der Fenster am Bildschirmrand ist aus | sobald du Work&Flow ausschaltest oder WuYou beendest |
+| Wischgesten von Windows mit drei und vier Fingern sind aus (nur mit den Touchpad-Gesten von WuYou) | beim Ausschalten oder Beenden |
+| Laptops mit zwei Grafikkarten: Windows merkt sich für `WuYou.exe` die sparsame | beim Zurücksetzen oder Deinstallieren |
 
 Einstellungen und Dateiindex liegen in `%LOCALAPPDATA%\WuYou`.
+
+### Zurück zum normalen Windows
+
+Mit einem Klick ist Windows wieder so, wie es vor WuYou war: **Einstellungen › System › Zurück zum normalen Windows › Zurücksetzen**. Öffnen sich die Einstellungen nicht mehr, mach im Ordner von WuYou einen Doppelklick auf `RestoreWindows.cmd`.
+
+WuYou beendet sich dann (auch wenn es hängt), nimmt alles aus der Tabelle zurück außer dem Eintrag im Startmenü und in der Liste der Apps, und startet nicht mehr mit Windows. Das geht auch nach einem Absturz. Deine Fenster bleiben offen, deine Einstellungen erhalten: Startest du WuYou wieder, ist alles wie zuvor.
+
+Was du mit WuYou an Windows selbst eingestellt hast, etwa den dunklen Modus, den Nachtmodus oder ein Hintergrundbild, bleibt. Das sind deine Einstellungen, und du änderst sie jederzeit in Windows. Ausgeblendete Desktopsymbole und der Energiesparmodus aus dem Kontrollzentrum werden dagegen zurückgesetzt.
 
 **Beenden:** Rechtsklick auf eine freie Stelle der Leiste oder auf das WuYou-Symbol › **WuYou beenden**. Danach ist die Windows-Taskleiste wieder da.
 
@@ -217,7 +235,7 @@ WuYou sieht unter [Releases](https://github.com/CHS-JC/Win-WuYou-Desk/releases) 
 
 Öffne **Windows-Einstellungen › Apps › Installierte Apps › WuYou › Deinstallieren** und bestätige.
 
-Entfernt werden das Programm, der Autostart, die Einträge in Windows und der Dateiindex. Deine Einstellungen bleiben für eine spätere Installation liegen. Willst du auch sie loswerden, lösche danach den Ordner `%LOCALAPPDATA%\WuYou`.
+Zuerst wird alles zurückgenommen, was WuYou an Windows geändert hat (siehe [Zurück zum normalen Windows](#zurück-zum-normalen-windows)). Danach werden das Programm, der Autostart, alle Einträge von WuYou in der Registry und der Dateiindex entfernt. Deine Einstellungen bleiben für eine spätere Installation liegen, außer du setzt beim Bestätigen das Häkchen **Meine Einstellungen auch löschen**.
 
 ## Hilfe bei Problemen
 
@@ -232,7 +250,7 @@ WuYou ist nicht digital signiert, deshalb kennt Windows die Dateien nicht. Start
 
 | Problem | Lösung |
 | --- | --- |
-| Die Windows-Taskleiste fehlt, WuYou läuft aber nicht mehr | `WuYou.exe` noch einmal starten und über **WuYou beenden** beenden. Hilft das nicht: im Task-Manager „Windows-Explorer“ neu starten. |
+| Die Windows-Taskleiste fehlt, WuYou läuft aber nicht mehr | Im Ordner von WuYou `RestoreWindows.cmd` doppelklicken. Hilft das nicht: im Task-Manager „Windows-Explorer“ neu starten. |
 | WuYou fehlt in Fernwartung oder Bildschirmaufnahme | Einstellungen › System › Für Fernsteuerung sichtbar einschalten |
 | `build.ps1` meldet `Rust is missing` oder findet `cmake` nicht | PowerShell schließen, neu öffnen und den Bau noch einmal starten |
 | `build.ps1` meldet `dist/WuYou is in use` | WuYou läuft aus dem Ordner `dist`. Erst beenden, dann bauen. |
@@ -260,6 +278,6 @@ Lizenz: [MIT](LICENSE).
 
 - Grundlage ist [Atrium Desktop](https://github.com/wynter-yaxley/atrium-desktop) (MIT), Stand 3.3.0.
 - Dateimanager und Task-Manager stammen aus [WinRust](https://github.com/HuhDept/WinRust) (MIT / Apache-2.0). Was übernommen und geändert wurde, steht in [rust/NOTICE.md](rust/NOTICE.md).
-- [CueStage](https://github.com/XXLDinosaur/CueStage-releases) war eine Anregung für den Stage Manager. Code daraus ist nicht enthalten.
+- [CueStage](https://github.com/XXLDinosaur/CueStage-releases) war eine Anregung für Work&Flow. Code daraus ist nicht enthalten.
 
 WuYou gehört nicht zu Apple oder Microsoft. <sub>Die Bilder sind mit den echten Maßen und Materialien von WuYou gerendert, Symbole und Inhalte sind erfunden.</sub>

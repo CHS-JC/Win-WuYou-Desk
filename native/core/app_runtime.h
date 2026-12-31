@@ -77,6 +77,9 @@ inline constexpr UINT_PTR kMessengerTimer = 0x57;     // a chat app's flash: did
 inline constexpr UINT_PTR kShellReadyTimer = 0x58;    // signing in: is Explorer's taskbar up yet (WaitForShell)
 inline constexpr UINT_PTR kExplorerTimer = 0x59;      // Explorer about to close (ExplorerRest::Soon)
 inline constexpr UINT_PTR kLayoutTimer = 0x5A;        // Win+Space: has the window taken the layout (LayoutSwitch::Settle)
+inline constexpr UINT_PTR kWorkAreaTimer = 0x5B;      // another work area, and windows on their way: laid out once they are there
+inline constexpr UINT kWorkAreaMs = 120;
+inline constexpr ULONGLONG kWorkAreaMostMs = 1500;
 inline constexpr ULONGLONG kShellSettledMs = 15000, kShellWaitMs = 60000; // Explorer's taskbar up that long: settled; at most
 inline constexpr UINT kStatusMs = 3000;
 // The status (battery, network, volume) is read at once on a change Windows tells of (a link up or down,
@@ -188,9 +191,10 @@ struct AppState {
     Settings displaySettings;
     GamePauseState gamePause;
     ResourceWatch resources;
-    bool barAside = false; // with Stage Manager on: the user has put the taskbar aside (shell/stage_bar.h)
+    bool barAside = false; // with Work&Flow on: the user has put the taskbar aside (shell/stage_bar.h)
     bool gamePauseUpdating = false;
     bool displayChangedWhilePaused = false;
+    bool workAreaLater = false; // told of another work area while Windows waits for this thread (PatientCall)
     std::uint32_t gameWatchPid = 0;
     GameWatchPollState gameWatchPoll;
     HANDLE gameProcess = nullptr;
@@ -254,7 +258,7 @@ void ApplySettings(const Settings& s);
 void SyncGamePause(bool manualResume = false, bool fromTimer = false, const std::vector<TaskItem>* allTasks = nullptr);
 void ResumeFromGamePause();
 void ApplyPerformance(bool changed); // what WuYou may cost now (performance.h); `changed`: applied whatever it was
-void ToggleBarAside(); // with Stage Manager on: the taskbar goes for one window, or stays again
+void ToggleBarAside(); // with Work&Flow on: the taskbar goes for one window, or stays again
 void ClearGamePauseWatch();
 // The tray host and the system taskbar's chrome, which wait for Explorer (g_app.shellReady).
 void ApplyShellSettings(const Settings& s);

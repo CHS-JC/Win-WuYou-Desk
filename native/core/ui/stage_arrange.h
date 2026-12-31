@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <numeric>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -20,6 +21,7 @@ struct StageTile {
     SIZE least{};       // the smallest it is known to accept (0: not known)
     bool fixed = false; // it cannot be sized: it keeps its size, in the middle of its place
     POINT at{};         // where its middle is, or is wanted
+    SIZE most{};        // the largest it is known to accept (0: any)
 };
 
 namespace stage_arrange {
@@ -73,20 +75,28 @@ struct Plan {
     double cost = 1e30;
 };
 
+constexpr LONG kSlack = 8; // px a window may take more than its slot gives it
+
 inline double LeastOf(const StageTile& t, bool across)
 {
     const LONG least = across ? t.least.cx : t.least.cy, own = across ? t.own.cx : t.own.cy;
     return double(t.fixed ? std::max(least, own) : least);
 }
 
-// `groups` windows in each column, from the left (`columns`), or in each row, from the top.
-inline Plan Lay(std::span<const StageTile> tiles, const RECT& area, double gap, std::span<const size_t> groups, bool columns)
+// The windows from the left to the right, or from the top down.
+inline std::vector<size_t> InOrder(std::span<const StageTile> tiles, bool columns)
 {
     const auto along = [&](const StageTile& t) { return columns ? t.at.x : t.at.y; };
-    const auto across = [&](const StageTile& t) { return columns ? t.at.y : t.at.x; };
     std::vector<size_t> order(tiles.size());
     std::iota(order.begin(), order.end(), size_t(0));
     std::ranges::stable_sort(order, [&](size_t a, size_t b) { return along(tiles[a]) < along(tiles[b]); });
+    return order;
+}
+
+// The windows in `order`: `groups` of them in each column, from the left (`columns`), or in each row, from the top.
+inline Plan Lay(std::span<const StageTile> tiles, const RECT& area, double gap, std::vector<size_t> order, std::span<const size_t> groups, bool columns)
+{
+    const auto across = [&](const StageTile& t) { return columns ? t.at.y : t.at.x; };
     const double w = double(area.right - area.left), h = double(area.bottom - area.top);
     std::vector<Want> bands;
     size_t first = 0;
@@ -153,12 +163,27 @@ inline RECT StageFit(const StageTile& tile, const RECT& slot, const RECT& area)
         tw = tile.own.cx, th = tile.own.cy;
     else if (tile.own.cx > 0 && tile.own.cy > 0 && tile.own.cx * 2 < w && tile.own.cy * 2 < h)
         tw = tile.own.cx * 3 / 2, th = tile.own.cy * 3 / 2;
-    else
+    // No more than it takes, or it would stand in a corner of its place; no less, or it would stick out of the screen: too large
+    // for its place it lies over the others.
+    if (!tile.fixed)
+        tw = std::max(tw, tile.least.cx), th = std::max(th, tile.least.cy), tw = tile.most.cx > 0 ? std::min(tw, tile.most.cx) : tw,
+        th = tile.most.cy > 0 ? std::min(th, tile.most.cy) : th;
+    if (tw == w && th == h)
         return slot;
     tw = std::clamp<LONG>(tw, 1, area.right - area.left), th = std::clamp<LONG>(th, 1, area.bottom - area.top);
     const LONG x = std::clamp<LONG>(slot.left + (w - tw) / 2, area.left, area.right - tw);
     const LONG y = std::clamp<LONG>(slot.top + (h - th) / 2, area.top, area.bottom - th);
     return RECT{x, y, x + tw, y + th};
+}
+
+// The slots are too small for what the windows take: they would lie over each other.
+inline bool StageCrowded(std::span<const StageTile> tiles, std::span<const RECT> slots)
+{
+    for (size_t i = 0; i < tiles.size() && i < slots.size(); ++i)
+        if (stage_arrange::LeastOf(tiles[i], true) > double(slots[i].right - slots[i].left + stage_arrange::kSlack) ||
+            stage_arrange::LeastOf(tiles[i], false) > double(slots[i].bottom - slots[i].top + stage_arrange::kSlack))
+            return true;
+    return false;
 }
 
 // `area` cut into slots for `tiles`, `gap` px between them, in their order.
@@ -168,40 +193,54 @@ inline std::vector<RECT> StageSlots(std::span<const StageTile> tiles, const RECT
     if (n == 0 || area.right <= area.left || area.bottom <= area.top)
         return {};
     stage_arrange::Plan best;
-    const auto consider = [&](std::span<const size_t> groups) {
-        for (const bool columns : {true, false}) {
-            stage_arrange::Plan plan = stage_arrange::Lay(tiles, area, double(gap), groups, columns);
-            if (plan.cost < best.cost - 1e-9)
-                best = std::move(plan);
-        }
+    const auto consider = [&](const std::vector<size_t>& order, std::span<const size_t> groups, bool columns) {
+        stage_arrange::Plan plan = stage_arrange::Lay(tiles, area, double(gap), order, groups, columns);
+        if (plan.cost < best.cost - 1e-9)
+            best = std::move(plan);
     };
-    if (n <= 6) { // every way to cut n into groups: a cut after window i or not
-        for (unsigned cuts = 0; cuts < (1u << (n - 1)); ++cuts) {
-            std::vector<size_t> groups{1};
-            for (size_t i = 0; i + 1 < n; ++i)
-                (cuts >> i) & 1u ? groups.push_back(1) : void(++groups.back());
-            consider(groups);
-        }
-    } else { // many: even groups only
-        for (size_t k = 1; k <= n; ++k) {
-            std::vector<size_t> groups(k, n / k);
-            for (size_t i = 0; i < n % k; ++i)
-                ++groups[i];
-            consider(groups);
+    for (const bool columns : {true, false}) {
+        const std::vector<size_t> order = stage_arrange::InOrder(tiles, columns);
+        if (n <= 6) { // every way to cut n into groups: a cut after window i or not
+            for (unsigned cuts = 0; cuts < (1u << (n - 1)); ++cuts) {
+                std::vector<size_t> groups{1};
+                for (size_t i = 0; i + 1 < n; ++i)
+                    (cuts >> i) & 1u ? groups.push_back(1) : void(++groups.back());
+                consider(order, groups, columns);
+            }
+        } else { // many: even groups only
+            for (size_t k = 1; k <= n; ++k) {
+                std::vector<size_t> groups(k, n / k);
+                for (size_t i = 0; i < n % k; ++i)
+                    ++groups[i];
+                consider(order, groups, columns);
+            }
         }
     }
+    if (n < 3 || n > 5 || !StageCrowded(tiles, best.places))
+        return best.places;
+    // They do not all fit from where they are: any of them with any other, then, as long as there is room for all. (Every
+    // window's group as a digit of `code`; one that leaves a group out is another one's again.)
+    size_t codes = 1;
+    for (size_t i = 0; i < n; ++i)
+        codes *= n;
+    for (size_t code = 0; code < codes; ++code) {
+        std::vector<std::vector<size_t>> sets(n);
+        for (size_t i = 0, rest = code; i < n; ++i, rest /= n)
+            sets[rest % n].push_back(i);
+        std::vector<size_t> order, groups;
+        bool gone = false, twice = false;
+        for (const std::vector<size_t>& set : sets) {
+            twice |= gone && !set.empty();
+            gone |= set.empty();
+            if (!set.empty())
+                groups.push_back(set.size());
+            order.insert(order.end(), set.begin(), set.end());
+        }
+        if (!twice)
+            for (const bool columns : {true, false})
+                consider(order, groups, columns);
+    }
     return best.places;
-}
-
-// The slots are too small for what the windows take: they would lie over each other.
-inline bool StageCrowded(std::span<const StageTile> tiles, std::span<const RECT> slots)
-{
-    constexpr LONG kSlack = 8;
-    for (size_t i = 0; i < tiles.size() && i < slots.size(); ++i)
-        if (stage_arrange::LeastOf(tiles[i], true) > double(slots[i].right - slots[i].left + kSlack) ||
-            stage_arrange::LeastOf(tiles[i], false) > double(slots[i].bottom - slots[i].top + kSlack))
-            return true;
-    return false;
 }
 
 inline std::vector<RECT> StageArrange(std::span<const StageTile> tiles, const RECT& area, LONG gap)
@@ -273,6 +312,87 @@ inline std::vector<RECT> StageResize(std::span<const RECT> slots, size_t k, cons
             }
         }
     return out;
+}
+
+// Said to be maximized, does it fill what Windows gives it (`work`), or all of the screen? `slack` px: its border.
+inline bool StageFillsWork(const RECT& frame, const RECT& work, const RECT& screen, LONG slack)
+{
+    const auto fills = [&](const RECT& r) {
+        return std::abs(frame.left - r.left) <= slack && std::abs(frame.top - r.top) <= slack && std::abs(frame.right - r.right) <= slack &&
+               std::abs(frame.bottom - r.bottom) <= slack;
+    };
+    return fills(work) || fills(screen);
+}
+
+// One of them has gone: those whose edges make up a whole side of the room it leaves grow into it, above it or below it first
+// (its column), then beside it; the others stay just as they are. `slots`: of those that remain. Nothing if the room left is no
+// one rectangle, if no side of it can grow, or if that made a window flat and wide: then all are laid out anew.
+inline std::optional<std::vector<RECT>> StageCloseUp(std::span<const RECT> slots, const RECT& area, std::span<const char> fixed, LONG gap)
+{
+    constexpr LONG kNear = 4, kFlat = 3;
+    const size_t n = slots.size();
+    if (n < 2 || fixed.size() != n)
+        return std::nullopt;
+    const auto wide = [&](const RECT& r) { return RECT{2 * r.left - gap, 2 * r.top - gap, 2 * r.right + gap, 2 * r.bottom + gap}; }; // the gaps shared out
+    const auto lines = [&](LONG RECT::* lo, LONG RECT::* hi) {
+        std::vector<LONG> all{wide(area).*lo, wide(area).*hi};
+        for (const RECT& s : slots)
+            all.push_back(wide(s).*lo), all.push_back(wide(s).*hi);
+        std::ranges::sort(all);
+        return all;
+    };
+    const std::vector<LONG> xs = lines(&RECT::left, &RECT::right), ys = lines(&RECT::top, &RECT::bottom);
+    RECT room{};
+    long long left = 0;
+    for (size_t x = 0; x + 1 < xs.size(); ++x)
+        for (size_t y = 0; y + 1 < ys.size(); ++y) {
+            const RECT cell{xs[x], ys[y], xs[x + 1], ys[y + 1]};
+            if (cell.right - cell.left <= 2 * kNear || cell.bottom - cell.top <= 2 * kNear)
+                continue;
+            const POINT at{cell.left + kNear, cell.top + kNear};
+            const RECT whole = wide(area);
+            if (!PtInRect(&whole, at) || std::ranges::any_of(slots, [&](const RECT& s) {
+                    const RECT r = wide(s);
+                    return PtInRect(&r, at) != FALSE;
+                }))
+                continue;
+            left += 1LL * (cell.right - cell.left) * (cell.bottom - cell.top);
+            if (IsRectEmpty(&room))
+                room = cell;
+            else
+                room = RECT{std::min(room.left, cell.left), std::min(room.top, cell.top), std::max(room.right, cell.right), std::max(room.bottom, cell.bottom)};
+        }
+    const long long full = 1LL * (room.right - room.left) * (room.bottom - room.top);
+    if (left == 0 || full - left > full / 20)
+        return std::nullopt;
+    room = RECT{(room.left + gap) / 2, (room.top + gap) / 2, (room.right - gap) / 2, (room.bottom - gap) / 2};
+    struct Side {
+        LONG RECT::*mine, RECT::*theirs, RECT::*end, RECT::*lo, RECT::*hi;
+        LONG sign;
+    };
+    constexpr Side kSides[] = {{&RECT::top, &RECT::bottom, &RECT::bottom, &RECT::left, &RECT::right, -1},   // those above it
+                               {&RECT::bottom, &RECT::top, &RECT::top, &RECT::left, &RECT::right, 1},       // below
+                               {&RECT::left, &RECT::right, &RECT::right, &RECT::top, &RECT::bottom, -1},    // at its left
+                               {&RECT::right, &RECT::left, &RECT::left, &RECT::top, &RECT::bottom, 1}};     // at its right
+    for (const Side& side : kSides) {
+        std::vector<RECT> out(slots.begin(), slots.end());
+        LONG covered = 0;
+        size_t many = 0;
+        bool good = true;
+        for (size_t i = 0; i < n && good; ++i) {
+            const LONG from = std::max(slots[i].*side.lo, room.*side.lo), to = std::min(slots[i].*side.hi, room.*side.hi);
+            if (to - from <= kNear || std::abs(slots[i].*side.theirs - (room.*side.mine + side.sign * gap)) > kNear)
+                continue; // not at this side
+            good = !fixed[i] && slots[i].*side.lo >= room.*side.lo - kNear && slots[i].*side.hi <= room.*side.hi + kNear;
+            covered += to - from;
+            ++many;
+            out[i].*side.theirs = room.*side.end;
+            good = good && (side.lo == &RECT::left || (out[i].right - out[i].left) < kFlat * (out[i].bottom - out[i].top));
+        }
+        if (good && many > 0 && covered + LONG(many - 1) * gap >= room.*side.hi - room.*side.lo - LONG(2 * many) * kNear)
+            return out;
+    }
+    return std::nullopt;
 }
 
 // Room a window left as the user made it smaller, at its side: the neighbour whose whole edge faces it grows into it. `k`
@@ -370,6 +490,18 @@ inline RECT StageFrameIn(const RECT& frame, const RECT& was, const RECT& is, LON
     return out;
 }
 
+// A window asked to be at `to` is `is`, larger than that: with the size it has, as near to it as it can be without reaching over
+// the edge of `area`. As it is, if it is no larger, or there is no area.
+inline RECT StageShift(const RECT& is, const RECT& to, const RECT& area)
+{
+    const LONG w = is.right - is.left, h = is.bottom - is.top;
+    if (IsRectEmpty(&area) || (w <= to.right - to.left + 2 && h <= to.bottom - to.top + 2))
+        return is;
+    const auto along = [](LONG lo, LONG size, LONG a0, LONG a1) { return std::max(a0, std::min(lo, a1 - size)); };
+    const LONG x = along(to.left, w, area.left, area.right), y = along(to.top, h, area.top, area.bottom);
+    return RECT{x, y, x + w, y + h};
+}
+
 // Windows lying over each other by more than a sliver: a set to lay out anew when it comes to the stage.
 inline bool StageOverlap(std::span<const RECT> frames)
 {
@@ -383,6 +515,49 @@ inline bool StageOverlap(std::span<const RECT> frames)
                 return true;
         }
     return false;
+}
+
+// On its way, `e` of it done. Its size goes on its own: each edge rounded by itself, it would be a pixel smaller now and then.
+// But an edge that stays where it is stays there to the pixel.
+inline RECT StageRectAt(const RECT& a, const RECT& b, float e)
+{
+    const auto at = [e](LONG from, LONG to) { return from + LONG(std::lround(float(to - from) * e)); };
+    const LONG left = at(a.left, b.left), top = at(a.top, b.top);
+    return RECT{left, top, a.right == b.right ? b.right : left + at(a.right - a.left, b.right - b.left),
+                a.bottom == b.bottom ? b.bottom : top + at(a.bottom - a.top, b.bottom - b.top)};
+}
+
+// A window of its own size `own` in the middle of `area`, as far as there is room for it (least, most: 0: any). One that reaches
+// from the top to the bottom without filling it is a part of a set, or of the screen, that was left over: an ordinary window then.
+inline RECT StageMiddle(SIZE own, const RECT& area, SIZE least, SIZE most, bool sizable)
+{
+    const LONG wide = area.right - area.left, tall = area.bottom - area.top;
+    if (sizable) {
+        if (own.cy >= tall * 19 / 20 && own.cx < wide * 9 / 10) {
+            own = SIZE{std::max(least.cx, wide * 5 / 8), std::max(least.cy, tall * 4 / 5)};
+            own = SIZE{most.cx > 0 ? std::min(own.cx, most.cx) : own.cx, most.cy > 0 ? std::min(own.cy, most.cy) : own.cy};
+        }
+        own = SIZE{std::min(own.cx, wide), std::min(own.cy, tall)};
+    }
+    // Larger than the area: from its corner, so that its title bar can be reached.
+    const POINT at{area.left + std::max<LONG>(0, (wide - own.cx) / 2), area.top + std::max<LONG>(0, (tall - own.cy) / 2)};
+    return RECT{at.x, at.y, at.x + own.cx, at.y + own.cy};
+}
+
+// A frame held by an edge or a corner (x: -1 left, 1 right; y: -1 top, 1 bottom), the mouse `by` further: no smaller than `least`.
+inline RECT StageDragEdge(const RECT& frame, POINT by, int x, int y, SIZE least)
+{
+    RECT to = frame;
+    const LONG w = std::min(std::max<LONG>(least.cx, 1), frame.right - frame.left), h = std::min(std::max<LONG>(least.cy, 1), frame.bottom - frame.top);
+    if (x < 0)
+        to.left = std::min(frame.left + by.x, frame.right - w);
+    else if (x > 0)
+        to.right = std::max(frame.right + by.x, frame.left + w);
+    if (y < 0)
+        to.top = std::min(frame.top + by.y, frame.bottom - h);
+    else if (y > 0)
+        to.bottom = std::max(frame.bottom + by.y, frame.top + h);
+    return to;
 }
 
 inline bool StageNearRect(const RECT& a, const RECT& b, LONG by)

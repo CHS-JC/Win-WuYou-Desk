@@ -1,0 +1,28 @@
+2026-12-28 19:11:09.224 [4416] stage: auto-hidden
+2026-12-28 19:11:09.224 [4416] stage: minimized windows go to the strip
+2026-12-28 19:11:09.225 [4416] stage: on (left, auto-hidden), 0 window(s) waiting from before
+2026-12-28 19:11:09.226 [4416] stage: managing 1 display(s) (desktop)
+2026-12-28 19:11:21.283 [4416] stage: [App] on the stage, 6 set(s) to the strip
+2026-12-28 19:11:21.291 [4416] stage: the bar leaves another area, the windows go along (18,18,2542,1302)
+2026-12-28 19:11:21.319 [4416] stage: picture of 0000000000010EF2 322x164
+2026-12-28 19:11:21.368 [4416] stage: picture of 0000000000020228 (none)
+2026-12-28 19:11:21.368 [4416] stage: picture of 00000000001F00F8 322x155
+2026-12-28 19:11:21.368 [4416] stage: 00000000001F00F8 pictured at 2524x1212, its place is 2524x1284
+2026-12-28 19:11:21.395 [4416] stage: picture of 000000000001104E 322x164
+2026-12-28 19:11:21.427 [4416] stage: picture of 00000000000203B4 322x165
+2026-12-28 19:11:21.463 [4416] stage: picture of 0000000000011142 (none)
+2026-12-28 19:11:23.570 [12652] stage: 00000000000112FE was put to (-11,-11,2571,1313) while it was away, from (-11,-11,2553,1313), told (2547,1427,5129,2889)
+2026-12-28 19:11:23.666 [12652] stage: 00000000000112FE was put to (-11,-11,2571,1451) while it was away, from (2547,1427,5129,2889), told (2547,1427,5129,2751)
+2026-12-28 19:11:23.673 [12652] stage: 00000000000112FE was put to (-11,-11,2571,1451) while it was away, from (2547,1427,5129,2889), told (2547,1427,5129,2751)
+2026-12-28 19:11:23.679 [12652] stage: 00000000000112FE was put to (-11,-11,2571,1451) while it was away, from (2547,1427,5129,2889), told (2547,1427,5129,2751)
+2026-12-28 19:11:23.684 [12652] stage: 00000000000112FE was put to (-11,-11,2571,1451) while it was away, from (2547,1427,5129,2889), told (2547,1427,5129,2751)
+2026-12-28 19:11:23.691 [12652] stage: 00000000000112FE was put to (-11,-11,2571,1451) while it was away, from (2547,1427,5129,2889), told (2547,1427,5129,2751)
+2026-12-28 19:11:23.697 [12652] stage: 00000000000112FE was put to (-11,-11,2571,1451) while it was away, from (2547,1427,5129,2889), told (2547,1427,5129,2751)
+2026-12-28 19:11:23.713 [4416] stage: the bar leaves another area, the windows go along (0,0,2560,1440)
+2026-12-28 19:11:24.113 [4416] stage: 00000000000112FE's way done, 57 frames, 8 of its own, waited 12 ms, 12 ms for the screen, 0 ms for it, drawn anew after -1 ms
+2026-12-28 19:11:27.232 [12652] stage: 00000000000112FE was put to (-11,7,2571,1313) while it was away, from (7,7,2553,1313), told (2547,1427,5093,2733)
+2026-12-28 19:11:27.389 [12652] stage: 00000000000112FE was put to (7,7,2571,1313) while it was away, from (2547,1427,5093,2733), told (2547,1427,5129,2733)
+2026-12-28 19:11:27.498 [12652] stage: 00000000000112FE was put to (7,7,2553,1313) while it was away, from (2547,1427,5129,2733), told (2547,1427,5111,2733)
+2026-12-28 19:11:27.510 [12652] stage: 00000000000112FE was put to (7,7,2553,1313) while it was away, from (2547,1427,5129,2733), told (2547,1427,5111,2733)
+2026-12-28 19:11:27.547 [4416] stage: the bar leaves another area, the windows go along (18,18,2542,1302)
+2026-12-28 19:11:27.962 [4416] stage: 00000000000112FE's way done, 55 frames, 9 of its own, waited 12 ms, 12 ms for the screen, 0 ms for it, drawn anew after -1 ms

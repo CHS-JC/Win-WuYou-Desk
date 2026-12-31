@@ -21,6 +21,7 @@
 #include "shell/games.h"
 #include "shell/ime_status.h"
 #include "shell/notification_listener.h"
+#include "shell/patient_call.h"
 #include "shell/shell_taskbar.h"
 #include "shell/system_chrome.h"
 #include "shell/tasks_program.h"
@@ -934,6 +935,8 @@ void UpdateExplorer(bool rested)
     WatchExplorer();
 }
 
+void HandleSettingChangeMessage(WPARAM w);
+
 bool HandleHostTimer(HWND h, WPARAM w)
 {
     if (w == kReadyTimer)
@@ -1006,6 +1009,11 @@ bool HandleHostTimer(HWND h, WPARAM w)
         }
         return true;
     }
+    if (w == kWorkAreaTimer) {
+        KillTimer(h, kWorkAreaTimer);
+        HandleSettingChangeMessage(SPI_SETWORKAREA);
+        return true;
+    }
     if (w == kTrayFocusTimer) {
         if (g_app.trayPanel && g_app.trayPanel->MenuSessionActive())
             return SetTimer(h, kTrayFocusTimer, 150, nullptr), true;
@@ -1065,11 +1073,31 @@ void HandleDisplayOrDpiMessage(HWND h)
 void HandleSettingChangeMessage(WPARAM w)
 {
     if (w == SPI_SETWORKAREA && g_app.displaysReady) {
+        // Explorer says so at each of the steps it goes in while it is asked for the strips, and waits for the answer. Another
+        // work area set right then was set by this thread itself, in the midst of the question: no frame for a quarter of a second.
+        if (PatientCallUnderWay()) {
+            if (!std::exchange(g_app.workAreaLater, true))
+                PostMessageW(g_app.host, WM_SETTINGCHANGE, SPI_SETWORKAREA, 0);
+            return;
+        }
+        g_app.workAreaLater = false;
         InvalidateCachedDisplays();
         if (g_app.gamePause.paused) {
             g_app.displayChangedWhilePaused = true;
             return;
         }
+        ForBars([](Bar& bar) { bar.KeepWorkArea(); });
+        static ULONGLONG since = 0; // the first of several words of it
+        const ULONGLONG now = GetTickCount64();
+        if (!since)
+            since = now;
+        if (g_app.stage && g_app.stage->OnTheWay() && now - since < kWorkAreaMostMs) {
+            SetTimer(g_app.host, kWorkAreaTimer, kWorkAreaMs, nullptr); // what lies at the screen's edges can wait, a movement cannot
+            return;
+        }
+        since = 0;
+        KillTimer(g_app.host, kWorkAreaTimer);
+        const Took took(L"laying out what lies at the screen's edges");
         SyncDisplayBars(g_app.displaySettings, true, true);
         UpdateDesktopMonitor(false);
     }

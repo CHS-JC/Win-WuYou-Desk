@@ -51,6 +51,7 @@ add_executable(wuyou_unit_tests
     open_settings_queue.cpp
     panel_capture_crop.cpp
     parsers.cpp
+    patient_call.cpp
     persistence_recovery.cpp
     power_card_hit.cpp
     quick_toggles.cpp
@@ -64,10 +65,13 @@ add_executable(wuyou_unit_tests
     stage_arrange.cpp
     stage_displays.cpp
     stage_glide.cpp
+    stage_live.cpp
     stage_excluded.cpp
     stage_scroll.cpp
     stage_sets.cpp
+    stage_shade.cpp
     stage_watch.cpp
+    window_border.cpp
     start_menu_sort.cpp
     system_search.cpp
     system_search_identity.cpp

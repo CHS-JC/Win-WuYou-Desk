@@ -10,6 +10,7 @@
 
 #include <windows.h>
 
+#include <functional>
 #include <vector>
 
 namespace wuyou {
@@ -18,6 +19,17 @@ namespace wuyou {
 RECT HalfOf(const RECT& work, bool left);
 // `window` moved onto `work`, if it is no larger; unchanged otherwise.
 RECT InsideOf(const RECT& window, const RECT& work);
+
+// The shortcuts for windows as Work&Flow and the edge do them (ui/stage_host.h, ui/edge_dock.h). False: at once, as
+// Windows does it.
+struct WindowMoves {
+    std::function<bool(HWND window, std::function<void()> release)> zoom, minimize; // about to be; `release` lets it
+    std::function<bool(HWND window, const RECT& frame)> move;                       // it goes to that frame
+    // Win+D: true if windows go; `open` keeps those that are to be minimized here. And back again.
+    std::function<bool(std::vector<HWND>& open)> toDesktop;
+    std::function<bool()> fromDesktop;
+};
+void SetWindowMoves(WindowMoves moves);
 
 enum class Capture { Region, Screen, Window };
 // A picture of the screen by WuYouFiles.exe, into the clipboard and Pictures\Screenshots.

@@ -7,6 +7,7 @@
 #include "ui/stage_motion.h"
 #include "ui/popup_theme.h"
 #include "ui/window_place.h"
+#include "shell/window_border.h"
 
 #include <dwmapi.h>
 
@@ -24,6 +25,10 @@ constexpr int kSeenFrames = 2;     // after so many frames a change is on the sc
 constexpr double kPartMs = 120;    // the window goes aside under its picture; longer, and the picture sets off all the same
 constexpr double kLandMs = 400;    // and it comes back under it
 constexpr double kStepMs = 34;     // a frame that took longer: the picture goes on from there rather than jumps
+constexpr double kLeaveMs = 280;    // over the edge
+constexpr double kNarrowMs = 190, kNarrowerMs = 150,
+                 kNarrowerMost = 3; // before that, as narrow as it is docked: longer the further, up to so many times that way
+constexpr double kStepsMs = 50;     // the one sets off so long before the other is over
 constexpr DWORD kNoFrameMs = 8;    // DWM gives no frames (the screen is off)
 constexpr DWORD kIdleMs = 60'000;   // nothing to move: until it is told to (or a look around once a minute)
 
@@ -39,11 +44,7 @@ LRESULT CALLBACK FrameProc(HWND h, UINT msg, WPARAM w, LPARAM l)
 
 void Put(HWND h, const RECT& frame)
 {
-    RECT window{}, is{};
-    RECT to = frame;
-    if (GetWindowRect(h, &window) && FrameOf(h, is))
-        to = RECT{frame.left + window.left - is.left, frame.top + window.top - is.top, frame.right + window.right - is.right,
-                  frame.bottom + window.bottom - is.bottom};
+    const RECT b = BorderOf(h), to{frame.left + b.left, frame.top + b.top, frame.right + b.right, frame.bottom + b.bottom};
     SetWindowPos(h, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top, kMoveFlags);
 }
 
@@ -89,15 +90,44 @@ RECT DockSlideAt(const RECT& from, const RECT& to, float t, bool in)
     return RECT{left, top, left + at(from.right - from.left, to.right - to.left), top + at(from.bottom - from.top, to.bottom - to.top)};
 }
 
-RECT DockLeaveAt(const RECT& from, const RECT& by, const RECT& to, double elapsed, double byMs, double ms)
+namespace {
+
+// How much its inner side comes in until it is as narrow as it is docked; none: it is already.
+LONG Narrower(const RECT& from, const RECT& by, const RECT& to) { return std::max<LONG>(0, to.left >= by.left ? by.left - from.left : from.right - by.right); }
+
+double NarrowMs(const RECT& from, const RECT& by, const RECT& to)
 {
-    const float in = byMs > 0 ? StageEase(float(std::clamp(elapsed / byMs, 0.0, 1.0))) : 1.f;
-    const double start = byMs * kDockLeaveFrom;
-    const float out = DockSlideEase(ms > start ? float((elapsed - start) / (ms - start)) : 1.f, false);
-    const auto at = [in](LONG a, LONG b) { return a + LONG(std::lround(float(b - a) * in)); };
-    RECT r{at(from.left, by.left), at(from.top, by.top), at(from.right, by.right), at(from.bottom, by.bottom)};
-    OffsetRect(&r, LONG(std::lround(float(to.left - by.left) * out)), LONG(std::lround(float(to.top - by.top) * out)));
-    return r;
+    const LONG narrower = Narrower(from, by, to), over = std::abs(to.left - by.left);
+    return narrower > 0 ? kNarrowMs + kNarrowerMs * std::min(1.0, narrower / std::max(1.0, over * kNarrowerMost)) : 0;
+}
+
+} // namespace
+
+bool DockLeaveNarrows(const RECT& from, const RECT& by, const RECT& to) { return Narrower(from, by, to) > 0; }
+
+double DockLeaveMs(const RECT& from, const RECT& by, const RECT& to)
+{
+    const double narrow = NarrowMs(from, by, to);
+    return kLeaveMs + (narrow > 0 ? narrow - kStepsMs : 0);
+}
+
+DockLeave DockLeaveAt(const RECT& from, const RECT& by, const RECT& to, double elapsed, double ms)
+{
+    const double narrow = NarrowMs(from, by, to), pace = ms > 0 ? DockLeaveMs(from, by, to) / ms : 1;
+    const double at = ms > 0 ? std::min(elapsed * pace, DockLeaveMs(from, by, to)) : DockLeaveMs(from, by, to);
+    const auto leave = [](double part) { // from rest, and still moving as it is over the edge
+        const float t = float(std::clamp(part, 0.0, 1.0));
+        return t * t * (2 - t);
+    };
+    if (narrow <= 0)
+        return {StageRectAt(from, to, leave(at / kLeaveMs)), 0};
+    const float t = float(std::clamp(at / narrow, 0.0, 1.0)), e = t * t * (3 - 2 * t);
+    const float out = leave((at - narrow + kStepsMs) / kLeaveMs);
+    DockLeave now;
+    now.over = LONG(std::lround(float(to.left - by.left) * out));
+    now.at = StageRectAt(from, by, e);
+    OffsetRect(&now.at, now.over, LONG(std::lround(float(to.top - by.top) * out)));
+    return now;
 }
 
 struct DockSlide::Job {

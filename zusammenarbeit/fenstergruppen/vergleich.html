@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WuYou · Zwei Fenster nach dem Schließen</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#152e43;font-family:Segoe UI,system-ui,sans-serif}
+main{width:min(1200px,94%);margin:5vh auto}h1{font-size:clamp(25px,3vw,40px);margin:10px 0;letter-spacing:-.03em}
+h2{font-size:19px;margin:0}p{line-height:1.55;margin:9px 0;color:#435970}small{font-size:12px;letter-spacing:.13em;font-weight:650;color:#18695d}
+section{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:24px 0 16px}
+article,.controls{background:#fff;padding:18px;border-radius:16px;border:1px solid #dfe5eb}
+svg{display:block;width:100%;margin:12px 0;background:#132d43;border-radius:9px}
+svg text{font:bold 72px Segoe UI,sans-serif;fill:#092941;text-anchor:middle}
+.controls{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+input{flex:1;min-width:120px;accent-color:#136a60;cursor:pointer}button,select{font:inherit;padding:9px 14px;border:1px solid #ccdae4;background:white;border-radius:9px;color:#152e43;cursor:pointer}
+#play{background:#15584f;color:white;min-width:114px}output,b{font-variant-numeric:tabular-nums}output{min-width:85px}
+footer{font-size:14px;color:#506276;margin:18px 0}.bad{color:#aa351d}.good{color:#0a6653}
+@media(max-width:720px){section{grid-template-columns:1fr}main{margin:20px auto}.controls{gap:9px}article{padding:12px}input{order:-1;flex-basis:100%}}
+</style>
+<main>
+<small>WUYOU · WORK&amp;FLOW · SIMULATION</small>
+<h1>Ein Fenster schließt, zwei rücken nach</h1>
+<p>Fenster A wurde geschlossen. B behält seine feste Größe, C hat eine Größenbegrenzung. Beide wechseln den Platz. Die rote Fläche zeigt, wo sie sich dabei überdecken.</p>
+<section>
+<article><h2>Aktueller Weg</h2><p>Beide Achsen bewegen sich gleichzeitig.</p><div id="base"></div><b id="info0"></b></article>
+<article><h2>Gegenprobe</h2><p>Die seitliche Bewegung hat etwas Vorsprung.</p><div id="xFirst"></div><b id="info1"></b></article>
+</section>
+<div class="controls">
+<button id="play">Abspielen</button>
+<output id="time"></output>
+<input id="slider" type="range" min="0" max="57" value="14" aria-label="Zeitpunkt">
+<button id="peak">Größte Überdeckung</button>
+<select id="speed" aria-label="Geschwindigkeit"><option value="0.1">0,1×</option><option value="0.25">0,25×</option><option value="1">1×</option></select>
+</div>
+<p>Beim aktuellen Weg überdecken sich B und C in zehn aufeinanderfolgenden Bildern. In der Gegenprobe erreichen beide dieselben Ziele ohne Überschneidung. Die geplante Dauer bleibt bei 340 ms.</p>
+<footer>Profil A · 2560 × 1440 · 165 Hz · 100 % Skalierung · Modell der Fensterpositionen ab Beginn des Nachrückens, keine Bildschirmaufnahme. Der Regler zeigt die einzelnen Rechenschritte aus trace.csv.</footer>
+</main>
+<script>
+const data={"base":[[0,1709,839,2189,1199,1524,24,2374,724,0],[6.06061,1709,838,2189,1198,1520,25,2370,725,0],[12.1212,1710,835,2190,1195,1510,27,2360,727,0],[18.1818,1711,830,2191,1190,1493,31,2343,731,0],[24.2424,1712,823,2192,1183,1471,36,2321,736,0],[30.303,1714,815,2194,1175,1445,42,2295,742,0],[36.3636,1716,805,2196,1165,1414,49,2264,749,0],[42.4242,1718,795,2198,1155,1380,57,2230,757,0],[48.4848,1721,783,2201,1143,1343,66,2193,766,0],[54.5455,1723,771,2203,1131,1303,75,2153,775,1720],[60.6061,1726,758,2206,1118,1262,85,2112,785,10422],[66.6667,1728,745,2208,1105,1219,95,2069,795,17050],[72.7273,1731,732,2211,1092,1175,105,2025,805,21462],[78.7879,1734,718,2214,1078,1130,115,1980,815,23862],[84.8485,1737,704,2217,1064,1085,125,1935,825,23958],[90.9091,1740,690,2220,1050,1040,136,1890,836,21900],[96.9697,1743,677,2223,1037,996,146,1846,846,17407],[103.03,1745,663,2225,1023,951,156,1801,856,10808],[109.091,1748,650,2228,1010,908,166,1758,866,2160],[115.152,1751,637,2231,997,866,176,1716,876,0],[121.212,1753,624,2233,984,824,186,1674,886,0],[127.273,1756,612,2236,972,784,195,1634,895,0],[133.333,1758,600,2238,960,746,204,1596,904,0],[139.394,1761,589,2241,949,709,212,1559,912,0],[145.455,1763,578,2243,938,674,220,1524,920,0],[151.515,1765,568,2245,928,641,228,1491,928,0],[157.576,1767,558,2247,918,609,235,1459,935,0],[163.636,1769,549,2249,909,580,242,1430,942,0],[169.697,1771,540,2251,900,552,249,1402,949,0],[175.758,1772,532,2252,892,526,255,1376,955,0],[181.818,1774,525,2254,885,502,260,1352,960,0],[187.879,1775,518,2255,878,480,265,1330,965,0],[193.939,1777,512,2257,872,460,270,1310,970,0],[200,1778,506,2258,866,441,274,1291,974,0],[206.061,1779,501,2259,861,425,278,1275,978,0],[212.121,1780,497,2260,857,410,282,1260,982,0],[218.182,1781,493,2261,853,396,285,1246,985,0],[224.242,1781,489,2261,849,385,287,1235,987,0],[230.303,1782,486,2262,846,374,290,1224,990,0],[236.364,1783,483,2263,843,365,292,1215,992,0],[242.424,1783,481,2263,841,357,294,1207,994,0],[248.485,1783,479,2263,839,351,295,1201,995,0],[254.545,1784,477,2264,837,345,297,1195,997,0],[260.606,1784,475,2264,835,340,298,1190,998,0],[266.667,1784,474,2264,834,337,299,1187,999,0],[272.727,1785,473,2265,833,334,299,1184,999,0],[278.788,1785,473,2265,833,331,300,1181,1000,0],[284.848,1785,472,2265,832,330,300,1180,1000,0],[290.909,1785,472,2265,832,328,300,1178,1000,0],[296.97,1785,471,2265,831,327,301,1177,1001,0],[303.03,1785,471,2265,831,327,301,1177,1001,0],[309.091,1785,471,2265,831,326,301,1176,1001,0],[315.152,1785,471,2265,831,326,301,1176,1001,0],[321.212,1785,471,2265,831,326,301,1176,1001,0],[327.273,1785,471,2265,831,326,301,1176,1001,0],[333.333,1785,471,2265,831,326,301,1176,1001,0],[339.394,1785,471,2265,831,326,301,1176,1001,0],[345.455,1785,471,2265,831,326,301,1176,1001,0]],"xFirst":[[0,1709,839,2189,1199,1524,24,2374,724,0],[6.06061,1709,839,2189,1199,1520,24,2370,724,0],[12.1212,1710,839,2190,1199,1510,24,2360,724,0],[18.1818,1711,838,2191,1198,1493,24,2343,724,0],[24.2424,1712,838,2192,1198,1471,25,2321,725,0],[30.303,1714,837,2194,1197,1445,26,2295,726,0],[36.3636,1716,836,2196,1196,1414,26,2264,726,0],[42.4242,1718,834,2198,1194,1380,28,2230,728,0],[48.4848,1721,832,2201,1192,1343,29,2193,729,0],[54.5455,1723,830,2203,1190,1303,31,2153,731,0],[60.6061,1726,827,2206,1187,1262,33,2112,733,0],[66.6667,1728,823,2208,1183,1219,36,2069,736,0],[72.7273,1731,819,2211,1179,1175,39,2025,739,0],[78.7879,1734,815,2214,1175,1130,42,1980,742,0],[84.8485,1737,809,2217,1169,1085,46,1935,746,0],[90.9091,1740,803,2220,1163,1040,51,1890,751,0],[96.9697,1743,796,2223,1156,996,56,1846,756,0],[103.03,1745,789,2225,1149,951,62,1801,762,0],[109.091,1748,781,2228,1141,908,68,1758,768,0],[115.152,1751,772,2231,1132,866,75,1716,775,0],[121.212,1753,762,2233,1122,824,82,1674,782,0],[127.273,1756,752,2236,1112,784,89,1634,789,0],[133.333,1758,741,2238,1101,746,98,1596,798,0],[139.394,1761,730,2241,1090,709,106,1559,806,0],[145.455,1763,718,2243,1078,674,115,1524,815,0],[151.515,1765,705,2245,1065,641,125,1491,825,0],[157.576,1767,693,2247,1053,609,134,1459,834,0],[163.636,1769,679,2249,1039,580,144,1430,844,0],[169.697,1771,666,2251,1026,552,154,1402,854,0],[175.758,1772,653,2252,1013,526,164,1376,864,0],[181.818,1774,639,2254,999,502,175,1352,875,0],[187.879,1775,625,2255,985,480,185,1330,885,0],[193.939,1777,612,2257,972,460,195,1310,895,0],[200,1778,599,2258,959,441,205,1291,905,0],[206.061,1779,586,2259,946,425,215,1275,915,0],[212.121,1780,573,2260,933,410,224,1260,924,0],[218.182,1781,561,2261,921,396,233,1246,933,0],[224.242,1781,550,2261,910,385,242,1235,942,0],[230.303,1782,539,2262,899,374,250,1224,950,0],[236.364,1783,529,2263,889,365,257,1215,957,0],[242.424,1783,520,2263,880,357,264,1207,964,0],[248.485,1783,511,2263,871,351,271,1201,971,0],[254.545,1784,504,2264,864,345,276,1195,976,0],[260.606,1784,497,2264,857,340,282,1190,982,0],[266.667,1784,491,2264,851,337,286,1187,986,0],[272.727,1785,486,2265,846,334,290,1184,990,0],[278.788,1785,482,2265,842,331,293,1181,993,0],[284.848,1785,479,2265,839,330,295,1180,995,0],[290.909,1785,476,2265,836,328,297,1178,997,0],[296.97,1785,474,2265,834,327,299,1177,999,0],[303.03,1785,473,2265,833,327,300,1177,1000,0],[309.091,1785,472,2265,832,326,300,1176,1000,0],[315.152,1785,471,2265,831,326,301,1176,1001,0],[321.212,1785,471,2265,831,326,301,1176,1001,0],[327.273,1785,471,2265,831,326,301,1176,1001,0],[333.333,1785,471,2265,831,326,301,1176,1001,0],[339.394,1785,471,2265,831,326,301,1176,1001,0],[345.455,1785,471,2265,831,326,301,1176,1001,0]]};
+const el=id=>document.getElementById(id);
+const modes=['base','xFirst'];
+const slider=el('slider'),play=el('play'),frames=data.base;
+const peak=frames.findIndex(r=>r[9]===Math.max(...frames.map(t=>t[9])));
+slider.max=frames.length-1;
+function num(v,dec=0){return v.toLocaleString('de-DE',{minimumFractionDigits:dec,maximumFractionDigits:dec})}
+function draw(i){
+ slider.value=i;
+ el('time').textContent=num(frames[i][0],1)+' ms';
+ modes.forEach((mode,n)=>{
+  const [t,x,y,r,b,X,Y,R,B,area]=data[mode][i];
+  function box(l,u,w,h,label,color){return '<rect x="'+l+'" y="'+u+'" width="'+w+'" height="'+h+'" rx="15" fill="'+color+'"/><text x="'+(l+w/2)+'" y="'+(u+h/2+24)+'">'+label+'</text>'}
+  const hit=area?'<rect x="'+Math.max(x,X)+'" y="'+Math.max(y,Y)+'" width="'+(Math.min(r,R)-Math.max(x,X))+'" height="'+(Math.min(b,B)-Math.max(y,Y))+'" fill="#ff644a"/>':'';
+  el(mode).innerHTML='<svg viewBox="0 0 2560 1302" role="img" aria-label="Fenster B und C bei '+num(t,1)+' Millisekunden">'+box(X,Y,R-X,B-Y,'C','#8dbffa')+box(x,y,r-x,b-y,'B','#72e1cb')+hit+'</svg>';
+  const info=el('info'+n);info.className=area?'bad':'good';info.textContent=area?num(area)+' px² überdeckt':'Keine Überdeckung';
+ });
+}
+let anim=null;
+function stop(){if(anim!==null)cancelAnimationFrame(anim);anim=null;play.textContent='Abspielen'}
+function run(){
+ if(anim!==null){stop();return}
+ if(+slider.value>=frames.length-1||+slider.value===peak)draw(0);
+ const start=performance.now(),at=frames[+slider.value][0],speed=+el('speed').value;
+ play.textContent='Pause';
+ function tick(now){let i=+slider.value;while(i+1<frames.length&&frames[i+1][0]<=at+(now-start)*speed)i++;draw(i);if(i+1===frames.length)stop();else anim=requestAnimationFrame(tick)}
+ anim=requestAnimationFrame(tick)
+}
+play.onclick=run;
+slider.oninput=()=>{stop();draw(+slider.value)};
+el('speed').onchange=stop;
+el('peak').onclick=()=>{stop();draw(peak)};
+draw(peak);
+</script>
+</html>

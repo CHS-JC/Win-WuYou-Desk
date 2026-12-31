@@ -9,7 +9,7 @@ internal static partial class GameFinder
 
     internal static bool IsFolder(string entry) => entry.EndsWith('\\');
 
-    // As Stage Manager matches it: lower case, a prefix of its programs' paths.
+    // As Work&Flow matches it: lower case, a prefix of its programs' paths.
     internal static string FolderEntry(string folder) => Path.GetFullPath(folder).TrimEnd('\\').ToLowerInvariant() + "\\";
 
     internal static List<string> ParseLibraryPaths(string vdf) =>

@@ -48,7 +48,7 @@ struct WidgetDisplay {
     RECT bounds{};
     RECT work{};
     bool primary = false;
-    // Stage Manager's strip on this display (-1 left, +1 right, 0 none): the grid leaves it room (#255).
+    // Work&Flow's strip on this display (-1 left, +1 right, 0 none): the grid leaves it room (#255).
     int stageSide = 0;
     std::optional<BarEdge> barEdge = BarEdge::Bottom;
     float scale = 0.f; // <= 0: resolved via PopupScale(work)

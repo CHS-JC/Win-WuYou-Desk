@@ -116,7 +116,7 @@ inline GamePauseStep StepGamePause(GamePauseState& state, bool enabled, std::uin
     return step;
 }
 
-// Runtime settings applied while paused: suspend overlays, Stage Manager, hooks, and taskbar/banner overrides
+// Runtime settings applied while paused: suspend overlays, Work&Flow, hooks, and taskbar/banner overrides
 // without altering the persisted `user` settings.
 inline Settings EffectiveSettingsForRuntime(const Settings& user, const GamePauseState& pause)
 {

@@ -3,7 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace WuYou.Settings;
 
-/// <summary>Stage Manager inspector options and gesture reference.</summary>
+/// <summary>Work&amp;Flow inspector options and gesture reference.</summary>
 public sealed partial class StageInspector : UserControl
 {
     private Func<BarSettings>? _settings;
@@ -30,12 +30,12 @@ public sealed partial class StageInspector : UserControl
         (s.StageAutoHide ? StageAutoHide : StageAlways).IsChecked = true;
         StageMinimizeSwitch.IsOn = s.StageMinimize;
         StageDragMergeSwitch.IsOn = s.StageDragMerge;
-        (s.StageOneAtATime ? StageOneAtATime : StageAllAtOnce).IsChecked = true;
         StageCloseButtonSwitch.IsOn = s.StageCloseButton;
         StageScrollWrapSwitch.IsOn = s.StageScrollWrap;
         StageNotFullscreenSwitch.IsOn = s.StageNotFullscreen;
         StageArrangeSwitch.IsOn = s.StageArrange;
         StageAdjustSwitch.IsOn = s.StageAdjust;
+        StageLiveSwitch.IsOn = s.StageLive;
         StageAdjustSwitch.Visibility = s.StageArrange ? Visibility.Visible : Visibility.Collapsed;
         (s.StageInSpeed switch
         { "fastest" => StageInSpeedFastest, "fast" => StageInSpeedFast, "slow" => StageInSpeedSlow, _ => StageInSpeedNormal }).IsChecked = true;
@@ -74,12 +74,6 @@ public sealed partial class StageInspector : UserControl
     private void OnStageMinimizeToggled(object sender, RoutedEventArgs e) =>
         Apply(s => s.StageMinimize = StageMinimizeSwitch.IsOn);
 
-    private void OnStageAppWindowsChecked(object sender, RoutedEventArgs e)
-    {
-        if (sender is not RadioButton { Tag: string tag }) return;
-        Apply(s => s.StageOneAtATime = tag == "one");
-    }
-
     private void OnStageDragMergeToggled(object sender, RoutedEventArgs e) =>
         Apply(s => s.StageDragMerge = StageDragMergeSwitch.IsOn);
 
@@ -96,6 +90,9 @@ public sealed partial class StageInspector : UserControl
 
     private void OnStageAdjustToggled(object sender, RoutedEventArgs e) =>
         Apply(s => s.StageAdjust = StageAdjustSwitch.IsOn);
+
+    private void OnStageLiveToggled(object sender, RoutedEventArgs e) =>
+        Apply(s => s.StageLive = StageLiveSwitch.IsOn);
 
     private void OnStageInSpeedChecked(object sender, RoutedEventArgs e)
     {

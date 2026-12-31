@@ -34,6 +34,8 @@ left out is in [rust/NOTICE.md](../rust/NOTICE.md). The search was written for W
   fails, Windows' dialog comes up instead. It does so at once for a program that adds buttons of its own to it, and always in
   32-bit programs, those run as administrator and Store apps. The library stays loaded in the programs that used it,
   so what is registered is a copy in `%LOCALAPPDATA%\WuYou\dialogs`, one for each version. The uninstaller deletes the folder.
+  A program that names no window for its dialog gets the one of its own that is in front, and the dialog's window says whose it is
+  (`WuYou.PickFor`): a window docked at the edge stays while its dialog is open, and Work&Flow gives the dialog no stage.
 - **Files in the start menu and Spotlight**: below the apps, while typing. Atrium Desktop 3.3.0 brought a search service of its
   own for Spotlight, which runs as LocalSystem; here Spotlight asks `WuYouSearch.exe` instead, so nothing needs an administrator.
 - **Task manager**, setting `taskManager`: Ctrl+Shift+Esc (`shell/tasks_program.h`) and WuYou's menus. While a window that runs as

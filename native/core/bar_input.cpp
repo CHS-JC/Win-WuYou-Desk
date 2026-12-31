@@ -4,6 +4,7 @@
 #include "log.h"
 #include "render/capture.h"
 #include "render/ui_font.h"
+#include "shell/patient_call.h"
 #include "shell/shell_taskbar.h"
 #include "shell/task_rules.h"
 #include "ui/surface.h"
@@ -21,6 +22,7 @@ namespace wuyou {
 LRESULT CALLBACK Bar::InputProc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     auto* self = reinterpret_cast<Bar*>(GetWindowLongPtrW(h, GWLP_USERDATA));
+    const SentHere sent(m);
     return self ? self->OnInput(h, m, w, l) : DefWindowProcW(h, m, w, l);
 }
 
@@ -97,6 +99,8 @@ void Bar::HandleMouseMove(HWND h, WPARAM w, POINT pt)
         if (hover != scene_.hoverKey) {
             appVolumeWheel_.Reset();
             scene_.hoverKey = hover;
+            if (hover == kAsideKey && onAsideSoon)
+                onAsideSoon();
             // With a preview up, the next app's windows follow the pointer without the tooltip's delay.
             const bool quick = previewShown_ || (previewOpen && previewOpen());
             HideTooltip();
@@ -133,6 +137,11 @@ bool Bar::HandleInputTimer(HWND h, WPARAM w)
             onFileDragHover(fileHoverKey_);
         return true;
     case kGuardTimer: {
+        if (stripsHeld_) {
+            if (GetTickCount64() - stripsSince_ > kStripsMostMs)
+                HoldStrips(false);
+            return true;
+        }
         const bool wantReserve = visible_ && settings_.bar && settings_.autoHide == L"never" && settings_.barReserve;
         if (wantReserve) {
             if (appBar_.NeedsRefresh() || air_.NeedsRefresh())
@@ -161,7 +170,7 @@ bool Bar::HandleInputTimer(HWND h, WPARAM w)
     case kNearTimer: WatchNear(); return true;
     case kTouchHoldTimer: HandleTouchHold(h); return true;
     case kAppBarRemoveTimer:
-        if (appBar_.RemovePending())
+        if (appBar_.RemovePending() && !stripsHeld_)
             UpdateAppBar(nullptr, RECT{}, 0);
         if (!appBar_.RemovePending())
             KillTimer(h, kAppBarRemoveTimer);
@@ -376,6 +385,8 @@ LRESULT Bar::OnInput(HWND h, UINT m, WPARAM w, LPARAM l)
         pressedLeft_ = m == WM_LBUTTONDOWN;
         pressPt_ = pt;
         scene_.pressedKey = pressed_;
+        if (pressed_ == kAsideKey && onAsideSoon)
+            onAsideSoon();
         if (m == WM_LBUTTONDOWN) { // the glass gives way under the press
             scene_.rippleX = float(pt.x);
             scene_.rippleY = float(pt.y);

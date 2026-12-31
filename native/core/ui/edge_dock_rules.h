@@ -21,6 +21,29 @@ struct EdgeDockSize {
     bool operator==(const EdgeDockSize&) const = default;
 };
 
+// What is kept of an app: how large it is docked, and where its window was as an ordinary one.
+struct EdgeDockKept {
+    EdgeDockSize size;
+    RECT before{};
+};
+
+// A docked window is closed: there is none any more, or its app has hidden it (in the tray), which counts once it stays so;
+// some hide their window for a moment as they change it.
+inline constexpr ULONGLONG kEdgeDockClosedMs = 400;
+inline bool EdgeDockGone(bool window, bool visible, ULONGLONG unseenAt, ULONGLONG now)
+{
+    return !window || (!visible && unseenAt && now - unseenAt >= kEdgeDockClosedMs);
+}
+
+// Apps open their window where they had it as it was closed. Is this the place it had docked? Then it is not its own: it
+// gets the one from before.
+inline bool EdgeDockLeftover(const RECT& is, const EdgeDockKept& kept)
+{
+    const LONG w = is.right - is.left, h = is.bottom - is.top;
+    return !IsRectEmpty(&kept.before) && std::abs(w - kept.size.width) <= 4 && std::abs(h - kept.size.height) <= 4 &&
+           (std::abs(kept.before.right - kept.before.left - w) > 4 || std::abs(kept.before.bottom - kept.before.top - h) > 4);
+}
+
 // At first as high as there is room and as wide as it was, though no wider than a chat needs.
 inline EdgeDockSize EdgeDockFirstSize(const RECT& was, const RECT& free, float scale)
 {
@@ -172,6 +195,12 @@ inline RECT EdgeDockTabsAt(const RECT& out, const RECT& free, int count, bool ri
     return RECT{left, top, left + w, top + h};
 }
 
+// How high each of them is, DIP, in `height` px for all: less where there are more than fit, so that none is out of reach.
+inline float EdgeDockTabStep(int count, LONG height, float scale)
+{
+    return std::min(kEdgeDockTab, (float(height) / scale - 2 * kEdgeDockTabsPad) / float(std::max(count, 1)));
+}
+
 // Dragged by its title bar: how much of the way that undocks it is made, 1: let go now, it is undocked (`elsewhere`: on
 // another screen).
 inline constexpr float kEdgeDockLeave = 96; // DIP from the edge
@@ -179,6 +208,13 @@ inline float EdgeDockLeaves(const RECT& is, const RECT& free, bool right, bool e
 {
     const float from = float(right ? free.right - is.right : is.left - free.left) / scale - kEdgeDockGap;
     return elsewhere ? 1.f : std::clamp(from / (kEdgeDockLeave - kEdgeDockGap), 0.f, 1.f);
+}
+
+// And with the pointer there it goes beside the windows on the stage; in the middle of the screen it takes the stage alone.
+inline bool EdgeDockJoins(LONG x, const RECT& free)
+{
+    const LONG third = (free.right - free.left) / 3;
+    return x < free.left + third || x >= free.right - third;
 }
 
 // Its title bar, where it is taken hold of; not the caption buttons at its end.
@@ -202,9 +238,9 @@ inline RECT EdgeDockHandleAt(const RECT& frame, const RECT& free, bool right, fl
     return RECT{};
 }
 
-inline int EdgeDockTabAt(LONG y, int count, float scale) // y: px from their top
+inline int EdgeDockTabAt(LONG y, int count, LONG height, float scale) // y: px from their top
 {
-    const float at = (float(y) / scale - kEdgeDockTabsPad) / kEdgeDockTab;
+    const float at = (float(y) / scale - kEdgeDockTabsPad) / std::max(1.f, EdgeDockTabStep(count, height, scale));
     return at < 0 || at >= float(count) ? -1 : int(at);
 }
 

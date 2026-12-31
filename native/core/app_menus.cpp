@@ -61,7 +61,7 @@ enum MenuCmd : UINT {
     CmdClose,
     CmdOpenLocation,
     CmdDesktop,
-    CmdAside, // the taskbar put aside while Stage Manager is on, or back
+    CmdAside, // the taskbar put aside while Work&Flow is on, or back
     CmdTaskManager,
     CmdTerminate,
     CmdTerminateConfirm,
@@ -396,7 +396,7 @@ std::vector<MenuEntry> BuildAppMenuEntries(const AppMenuEnv& env, const AppMenuT
     entries.push_back({target.windows.empty() || !target.multipleWindows ? Tr(L"Open") : Tr(L"Open New Window"), CmdNewWindow});
     if (env.stage && !env.stage->Excluded(target.key))
         entries.push_back({Tr(L"Open / Add to Current Group"), CmdStageAdd});
-    if (env.edgeDock && env.edgeDocked && !target.key.empty())
+    if (env.edgeDock && env.edgeDocked && env.stage && env.stage->Enabled() && !target.key.empty())
         if (const bool docked = env.edgeDocked(target.key); docked || !target.windows.empty())
             entries.push_back({Tr(L"Dock at the Screen's Edge"), CmdEdgeDock, docked});
     AppendJumpEntries(sections, entries, outListed);
@@ -511,7 +511,7 @@ void ShowBarContextMenu(const AppMenuEnv& env, POINT pt)
     entries.push_back({});
     entries.push_back({Tr(L"Taskbar"), CmdToggle, barOn});
     entries.push_back({Tr(L"Desktop Widgets"), CmdWidgetsModule, widgetsOn});
-    entries.push_back({Tr(L"Stage Manager"), CmdStage, stageOn});
+    entries.push_back({Tr(L"Work&Flow"), CmdStage, stageOn});
     entries.push_back({});
     entries.push_back({Tr(L"Quit WuYou"), CmdExit});
     env.menu->Open(std::move(entries), pt, BarMenuPlace(env.activeBar(), false), [env](int cmd) {

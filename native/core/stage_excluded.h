@@ -1,6 +1,6 @@
 // Entries are executable names (wechat.exe), package prefixes (microsoft.screensketch_) or
 // complete app keys. An app is excluded when its key matches any of them; comparison is
-// case-insensitive. Excluded apps are left out of Stage Manager entirely.
+// case-insensitive. Excluded apps are left out of Work&Flow entirely.
 #pragma once
 
 #include <windows.h>

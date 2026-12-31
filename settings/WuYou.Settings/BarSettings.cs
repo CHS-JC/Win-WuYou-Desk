@@ -162,9 +162,9 @@ internal sealed partial class BarSettings
     public bool StageAutoHide { get; set; }            // the strip only comes out while the pointer rests on its edge
     public bool StageMinimize { get; set; }            // a window minimized on the stage goes to the strip (off unless chosen)
     public bool StageDragMerge { get; set; } = true;   // a window released over a group in the strip joins it; beside the cards, leaves its set
-    public bool StageOneAtATime { get; set; }          // one window of each app on the stage, the others on its card (macOS's One at a Time)
     public bool StageArrange { get; set; } = true;     // windows brought together on the stage are laid out beside each other
     public bool StageAdjust { get; set; } = true;      // laid out, they keep the borders between them: one sized, the others follow
+    public bool StageLive { get; set; } = true;        // a window going to another size there shows what is in it meanwhile, not a picture
     public string StageInSpeed { get; set; } = "normal"; // windows coming onto the stage: fastest | fast | normal | slow (as GenieSpeed)
     public string StageOutSpeed { get; set; } = "normal"; // windows going into the strip: the same
     public bool StageShortcut { get; set; } = true;    // Ctrl+Alt+G: the window in front alone on the stage, or grouped again
@@ -173,7 +173,7 @@ internal sealed partial class BarSettings
     public bool StageCloseButton { get; set; } = true; // a card in the strip shows a close button under the pointer
     public bool StageScrollWrap { get; set; } = true;  // scrolling the strip wraps past the last card back to the first
     public bool StageNotFullscreen { get; set; } = true; // the flight layer a pixel short of the screen: not taken for a full-screen app
-    // Apps Stage Manager leaves alone; the default is the Windows Snipping Tool, whose overlay
+    // Apps Work&Flow leaves alone; the default is the Windows Snipping Tool, whose overlay
     // and control bar must stay on screen while recording. Other tools can be added.
     // Keep in step with DefaultStageExcluded() in native/core/stage_excluded.h.
     public static readonly string[] StageExcludedDefaults = ["snippingtool.exe", "screenclippinghost.exe", "microsoft.screensketch_"];
@@ -344,9 +344,9 @@ internal sealed partial class BarSettings
         WidgetDisplayMode == o.WidgetDisplayMode && WidgetsOnRight == o.WidgetsOnRight && WidgetBackdrop == o.WidgetBackdrop &&
         StageManager == o.StageManager && StageDisplayMode == o.StageDisplayMode && StageOnRight == o.StageOnRight && StageOuterEdge == o.StageOuterEdge &&
         StageAutoHide == o.StageAutoHide && StageMinimize == o.StageMinimize &&
-        StageDragMerge == o.StageDragMerge && StageOneAtATime == o.StageOneAtATime && StageCloseButton == o.StageCloseButton &&
+        StageDragMerge == o.StageDragMerge && StageCloseButton == o.StageCloseButton &&
         StageScrollWrap == o.StageScrollWrap && StageNotFullscreen == o.StageNotFullscreen &&
-        StageAvoid == o.StageAvoid && StageArrange == o.StageArrange && StageAdjust == o.StageAdjust &&
+        StageAvoid == o.StageAvoid && StageArrange == o.StageArrange && StageAdjust == o.StageAdjust && StageLive == o.StageLive &&
         StageInSpeed == o.StageInSpeed && StageOutSpeed == o.StageOutSpeed &&
         StageReserve == o.StageReserve && StageShortcut == o.StageShortcut &&
         StageExcluded.SequenceEqual(o.StageExcluded, StringComparer.OrdinalIgnoreCase) &&

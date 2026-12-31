@@ -72,7 +72,7 @@ public:
     void BrightnessChanged(int percent);
     // An app session changed outside this panel (for example a taskbar gesture).
     void AudioChanged();
-    // Stage Manager's state, for its switch.
+    // Work&Flow's state, for its switch.
     void SetStage(bool on, bool onRight);
     void SetDoNotDisturb(bool on);
     // The optional modules under the connections, in their rows (controlRows, control_rows.h): Stage
@@ -82,7 +82,7 @@ public:
     void SetModules(std::vector<std::wstring> rows, int buttonSize);
 
     std::function<void()> onChanged; // volume, mute or the network changed: the bar's icon updates
-    std::function<void(bool)> onStage; // Stage Manager's switch was pressed: on or off
+    std::function<void(bool)> onStage; // Work&Flow's switch was pressed: on or off
     std::function<void(bool)> onDnd;   // Do Not Disturb switch was pressed: on or off
     std::function<bool()> quietIsOurs; // True when Windows DND is held by WuYou's hideBanners setting
 
