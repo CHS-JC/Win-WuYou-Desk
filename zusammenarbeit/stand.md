@@ -1,6 +1,6 @@
 # Stand
 
-**Stand 31.12.2026:** 3.4.8 liegt auf Claudes Zweig, mit den Korrekturen zu Bericht 008. Als Nächstes gilt **Auftrag 009**, alles andere ruht.
+**Stand 31.12.2026:** 3.4.9 liegt auf Claudes Zweig, mit den Korrekturen zu Bericht 009. Als Nächstes gilt **Auftrag 010**, alles andere ruht.
 
 | Thema | Wer | Stand |
 | --- | --- | --- |
@@ -8,14 +8,15 @@
 | WuYou-Explorer: Fenster flackert beim Löschen und Entpacken | Codex misst | Korrektur ist da, Auftrag 003 C |
 | VS Code blitzt beim Öffnen | Codex misst, Claude liest den Code dazu | Auftrag 002 Teil 2, Reihe wie in Auftrag 003 beschrieben |
 | Rundgang durch alle Animationen | Codex | Auftrag 002 Teil 3, nach Auftrag 003 |
-| WuYou blieb nach `--exit` hängen | Codex misst nach | Wahrscheinliche Ursache in 3.4.8 behoben, Auftrag 009 Punkt 3 |
+| WuYou blieb nach `--exit` hängen | Codex misst nach | In 3.4.8 zweimal sauber beendet. Reihe von zehn: Auftrag 010 Punkt 5 |
+| **Hänger von 3.4.8 im Gebrauch** (Leiste ausgeblendet, zwei Fenster nebeneinander) | Codex misst nach | In 3.4.9 wartet WuYou nie mehr unbegrenzt auf Explorer oder Windows. Ursache wahrscheinlich, nicht bewiesen: Auftrag 010 Punkt 2 |
 | Bild aus WeChat öffnen ließ WeChat verschwinden | Claude, Codex prüft nach | 3.4.3 behebt es, in der Simulation geprüft: Auftrag 004, Nachtrag |
-| **3.4.4: Animationen schlechter als 3.4.3** (Urteil des Inhabers) | Codex misst und liest gegen | Zurückgenommen. Drei Fehler gefunden, die auch 3.4.3 hat; zwei in 3.4.5 behoben, der Stillstand in 3.4.6, von Codex auf echtem Windows bestätigt. Drei dunkle Bilder beim Einblenden: in 3.4.7 weg (ein Lauf). Neu dort: 91 ms Stillstand, siehe Auftrag 009 |
+| **3.4.4: Animationen schlechter als 3.4.3** (Urteil des Inhabers) | Codex misst und liest gegen | Zurückgenommen. Drei Fehler gefunden, die auch 3.4.3 hat; zwei in 3.4.5 behoben, der Stillstand in 3.4.6, von Codex auf echtem Windows bestätigt. Drei dunkle Bilder beim Einblenden: in 3.4.7 weg (ein Lauf). Neu dort: 91 ms Stillstand; in 3.4.8 einmal 104 ms, siehe Auftrag 010 |
 | Absturz von 3.4.3: zwei Fenster, Vollbild-Knopf, Explorer beendet | Claude | In 3.4.5 behoben, in der Simulation geprüft |
 | Test mit beendetem Explorer auf dem PC des Inhabers | niemand | **Nein**, entschieden vom Inhaber am 28.12.2026: Der Windows-Explorer wird nicht beendet |
 | Messwerkzeug | erledigt | angenommen |
 
-**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.4.8** (3.4.4 ist zurückgenommen). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
+**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.4.9** (3.4.4 ist zurückgenommen). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
 nennen (`core: WuYou …`).
 
 ## Dauerliste für Codex (ruht, bis wieder Tokens da sind)

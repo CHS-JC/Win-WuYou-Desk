@@ -14,6 +14,7 @@
 #include <cwchar>
 #include <exception>
 #include <iterator>
+#include <memory>
 #include <mutex>
 
 namespace wuyou {
@@ -560,6 +561,60 @@ CrashDumpResult WriteCrashDump(const wchar_t* logDir, const wchar_t* dumpName, D
         PruneCrashDumps(g_standaloneDump.logDir, g_standaloneDump.maxRetained);
     g_standaloneDump.state.store(DumpSlotState::Idle, std::memory_order_release);
     return result;
+}
+
+namespace {
+
+struct Standstill {
+    DWORD pid = 0;
+    std::wstring path;
+    std::atomic<bool> wrote{false};
+};
+
+DWORD WINAPI StandstillProc(LPVOID given)
+{
+    const std::unique_ptr<std::shared_ptr<Standstill>> still(static_cast<std::shared_ptr<Standstill>*>(given));
+    Standstill& s = **still;
+    const HMODULE dbghelp = LoadLibraryExW(L"dbghelp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    const auto write =
+        dbghelp ? reinterpret_cast<MiniDumpWriteDumpFn>(GetProcAddress(dbghelp, "MiniDumpWriteDump")) : static_cast<MiniDumpWriteDumpFn>(nullptr);
+    const HANDLE process = write ? OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | PROCESS_DUP_HANDLE, FALSE, s.pid) : nullptr;
+    if (!process)
+        return 0;
+    const HANDLE file = CreateFileW(s.path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file != INVALID_HANDLE_VALUE) {
+        s.wrote = write(process, s.pid, file, static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo), nullptr, nullptr, nullptr) != FALSE;
+        CloseHandle(file);
+        if (!s.wrote)
+            DeleteFileW(s.path.c_str());
+    }
+    CloseHandle(process);
+    return 0;
+}
+
+} // namespace
+
+std::wstring WriteStandstillDump(DWORD pid)
+{
+    const std::wstring dir = DataDirectory() + L"\\logs";
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    const std::wstring name = FormatCrashDumpName(now, pid);
+    const auto still = std::make_shared<Standstill>();
+    still->pid = pid;
+    still->path = dir + L"\\" + name;
+    // On a thread of its own, and not waited for without end: whoever asks is there to put things right.
+    auto given = std::make_unique<std::shared_ptr<Standstill>>(still);
+    const HANDLE thread = CreateThread(nullptr, 0, &StandstillProc, given.get(), 0, nullptr);
+    if (!thread)
+        return {};
+    static_cast<void>(given.release()); // the thread's now
+    const bool done = WaitForSingleObject(thread, kCrashWorkerTimeoutMs) == WAIT_OBJECT_0;
+    CloseHandle(thread);
+    if (!done || !still->wrote)
+        return {};
+    PruneCrashDumps(dir.c_str(), kMaxRetainedCrashDumps);
+    return name;
 }
 
 } // namespace wuyou

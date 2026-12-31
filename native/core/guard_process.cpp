@@ -1,5 +1,6 @@
 #include "guard_process.h"
 
+#include "crash_dump.h"
 #include "log.h"
 #include "shell/explorer_rest.h"
 #include "shell/file_dialogs.h"
@@ -181,6 +182,10 @@ void CheckGuardHostWindow(DWORD corePid, const wchar_t* hostClass, HWND& host, i
     DWORD_PTR answer = 0;
     const bool alive = !host || SendMessageTimeoutW(host, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 3000, &answer);
     silent = alive ? 0 : silent + 1;
+    if (silent == 2) { // about 8 s: where it stands, for whoever looks into it (it stays on this PC)
+        const std::wstring dump = WriteStandstillDump(corePid);
+        Log(L"guard: WuYou (%lu) has not answered twice, where it stands: %s", corePid, dump.empty() ? L"not known" : dump.c_str());
+    }
     if (silent >= 4 && !shown) {
         // About 15 s without an answer: the taskbar back (WuYou hides it again if it recovers).
         Log(L"guard: WuYou (%lu) is not responding: Windows' taskbar shown", corePid);
