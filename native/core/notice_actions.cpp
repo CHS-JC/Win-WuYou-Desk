@@ -237,6 +237,11 @@ bool RunNoticeAction(const NoticeActionEnv& env, const Notice& n)
 {
     if (n.action == L"settings:updates")
         return env.openSettings ? (env.openSettings(L"about"), true) : true;
+    if (n.action.starts_with(L"desk:")) { // from a phone: a click copies it
+        if (env.copyFromDesk)
+            env.copyFromDesk(n.action.substr(5));
+        return true;
+    }
     if (n.action.starts_with(L"uri:")) {
         LaunchRequest req;
         req.target = n.action.substr(4);

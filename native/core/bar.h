@@ -109,7 +109,8 @@ inline bool AreBarItemListsVisuallyEqual(const std::vector<TaskItem>& a, const s
 
 inline constexpr wchar_t kClockKey[] = L"#clock", kStartKey[] = L"#start", kNotifyKey[] = L"#notify", kTrayKey[] = L"#tray", kImeKey[] = L"#ime",
                          kStatusKey[] = L"#status", kMoreKey[] = L"#more", kDesktopKey[] = L"#desktop", kLaunchpadKey[] = L"#launchpad",
-                         kSpotlightKey[] = L"#spotlight", kMusicKey[] = L"#music", kStacksKey[] = L"#stacks", kAsideKey[] = L"#aside";
+                         kSpotlightKey[] = L"#spotlight", kMusicKey[] = L"#music", kStacksKey[] = L"#stacks", kWorkDeskKey[] = L"#workdesk",
+                         kAsideKey[] = L"#aside";
 
 // Bar entries and the clock start with '#'; app keys are AUMIDs or paths.
 inline bool IsEntry(const std::wstring& key) { return !key.empty() && key[0] == L'#'; }
@@ -161,6 +162,7 @@ public:
     bool ShownOnScreen() const { return visible_ && !slidOut_; }
     // Unread notifications, shown as a badge on the bell.
     void SetUnread(int count);
+    void SetDeskFull(bool full); // something lies in WorkDesk
     void SetDoNotDisturb(bool on);
     // Network, battery and volume for the status icon.
     void SetStatus(const SystemStatus& status);
@@ -243,8 +245,13 @@ public:
     std::function<void(RECT anchor)> onStatusClick; // the status icon (Wi-Fi, battery: the control centre)
     std::function<void()> onImeClick;               // the input method entry: Chinese/English, or the next language
     std::function<void(int notches)> onStatusWheel; // the wheel over the status icon (volume)
-    // Launchpad (#launchpad), Spotlight (#spotlight), the now-playing entry (#music), and the folder stack (#stacks).
+    // Launchpad (#launchpad), Spotlight (#spotlight), the now-playing entry (#music), the folder stack (#stacks), and
+    // WorkDesk (#workdesk).
     std::function<void(const std::wstring& key, RECT anchor)> onExtraClick;
+    // Something dragged rests on WorkDesk's entry, or is let go there.
+    std::function<void(RECT anchor)> onDeskDragHover;
+    std::function<void(IDataObject* data)> onDeskDrop;
+    std::function<void(const std::vector<std::wstring>& files)> onDeskFiles; // the same from the desktop agent
     // The now-playing entry, right of the status entry, while `shown` (a player has a session); its
     // bars move with `feed`; `tip` its tooltip (the track). Every call wakes the render thread.
     void SetMusic(std::shared_ptr<const MusicFeed> feed, bool shown, std::wstring tip);
@@ -387,7 +394,7 @@ private:
         int plate, gap, icon, hitTop, hitBottom, barEnd;
         float plateTop, iconTop;
     };
-    void PlaceRight(BarScene& scene, const std::array<RightEntry, 9>& right, const EntryMetrics& m, float timePx, float datePx);
+    void PlaceRight(BarScene& scene, const std::array<RightEntry, 10>& right, const EntryMetrics& m, float timePx, float datePx);
     void BeginDrag(POINT pt);
     void UpdateDrag(POINT pt);
     void EndDrag(bool commit);
@@ -492,6 +499,7 @@ private:
     bool lastAutoWidth_ = true;
     std::vector<std::wstring> hidden_; // apps behind the overflow entry
     int unread_ = 0;
+    bool deskFull_ = false;
     bool dnd_ = false;
     // The now-playing entry (SetMusic): its level feed (under lock_, read through the snapshot), whether it shows, its tooltip.
     std::shared_ptr<const MusicFeed> music_;

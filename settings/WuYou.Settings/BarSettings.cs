@@ -88,6 +88,10 @@ internal sealed partial class BarSettings
     public string NowPlayingRhythm { get; set; } = "live"; // live | loop
     public string NowPlayingAppMode { get; set; } = "all";   // all | allow | block
     public List<string> NowPlayingApps { get; set; } = [];
+    public bool WorkDesk { get; set; } = true;
+    public bool WorkDeskShots { get; set; } = true; // screenshots come there, too
+    public bool WorkDeskShotsOnly { get; set; }     // and Windows' own file of each goes to the recycle bin
+    public bool WorkDeskCable { get; set; } = true; // a phone on the cable hands over what its camera adds
     public bool ShowFolderStacks { get; set; }
     public string FolderStackLayout { get; set; } = "fan";   // fan | column
     public int FolderStackMax { get; set; } = 8;
@@ -324,6 +328,7 @@ internal sealed partial class BarSettings
         ShowNowPlaying == o.ShowNowPlaying &&
         NowPlayingShowPaused == o.NowPlayingShowPaused && NowPlayingMotion == o.NowPlayingMotion && NowPlayingRhythm == o.NowPlayingRhythm &&
         NowPlayingAppMode == o.NowPlayingAppMode && NowPlayingApps.SequenceEqual(o.NowPlayingApps, StringComparer.OrdinalIgnoreCase) &&
+        WorkDesk == o.WorkDesk && WorkDeskShots == o.WorkDeskShots && WorkDeskShotsOnly == o.WorkDeskShotsOnly && WorkDeskCable == o.WorkDeskCable &&
         ShowFolderStacks == o.ShowFolderStacks &&
         FolderStackLayout == o.FolderStackLayout && FolderStackMax == o.FolderStackMax &&
         FolderStacks.SequenceEqual(o.FolderStacks, StringComparer.OrdinalIgnoreCase) &&

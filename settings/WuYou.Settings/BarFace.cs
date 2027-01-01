@@ -32,6 +32,10 @@ internal sealed class BarFace
     // DrawStacks in a unit square: the front folder with its tab, the edge of the one behind.
     private const string FrontFolder =
         "F0 M0,0.41 L0,0.93 Q0,1 0.07,1 L0.79,1 Q0.86,1 0.86,0.93 L0.86,0.49 Q0.86,0.42 0.79,0.42 L0.43,0.42 L0.34,0.26 L0.07,0.26 Q0,0.26 0,0.33 Z";
+    // DrawWorkDesk in a unit square: an open tray, a sheet over it.
+    private const string Shelf =
+        "F0 M0.04,0.50 L0.04,0.82 Q0.04,0.96 0.18,0.96 L0.82,0.96 Q0.96,0.96 0.96,0.82 L0.96,0.50 M0.34,0.08 L0.66,0.08 Q0.75,0.08 0.75,0.17 " +
+        "L0.75,0.63 Q0.75,0.72 0.66,0.72 L0.34,0.72 Q0.25,0.72 0.25,0.63 L0.25,0.17 Q0.25,0.08 0.34,0.08 Z";
     private const string BackFolder = "F0 M0.30,0.12 L0.93,0.12 Q1,0.12 1,0.19 L1,0.84";
 
     private readonly Canvas _logo = new() { IsHitTestVisible = false };
@@ -59,7 +63,7 @@ internal sealed class BarFace
                             _spotlight = new() { IsHitTestVisible = false, Width = 1, Height = 1 },
                             _music = new() { IsHitTestVisible = false };
     private readonly Rectangle[] _bars = new Rectangle[5];
-    private readonly Path _folder = Folder(FrontFolder), _folderBack = Folder(BackFolder);
+    private readonly Path _folder = Folder(FrontFolder), _folderBack = Folder(BackFolder), _shelf = Folder(Shelf);
     private readonly Path _apps = new() { IsHitTestVisible = false };
     private readonly Ellipse _spotlightLens = new() { IsHitTestVisible = false, Width = 0.66, Height = 0.66 };
     private readonly Line _spotlightHandle = new()
@@ -74,7 +78,7 @@ internal sealed class BarFace
     };
     private double _appsStroke = -1; // the stroke _apps' outline was laid out for
     private readonly SolidColorBrush _extrasInkBrush = new(), _folderBrush = new(), _folderBackBrush = new();
-    private readonly ScaleTransform _launchpadScale = new(), _spotlightScale = new(), _folderScale = new(), _folderBackScale = new();
+    private readonly ScaleTransform _launchpadScale = new(), _spotlightScale = new(), _folderScale = new(), _folderBackScale = new(), _shelfScale = new();
     private (MainWindow.BarGeometry Geometry, bool Dark, int Apps, int Running, double Magnify, double Zoom, double X, double Y,
              StatusLook Status)? _layout;
     private (double X, double Y, double Size, double Pitch, bool Icons, Color Ink)? _statusAt;
@@ -419,6 +423,7 @@ internal sealed class BarFace
         _spotlight.RenderTransform = _spotlightScale;
         _folder.RenderTransform = _folderScale;
         _folderBack.RenderTransform = _folderBackScale;
+        _shelf.RenderTransform = _shelfScale;
         _apps.Stroke = _extrasInkBrush;
         _launchpad.Children.Add(_apps);
         _spotlightLens.Stroke = _spotlightHandle.Stroke = _extrasInkBrush;
@@ -433,7 +438,8 @@ internal sealed class BarFace
         }
         _folder.Stroke = _folderBrush;
         _folderBack.Stroke = _folderBackBrush;
-        foreach (var e in new UIElement[] { _launchpad, _spotlight, _music, _folderBack, _folder })
+        _shelf.Stroke = _extrasInkBrush;
+        foreach (var e in new UIElement[] { _launchpad, _spotlight, _music, _folderBack, _folder, _shelf })
             canvas.Children.Add(e);
     }
 
@@ -495,6 +501,17 @@ internal sealed class BarFace
                 Canvas.SetLeft(b, left + i * (bar + gap));
                 Canvas.SetTop(b, cy - h / 2);
             }
+        }
+
+        _shelf.Visibility = l.WorkDeskX < 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (l.WorkDeskX >= 0)
+        {
+            var (x, y, size) = item(l.WorkDeskX);
+            double s = Math.Max(size * 0.74, 1);
+            _shelf.StrokeThickness = Math.Max(1, s * 0.075) / s;
+            _shelfScale.ScaleX = _shelfScale.ScaleY = s;
+            Canvas.SetLeft(_shelf, x + (size - s) / 2);
+            Canvas.SetTop(_shelf, y + (size - s) / 2);
         }
 
         _folder.Visibility = _folderBack.Visibility = Visibility.Collapsed;

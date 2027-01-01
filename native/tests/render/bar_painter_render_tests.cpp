@@ -515,4 +515,28 @@ TEST_F(BarPainterRenderTest, DrawsSpotlightExtraMagnifier)
     EXPECT_EQ(CountDifferingPixels(baseImg, spImg, slot, false), 0);
 }
 
+TEST_F(BarPainterRenderTest, DrawsWorkDesk)
+{
+    BarScene without;
+    without.edge = BarEdge::Bottom;
+    without.scale = 1.f;
+    without.windowW = static_cast<float>(kDefaultWidth);
+    without.windowH = static_cast<float>(kDefaultHeight);
+    without.bar = D2D1::RectF(14.f, 16.f, 300.f, 74.f);
+    without.plateRadius = 10.f;
+
+    BarScene with = without;
+    const SceneItem item = MakeSlotItem(L"#workdesk", 72.f, 36.f, 1.f);
+    with.extras.push_back(item);
+
+    const Ink ink{0.0f, 0.0f};
+    const BgraImage base = DrawSceneToImage(without, ink, L"12:34", L"04/12", L"no-wd", AdvanceFrames(without, 1000.0, 5, 16.0), true);
+    InitSurface(kDefaultWidth, kDefaultHeight);
+    const BgraImage desk = DrawSceneToImage(with, ink, L"12:34", L"04/12", L"wd", AdvanceFrames(with, 1000.0, 5, 16.0), true);
+    EXPECT_TRUE(desk.AllPremultipliedValid());
+    const PixelRect slot = ToPixelRect(item.icon);
+    EXPECT_GT(CountDifferingPixels(base, desk, slot, true), 20);
+    EXPECT_EQ(CountDifferingPixels(base, desk, slot, false), 0);
+}
+
 } // namespace wuyou::render_test

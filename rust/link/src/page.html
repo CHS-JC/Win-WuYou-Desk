@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>WorkDesk</title>
+<link rel="icon" href="/icon.png"><link rel="apple-touch-icon" href="/icon.png">
+<style>
+:root { --bg: #eef0f4; --card: #fff; --text: #16181d; --sub: #686e7a; --soft: #e4e7ed; --tint: #2f6fed; --ink: #fff; --shade: 0 1px 2px #0000000d, 0 6px 20px #0000000d }
+@media (prefers-color-scheme: dark) { :root { --bg: #0e1014; --card: #1b1e25; --text: #f1f3f6; --sub: #989eab; --soft: #282c35; --tint: #4a86ff; --shade: none } }
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent }
+body { background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, "Segoe UI", Roboto, "PingFang SC", "Noto Sans SC", sans-serif;
+  padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)) }
+main { max-width: 620px; margin: auto; display: grid; gap: 14px }
+header { display: flex; align-items: center; gap: 12px; padding: 2px 4px 6px }
+header img { width: 40px; height: 40px }
+h1 { font-size: 22px; font-weight: 650; letter-spacing: -.01em; line-height: 1.2 }
+#state { color: var(--sub); font-size: 14px }
+#state::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; background: #9aa1ad; transition: background .3s }
+.on #state::before { background: #2fb864 }
+#state:empty, .stopped > :not(header, #stop) { display: none !important }
+h2 { font-size: 14px; font-weight: 600; color: var(--sub); padding: 8px 4px 0 }
+.card { background: var(--card); border-radius: 20px; padding: 16px; box-shadow: var(--shade) }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px }
+.big { border: 0; font: inherit; font-weight: 600; color: var(--text); text-align: left; display: grid; gap: 22px; min-height: 124px; align-content: space-between; cursor: pointer }
+.big svg { width: 30px; height: 30px; color: var(--tint) }
+.big, button, .tile { transition: transform .22s cubic-bezier(.2, .9, .3, 1.2), opacity .2s }
+.big:active, button:active, .tile:active { transform: scale(.96); opacity: .8 }
+button { border: 0; border-radius: 99px; font: inherit; font-weight: 600; font-size: 15px; padding: 9px 18px; background: var(--soft); color: var(--text); cursor: pointer }
+button.main { background: var(--tint); color: var(--ink) }
+.big { border-radius: 20px; padding: 16px; background: var(--card) }
+textarea { width: 100%; border: 0; outline: 0; resize: none; background: none; color: inherit; font: inherit; min-height: 46px; display: block }
+textarea::placeholder { color: var(--sub) }
+.row { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-top: 10px }
+.row small, .note { color: var(--sub); font-size: 13px }
+.clip { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8.4em; overflow: auto }
+#items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px }
+.tile { padding: 0; background: none; border-radius: 14px; text-align: center; font-weight: 400; min-width: 0 }
+.face { aspect-ratio: 4 / 3; border-radius: 14px; background: var(--card) center / cover; box-shadow: var(--shade); display: grid; place-items: center; overflow: hidden; color: var(--sub) }
+.face p { font-size: 11px; line-height: 1.35; text-align: left; padding: 8px 9px; width: 100%; height: 100%; overflow: hidden; overflow-wrap: anywhere; color: var(--text) }
+.face svg { width: 30px; height: 30px }
+.name { font-size: 12px; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 2px 0 }
+#jobs:empty { display: none }
+#jobs { display: grid; gap: 12px }
+.job span { display: flex; justify-content: space-between; gap: 12px; font-size: 14px }
+.job b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bar { height: 5px; border-radius: 9px; background: var(--soft); margin-top: 7px; overflow: hidden }
+.bar i { display: block; height: 100%; width: 100%; background: var(--tint); border-radius: 9px; transform-origin: 0 0; transform: scaleX(0); transition: transform .25s }
+#full { position: fixed; inset: 0; background: #000000e8; color: #fff; display: grid; grid-template-rows: 1fr auto; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s }
+#full.show { opacity: 1; visibility: visible }
+#full div:first-child { min-height: 0; display: grid; place-items: center }
+#full img { max-width: 100%; max-height: 100%; object-fit: contain; transform: scale(.94); transition: transform .3s cubic-bezier(.2, .9, .3, 1) }
+#full.show img { transform: none }
+#full .row { margin: 0; padding: 14px 16px calc(18px + env(safe-area-inset-bottom)) }
+#full button { background: #ffffff2b; color: #fff }
+#full small { color: #ffffffb0 }
+#full span { white-space: nowrap }
+#toast { position: fixed; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom)); transform: translate(-50%, 30px); opacity: 0; background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 99px;
+  font-size: 15px; width: max-content; max-width: 90vw; transition: .3s cubic-bezier(.2, .9, .3, 1); pointer-events: none; text-align: center }
+#toast.show { opacity: 1; transform: translate(-50%, 0) }
+[hidden] { display: none !important }
+.off .live { opacity: .45; pointer-events: none }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+<main class="off">
+  <header><img src="/icon.png" alt=""><div><h1>WorkDesk</h1><p id="state"></p></div></header>
+  <section class="card" id="stop" hidden><p id="why"></p><div class="row"><span></span><button class="main" id="again" data-t="again"></button></div></section>
+  <div class="two live">
+    <button class="big card" id="photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 7.5h3.2L8.8 5h6.4l1.6 2.5H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5z"/><circle cx="12" cy="13" r="3.6"/></svg><span data-t="photo"></span></button>
+    <button class="big card" id="files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3.5 17l5-5 4 4 2.5-2.5 5 4.5"/><circle cx="15.5" cy="9" r="1.5"/></svg><span data-t="files"></span></button>
+  </div>
+  <input type="file" id="camera" accept="image/*" capture="environment" hidden><input type="file" id="pick" multiple hidden>
+  <section class="card" id="jobs"></section>
+  <section class="card live"><textarea id="text" rows="2"></textarea><div class="row"><small data-t="paste"></small><button class="main" id="send" data-t="send"></button></div></section>
+  <section id="clipbox" hidden><h2 data-t="clip"></h2><div class="card" style="margin-top:8px"><p class="clip" id="clip"></p><div class="row"><span></span><button id="copy" data-t="copy"></button></div></div></section>
+  <h2 id="lies" data-t="lies" hidden></h2>
+  <section id="items"></section>
+  <p class="note" data-t="open" style="text-align:center;padding-top:6px"></p>
+</main>
+<div id="full"><div><img alt=""></div><div class="row"><small data-t="hold"></small><span><button id="save" data-t="save"></button> <button id="close" data-t="close"></button></span></div></div>
+<div id="toast" role="status"></div>
+<script>
+"use strict";
+const WORDS = {
+  en: { again: "Try again", photo: "Take a photo", files: "Photos and files", paste: "What you paste goes at once.", send: "Send", field: "Paste or write a text", clip: "Copied on the PC", copy: "Copy", lies: "On WorkDesk",
+    hold: "Touch and hold to save it", save: "Save", close: "Close", open: "Connected while this page is open.", on: "Connected to %", looking: "Connecting…", lost: "The PC does not answer. Is it on, and in the same Wi-Fi?",
+    old: "This code is no longer valid. Scan the one on the PC.", none: "Scan the code on the PC to connect.", other: "Another phone is connected now.", copied: "Copied", sent: "It is on the PC and can be pasted there", done: "%: on the PC", failed: "%: not sent", big: "Too large", image: "Photo" },
+  de: { again: "Erneut versuchen", photo: "Foto aufnehmen", files: "Fotos und Dateien", paste: "Eingefügtes wird sofort gesendet.", send: "Senden", field: "Text einfügen oder schreiben", clip: "Auf dem PC kopiert", copy: "Kopieren", lies: "Auf WorkDesk",
+    hold: "Zum Speichern gedrückt halten", save: "Speichern", close: "Schließen", open: "Verbunden, solange diese Seite offen ist.", on: "Verbunden mit %", looking: "Verbinde…", lost: "Der PC antwortet nicht. Ist er an und im selben WLAN?",
+    old: "Dieser Code gilt nicht mehr. Bitte den auf dem PC scannen.", none: "Zum Verbinden den Code auf dem PC scannen.", other: "Jetzt ist ein anderes Handy verbunden.", copied: "Kopiert", sent: "Ist auf dem PC und kann dort eingefügt werden", done: "%: auf dem PC", failed: "%: nicht gesendet", big: "Zu groß", image: "Foto" },
+  zh: { again: "重试", photo: "拍照", files: "照片和文件", paste: "粘贴后立即发送。", send: "发送", field: "粘贴或输入文字", clip: "电脑上复制的内容", copy: "复制", lies: "WorkDesk 上的内容",
+    hold: "长按即可保存", save: "保存", close: "关闭", open: "此页面打开时保持连接。", on: "已连接到 %", looking: "正在连接…", lost: "电脑没有响应。它是否已开机并在同一 Wi-Fi 中？",
+    old: "此二维码已失效，请扫描电脑上的新码。", none: "请扫描电脑上的二维码进行连接。", other: "现在连接的是另一部手机。", copied: "已复制", sent: "已在电脑上，可直接粘贴", done: "%：已到电脑", failed: "%：未发送", big: "文件太大", image: "照片" },
+  ru: { again: "Повторить", photo: "Сделать фото", files: "Фото и файлы", paste: "Вставленное отправляется сразу.", send: "Отправить", field: "Вставьте или напишите текст", clip: "Скопировано на ПК", copy: "Копировать", lies: "На WorkDesk",
+    hold: "Удерживайте, чтобы сохранить", save: "Сохранить", close: "Закрыть", open: "Связь есть, пока открыта эта страница.", on: "Подключено к %", looking: "Подключение…", lost: "ПК не отвечает. Включён ли он и в той же сети Wi-Fi?",
+    old: "Этот код больше не действует. Отсканируйте код на ПК.", none: "Отсканируйте код на ПК, чтобы подключиться.", other: "Сейчас подключён другой телефон.", copied: "Скопировано", sent: "Уже на ПК, можно вставить", done: "%: на ПК", failed: "%: не отправлено", big: "Слишком большой", image: "Фото" },
+  tr: { again: "Yeniden dene", photo: "Fotoğraf çek", files: "Fotoğraflar ve dosyalar", paste: "Yapıştırılan hemen gönderilir.", send: "Gönder", field: "Metin yapıştırın veya yazın", clip: "Bilgisayarda kopyalanan", copy: "Kopyala", lies: "WorkDesk'te",
+    hold: "Kaydetmek için basılı tutun", save: "Kaydet", close: "Kapat", open: "Bu sayfa açık olduğu sürece bağlı.", on: "% ile bağlı", looking: "Bağlanıyor…", lost: "Bilgisayar yanıt vermiyor. Açık ve aynı Wi-Fi'de mi?",
+    old: "Bu kod artık geçerli değil. Bilgisayardakini tarayın.", none: "Bağlanmak için bilgisayardaki kodu tarayın.", other: "Şimdi başka bir telefon bağlı.", copied: "Kopyalandı", sent: "Bilgisayarda, orada yapıştırılabilir", done: "%: bilgisayarda", failed: "%: gönderilmedi", big: "Çok büyük", image: "Fotoğraf" },
+};
+const language = (navigator.languages || [navigator.language]).map(l => l.slice(0, 2)).find(l => WORDS[l]) || "en";
+const T = (id, value) => WORDS[language][id].replace("%", () => value ?? "");
+const $ = id => document.getElementById(id);
+document.documentElement.lang = language;
+document.querySelectorAll("[data-t]").forEach(e => e.textContent = T(e.dataset.t));
+$("text").placeholder = T("field");
+
+// --- ChaCha20-Poly1305 (RFC 8439). Browsers keep their own cryptography from a page without https, and no one gives a
+// PC in a home network a certificate.
+function chacha(key, counter, nonce, data) {
+  const k = new DataView(key.buffer, key.byteOffset), n = new DataView(nonce.buffer, nonce.byteOffset);
+  const s = new Uint32Array(16), x = new Uint32Array(16), out = new Uint8Array(data.length), block = new Uint8Array(64), bv = new DataView(block.buffer);
+  s.set([0x61707865, 0x3320646e, 0x79622d32, 0x6b206574]);
+  for (let i = 0; i < 8; i++) s[4 + i] = k.getUint32(4 * i, true);
+  for (let i = 0; i < 3; i++) s[13 + i] = n.getUint32(4 * i, true);
+  s[12] = counter;
+  const q = (a, b, c, d) => {
+    let v;
+    x[a] += x[b]; v = x[d] ^ x[a]; x[d] = v << 16 | v >>> 16;
+    x[c] += x[d]; v = x[b] ^ x[c]; x[b] = v << 12 | v >>> 20;
+    x[a] += x[b]; v = x[d] ^ x[a]; x[d] = v << 8 | v >>> 24;
+    x[c] += x[d]; v = x[b] ^ x[c]; x[b] = v << 7 | v >>> 25;
+  };
+  for (let at = 0; at < data.length; at += 64) {
+    x.set(s);
+    for (let i = 0; i < 10; i++) {
+      q(0, 4, 8, 12); q(1, 5, 9, 13); q(2, 6, 10, 14); q(3, 7, 11, 15);
+      q(0, 5, 10, 15); q(1, 6, 11, 12); q(2, 7, 8, 13); q(3, 4, 9, 14);
+    }
+    for (let i = 0; i < 16; i++) bv.setUint32(4 * i, x[i] + s[i], true);
+    const end = Math.min(64, data.length - at);
+    for (let i = 0; i < end; i++) out[at + i] = data[at + i] ^ block[i];
+    s[12]++;
+  }
+  return out;
+}
+function poly1305(key, parts) { // limbs of 13 bits; parts: each is filled up with zeros to 16 bytes
+  const r = new Uint32Array(10), h = new Uint32Array(10), d = new Uint32Array(10), t = new Uint16Array(8);
+  const take = (m, at, to, high) => {
+    for (let i = 0; i < 8; i++) t[i] = (m[at + 2 * i] | 0) | (m[at + 2 * i + 1] | 0) << 8;
+    to[0] = t[0] & 8191; to[1] = (t[0] >>> 13 | t[1] << 3) & 8191; to[2] = (t[1] >>> 10 | t[2] << 6) & 8191; to[3] = (t[2] >>> 7 | t[3] << 9) & 8191;
+    to[4] = (t[3] >>> 4 | t[4] << 12) & 8191; to[5] = t[4] >>> 1 & 8191; to[6] = (t[4] >>> 14 | t[5] << 2) & 8191; to[7] = (t[5] >>> 11 | t[6] << 5) & 8191;
+    to[8] = (t[6] >>> 8 | t[7] << 8) & 8191; to[9] = t[7] >>> 5 | high;
+  };
+  const rb = key.slice(0, 16);
+  for (const i of [3, 7, 11, 15]) rb[i] &= 15;
+  for (const i of [4, 8, 12]) rb[i] &= 252;
+  take(rb, 0, r, 0);
+  const m = new Uint32Array(10), e = new Uint32Array(10);
+  for (const part of parts)
+    for (let at = 0; at < part.length; at += 16) {
+      take(part, at, m, 2048);
+      for (let i = 0; i < 10; i++) e[i] = h[i] + m[i];
+      let c = 0;
+      for (let i = 0; i < 10; i++) {
+        let v = c; c = 0;
+        for (let j = 0; j < 10; j++) {
+          v += e[j] * (j <= i ? r[i - j] : 5 * r[i + 10 - j]);
+          if (j === 4) { c = v >>> 13; v &= 8191; }
+        }
+        c += v >>> 13; d[i] = v & 8191;
+      }
+      c = c * 5 + d[0]; d[0] = c & 8191; d[1] += c >>> 13;
+      h.set(d);
+    }
+  for (let round = 0; round < 2; round++) { // carry
+    let c = 0;
+    for (let i = 0; i < 10; i++) { h[i] += c; c = h[i] >>> 13; h[i] &= 8191; }
+    h[0] += c * 5;
+  }
+  { let c = h[0] >>> 13; h[0] &= 8191; h[1] += c; }
+  const g = new Uint32Array(10); // h - (2^130 - 5), if that is not negative
+  let c = 5;
+  for (let i = 0; i < 10; i++) { const v = h[i] + c; g[i] = v & 8191; c = v >>> 13; }
+  const f = c ? g : h;
+  let big = 0n;
+  for (let i = 9; i >= 0; i--) big = big << 13n | BigInt(f[i]);
+  let pad = 0n;
+  for (let i = 31; i >= 16; i--) pad = pad << 8n | BigInt(key[i]);
+  big += pad;
+  const tag = new Uint8Array(16);
+  for (let i = 0; i < 16; i++, big >>= 8n) tag[i] = Number(big & 255n);
+  return tag;
+}
+function tagOf(key, nonce, bound, sealed) {
+  const one = chacha(key, 0, nonce, new Uint8Array(64)), sizes = new Uint8Array(16), v = new DataView(sizes.buffer);
+  v.setUint32(0, bound.length, true); v.setUint32(8, sealed.length, true);
+  return poly1305(one, [bound, sealed, sizes]);
+}
+const join = (...parts) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+};
+function seal(key, bound, plain) {
+  const nonce = crypto.getRandomValues(new Uint8Array(12)), sealed = chacha(key, 1, nonce, plain);
+  return join(nonce, sealed, tagOf(key, nonce, bound, sealed));
+}
+function unseal(key, bound, all) {
+  if (all.length < 28) return null;
+  const nonce = all.slice(0, 12), sealed = all.subarray(12, all.length - 16), tag = tagOf(key, nonce, bound, sealed);
+  let wrong = 0;
+  for (let i = 0; i < 16; i++) wrong |= tag[i] ^ all[all.length - 16 + i];
+  return wrong ? null : chacha(key, 1, nonce, sealed);
+}
+
+// --- Asking the PC
+const utf8 = new TextEncoder(), text8 = new TextDecoder(), UP = utf8.encode("u"), DOWN = utf8.encode("d");
+const PART = 2 << 20;
+const form = o => Object.entries(o).map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(v)).join("&");
+const pause = ms => new Promise(r => setTimeout(r, ms));
+const store = { get: () => { try { return localStorage.getItem("key") } catch { return null } }, set: v => { try { localStorage.setItem("key", v) } catch { } } };
+const fromCode = location.hash.slice(1);
+if (/^[\w-]{43}$/.test(fromCode)) {
+  store.set(fromCode);
+  history.replaceState(null, "", "/"); // not to stand in the history
+}
+const keyText = /^[\w-]{43}$/.test(fromCode) ? fromCode : store.get();
+const key = keyText ? Uint8Array.from(atob(keyText.replace(/-/g, "+").replace(/_/g, "/") + "="), c => c.charCodeAt(0)) : null;
+let token = "", state = "", pc = "", rev = 0, polling = null;
+
+class Refused extends Error { }
+async function ask(head, bytes = new Uint8Array(0), signal) {
+  const h = utf8.encode(form(head)), size = new Uint8Array(4);
+  new DataView(size.buffer).setUint32(0, h.length, true);
+  const body = seal(key, UP, join(size, h, bytes));
+  const r = await fetch("/x", { method: "POST", body, signal, cache: "no-store" });
+  if (r.status === 400) throw new Refused("400");
+  if (!r.ok) throw new Error(r.status);
+  const plain = unseal(key, join(DOWN, body.subarray(0, 12)), new Uint8Array(await r.arrayBuffer()));
+  if (!plain) throw new Refused("400");
+  const n = new DataView(plain.buffer).getUint32(0, true), answer = new URLSearchParams(text8.decode(plain.subarray(4, 4 + n)));
+  return { get: k => answer.get(k) ?? "", bytes: plain.subarray(4 + n) };
+}
+function phoneName() {
+  const a = navigator.userAgent, m = /Android [^;)]*; (?:[a-z]{2}-[a-z]{2}; )?([^;)]+?)(?: Build|;|\))/i.exec(a);
+  return /iPhone/.test(a) ? "iPhone" : /iPad/.test(a) ? "iPad" : m && m[1].length > 2 && m[1] !== "wv" ? m[1].trim() : /Android/.test(a) ? "Android" : "Browser";
+}
+let greeting = null;
+const hello = () => greeting ||= ask({ op: "hello", name: phoneName() }).then(a => { token = a.get("t"); pc = a.get("pc"); rev = 0; }).finally(() => greeting = null);
+// With the token; says hello again where the PC started anew meanwhile.
+async function tell(head, bytes, signal) {
+  for (let tries = 0; ; tries++) {
+    if (!token) await hello();
+    let a;
+    try {
+      a = await ask({ ...head, t: token }, bytes, signal);
+    } catch (e) {
+      if (!(e instanceof Refused) || tries) throw e;
+      token = ""; // heard twice, perhaps: browsers send again by themselves what got no answer
+      continue;
+    }
+    if (a.get("fail") === "elsewhere") { show("other"); throw new Error("elsewhere"); }
+    if (a.get("fail") !== "hello" || tries > 1) return a;
+    token = "";
+  }
+}
+function show(s) {
+  state = s;
+  const ok = s === "on", main = document.querySelector("main"), stop = ["old", "none", "other"].includes(s);
+  main.className = ok ? "on" : stop ? "off stopped" : "off";
+  $("state").textContent = ok ? T("on", pc) : s === "lost" ? T("lost") : stop ? "" : T("looking");
+  $("stop").hidden = !stop;
+  $("again").hidden = s !== "other";
+  if (stop) $("why").textContent = T(s);
+}
+async function listen() {
+  let missed = 0;
+  while (!["old", "none", "other"].includes(state)) {
+    if (document.hidden) return;
+    polling = new AbortController();
+    const mine = polling, tired = setTimeout(() => mine.abort(), 40000);
+    try {
+      const a = await tell({ op: "wait", rev }, undefined, mine.signal);
+      missed = 0;
+      if (state !== "on") show("on");
+      const now = Number(a.get("rev"));
+      if (now !== rev) { rev = now; news(a); }
+    } catch (e) {
+      if (state === "other") return;
+      if (e instanceof Refused) return show("old");
+      if (document.hidden) return;
+      if (!mine.again && ++missed > 1) show("lost");
+      if (!mine.again) await pause(Math.min(500 * missed, 3000));
+    } finally { clearTimeout(tired); }
+  }
+}
+let running = null;
+const connect = () => running ||= listen().finally(() => running = null);
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) return;
+  if (running) { if (polling) { polling.again = true; polling.abort(); } await running; } // what it waited on is dead after a sleep
+  connect();
+});
+$("again").onclick = () => { token = ""; show(""); connect(); };
+addEventListener("pagehide", () => { if (token && key) navigator.sendBeacon?.("/x", new Blob([seal(key, UP, (h => join(new Uint8Array([h.length, 0, 0, 0]), h))(utf8.encode(form({ op: "bye", t: token }))))])); });
+
+// --- To the PC
+let toastTimer = 0;
+function toast(t) {
+  $("toast").textContent = t;
+  $("toast").className = "show";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").className = "", 2200);
+}
+const two = n => String(n).padStart(2, "0");
+function nameOf(f) {
+  const ext = (/\.(\w{1,8})$/.exec(f.name || "") || [, (f.type.split("/")[1] || "jpg").replace("jpeg", "jpg")])[1];
+  if (f.name && !/^(image|photo|blob)\.\w+$/i.test(f.name)) return f.name; // iPhones call every photo "image.jpg"
+  const d = new Date();
+  return `${T("image")} ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}.${ext}`;
+}
+const queue = [];
+let sending = false;
+function send(files) {
+  for (const f of files) {
+    const box = document.createElement("div"), line = document.createElement("span"), name = document.createElement("b"), part = document.createElement("small"), bar = document.createElement("div"), fill = document.createElement("i");
+    box.className = "job"; bar.className = "bar";
+    name.textContent = nameOf(f);
+    line.append(name, part); bar.append(fill); box.append(line, bar);
+    $("jobs").append(box);
+    queue.push({ f, name: name.textContent, id: text64(crypto.getRandomValues(new Uint8Array(9))), box, grow: k => { fill.style.transform = `scaleX(${k})`; part.textContent = Math.round(k * 100) + " %"; } });
+  }
+  work();
+}
+const text64 = b => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_");
+async function work() {
+  if (sending) return;
+  sending = true;
+  for (let j; (j = queue.shift());) {
+    let why = "";
+    try { why = await sendOne(j); } catch { why = "lost"; }
+    toast(why ? T("failed", j.name) + (why === "size" ? " – " + T("big") : "") : T("done", j.name));
+    setTimeout(() => j.box.remove(), why ? 4000 : 500);
+  }
+  sending = false;
+}
+async function sendOne(j) {
+  let at = 0, missed = 0;
+  for (; ;) {
+    const bytes = new Uint8Array(await j.f.slice(at, at + PART).arrayBuffer());
+    let a;
+    try {
+      a = await tell({ op: "put", id: j.id, name: j.name, size: j.f.size, at }, bytes);
+      missed = 0;
+    } catch (e) {
+      if (state === "other" || e instanceof Refused || ++missed > 30) return "lost";
+      await pause(1000);
+      continue;
+    }
+    if (a.get("fail") === "lost" && at) { at = 0; continue; } // the PC's side was started anew
+    if (a.get("fail")) return a.get("fail");
+    j.grow(j.f.size ? Math.min(1, (at + bytes.length) / j.f.size) : 1);
+    if (a.get("done")) return "";
+    at = Number(a.get("at"));
+  }
+}
+async function sendText(t) {
+  if (!t.trim()) return;
+  try {
+    await tell({ op: "text" }, utf8.encode(t.slice(0, 300000)));
+    $("text").value = "";
+    toast(T("sent"));
+  } catch { toast(T("failed", T("field"))); }
+}
+$("photo").onclick = () => $("camera").click();
+$("files").onclick = () => $("pick").click();
+for (const id of ["camera", "pick"]) $(id).onchange = e => { send([...e.target.files]); e.target.value = ""; };
+$("send").onclick = () => sendText($("text").value);
+document.addEventListener("paste", e => {
+  const files = [...(e.clipboardData?.files || [])], t = e.clipboardData?.getData("text/plain") || "";
+  if (files.length) { e.preventDefault(); send(files); }
+  else if (t && !$("text").value) { e.preventDefault(); sendText(t); }
+});
+
+// --- From the PC
+function copy(t) {
+  const a = document.createElement("textarea");
+  a.value = t; a.readOnly = true; a.style.cssText = "position:fixed;top:0;opacity:0;font-size:16px";
+  document.body.append(a);
+  a.focus(); a.select(); a.setSelectionRange(0, t.length);
+  const ok = document.execCommand("copy");
+  a.remove();
+  if (ok) toast(T("copied"));
+}
+let clip = "";
+$("copy").onclick = () => copy(clip);
+const ICONS = { file: "M6 3h8l5 5v13H6zM14 3v5h5", picture: "M3 5h18v14H3zM4 17l5-5 4 4 2-2 5 4", down: "M12 4v11M7 11l5 5 5-5M5 20h14" };
+const PICTURE = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif|svg)$/i, TEXT = /\.(txt|md)$/i;
+const faces = new Map(); // "size name" -> { url } or { text }
+async function load(name) {
+  const parts = [];
+  for (let at = 0, size = 1; at < size;) {
+    const a = await tell({ op: "get", name, at });
+    if (a.get("fail") || (!a.bytes.length && Number(a.get("size")) > at)) throw new Error("gone");
+    size = Number(a.get("size"));
+    parts.push(a.bytes.slice()); at += a.bytes.length;
+  }
+  const ext = (/\.(\w+)$/.exec(name) || [, ""])[1].toLowerCase();
+  const kind = PICTURE.test(name) ? "image/" + ({ jpg: "jpeg", svg: "svg+xml" }[ext] || ext) : "application/octet-stream";
+  return new Blob(parts, { type: kind });
+}
+async function small(blob) { // a little picture of it: the whole one would cost the phone much memory
+  const url = URL.createObjectURL(blob), img = new Image();
+  try {
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
+    const k = Math.min(1, 320 / Math.min(img.naturalWidth || 320, img.naturalHeight || 320)), c = document.createElement("canvas");
+    c.width = Math.max(1, (img.naturalWidth || 320) * k); c.height = Math.max(1, (img.naturalHeight || 320) * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", .8);
+  } finally { URL.revokeObjectURL(url); }
+}
+let shown = 0;
+function news(a) {
+  clip = a.get("clip");
+  $("clipbox").hidden = !clip;
+  $("clip").textContent = clip.length > 3000 ? clip.slice(0, 3000) + "…" : clip;
+  const items = a.get("items").split("&").filter(Boolean).map(i => { const [size, name] = i.split("="); return { size: Number(size), name: decodeURIComponent(name), id: i }; });
+  $("lies").hidden = !items.length;
+  const old = new Map([...$("items").children].map(t => [t.dataset.id, t]));
+  $("items").replaceChildren(...items.map(i => old.get(i.id) || tile(i)));
+  for (const id of faces.keys()) if (!items.some(i => i.id === id)) faces.delete(id);
+  fill(items, ++shown);
+}
+function tile(i) {
+  const b = document.createElement("button"), face = document.createElement("div"), name = document.createElement("div");
+  b.className = "tile"; b.dataset.id = i.id; face.className = "face"; name.className = "name"; name.textContent = i.name;
+  face.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="${ICONS[PICTURE.test(i.name) ? "picture" : "file"]}"/></svg>`;
+  b.append(face, name);
+  b.onclick = () => open(i, b);
+  return b;
+}
+async function fill(items, round) {
+  for (const i of items) {
+    if (round !== shown || faces.has(i.id)) continue;
+    const text = TEXT.test(i.name) && i.size < 30000, picture = PICTURE.test(i.name) && i.size < 12e6;
+    if (!text && !picture) continue;
+    try {
+      const blob = await load(i.name), t = [...$("items").children].find(x => x.dataset.id === i.id)?.firstChild;
+      const face = text ? { text: (await blob.text()).replace(/^\ufeff/, "") } : { url: await small(blob) };
+      faces.set(i.id, face);
+      if (!t) continue;
+      if (face.url) { t.replaceChildren(); t.style.backgroundImage = `url(${face.url})`; }
+      else { const p = document.createElement("p"); p.textContent = face.text.slice(0, 300); t.replaceChildren(p); }
+    } catch { faces.set(i.id, {}); }
+  }
+}
+function download(blob, name) {
+  const a = document.createElement("a"), url = URL.createObjectURL(blob);
+  a.href = url; a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+let full = null;
+async function open(i, b) {
+  const face = faces.get(i.id);
+  if (face?.text !== undefined) return copy(face.text);
+  b.style.opacity = .5;
+  try {
+    const blob = await load(i.name);
+    if (!PICTURE.test(i.name) || (face && !face.url)) return download(blob, i.name);
+    full = { blob, name: i.name, url: URL.createObjectURL(blob) };
+    $("full").querySelector("img").src = full.url;
+    $("full").className = "show";
+  } catch { toast(T("lost")); }
+  finally { b.style.opacity = ""; }
+}
+function shut() {
+  $("full").className = "";
+  const f = full; full = null;
+  if (f) setTimeout(() => { URL.revokeObjectURL(f.url); if (!full) $("full").querySelector("img").removeAttribute("src"); }, 300);
+}
+$("close").onclick = shut;
+$("full").firstElementChild.onclick = e => { if (e.target.tagName !== "IMG") shut(); };
+$("save").onclick = () => full && download(full.blob, full.name);
+
+if (key) { show(""); connect(); } else show("none");
+</script>
+</html>

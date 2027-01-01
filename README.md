@@ -67,7 +67,7 @@ winget install Ninja-build.Ninja
 | --- | --- |
 | Visual Studio Build Tools mit C++ und Windows SDK | Taskleiste, Work&Flow und Animationen |
 | .NET SDK 10.0.4xx, ab 10.0.403 | Einstellungen |
-| Rust | Dateimanager, Dateisuche und Task-Manager |
+| Rust | Dateimanager, Dateisuche, Task-Manager und Verbindung zum Handy |
 | CMake und Ninja | steuern den Bau |
 
 **2. Quelltext holen.** Oben auf dieser Seite **Code** › **Download ZIP**, dann entpacken, am besten in einen kurzen Pfad wie `C:\WuYou`.
@@ -97,6 +97,7 @@ Die Einstellungen öffnest du mit einem **Doppelklick auf das WuYou-Symbol** im 
 | **Windows-Taste** öffnet das Startmenü von WuYou | Einstellungen › System › Win-Taste öffnet das Startmenü | aus |
 | **Menüleiste** oben am Bildschirm | Einstellungen › Menüleiste | aus |
 | **Spotlight**: Programme, Dateien und Einstellungen suchen mit **Alt+Leertaste** | Einstellungen › Spotlight | an |
+| **WorkDesk**: kurze Ablage und Verbindung zum Handy | Einstellungen › WorkDesk | an |
 | **Dateisuche** im Startmenü und in Spotlight | Einstellungen › Rust-Werkzeuge › Dateien sofort finden | an |
 | **Dateimanager** von WuYou bei Win+E | Einstellungen › Rust-Werkzeuge › Ordner im Dateimanager von WuYou öffnen | an |
 | **Task-Manager** von WuYou bei Strg+Umschalt+Esc | Einstellungen › Rust-Werkzeuge › Task-Manager von WuYou verwenden | an |
@@ -152,6 +153,24 @@ Das Andocken gehört zu Work&Flow: Schaltest du es aus, werden angedockte Fenste
 Auf der Taskleiste stehen die angedockten Programme für sich: Start und Launchpad, dann die Programme von Work&Flow, dann die angedockten, dann der Rest, mit einer feinen Linie dazwischen. Die Linie hinter Start und Suche ist auch ohne Work&Flow da. Wechselt Work&Flow die Seite, tauschen die beiden Gruppen den Platz.
 
 Brauchst du das Launchpad nicht: Rechtsklick auf sein Symbol › **Launchpad ausblenden**. Unter Einstellungen › Taskleiste holst du es zurück.
+
+### WorkDesk: kurz ablegen, mit dem Handy teilen
+
+WorkDesk ist das Fach-Symbol rechts in der Leiste. Dort liegt, was du nur für den Moment brauchst. Nach einem Neustart von Windows ist es leer.
+
+- **Ablegen:** Zieh Dateien, Bilder oder Text auf das Symbol. Deine Originale bleiben, wo sie sind; in WorkDesk liegt eine Kopie. Was du gerade kopiert hast, legst du dort mit **Strg+V** ab. Screenshots kommen von selbst.
+- **Weitergeben:** Ein Klick auf einen Eintrag kopiert ihn, **Strg+V** fügt ihn im nächsten Programm ein. Oder zieh ihn direkt hinein.
+- **Nur dort:** Unter Einstellungen › WorkDesk kannst du festlegen, dass Screenshots nicht zusätzlich im Ordner „Screenshots“ bleiben.
+
+**Handy per WLAN**, ohne App und mit jeder Marke: Klick in WorkDesk auf das Handy-Symbol und scanne den Code mit der Handykamera. Es öffnet sich eine Seite, die dein PC selbst anbietet. Fragt Windows beim ersten Mal nach, erlaube **WuYouLink** den Zugriff auf private Netzwerke.
+
+- Fotos und Dateien vom Handy schickst du mit den Tasten der Seite, einen Text, indem du ihn dort einfügst. Am PC erscheint sofort eine Mitteilung; ein Text liegt dann schon in der Zwischenablage, bei einem Foto genügt ein Klick auf die Mitteilung.
+- Kopierst du am PC einen Text, steht er auf der Seite des Handys. Was Passwort-Manager als vertraulich kennzeichnen, geht nicht hinüber.
+- Von selbst, ohne Tastendruck, kann eine Webseite weder die Galerie noch die Zwischenablage eines Handys lesen. Das erlaubt kein Handy.
+
+**Handy per Kabel:** Steckt es am PC, ist entsperrt und gibt seine Dateien frei (Android: „Dateiübertragung“, iPhone: „Vertrauen“), kommt jedes neue Foto von selbst in WorkDesk, mit Mitteilung. Ältere Fotos bleiben unberührt.
+
+Der Teil von WuYou, der mit dem Handy spricht, läuft nur, solange eines verbunden ist oder du gerade eines verbindest. Alles geht direkt von Gerät zu Gerät und ist verschlüsselt. In fremden Netzen, etwa im Café, nimm trotzdem das Kabel; warum, steht in [docs/RUST.md](docs/RUST.md#the-phone-link).
 
 ### Dateien finden und öffnen
 
@@ -209,8 +228,9 @@ WuYou ersetzt keine Systemdateien, greift nicht in andere Programme ein und inst
 | Einrasten der Fenster am Bildschirmrand ist aus | sobald du Work&Flow ausschaltest oder WuYou beendest |
 | Wischgesten von Windows mit drei und vier Fingern sind aus (nur mit den Touchpad-Gesten von WuYou) | beim Ausschalten oder Beenden |
 | Laptops mit zwei Grafikkarten: Windows merkt sich für `WuYou.exe` die sparsame | beim Zurücksetzen oder Deinstallieren |
+| Firewall-Regel für `WuYouLink.exe` (legt Windows an, wenn du beim Verbinden eines Handys zustimmst) | von Hand in der Windows-Firewall; ohne das Programm bewirkt sie nichts |
 
-Einstellungen und Dateiindex liegen in `%LOCALAPPDATA%\WuYou`.
+Einstellungen, Dateiindex und WorkDesk liegen in `%LOCALAPPDATA%\WuYou`.
 
 ### Zurück zum normalen Windows
 
@@ -259,16 +279,17 @@ WuYou ist nicht digital signiert, deshalb kennt Windows die Dateien nicht. Start
 ## Bekannte Grenzen
 
 - Noch nicht ausreichend geprüft: mehrere Bildschirme, HDR, hohe Bildwiederholraten und der Ruhezustand.
+- WorkDesk mit dem Handy per Kabel ist noch nicht mit echten Geräten geprüft.
 - Netzlaufwerke und USB-Sticks sind nicht im Dateiindex. Dort durchsucht der Dateimanager den geöffneten Ordner direkt.
 - Minimiert sich ein Programm selbst, kann unter dem Genie-Effekt kurz die Animation von Windows durchscheinen.
 - Auf Laptops mit zwei Grafikkarten muss WuYou nach dem ersten Start einmal neu gestartet werden.
 
 ## Für Entwickler
 
-Der Kern ist C++20 (Win32, Direct3D 11, DirectComposition), die Einstellungen sind C# mit WinUI 3, Dateimanager, Dateisuche und Task-Manager sind Rust.
+Der Kern ist C++20 (Win32, Direct3D 11, DirectComposition), die Einstellungen sind C# mit WinUI 3, Dateimanager, Dateisuche, Task-Manager und die Verbindung zum Handy sind Rust.
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): Aufbau, Regeln und Tests
-- [docs/RUST.md](docs/RUST.md): Dateimanager, Suche und Task-Manager
+- [docs/RUST.md](docs/RUST.md): Dateimanager, Suche, Task-Manager und Handy
 - [docs/DESIGN.md](docs/DESIGN.md): Gestaltung
 - [SECURITY.md](SECURITY.md): Sicherheitslücken melden
 

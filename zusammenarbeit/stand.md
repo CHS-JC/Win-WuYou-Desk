@@ -20,9 +20,10 @@
 | Doppelbilder (Bericht 011, 2 und 3) | Codex prüft nach | In 3.4.12 behoben: in der Simulation 140 überlagerte Bilder vorher, 0 jetzt |
 | Inhalt am unteren Rand springt beim Wechsel der Leiste um 72 bis 156 px (Bericht 011, 3) | Codex prüft nach | In 3.4.13 ab dem zweiten Wechsel eines Fensters behoben, beim ersten wird geschätzt |
 | Zwei Fenster werden drei: das vorhandene rutscht erst | Codex prüft nach | In 3.4.13 behoben, in der Simulation nachgestellt |
+| WorkDesk (Auftrag 013) | Codex prüft nach | In 3.5.0 neu; in Wine und mit einem nachgestellten Handy geprüft, nicht auf echtem Windows |
 | Messwerkzeug | erledigt | angenommen |
 
-**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.4.13** (3.4.4 und 3.4.9 sind zurückgenommen, 3.4.10 war 3.4.8 mit neuer Nummer). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
+**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.5.0** (3.4.4 und 3.4.9 sind zurückgenommen, 3.4.10 war 3.4.8 mit neuer Nummer). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
 nennen (`core: WuYou …`).
 
 ## Dauerliste für Codex 

@@ -35,6 +35,7 @@ struct NoticeActionEnv {
     TaskModel* tasks = nullptr;
     WeChatSource* wechat = nullptr;
     void (*openSettings)(const wchar_t* page) = nullptr;
+    bool (*copyFromDesk)(const std::wstring& path) = nullptr;
 };
 bool RunNoticeAction(const NoticeActionEnv& env, const Notice& n);
 bool IsMessengerMainWindow(HWND h, Messenger m);

@@ -33,7 +33,7 @@ $places = @(
     @('settings/WuYou.Settings/WuYou.Settings.csproj', '(?<=<Version>)\d+\.\d+\.\d+', $Version, 1),
     @('settings/WuYou.Settings/app.manifest', '(?<=<assemblyIdentity version=")\d+\.\d+\.\d+', $Version, 1),
     @('rust/Cargo.toml', '(?<=\[workspace\.package\]\r?\nversion = ")\d+\.\d+\.\d+', $Version, 1),
-    @('rust/Cargo.lock', '(?<=name = "wuyou-\w+"\r?\nversion = ")\d+\.\d+\.\d+', $Version, 4),
+    @('rust/Cargo.lock', '(?<=name = "wuyou-\w+"\r?\nversion = ")\d+\.\d+\.\d+', $Version, 5),
     @('rust/taskmanager/app.rc', '(?<=(?:FILE|PRODUCT)VERSION )\d+,\d+,\d+', $commas, 2),
     @('rust/taskmanager/app.rc', '(?<="(?:File|Product)Version", ")\d+\.\d+\.\d+', $Version, 2)
 )

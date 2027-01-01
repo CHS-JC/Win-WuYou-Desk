@@ -912,6 +912,23 @@ bool LoadUnplatedPackageIcon(const std::wstring& aumid, int sizePx, IconImage& o
     return true;
 }
 
+bool LoadShellPicture(const std::wstring& path, int sizePx, IconImage& out)
+{
+    winrt::com_ptr<IShellItemImageFactory> factory;
+    if (path.empty() || sizePx <= 0 || FAILED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(factory.put()))) || !factory)
+        return false;
+    for (const SIIGBF flags : {SIIGBF_THUMBNAILONLY, SIIGBF_ICONONLY}) {
+        HBITMAP bmp = nullptr;
+        if (FAILED(factory->GetImage(SIZE{sizePx, sizePx}, flags, &bmp)) || !bmp)
+            continue;
+        const bool ok = BitmapToImage(bmp, out);
+        DeleteObject(bmp);
+        if (ok)
+            return true;
+    }
+    return false;
+}
+
 bool LoadShellImage(const std::wstring& parsingName, int sizePx, IconImage& out, bool thumbnail)
 {
     if (parsingName.empty() || sizePx <= 0)

@@ -38,7 +38,7 @@ void AddRoundedSquare(ID2D1GeometrySink* sink, D2D1_RECT_F r, const float (&radi
 } // namespace
 
 bool BarExtrasPainter::Draw(const std::wstring& key, ID2D1DeviceContext2* d2d, D2D1_RECT_F r, ID2D1SolidColorBrush* brush, D2D1_COLOR_F ink, float opacity,
-                            const MusicBars& bars)
+                            const MusicBars& bars, bool full)
 {
     D2D1_COLOR_F faded = ink;
     faded.a *= opacity;
@@ -52,6 +52,8 @@ bool BarExtrasPainter::Draw(const std::wstring& key, ID2D1DeviceContext2* d2d, D
         DrawMusic(d2d, r, bars, brush, faded);
     else if (key == L"#stacks")
         DrawStacks(d2d, r, brush, faded);
+    else if (key == L"#workdesk")
+        DrawWorkDesk(d2d, r, brush, faded, full);
     else
         return false;
     return true;
@@ -148,6 +150,39 @@ void BarExtrasPainter::DrawMusic(ID2D1DeviceContext2* d2d, D2D1_RECT_F r, const 
         const float h = std::max(bar, side * bars.Height(i));
         d2d->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, cy - h / 2, x + bar, cy + h / 2), bar / 2, bar / 2), brush);
     }
+}
+
+void BarExtrasPainter::DrawWorkDesk(ID2D1DeviceContext2* d2d, D2D1_RECT_F r, ID2D1SolidColorBrush* brush, D2D1_COLOR_F ink, bool full)
+{
+    winrt::com_ptr<ID2D1Factory> factory;
+    d2d->GetFactory(factory.put());
+    const D2D1_RECT_F box = Square(r, 0.74f);
+    const float s = box.right - box.left, stroke = std::max(1.f, s * 0.075f), rr = 0.14f;
+    auto at = [&](float u, float v) { return D2D1::Point2F(box.left + u * s, box.top + v * s); };
+    winrt::com_ptr<ID2D1PathGeometry> tray;
+    winrt::com_ptr<ID2D1GeometrySink> sink;
+    if (FAILED(factory->CreatePathGeometry(tray.put())) || FAILED(tray->Open(sink.put())))
+        return;
+    sink->BeginFigure(at(0.04f, 0.50f), D2D1_FIGURE_BEGIN_HOLLOW);
+    sink->AddLine(at(0.04f, 0.96f - rr));
+    sink->AddQuadraticBezier(D2D1::QuadraticBezierSegment(at(0.04f, 0.96f), at(0.04f + rr, 0.96f)));
+    sink->AddLine(at(0.96f - rr, 0.96f));
+    sink->AddQuadraticBezier(D2D1::QuadraticBezierSegment(at(0.96f, 0.96f), at(0.96f, 0.96f - rr)));
+    sink->AddLine(at(0.96f, 0.50f));
+    sink->EndFigure(D2D1_FIGURE_END_OPEN);
+    if (FAILED(sink->Close()))
+        return;
+    winrt::com_ptr<ID2D1StrokeStyle> round;
+    factory->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0,
+                               round.put());
+    brush->SetColor(ink);
+    d2d->DrawGeometry(tray.get(), brush, stroke, round.get());
+    const D2D1_POINT_2F a = at(0.25f, 0.08f), b = at(0.75f, 0.72f);
+    const D2D1_ROUNDED_RECT sheet = D2D1::RoundedRect(D2D1::RectF(a.x, a.y, b.x, b.y), s * 0.09f, s * 0.09f);
+    if (full)
+        d2d->FillRoundedRectangle(sheet, brush);
+    else
+        d2d->DrawRoundedRectangle(sheet, brush, stroke);
 }
 
 void BarExtrasPainter::DrawStacks(ID2D1DeviceContext2* d2d, D2D1_RECT_F r, ID2D1SolidColorBrush* brush, D2D1_COLOR_F ink)

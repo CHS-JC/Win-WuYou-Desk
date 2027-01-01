@@ -1,8 +1,8 @@
-# The Rust programs: files, search and task manager
+# The Rust programs: files, search, task manager and phone link
 
-WuYou's core is C++ and its settings app C#. Three parts are Rust programs of their own, in `rust/`, and lie next to
+WuYou's core is C++ and its settings app C#. Four parts are Rust programs of their own, in `rust/`, and lie next to
 `WuYou.exe` in the package. Each can be deleted: WuYou then falls back to File Explorer or Windows' Task Manager, or
-the start menu finds apps only. The settings' page **Rust tools** (`--page tools`) turns each on or off, says what that
+the start menu finds apps only, and WorkDesk has no phone. The settings' page **Rust tools** (`--page tools`) turns each on or off, says what that
 changes and shows the memory each takes.
 
 | Program | Source | What it does | When it runs |
@@ -10,9 +10,10 @@ changes and shows the memory each takes.
 | `WuYouFiles.exe` | `rust/explorer` | The file manager: tabs, search while typing, ZIP and 7z, preview | While one of its windows is open |
 | `WuYouSearch.exe` | `rust/search` | Knows the name of every file on the PC's own drives | While WuYou runs (`fastSearch`) |
 | `WuYouTasks.exe` | `rust/taskmanager` | The task manager: processes, performance, startup apps, what slows the PC down | While its window is open |
+| `WuYouLink.exe` | `rust/link` | Brings a phone to WorkDesk, by Wi-Fi or by cable, without an app on the phone | While a phone is being connected or is connected |
 
 `rust/common` is shared by them. The file manager, the task manager and `common` are derived from WinRust; what was taken over and what was
-left out is in [rust/NOTICE.md](../rust/NOTICE.md). The search was written for WuYou.
+left out is in [rust/NOTICE.md](../rust/NOTICE.md). The search and the phone link were written for WuYou.
 
 ## Where they are used
 
@@ -133,6 +134,29 @@ the toolbar is in the folder menu ("..."). In the list, Type goes first, then Si
   the words, then optional lines `limit 50`, `in C:\folder`, `only files` or `only folders`. The answer has a line
   for each hit, `F` or `D` and the path, and ends with `# total names ready` (or `building`).
 - By hand: `WuYouSearch.exe --find words`.
+
+## The phone link
+
+WorkDesk (`native/core/work_desk_host.h`) starts it, and talks to it in lines over stdin and stdout (`rust/link/src/main.rs`
+lists them). It ends with WuYou, when it is told to, when no phone came within five minutes, and when the phone has been
+gone for fifteen.
+
+- **By Wi-Fi**: the phone button in WorkDesk shows a code. It opens a page that the PC itself serves (port 47811, on the
+  address of its own Wi-Fi or Ethernet adapter alone, private networks only) in the phone's own browser. There one takes a photo or
+  chooses files, pastes a text, and sees what was copied on the PC and what lies on WorkDesk.
+- **Safety**: the code holds a key of 256 bits that only this PC has (kept with Windows' data protection in
+  `%LOCALAPPDATA%\WuYou\link.key`). Each request and answer is sealed with it (ChaCha20-Poly1305), a request counts once and in
+  one session only. Without the key one gets the page, which holds nothing, and no answer. The page itself comes by plain
+  http, as no one gives a PC in a home network a certificate: somebody who can change what goes through that network
+  could change the page on its way. In a network of strangers use the cable. "New code" locks out every phone that was there before.
+- **What a page cannot do**: see the phone's gallery or clipboard by itself. Browsers allow that to no page, so by Wi-Fi a photo is
+  taken or chosen on the page, and a text is pasted there. New photos come by themselves over the cable.
+- **By cable** (setting `workDeskCable`): while a phone is plugged in and lets Windows see its files, what its camera adds to
+  `DCIM` or `Screenshots` is copied, read only, up to 300 MB a file. What was there before is left alone. A phone that only
+  charges, or is locked, shows nothing.
+- What was copied on the PC goes to the phone only if it is a text, was copied while the phone is connected, and its program did not
+  mark it as private (password managers do).
+- To try it without WuYou: `WUYOU_DATA_DIR` names a folder of its own, `WUYOU_LINK_ADDRESS` the address; type `lan`, a tab, `on`.
 
 ## Building and testing
 

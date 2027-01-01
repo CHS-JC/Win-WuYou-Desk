@@ -331,6 +331,10 @@ void ReadExtrasSettingsJson(const json::JsonObject& o, Settings& s)
     str(L"nowPlayingRhythm", s.nowPlayingRhythm);
     str(L"nowPlayingAppMode", s.nowPlayingAppMode);
     ReadStringArrayJson(o, L"nowPlayingApps", s.nowPlayingApps);
+    flag(L"workDesk", s.workDesk);
+    flag(L"workDeskShots", s.workDeskShots);
+    flag(L"workDeskShotsOnly", s.workDeskShotsOnly);
+    flag(L"workDeskCable", s.workDeskCable);
     flag(L"showFolderStacks", s.showFolderStacks);
     str(L"folderStackLayout", s.folderStackLayout);
     if (o.HasKey(L"folderStackMax") && o.GetNamedValue(L"folderStackMax").ValueType() == json::JsonValueType::Number) {
@@ -490,6 +494,10 @@ void WriteExtrasJson(const json::JsonObject& o, const Settings& s)
     str(L"nowPlayingRhythm", s.nowPlayingRhythm);
     str(L"nowPlayingAppMode", s.nowPlayingAppMode);
     WriteStringArrayJson(o, L"nowPlayingApps", s.nowPlayingApps);
+    flag(L"workDesk", s.workDesk);
+    flag(L"workDeskShots", s.workDeskShots);
+    flag(L"workDeskShotsOnly", s.workDeskShotsOnly);
+    flag(L"workDeskCable", s.workDeskCable);
     flag(L"showFolderStacks", s.showFolderStacks);
     str(L"folderStackLayout", s.folderStackLayout);
     o.SetNamedValue(L"folderStackMax", json::JsonValue::CreateNumberValue(s.folderStackMax));

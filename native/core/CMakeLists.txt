@@ -46,6 +46,7 @@ add_library(wuyou_core_lib STATIC
     desktop_helpers.cpp
     notice_actions.cpp
     extras_host.cpp
+    work_desk_host.cpp
     guard_process.cpp
     lifecycle_server.cpp
     near_hover.cpp
@@ -115,6 +116,9 @@ add_library(wuyou_core_lib STATIC
     shell/shell_launch.cpp
     shell/jump_list.cpp
     shell/folder_stacks.cpp
+    shell/work_desk.cpp
+    shell/desk_data.cpp
+    shell/phone_link.cpp
     shell/earlier_install.cpp
     shell/file_dialogs.cpp
     shell/files_program.cpp
@@ -162,6 +166,7 @@ add_library(wuyou_core_lib STATIC
     ui/widget_storage.cpp
     ui/widget_stacking.cpp
     ui/folder_stack_popup.cpp
+    ui/work_desk_panel.cpp
     ui/genie_flights.cpp
     ui/genie_minimize.cpp
     ui/genie_windows.cpp

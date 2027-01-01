@@ -38,6 +38,8 @@ bool PinPathHasUsableIcon(const std::wstring& pinPath);
 // thread. COM must be initialised on the calling thread.
 // thumbnail: the picture itself (an image file) rather than its icon.
 bool LoadShellImage(const std::wstring& parsingName, int sizePx, IconImage& out, bool thumbnail = false);
+// What is in a file, in its own shape, its longer side sizePx at most; where Windows has no picture of it, its icon. As LoadShellImage.
+bool LoadShellPicture(const std::wstring& path, int sizePx, IconImage& out);
 // Loads an icon from a path and resource index (e.g. from PKEY_AppUserModel_RelaunchIconResource).
 bool LoadIconResourceImage(const std::wstring& path, int index, int sizePx, IconImage& out);
 // WuYou's own programs (WuYou.exe, WuYou.Settings.exe): their icon read from the file

@@ -67,7 +67,7 @@ winget install Ninja-build.Ninja
 | --- | --- |
 | Visual Studio Build Tools with C++ and the Windows SDK | taskbar, Work&Flow and animations |
 | .NET SDK 10.0.4xx, 10.0.403 or later | settings |
-| Rust | file manager, file search and task manager |
+| Rust | file manager, file search, task manager and phone link |
 | CMake and Ninja | run the build |
 
 **2. Get the source.** At the top of this page, **Code** › **Download ZIP**, then extract it, preferably to a short path such as `C:\WuYou`.
@@ -97,6 +97,7 @@ Open the settings with a **double-click on WuYou's icon** in the notification ar
 | **Windows key** opens WuYou's Start menu | Settings › System › Win key opens Start menu | off |
 | **Menu bar** at the top of the screen | Settings › Menu bar | off |
 | **Spotlight**: find apps, files and settings with **Alt+Space** | Settings › Spotlight | on |
+| **WorkDesk**: a place for now, and the way to your phone | Settings › WorkDesk | on |
 | **File search** in the Start menu and Spotlight | Settings › Rust tools › Find files at once | on |
 | **WuYou's file manager** on Win+E | Settings › Rust tools › Open folders in WuYou's file manager | on |
 | **WuYou's task manager** on Ctrl+Shift+Esc | Settings › Rust tools › Use WuYou's task manager | on |
@@ -152,6 +153,24 @@ Docking is part of Work&Flow: turn it off, and docked windows become ordinary wi
 On the taskbar, docked apps have a place of their own: Start and Launchpad, then Work&Flow's apps, then the docked ones, then the rest, with a soft line between them. The line after Start and search is there without Work&Flow, too. When Work&Flow changes sides, the two groups swap places.
 
 If you do not need Launchpad: right-click its icon › **Hide Launchpad**. Settings › Taskbar brings it back.
+
+### WorkDesk: put down for now, share with the phone
+
+WorkDesk is the tray symbol on the right of the bar. It holds what you need only for the moment. After a restart of Windows it is empty.
+
+- **Put something there:** drag files, pictures or text onto the symbol. Your originals stay where they are; WorkDesk holds a copy. What you have just copied goes there with **Ctrl+V**. Screenshots come by themselves.
+- **Use it:** a click on an item copies it, **Ctrl+V** pastes it into the next program. Or drag it straight there.
+- **Only there:** under Settings › WorkDesk you can choose that screenshots do not stay in the folder “Screenshots” as well.
+
+**Phone by Wi-Fi**, without an app and with any make: click the phone symbol in WorkDesk and scan the code with the phone's camera. A page opens that your PC itself serves. If Windows asks the first time, allow **WuYouLink** on private networks.
+
+- Photos and files are sent with the page's buttons, a text by pasting it there. The PC shows a notification at once; a text is in the clipboard already, for a photo a click on the notification is enough.
+- A text you copy on the PC appears on the phone's page. What password managers mark as private stays on the PC.
+- By itself, without a tap, no web page can read a phone's gallery or clipboard. No phone allows that.
+
+**Phone by cable:** while it is plugged in, unlocked and shares its files (Android: “File transfer”, iPhone: “Trust”), each new photo comes to WorkDesk by itself, with a notification. Older photos are left alone.
+
+The part of WuYou that talks to the phone runs only while one is connected or being connected. Everything goes straight from device to device and is encrypted. In networks of strangers, such as a café's, use the cable all the same; why, is in [docs/RUST.md](docs/RUST.md#the-phone-link).
 
 ### Find and open files
 
@@ -209,8 +228,9 @@ WuYou replaces no system files, does not reach into other programs and installs 
 | Snapping windows at the screen's edges is off | as soon as you turn Work&Flow off or quit WuYou |
 | Windows' own three- and four-finger swipes are off (only with WuYou's touchpad gestures) | when turned off or on quitting |
 | Laptops with two graphics cards: Windows remembers the power-saving one for `WuYou.exe` | when put back or uninstalled |
+| Firewall rule for `WuYouLink.exe` (made by Windows if you agree when connecting a phone) | by hand in Windows' firewall; without the program it does nothing |
 
-Settings and the file index are in `%LOCALAPPDATA%\WuYou`.
+Settings, the file index and WorkDesk are in `%LOCALAPPDATA%\WuYou`.
 
 ### Back to plain Windows
 
@@ -259,13 +279,14 @@ WuYou is not digitally signed, so Windows does not know its files. Only start a 
 ## Known limits
 
 - Not checked enough yet: several displays, HDR, high refresh rates and sleep.
+- WorkDesk with a phone on the cable has not been checked with real devices yet.
 - Network drives and USB sticks are not in the file index. There the file manager searches the open folder directly.
 - When a program minimizes itself, Windows' own animation may show through for a moment under the genie effect.
 - On laptops with two graphics cards, WuYou has to be restarted once after its first start.
 
 ## For developers
 
-The core is C++20 (Win32, Direct3D 11, DirectComposition), the settings are C# with WinUI 3, the file manager, the file search and the task manager are Rust.
+The core is C++20 (Win32, Direct3D 11, DirectComposition), the settings are C# with WinUI 3, the file manager, the file search, the task manager and the phone link are Rust.
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): structure, rules and tests
 - [docs/RUST.md](docs/RUST.md): file manager and search

@@ -1,10 +1,11 @@
 // The bar's three newer entries behind one door: Launchpad (next to the start logo), the
 // now-playing entry with its card (right of the status entry, only while a player has a media
-// session) and the folder stack (left of the tray); and Spotlight, from its shortcut or the menu bar.
+// session), the folder stack and WorkDesk (left of the tray); and Spotlight, from its shortcut or the menu bar.
 // It owns their models and popups, and a window of its own for their workers' messages; main.cpp
 // hands it the settings, each bar to configure, the catalog's news and the moments every popup closes.
 #pragma once
 
+#include "notice.h"
 #include "render/music_bars.h"
 #include "shell/folder_stacks.h"
 #include "shell/media_session.h"
@@ -12,6 +13,7 @@
 #include "ui/launchpad.h"
 #include "ui/now_playing_card.h"
 #include "ui/spotlight.h"
+#include "work_desk_host.h"
 
 #include <windows.h>
 
@@ -48,6 +50,8 @@ public:
 
     std::function<void()> onPanelsChanged;                   // a popup opened (the notification cards step aside)
     std::function<void(const wchar_t* page)> onOpenSettings; // the empty stack's button
+    std::function<void(Notice)> onNotice;                    // something came from a phone
+    bool CopyFromDesk(const std::wstring& path) { return desk_.Copy(path); }
     // Launchpad chooses apps for another list (Launchpad::Pick), on the display under the pointer.
     void PickApps(std::wstring title, const std::vector<std::wstring>& chosen, Launchpad::PickDone done);
     // Spotlight on the display under the pointer, or closed when open (the menu bar's magnifier).
@@ -61,6 +65,7 @@ public:
     {
         launchpad_.onAppMenu = std::move(menu);
         launchpad_.menu = popup;
+        desk_.SetMenu(popup);
     } // Launchpad's right click & folder/background menus
 
 private:
@@ -89,6 +94,7 @@ private:
     FolderStackModel stackModel_;
     FolderStackPopup stacks_;
     Spotlight spotlight_;
+    WorkDeskHost desk_;
     int spotlightHook_ = 0;                // KeyboardHook's token while the shortcut is on
     std::atomic<int> spotlightKeys_{0};    // 0 off, 1 Alt+Space, 2 Ctrl+Space (read on the hook thread)
     std::atomic<bool> spotlightHeld_{false}; // the shortcut's Space is down (its repeats are swallowed)

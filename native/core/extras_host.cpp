@@ -86,7 +86,8 @@ ExtrasHost::ExtrasHost(HINSTANCE instance, AppCatalog& catalog, ForEachBar forBa
       card_(instance),
       stackModel_(host_, WM_STACKS_READY),
       stacks_(instance, stackModel_),
-      spotlight_(instance, catalog)
+      spotlight_(instance, catalog),
+      desk_(instance)
 {
     card_.SetFeed(feed_);
     card_.onCommand = [this](MediaCommand command, int64_t positionUs) {
@@ -97,6 +98,15 @@ ExtrasHost::ExtrasHost(HINSTANCE instance, AppCatalog& catalog, ForEachBar forBa
     stacks_.onManageFolders = [this] {
         if (onOpenSettings)
             onOpenSettings(L"stacks");
+    };
+    desk_.onFull = [this](bool full) { forBars_([&](Bar& bar) { bar.SetDeskFull(full); }); };
+    desk_.onCame = [this](std::wstring title, std::wstring body, std::wstring path) {
+        if (onNotice)
+            onNotice({.source = L"wuyou-desk",
+                      .app = L"WorkDesk",
+                      .title = std::move(title),
+                      .body = std::move(body),
+                      .action = path.empty() ? L"" : L"desk:" + path});
     };
     spotlight_.onEnhance = [this] {
         if (onOpenSettings)
@@ -180,6 +190,7 @@ void ExtrasHost::Apply(const Settings& s, float radius)
     card_.SetRadius(radius);
     launchpad_.SetRadius(radius);
     stacks_.SetRadius(radius);
+    desk_.Apply({.on = s.workDesk, .screenshots = s.workDeskShots, .onlyHere = s.workDeskShotsOnly, .cable = s.workDeskCable}, radius);
 }
 
 void ExtrasHost::ConfigureBar(Bar& bar)
@@ -187,6 +198,13 @@ void ExtrasHost::ConfigureBar(Bar& bar)
     bar.SetMusic(feed_, musicShown_, MusicTip());
     bar.onExtraClick = [this, &bar](const std::wstring& key, RECT entry) { Click(bar, key, entry); };
     bar.onTuckChanged = [this] { UpdateSampling(); };
+    bar.SetDeskFull(desk_.Full());
+    bar.onDeskDragHover = [this, &bar](RECT entry) {
+        lastBar_ = &bar;
+        desk_.Open(entry, bar.BarRect(), true);
+    };
+    bar.onDeskDrop = [this](IDataObject* data) { desk_.Drop(data); };
+    bar.onDeskFiles = [this](const std::vector<std::wstring>& files) { desk_.Drop(files); };
 }
 
 void ExtrasHost::OnBarRetiring(const Bar* bar)
@@ -198,6 +216,7 @@ void ExtrasHost::OnBarRetiring(const Bar* bar)
     spotlight_.Close();
     card_.Close();
     stacks_.Close();
+    desk_.Close(false);
     UpdateSampling();
 }
 
@@ -246,6 +265,7 @@ void ExtrasHost::Click(Bar& bar, const std::wstring& key, RECT entry)
         launchpad_.Close(false);
         card_.Close();
         stacks_.Close();
+        desk_.Close(false);
         MONITORINFO mi{sizeof(mi)};
         RECT barRect = bar.BarRect();
         GetMonitorInfoW(MonitorFromRect(&barRect, MONITOR_DEFAULTTONEAREST), &mi);
@@ -265,6 +285,13 @@ void ExtrasHost::Click(Bar& bar, const std::wstring& key, RECT entry)
         }
         lastBar_ = &bar;
         stacks_.Open(entry, bar.BarRect());
+    } else if (key == L"#workdesk") {
+        if (sameBar && (desk_.Visible() || JustClosed(desk_, sameBar))) {
+            desk_.Close(true);
+            return;
+        }
+        lastBar_ = &bar;
+        desk_.Open(entry, bar.BarRect());
     } else {
         return;
     }
@@ -449,6 +476,7 @@ void ExtrasHost::ToggleLaunchpad()
     spotlight_.Close();
     card_.Close();
     stacks_.Close();
+    desk_.Close(false);
     launchpad_.Open(mi.rcWork, GetForegroundWindow());
 }
 
@@ -464,6 +492,7 @@ void ExtrasHost::ToggleSpotlight()
         launchpad_.Close(false);
         card_.Close();
         stacks_.Close();
+        desk_.Close(false);
     }
     spotlight_.Toggle(mi.rcWork, GetForegroundWindow());
     if (onPanelsChanged)
@@ -477,10 +506,11 @@ void ExtrasHost::ClosePopups()
     launchpad_.Close(false);
     card_.Close();
     stacks_.Close();
+    desk_.Close(false);
     UpdateSampling();
 }
 
-bool ExtrasHost::AnyPopupVisible() const { return launchpad_.Visible() || card_.Visible() || stacks_.Visible() || spotlight_.Visible(); }
+bool ExtrasHost::AnyPopupVisible() const { return launchpad_.Visible() || card_.Visible() || stacks_.Visible() || spotlight_.Visible() || desk_.Holds(); }
 
 void ExtrasHost::Shutdown()
 {

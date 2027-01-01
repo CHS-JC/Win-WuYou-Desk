@@ -92,6 +92,7 @@ struct Bar::LayoutMetrics {
     bool showAside = false;
     bool showMusic = false;
     bool showStacks = false;
+    bool showDesk = false;
     int rightCount = 0;
     int groupGap = 0;
     int sepGap = 0;
@@ -249,6 +250,7 @@ Bar::LayoutMetrics Bar::ComputeLayoutMetrics(const RelayoutTarget& target)
     m.showAside = showRight && st.stageBar != StageBar::Free;
     m.showMusic = showRight && st.showNowPlaying && musicShown_;
     m.showStacks = showRight && st.showFolderStacks;
+    m.showDesk = showRight && st.workDesk;
 
     // Metrics (px). Every icon sits centred on a square plate (press and drag
     // feedback); the plate has the same gap `v` to the top and bottom edge,
@@ -276,8 +278,8 @@ Bar::LayoutMetrics Bar::ComputeLayoutMetrics(const RelayoutTarget& target)
     const int statusSlots = st.statusStyle == L"icons" ? int(status_.audio) + int(status_.battery) : 0;
     // Show Desktop: a narrow slot at the bar's right end, a thin line in it, as the system taskbar's.
     m.deskW = m.showDesktop ? std::max(Px(10, s), int(std::lround(m.icon * 0.45))) : 0;
-    const int rightPlates =
-        int(m.showStacks) + int(m.showTray) + int(m.showIme) + int(m.showStatus) + int(m.showMusic) + int(m.showNotifications) + int(m.showAside);
+    const int rightPlates = int(m.showStacks) + int(m.showDesk) + int(m.showTray) + int(m.showIme) + int(m.showStatus) + int(m.showMusic) +
+                            int(m.showNotifications) + int(m.showAside);
     m.rightCount = rightPlates + int(m.clockW != 0) + int(m.showDesktop);
     m.groupGap = m.rightCount ? m.sepGap : 0;
 
@@ -386,7 +388,7 @@ void Bar::ResolveTaskIcon(const TaskItem& t, int iconPx, std::map<std::wstring, 
 
 // The right-hand group on the scene: each entry a plate (the status entry and Show Desktop as wide as
 // they are), its hit cell splitting the gaps; the last one reaches to the bar's very end.
-void Bar::PlaceRight(BarScene& scene, const std::array<RightEntry, 9>& right, const EntryMetrics& m, float timePx, float datePx)
+void Bar::PlaceRight(BarScene& scene, const std::array<RightEntry, 10>& right, const EntryMetrics& m, float timePx, float datePx)
 {
     const RightEntry* last = nullptr;
     for (const auto& e : right)
@@ -452,15 +454,16 @@ void Bar::BuildLayoutScene(const RelayoutTarget& target, const LayoutMetrics& m)
         cursor -= m.gap;
         return left;
     };
-    std::array<RightEntry, 9> right{{{kDesktopKey, m.deskW, L"", m.showDesktop},
-                                     {kAsideKey, m.plate, settings_.stageBar == StageBar::Aside ? L"\uE73F" : L"\uE740", m.showAside},
-                                     {kNotifyKey, m.plate, dnd_ ? L"\uE7ED" : L"\uEA8F", m.showNotifications},
-                                     {kClockKey, m.clockW, L"", m.clockW != 0},
-                                     {kMusicKey, m.plate, L"", m.showMusic},
-                                     {kStatusKey, m.statusW, L"", m.showStatus},
-                                     {kImeKey, m.plate, L"", m.showIme},
-                                     {kTrayKey, m.plate, L"\uE70E", m.showTray},
-                                     {kStacksKey, m.plate, L"", m.showStacks}}};
+    std::array<RightEntry, 10> right{{{kDesktopKey, m.deskW, L"", m.showDesktop},
+                                      {kAsideKey, m.plate, settings_.stageBar == StageBar::Aside ? L"\uE73F" : L"\uE740", m.showAside},
+                                      {kNotifyKey, m.plate, dnd_ ? L"\uE7ED" : L"\uEA8F", m.showNotifications},
+                                      {kClockKey, m.clockW, L"", m.clockW != 0},
+                                      {kMusicKey, m.plate, L"", m.showMusic},
+                                      {kStatusKey, m.statusW, L"", m.showStatus},
+                                      {kImeKey, m.plate, L"", m.showIme},
+                                      {kTrayKey, m.plate, L"\uE70E", m.showTray},
+                                      {kWorkDeskKey, m.plate, deskFull_ ? L"1" : L"", m.showDesk},
+                                      {kStacksKey, m.plate, L"", m.showStacks}}};
     for (auto& e : right)
         e.left = rightSlot(e.width, e.shown);
     const int rightLeft = m.rightCount ? cursor + m.gap : m.insetX + m.barW - m.pad;
