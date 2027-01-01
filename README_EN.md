@@ -113,7 +113,7 @@ WuYou speaks English, German, Chinese, Russian and Turkish. The taskbar, the men
 ### Work&Flow
 
 <p align="center">
-  <img src="docs/images/readme/stage.jpg" alt="One window in the middle, the others as tilted cards at the left edge" width="100%">
+  <img src="docs/images/readme/stage.jpg" alt="Three windows side by side, the others as tilted cards at the left edge" width="100%">
 </p>
 
 The window you work with is in the middle. All others wait as small cards at the edge.
@@ -280,4 +280,4 @@ Licence: [MIT](LICENSE).
 - The file manager and the task manager come from [WinRust](https://github.com/HuhDept/WinRust) (MIT / Apache-2.0). What was taken over and changed is in [rust/NOTICE.md](rust/NOTICE.md).
 - [CueStage](https://github.com/XXLDinosaur/CueStage-releases) was an inspiration for Work&Flow. None of its code is included.
 
-WuYou is not affiliated with Apple or Microsoft. <sub>The pictures are rendered at WuYou's real sizes and materials; icons and contents are made up.</sub>
+WuYou is not affiliated with Apple or Microsoft. <sub>The pictures are drawn to show what WuYou looks like; icons and contents in them are made up.</sub>

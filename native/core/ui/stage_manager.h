@@ -617,7 +617,7 @@ private:
     static bool ShowsOld(const Slide& s);
     static float AcrossOf(const Canvas& c, const Slide& s, const D2D1_RECT_F& at, LONG wide);
     static float AcrossWas(const Canvas& c, const Slide& s, const D2D1_RECT_F& at, const StageCalm*& calm);
-    const StageCalm* CalmOf(const Slide& s) const; // where how it looked can give way, none: nowhere
+    std::optional<StageCalm> CalmOf(const Slide& s) const; // where how it looked can give way, none: nowhere
     static bool GivesWay(const StageCalm* calm, SIZE is, SIZE want);
     static SIZE SeenSize(const Canvas& c, const Slide& s, const StageCalm* calm, const D2D1_RECT_F& at);
     bool NewLookDue(const Slide& s) const;

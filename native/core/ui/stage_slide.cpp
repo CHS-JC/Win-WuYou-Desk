@@ -162,44 +162,43 @@ SIZE StageManager::LookSize(const Slide& s) { return s.live && s.live->base ? s.
 
 // Its picture gives way (ui/stage_calm.h), so nothing is missing while its app lays itself out: one of the same size does for
 // what was seen of it as it was turned on its way, too.
-const StageCalm* StageManager::CalmOf(const Slide& s) const
+std::optional<StageCalm> StageManager::CalmOf(const Slide& s) const
 {
-    const SIZE is = LookSize(s);
+    const SIZE is = LookSize(s), to = SizeOf(s.to);
+    const auto of = [&](const WindowPicture& p) { return StageCalmFor(p.calm, int(is.cx), int(is.cy), int(to.cx), int(to.cy)); };
     const auto same = [&](const std::shared_ptr<const WindowPicture>& p) { return p && std::abs(p->width - is.cx) <= 2 && std::abs(p->height - is.cy) <= 2; };
     if (s.live && s.live->base && s.live->loose)
-        return nullptr;
+        return std::nullopt;
     if (same(s.large))
-        return &s.large->calm;
+        return of(*s.large);
     const auto p = pictures_.find(s.window);
-    return p != pictures_.end() && same(p->second.large) ? &p->second.large->calm : nullptr;
+    return p != pictures_.end() && same(p->second.large) ? std::optional(of(*p->second.large)) : std::nullopt;
 }
 
 bool StageManager::GivesWay(const StageCalm* calm, SIZE is, SIZE want)
 {
-    return calm && (want.cx <= is.cx + 1 || calm->columns) && (want.cy <= is.cy + 1 || calm->rows);
+    return calm && (want.cx <= is.cx + 1 || calm->columns) && (want.cy <= is.cy + 1 || (calm->bands.count ? calm->bands.smooth : bool(calm->rows)));
 }
 
 // It gets only taller (the taskbar goes), and its picture gives way for that: its new look can come at once, opening up at the
 // same place.
 StageCalm StageManager::OpensAt(const Slide& s) const
 {
-    const StageCalm* calm = CalmOf(s);
+    const auto calm = CalmOf(s);
     const SIZE is = LookSize(s), to = SizeOf(s.to);
-    if (!calm || std::abs(is.cx - to.cx) > 2 || !StageBends(calm->rows, int(is.cy), int(to.cy)))
-        return {};
-    return StageCalm{StageOpensAt(calm->rows, int(is.cy), int(to.cy)), {}};
+    return calm && std::abs(is.cx - to.cx) <= 2 ? StageOpensUp(*calm, int(is.cy), int(to.cy)) : StageCalm{};
 }
 
 // Is it time for how it looks in its new size? (ui/stage_way.h)
 bool StageManager::NewLookDue(const Slide& s) const
 {
-    if (OpensAt(s).rows)
+    if (OpensAt(s).Gives())
         return true;
     // Its picture gives way and shows the same: what stands at its edge goes along with that. The new look, as large as it will
     // be, would have it past the edge, or not there yet; so that comes when the edge is nearly there.
-    if (const StageCalm* calm = CalmOf(s)) {
+    if (const auto calm = CalmOf(s)) {
         const SIZE is = LookSize(s), to = SizeOf(s.to);
-        if (StageBends(calm->columns, int(is.cx), int(to.cx)) && StageBends(calm->rows, int(is.cy), int(to.cy)))
+        if (StageBends(calm->columns, int(is.cx), int(to.cx)) && (calm->bands.count || StageBends(calm->rows, int(is.cy), int(to.cy))))
             return s.elapsed >= kBentPart * s.ms;
     }
     return s.elapsed >= s.ms || StageLookDue(LookSize(s), SizeOf(SlideRect(s)), SizeOf(s.to));
@@ -787,12 +786,14 @@ void StageManager::PaintSlide(Canvas& c, const Slide& s, const D2D1_RECT_F& at, 
     } else {
         const float in = s.after && s.afterAt >= 0 ? float(std::clamp((c.now - s.afterAt) / kAfterMs, 0.0, 1.0)) : 0.f;
         const float corner = s.large->corner + (in > 0 ? (s.after->corner - s.large->corner) * in : 0.f);
-        const StageCalm* calm = CalmOf(s);
+        const auto gives = CalmOf(s);
+        const StageCalm* calm = gives ? &*gives : nullptr;
         const float across = AcrossWas(c, s, at, calm), acrossNow = s.after ? AcrossOf(c, s, at, s.after->width) : 0.f;
         const Look was{[&](float o) { c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, o, across, calm); }, SeenSize(c, s, calm, at)};
         const StageCalm opens = OpensAt(s);
-        const Look now{[&](float o) { c.ImageWithin(s.afterKey, s.after->image, float(kPicturePad), at, corner, o, acrossNow, opens.rows ? &opens : nullptr); },
-                       s.after ? SIZE{s.after->width, s.after->height} : SIZE{}};
+        const Look now{
+            [&](float o) { c.ImageWithin(s.afterKey, s.after->image, float(kPicturePad), at, corner, o, acrossNow, opens.Gives() ? &opens : nullptr); },
+            s.after ? SIZE{s.after->width, s.after->height} : SIZE{}};
         PaintLooks(c, at, corner, s.tone, was, now, SizeOf(s.to), s.after && s.afterAt >= 0, false);
     }
     if (opacity < 1)

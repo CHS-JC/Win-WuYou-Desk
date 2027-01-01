@@ -340,7 +340,9 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
         if (!s.moving || l.landing >= 0)
             return step;
         const SIZE next = SizeOf(SlideRect(s, step)), is = LookSize(s);
-        return l.elastic.Step(step, GivesWay(CalmOf(s), is, next) || Covers(Larger(is, SizeOf(s.from)), next) || (l.good && Covers(l.drawn.drawn, next)));
+        const auto calm = CalmOf(s);
+        return l.elastic.Step(step, GivesWay(calm ? &*calm : nullptr, is, next) || Covers(Larger(is, SizeOf(s.from)), next) ||
+                                        (l.good && Covers(l.drawn.drawn, next)));
     };
     const bool changed = s.itself || s.end.maximize || l.unzoom;
     if (!l.aside && s.ahead) { // it takes the size it will have there, before Windows knows of the area
@@ -450,7 +452,8 @@ void StageManager::PaintLive(Canvas& c, const Slide& s, const D2D1_RECT_F& at)
     const float round = kWindowCorner * PopupScale(MonitorInfo().rcWork), first = s.large->corner;
     const float last = l.zoomed || s.end.maximize ? 0.f : first > 0 ? first : round;
     const float corner = first + (last - first) * float(std::clamp(s.elapsed / s.ms, 0.0, 1.0));
-    const StageCalm* calm = CalmOf(s);
+    const auto gives = CalmOf(s);
+    const StageCalm* calm = gives ? &*gives : nullptr;
     const float across = l.loose ? 0.f : AcrossWas(c, s, at, calm), acrossNow = l.loose ? 0.f : AcrossOf(c, s, at, l.drawn.drawn.cx);
     const Look was{[&](float opacity) {
                        if (l.base)
@@ -464,7 +467,7 @@ void StageManager::PaintLive(Canvas& c, const Slide& s, const D2D1_RECT_F& at)
     const StageCalm opens = OpensAt(s);
     const Look now{[&](float opacity) {
                        c.Live(l.frame.bitmap.get(), D2D1::Point2F(float(from.x), float(from.y)), D2D1::SizeF(float(drawn.cx), float(drawn.cy)), at, corner,
-                              opacity, l.loose, opens.rows ? &opens : nullptr, acrossNow);
+                              opacity, l.loose, opens.Gives() ? &opens : nullptr, acrossNow);
                    },
                    good ? drawn : SIZE{}};
     PaintLooks(c, at, corner, s.tone, was, now, SizeOf(s.to), good, l.loose);

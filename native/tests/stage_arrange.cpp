@@ -1,5 +1,6 @@
 #include "ui/stage_arrange.h"
 #include "ui/stage_calm.h"
+#include "ui/stage_learn.h"
 #include "ui/stage_motion.h"
 #include "ui/stage_way.h"
 
@@ -339,7 +340,7 @@ TEST(StageWayTest, FirstToItsPlaceThenItOpensUp)
 
 TEST(StageWayTest, SmallerItDrawsInFirstThenGoes)
 {
-    const StageFromTo down{{1000, 0, 1800, 1900}, {1000, 1000, 1800, 1900}};
+    const StageFromTo down{{1000, 0, 1800, 1900}, {1000, 800, 1800, 1700}};
     const StageWay way = StageWayOf(std::array{down});
     ASSERT_TRUE(way.two);
     for (int i = 0; i <= 200; ++i) {
@@ -405,6 +406,28 @@ TEST(StageWayTest, NoEdgeGoesPastItsPlaceAcross)
         }
         EXPECT_TRUE(EqualRect(&was, &w.to));
     }
+}
+
+// One of two beside each other makes room for a third, above it or below: its other edge stays where it is.
+TEST(StageWayTest, TheBottomEdgeStaysWhereItIs)
+{
+    const RECT tall{1289, 18, 2542, 1302}, low{1289, 666, 2542, 1302}, high{1289, 18, 2542, 654}, lowNarrow{1700, 666, 2542, 1302};
+    for (const StageFromTo& w : {StageFromTo{tall, low}, StageFromTo{tall, high}, StageFromTo{high, tall}, StageFromTo{tall, lowNarrow}})
+        for (const bool other : {false, true}) { // one that goes its way in two steps meanwhile
+            std::vector<StageFromTo> all{w};
+            if (other)
+                all.push_back({{0, 1000, 800, 1900}, {0, 0, 800, 1900 - 200}});
+            const StageWay way = StageWayOf(all);
+            EXPECT_EQ(way.two, other);
+            for (int i = 0; i <= 1000; ++i) {
+                const RECT at = StageWayAt(w, way, float(i) / 1000);
+                if (w.from.bottom == w.to.bottom)
+                    EXPECT_EQ(at.bottom, 1302);
+                if (w.from.top == w.to.top)
+                    EXPECT_EQ(at.top, 18);
+                EXPECT_EQ(at.right, 2542);
+            }
+        }
 }
 
 // Two beside each other, one giving way to the other: never one over the other.
@@ -667,6 +690,93 @@ TEST(StageCalmTest, TheParts)
     }
     EXPECT_FALSE(StageOpensAt(run, 900, 800)) << "it gets smaller: its picture leaves that out";
     EXPECT_FALSE(StageOpensAt(StageRun{}, 800, 900));
+}
+
+// A list at the side stays at the top down to its own button, which goes with the edge; of what is beside it only the line to
+// write in does, or nothing (`page`).
+struct TwoParts {
+    static Drawn At(int tall, bool page, int scrolled = 0)
+    {
+        Drawn d(1280, tall);
+        d.Fill(0, 0, 1280, 40, 40);
+        d.Fill(300, 40, 302, tall, 120);
+        for (int y = 60; y + 30 < tall - 60; y += 40) // as many as there is room for
+            d.Fill(20, y, 60 + (y * 7) % 180, y + 14, uint8_t(20 + y % 50));
+        d.Fill(20, tall - 50, 280, tall - 20, 60);
+        if (page) {
+            d.Fill(600, 300 - scrolled, 900, 380 - scrolled, 10);
+            d.Fill(480, 420 - scrolled, 1000, 470 - scrolled, 180);
+            return d;
+        }
+        for (int i = 0; i < 14; ++i) // the last message is at the bottom
+            d.Fill(340, tall - 160 - i * 60, 420 + (i * 97) % 600, tall - 130 - i * 60, uint8_t(30 + i * 9));
+        d.Fill(302, tall - 100, 1280, tall - 98, 120);
+        d.Fill(1150, tall - 50, 1250, tall - 20, 20);
+        return d;
+    }
+    static StageLook Look(const Drawn& d) { return StageLookOf(d.px.data(), d.w, d.h, size_t(d.w) * 4); }
+};
+
+TEST(StageLearnTest, EachPartAsItsAppHasIt)
+{
+    for (const bool page : {false, true}) {
+        const Drawn low = TwoParts::At(1000, page), tall = TwoParts::At(1120, page);
+        StageLearner learner;
+        const HWND window = reinterpret_cast<HWND>(4);
+        EXPECT_EQ(learner.Seen(window, TwoParts::Look(low)).count, 0u) << "one look says nothing";
+        const StageBands less = learner.Seen(window, TwoParts::Look(tall)), more = learner.Seen(window, TwoParts::Look(low));
+        ASSERT_GE(less.count, page ? 1u : 2u); // all of the page fits between the list and its button
+        EXPECT_EQ(less.by, -120);
+        EXPECT_EQ(more.by, 120);
+        // Drawn with it, the one is the other: no dot in another place as the new look takes over.
+        const auto wrong = [&](const Drawn& from, const Drawn& to, const StageBands& bands) {
+            int not_ = 0;
+            for (size_t i = 0; i < bands.count; ++i) {
+                const StageParts p = StagePartsOf(StageBandRun(bands, i, from.h), float(from.h), float(to.h));
+                for (size_t k = 0; k < p.count; ++k) {
+                    if (p.parts[k].to - p.parts[k].from <= 1)
+                        continue; // what is new there
+                    for (int y = int(p.parts[k].at); y < int(p.parts[k].end); ++y)
+                        for (int x = bands.all[i].left; x < bands.all[i].right; ++x)
+                            not_ += from.px[(size_t(y - int(p.parts[k].at) + int(p.parts[k].from)) * size_t(from.w) + size_t(x)) * 4] !=
+                                    to.px[(size_t(y) * size_t(to.w) + size_t(x)) * 4];
+                }
+            }
+            return not_;
+        };
+        EXPECT_LT(wrong(tall, low, less), 400) << page;
+        EXPECT_LT(wrong(low, tall, more), 400) << page;
+        const StageCalm known = StageCalmFor(StageCalm{{}, {}, more}, 1280, 1000, 1280, 1120);
+        EXPECT_TRUE(known.Gives());
+        const StageCalm open = StageOpensUp(known, 1000, 1120);
+        ASSERT_EQ(open.bands.count, more.count);
+        for (const float want : {1000.f, 1060.f, 1120.f})
+            for (size_t i = 0; i < open.bands.count; ++i) {
+                const StageParts p = StagePartsOf(StageBandRun(open.bands, i, 1120), 1120, want);
+                EXPECT_FLOAT_EQ(p.parts[p.count - 1].end, want);
+                EXPECT_FLOAT_EQ(p.parts[0].end, want < 1120 ? float(more.all[i].at) : 1120.f);
+            }
+        EXPECT_FALSE(StageCalmFor(StageCalm{{}, {}, more}, 1280, 1000, 900, 1120).Gives()) << "not so wide any more";
+        EXPECT_FALSE(StageCalmFor(StageCalm{{}, {}, more}, 1280, 1000, 1280, 1400).Gives());
+        // Something else is in it by then: what was learnt stays.
+        EXPECT_EQ(learner.Seen(window, TwoParts::Look(Drawn(1280, 1120))).by, -120);
+    }
+}
+
+TEST(StageLearnTest, NothingOfWhatDoesNotFit)
+{
+    Drawn a(900, 700), b(900, 760);
+    for (Drawn* d : {&a, &b})
+        for (int y = 0; y < d->h; ++y)
+            for (int x = 0; x < 900; ++x)
+                d->Fill(x, y, x + 1, y + 1, uint8_t((x * 7 + y * (d == &a ? 31 : 57) + x * y / 5) & 255));
+    EXPECT_FALSE(StageLearn(TwoParts::Look(a), TwoParts::Look(b)));
+    EXPECT_FALSE(StageLearn(TwoParts::Look(b), TwoParts::Look(a))) << "the lower one first";
+    EXPECT_FALSE(StageLearn(TwoParts::Look(Drawn(900, 400)), TwoParts::Look(Drawn(900, 700)))) << "laid out anew";
+    StageLearner many;
+    for (uintptr_t i = 1; i < 40; ++i)
+        many.Seen(reinterpret_cast<HWND>(i * 4), TwoParts::Look(a));
+    EXPECT_EQ(many.Seen(reinterpret_cast<HWND>(4), TwoParts::Look(b)).count, 0u) << "only a few are kept";
 }
 
 TEST(StageArrangeTest, WindowsThatChangePlacesKeepApart)

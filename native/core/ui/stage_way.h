@@ -3,7 +3,8 @@
 // In one movement its corner and its size changed at once, and what it shows was seen to tremble. The two steps overlap a
 // little, so that nothing stands still in between, and those beside it keep to them: what only grows does so in the second,
 // what only shrinks in the first. Across, though, an edge that is to stay where it is does so all the time: a window at the
-// right that becomes as wide as the screen opens up to the left, and does not first go there and then come back.
+// right that becomes as wide as the screen opens up to the left, and does not first go there and then come back. So does the
+// bottom edge: one that makes room above it for another is only drawn in from the top.
 #pragma once
 
 #include "ui/stage_arrange.h"
@@ -54,6 +55,9 @@ struct StageAxis {
         const LONG between = grows > 0 ? goes : grows, all = goes + grows;
         return Both() && (between < std::min<LONG>(0, all) - StageWay::kLeastPx || between > std::max<LONG>(0, all) + StageWay::kLeastPx);
     }
+    // Down: drawn in from the top, with its bottom edge where it is.
+    bool MakesRoom() const { return Both() && grows < 0 && std::abs(goes + grows) <= StageWay::kLeastPx; }
+    bool OneStep(bool across) const { return across ? Detours() : MakesRoom(); }
 };
 inline StageAxis StageAcross(const StageFromTo& w) { return {w.to.left - w.from.left, (w.to.right - w.to.left) - (w.from.right - w.from.left)}; }
 inline StageAxis StageDown(const StageFromTo& w) { return {w.to.top - w.from.top, (w.to.bottom - w.to.top) - (w.from.bottom - w.from.top)}; }
@@ -68,7 +72,7 @@ inline StageWay StageWayOf(std::span<const StageFromTo> all)
     for (const StageFromTo& w : all)
         for (const bool across : {true, false}) {
             const detail::StageAxis a = across ? detail::StageAcross(w) : detail::StageDown(w);
-            if (across && a.Detours()) { // one step: as it opens up, or is drawn in
+            if (a.OneStep(across)) { // one step: as it opens up, or is drawn in
                 LONG& only = a.grows < 0 ? first : second;
                 only = std::max({only, std::abs(a.grows), std::abs(a.goes)});
                 continue;
@@ -177,10 +181,12 @@ inline RECT StageWayAt(const StageFromTo& w, const StageWay& way, float t)
     const auto at = [](LONG from, LONG by, float e) { return from + LONG(std::lround(float(by) * e)); };
     float goes = 0, grows = 0;
     pace(x, y, goes, grows);
-    if (x.Detours())
+    if (x.OneStep(true))
         goes = grows;
     const LONG left = at(w.from.left, x.goes, goes), wide = at(w.from.right - w.from.left, x.grows, grows);
     pace(y, x, goes, grows);
+    if (y.OneStep(false))
+        goes = grows;
     const LONG top = at(w.from.top, y.goes, goes), tall = at(w.from.bottom - w.from.top, y.grows, grows);
     return RECT{left, top, left + wide, top + tall};
 }

@@ -1,6 +1,6 @@
 # Stand
 
-**Stand 1.1.2027:** Codex ist wieder da, Bericht 011 ist ausgewertet. 3.4.12 behebt den Umweg der Außenkante (der Inhaber hat entschieden: waagrecht bleibt der Rand fest, senkrecht bleiben die zwei Schritte) und die Doppelbilder. Nächster Auftrag: 012.
+**Stand 1.1.2027:** Codex ist wieder da, Bericht 011 ist ausgewertet. 3.4.12 behebt den Umweg der Außenkante (der Inhaber hat entschieden: waagrecht bleibt der Rand fest, senkrecht bleiben die zwei Schritte) und die Doppelbilder. 3.4.13 behebt den Sprung beim Wechsel der Leiste und das Verrutschen beim dritten Fenster. Nächster Auftrag: 012.
 
 **Stand 31.12.2026:** Bericht 010 hat die Ursache geliefert, warum 3.4.9 beim Start hängt. 3.4.11 behebt sie, und der Inhaber bestätigt: 3.4.11 läuft auf seinem PC. Auftrag 010 und 011 sind damit erledigt, offen bleibt nur, was unten steht.
 
@@ -18,10 +18,11 @@
 | Test mit beendetem Explorer auf dem PC des Inhabers | niemand | **Nein**, entschieden vom Inhaber am 28.12.2026: Der Windows-Explorer wird nicht beendet |
 | Browser rechts macht einen Umweg von 1153 px (Bericht 011, 1) | Codex prüft nach | In 3.4.12 behoben, mit Tests belegt |
 | Doppelbilder (Bericht 011, 2 und 3) | Codex prüft nach | In 3.4.12 behoben: in der Simulation 140 überlagerte Bilder vorher, 0 jetzt |
-| Inhalt am unteren Rand springt beim Wechsel der Leiste um 72 bis 156 px (Bericht 011, 3) | Claude | offen, als Nächstes |
+| Inhalt am unteren Rand springt beim Wechsel der Leiste um 72 bis 156 px (Bericht 011, 3) | Codex prüft nach | In 3.4.13 ab dem zweiten Wechsel eines Fensters behoben, beim ersten wird geschätzt |
+| Zwei Fenster werden drei: das vorhandene rutscht erst | Codex prüft nach | In 3.4.13 behoben, in der Simulation nachgestellt |
 | Messwerkzeug | erledigt | angenommen |
 
-**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.4.12** (3.4.4 und 3.4.9 sind zurückgenommen, 3.4.10 war 3.4.8 mit neuer Nummer). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
+**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.4.13** (3.4.4 und 3.4.9 sind zurückgenommen, 3.4.10 war 3.4.8 mit neuer Nummer). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
 nennen (`core: WuYou …`).
 
 ## Dauerliste für Codex 

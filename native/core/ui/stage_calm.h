@@ -18,8 +18,23 @@ struct StageRun {
     int at = 0, length = 0; // px; 0: none
     explicit operator bool() const { return length > 0; }
 };
+// Learnt from how the window looked in another height (ui/stage_learn.h): side by side, each with its own place where what is
+// above stays and what is below goes with the edge.
+struct StageBands {
+    static constexpr size_t kMost = 4;
+    struct Band {
+        int left = 0, right = 0, at = 0; // px of the picture
+    };
+    std::array<Band, kMost> all{};
+    size_t count = 0;
+    int by = 0;          // the other height less this one
+    bool smooth = false; // nobody sees it drawn out there
+};
 struct StageCalm {
     StageRun rows, columns;
+    StageBands bands; // where known, instead of `rows`
+
+    bool Gives() const { return rows || bands.count > 0; } // from top to bottom
 };
 
 namespace detail {
@@ -99,7 +114,7 @@ struct StageParts {
         float from = 0, to = 0; // of the picture
         float at = 0, end = 0;  // where, from the near edge on
     };
-    std::array<Part, 3> parts{};
+    std::array<Part, StageBands::kMost> parts{}; // three, or a band each
     size_t count = 0;
 
     void Add(float from, float to, float at, float end)
@@ -126,6 +141,21 @@ inline StageParts StagePartsOf(const StageRun& run, float size, float want)
     return p;
 }
 
+// What was learnt is of two heights, one width: for any other the rows that are all alike are what there is.
+inline StageCalm StageCalmFor(StageCalm calm, int width, int height, int toWidth, int toHeight)
+{
+    if (std::abs(toWidth - width) > 2 || std::abs(toHeight - height - calm.bands.by) > 2 || calm.bands.by == 0)
+        calm.bands = {};
+    return calm;
+}
+
+// One band of a picture `size` px tall, as a run: the one line that is drawn out, or what may be left out.
+inline StageRun StageBandRun(const StageBands& bands, size_t i, int size)
+{
+    const int at = std::clamp(bands.all[i].at, 0, size - 1);
+    return StageRun{at, bands.by > 0 ? 1 : size - at};
+}
+
 // Is a picture that gives way as good as what its app will show in the other size? A little larger or smaller, only that place
 // changes; a window as wide again is laid out anew, and what is in it stands elsewhere.
 inline bool StageBends(const StageRun& run, int size, int want)
@@ -140,6 +170,19 @@ inline StageRun StageOpensAt(const StageRun& run, int size, int want)
 {
     const int by = want - size;
     return run && by > 2 ? StageRun{run.at + run.length / 2, by + 2} : StageRun{};
+}
+
+// ... for a whole picture that only gets taller.
+inline StageCalm StageOpensUp(const StageCalm& calm, int size, int want)
+{
+    StageCalm open;
+    if (!calm.bands.count) {
+        open.rows = StageBends(calm.rows, size, want) ? StageOpensAt(calm.rows, size, want) : StageRun{};
+    } else if (want - size > 2) {
+        open.bands = calm.bands;
+        open.bands.by = size - want;
+    }
+    return open;
 }
 
 } // namespace wuyou

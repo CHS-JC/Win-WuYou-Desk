@@ -110,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 ### 工作流
 
 <p align="center">
-  <img src="docs/images/readme/stage.jpg" alt="一个窗口在中间，其他窗口是左侧的倾斜卡片" width="100%">
+  <img src="docs/images/readme/stage.jpg" alt="三个窗口并排，其他窗口是左侧的倾斜卡片" width="100%">
 </p>
 
 正在使用的窗口在中间，其他窗口以小卡片的形式在边上等待。
@@ -241,4 +241,4 @@ WuYou 没有数字签名，所以 Windows 不认识这些文件。请只运行�
 - 文件管理器和任务管理器来自 [WinRust](https://github.com/HuhDept/WinRust)（MIT / Apache-2.0），采用和修改的内容见 [rust/NOTICE.md](rust/NOTICE.md)。
 - 工作流参考了 [CueStage](https://github.com/XXLDinosaur/CueStage-releases) 的思路，不包含它的代码。
 
-WuYou 与 Apple、Microsoft 无关。<sub>图片按 WuYou 的真实尺寸和材质渲染，图标和内容均为虚构。</sub>
+WuYou 与 Apple、Microsoft 无关。<sub>图片为绘制的示意图，用来展示 WuYou 的外观；其中的图标和内容均为虚构。</sub>

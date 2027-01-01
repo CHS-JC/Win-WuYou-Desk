@@ -113,7 +113,7 @@ WuYou gibt es auf Deutsch, Englisch, Chinesisch, Russisch und Türkisch. Tasklei
 ### Work&Flow
 
 <p align="center">
-  <img src="docs/images/readme/stage.jpg" alt="Ein Fenster in der Mitte, die anderen als schräge Karten am linken Rand" width="100%">
+  <img src="docs/images/readme/stage.jpg" alt="Drei Fenster nebeneinander, die anderen als schräge Karten am linken Rand" width="100%">
 </p>
 
 Das Fenster, mit dem du arbeitest, steht in der Mitte. Alle anderen warten als kleine Karten am Rand.
@@ -280,4 +280,4 @@ Lizenz: [MIT](LICENSE).
 - Dateimanager und Task-Manager stammen aus [WinRust](https://github.com/HuhDept/WinRust) (MIT / Apache-2.0). Was übernommen und geändert wurde, steht in [rust/NOTICE.md](rust/NOTICE.md).
 - [CueStage](https://github.com/XXLDinosaur/CueStage-releases) war eine Anregung für Work&Flow. Code daraus ist nicht enthalten.
 
-WuYou gehört nicht zu Apple oder Microsoft. <sub>Die Bilder sind mit den echten Maßen und Materialien von WuYou gerendert, Symbole und Inhalte sind erfunden.</sub>
+WuYou gehört nicht zu Apple oder Microsoft. <sub>Die Bilder sind gezeichnet und zeigen, wie WuYou aussieht; Symbole und Inhalte darin sind erfunden.</sub>
