@@ -36,14 +36,14 @@ constexpr ULONGLONG kPictureNewMs = 1000;    // one this new needs no other: its
 constexpr ULONGLONG kPictureOldMs = 1500;    // and an older one than this shows what is no longer there
 constexpr ULONGLONG kPictureKeptMs = 20'000; // but one of just its size does, sooner than a window that stands still
 constexpr double kLookMs = 45;               // a window in its new size this long is pictured, unseen (as good as drawn: kDrawnMs)
-constexpr double kAfterMs = 45;              // that picture coming over the old one, still on the way
-constexpr float kNarrowFrom = 0.5f, kNarrowTo = 0.85f; // of a docked one getting narrow: how it looks so comes over how it was
+constexpr double kAfterMs = 45;              // from the corners it had to those it has now
 constexpr double kDrawnMs = 110;             // a window in its new size this long has drawn itself
 constexpr double kLateMs = 500;              // after landing: seen, drawn or not
 constexpr double kRevealPart = 0.9, kFadePart = 0.96; // of the way: it is there, and seen again under its picture; the picture fades
 constexpr double kBentPart = 0.68;           // of the way: a picture that gave way (ui/stage_calm.h) becomes how it looks now
 constexpr double kCatchUp = 1.7;             // so much faster, until it is where the taskbar is
 constexpr double kSlideFadeMs = 110;
+constexpr double kOldGoesMs = 16;            // a picture laid out for another size goes at once, this long after its window is seen for sure
 constexpr double kClearMostMs = 500;         // landed, its picture waits so long for the window to be wholly back
 constexpr double kAskZoomMs = 90, kAskZoomLateMs = 260, kAskZoomMostMs = 1200; // let maximize itself, and nothing changed: it is asked to
 constexpr double kLetMs = 120;               // the longest a window waits to be let change itself, its picture over it
@@ -702,24 +702,51 @@ void StageManager::SlidesShown()
         }
 }
 
-// How a window was, and how it is in its new size coming over that (`in`, 0..1). Where only one of them reaches, that one is
-// seen, whole; the plain background only where neither does.
+// What is seen of it is laid out for another size than the window under it has by now: the one does not fade over the other.
+bool StageManager::ShowsOld(const Slide& s)
+{
+    if (s.live ? s.live->good : s.after && s.afterAt >= 0)
+        return false;
+    const SIZE is = LookSize(s), to = SizeOf(s.to);
+    return std::abs(is.cx - to.cx) > 2 || std::abs(is.cy - to.cy) > 2;
+}
+
+// How far right in `at` what is `wide` wide begins, where it stays with the right edge; 0: it is laid at the left one.
+float StageManager::AcrossOf(const Canvas& c, const Slide& s, const D2D1_RECT_F& at, LONG wide)
+{
+    return !s.by && StageStaysRight(s.from, s.to) ? std::round((at.right - at.left) * c.scale) - float(wide) : 0.f;
+}
+
+// How it was, the same: where its picture does not give way for all of it (`calm`, none then).
+float StageManager::AcrossWas(const Canvas& c, const Slide& s, const D2D1_RECT_F& at, const StageCalm*& calm)
+{
+    const LONG is = LookSize(s).cx, to = s.to.right - s.to.left;
+    if (calm && (to > is ? calm->columns.length > 0 : calm->columns.length > is - to))
+        return 0;
+    const float across = AcrossOf(c, s, at, is);
+    if (across != 0)
+        calm = nullptr;
+    return across;
+}
+
+// How a window was, and how it is in its new size, which is seen from the moment it is `there` and covers the other. Where only
+// one of them reaches, that one is seen, whole; the plain background only where neither does.
 void StageManager::PaintLooks(Canvas& c, const D2D1_RECT_F& at, float corner, const D2D1_COLOR_F& tone, const Look& was, const Look& now, const SIZE& to,
-                              float in, bool loose)
+                              bool there, bool loose)
 {
     const float wide = (at.right - at.left) * c.scale, tall = (at.bottom - at.top) * c.scale;
-    const float over = StageLookOver(in, now.size, SIZE{LONG(std::lround(wide)), LONG(std::lround(tall))}, to);
+    const bool over = there && StageLookOver(now.size, SIZE{LONG(std::lround(wide)), LONG(std::lround(tall))}, to);
     const auto reaches = [&](const SIZE& s) { return float(s.cx) + 1 >= wide && float(s.cy) + 1 >= tall; };
-    const bool all = over >= 1 && reaches(now.size);
-    if (loose || !(reaches(was.size) || (in > 0 && reaches(now.size))))
+    const bool all = over && reaches(now.size);
+    if (loose || !(reaches(was.size) || (there && reaches(now.size))))
         c.Plain(at, corner, tone);
     if (!all) {
-        if (in > 0 && over < 1 && !reaches(was.size))
+        if (there && !over && !reaches(was.size))
             now.draw(1);
         was.draw(1);
     }
-    if (over > 0)
-        now.draw(over);
+    if (over)
+        now.draw(1);
 }
 
 // One docked at the screen's edge gets narrow and goes. While it does the first, what is in it stays where it is, only the
@@ -731,15 +758,13 @@ void StageManager::PaintLeaving(Canvas& c, const Slide& s, const D2D1_RECT_F& at
     const float part = std::clamp(float((s.from.right - s.from.left) - (now.at.right - now.at.left)) / float(goes), 0.f, 1.f);
     const float first = s.large->corner, last = first > 0 ? first : kWindowCorner * PopupScale(MonitorInfo().rcWork), corner = first + (last - first) * part;
     const auto& look = s.narrow ? s.narrow : s.after;
-    const float in = (s.narrow                  ? 1.f :
-                      s.after && s.afterAt >= 0 ? float(std::clamp((c.now - s.afterAt) / kAfterMs, 0.0, 1.0)) :
-                                                  0.f) *
-                     std::clamp((part - kNarrowFrom) / (kNarrowTo - kNarrowFrom), 0.f, 1.f); // it is narrow: over the middle of a wide one it is none of it
+    const bool in = (s.narrow || (s.after && s.afterAt >= 0)) &&
+                    float(s.by->right - s.by->left) >= kStageCovers * float(now.at.right - now.at.left); // over the middle of a wide one it is none of it
     c.Plain(at, corner, s.tone);
-    if (in < 1 || part < 1)
+    if (!in || part < 1)
         c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, 1, float(s.from.left + now.over - now.at.left));
-    if (in > 0)
-        c.ImageWithin(s.narrow ? s.narrowKey : s.afterKey, look->image, float(kPicturePad), at, corner, in, float(s.by->left + now.over - now.at.left));
+    if (in)
+        c.ImageWithin(s.narrow ? s.narrowKey : s.afterKey, look->image, float(kPicturePad), at, corner, 1, float(s.by->left + now.over - now.at.left));
 }
 
 // How far what is seen of it reaches.
@@ -763,11 +788,12 @@ void StageManager::PaintSlide(Canvas& c, const Slide& s, const D2D1_RECT_F& at, 
         const float in = s.after && s.afterAt >= 0 ? float(std::clamp((c.now - s.afterAt) / kAfterMs, 0.0, 1.0)) : 0.f;
         const float corner = s.large->corner + (in > 0 ? (s.after->corner - s.large->corner) * in : 0.f);
         const StageCalm* calm = CalmOf(s);
-        const Look was{[&](float o) { c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, o, 0, calm); }, SeenSize(c, s, calm, at)};
+        const float across = AcrossWas(c, s, at, calm), acrossNow = s.after ? AcrossOf(c, s, at, s.after->width) : 0.f;
+        const Look was{[&](float o) { c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, o, across, calm); }, SeenSize(c, s, calm, at)};
         const StageCalm opens = OpensAt(s);
-        const Look now{[&](float o) { c.ImageWithin(s.afterKey, s.after->image, float(kPicturePad), at, corner, o, 0, opens.rows ? &opens : nullptr); },
+        const Look now{[&](float o) { c.ImageWithin(s.afterKey, s.after->image, float(kPicturePad), at, corner, o, acrossNow, opens.rows ? &opens : nullptr); },
                        s.after ? SIZE{s.after->width, s.after->height} : SIZE{}};
-        PaintLooks(c, at, corner, s.tone, was, now, SizeOf(s.to), in, false);
+        PaintLooks(c, at, corner, s.tone, was, now, SizeOf(s.to), s.after && s.afterAt >= 0, false);
     }
     if (opacity < 1)
         c.EndLayer();
@@ -862,7 +888,9 @@ void StageManager::PaintSlides(Canvas& c)
             if (const double clear = glide_.ClearFor(s.window); clear < StageGlide::kClearMs)
                 s.fadeAt = std::max(s.fadeAt, s.elapsed + StageGlide::kClearMs - std::max(clear, 0.0));
         StepShade(s, step, sized);
-        const float opacity = s.fadeAt < 0 ? 1.f : 1 - float(std::clamp((s.elapsed - s.fadeAt) / kSlideFadeMs, 0.0, 1.0));
+        float opacity = s.fadeAt < 0 ? 1.f : 1 - float(std::clamp((s.elapsed - s.fadeAt) / kSlideFadeMs, 0.0, 1.0));
+        if (opacity < 1 && s.revealed >= 0 && !s.by && there && !down && !(s.live && s.live->over) && ShowsOld(s))
+            opacity = s.elapsed < std::max(s.ms, s.fadeAt + kOldGoesMs) ? 1.f : 0.f;
         const Pose pose = PlacePose(SlideRect(s));
         DrawPicture(c, *s.picture, s.key, pose, opacity, s.shade, false);
         PaintSlide(c, s, pose.rect, opacity);

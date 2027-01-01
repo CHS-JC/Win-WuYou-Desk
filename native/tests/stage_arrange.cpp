@@ -354,14 +354,14 @@ TEST(StageWayTest, NothingStandsStillBetweenTheTwo)
 {
     for (const LONG goes : {60, 400, 1000, 2400})
         for (const LONG grows : {60, 400, 1000, 2400}) {
-            const StageFromTo w{{goes, 0, goes + 800, 900}, {0, 0, 800 + grows, 900}};
+            const StageFromTo w{{0, goes, 900, goes + 800}, {0, 0, 900, 800 + grows}};
             const StageWay way = StageWayOf(std::array{w});
             ASSERT_TRUE(way.two);
             RECT was = w.from;
             double most = 0, least = 1e9;
             for (int i = 1; i <= 50; ++i) { // both together, against how far each has to go
                 const RECT at = StageWayAt(w, way, float(i) / 50);
-                const double done = double(was.left - at.left) / goes + double(Wide(at) - Wide(was)) / grows;
+                const double done = double(was.top - at.top) / goes + double(Tall(at) - Tall(was)) / grows;
                 most = std::max(most, done);
                 if (std::abs(float(i) / 50 - way.share) < 0.12f)
                     least = std::min(least, done);
@@ -369,6 +369,66 @@ TEST(StageWayTest, NothingStandsStillBetweenTheTwo)
             }
             EXPECT_GT(least, most * 0.2) << goes << " " << grows;
         }
+}
+
+// At the right, half the screen wide, and then all of it, and back: it opens up to the left, its right edge where it is.
+TEST(StageWayTest, TheOuterEdgeStaysWhereItIs)
+{
+    const RECT all{18, 18, 2542, 1302}, right{1289, 18, 2542, 1302}, left{18, 18, 1271, 1302};
+    for (const StageFromTo& w : {StageFromTo{all, right}, StageFromTo{right, all}, StageFromTo{all, left}, StageFromTo{left, all}}) {
+        const StageWay way = StageWayOf(std::array{w});
+        EXPECT_FALSE(way.two);
+        for (int i = 0; i <= 1000; ++i) {
+            const RECT at = StageWayAt(w, way, float(i) / 1000);
+            if (w.from.right == w.to.right)
+                EXPECT_EQ(at.right, 2542);
+            if (w.from.left == w.to.left)
+                EXPECT_EQ(at.left, 18);
+        }
+    }
+}
+
+// So too where another one of them goes its way in two steps, and where its edge does not stay quite where it is.
+TEST(StageWayTest, NoEdgeGoesPastItsPlaceAcross)
+{
+    const StageFromTo up{{1000, 1000, 1800, 1900}, {1000, 0, 1800, 1900}};
+    for (const StageFromTo& w : {StageFromTo{{1289, 18, 2542, 1302}, {18, 18, 2542, 1302}}, StageFromTo{{18, 18, 2542, 1302}, {1289, 18, 2542, 1302}},
+                                 StageFromTo{{848, 18, 1694, 1302}, {18, 18, 1271, 1302}}, StageFromTo{{1289, 18, 2542, 1302}, {0, 0, 2560, 1440}}}) {
+        const StageWay way = StageWayOf(std::array{up, w});
+        ASSERT_TRUE(way.two);
+        RECT was = w.from;
+        for (int i = 1; i <= 1000; ++i) {
+            const RECT at = StageWayAt(w, way, float(i) / 1000);
+            EXPECT_GE((at.right - was.right) * (w.to.right >= w.from.right ? 1 : -1), -1);
+            EXPECT_GE((at.left - was.left) * (w.to.left >= w.from.left ? 1 : -1), -1);
+            was = at;
+        }
+        EXPECT_TRUE(EqualRect(&was, &w.to));
+    }
+}
+
+// Two beside each other, one giving way to the other: never one over the other.
+TEST(StageWayTest, TheOneBesideItKeepsClear)
+{
+    const StageFromTo shrinks{{868, 18, 2542, 1302}, {1289, 18, 2542, 1302}}, opens{{18, 18, 850, 1302}, {18, 18, 1271, 1302}};
+    for (const bool up : {false, true}) {
+        std::vector<StageFromTo> all{shrinks, opens};
+        if (up)
+            all.push_back({{1000, 2000, 1800, 2900}, {1000, 1400, 1800, 2900}});
+        const StageWay way = StageWayOf(all);
+        EXPECT_EQ(way.two, up);
+        for (int i = 0; i <= 1000; ++i)
+            EXPECT_LE(StageWayAt(opens, way, float(i) / 1000).right, StageWayAt(shrinks, way, float(i) / 1000).left);
+    }
+}
+
+TEST(StageWayTest, WhatStaysWithTheRightEdge)
+{
+    EXPECT_TRUE(StageStaysRight({1289, 18, 2542, 1302}, {18, 18, 2542, 1302}));
+    EXPECT_TRUE(StageStaysRight({1289, 18, 2542, 1302}, {0, 0, 2560, 1440}));
+    EXPECT_FALSE(StageStaysRight({18, 18, 2542, 1302}, {0, 0, 2560, 1440})) << "the bar goes: it grows on all sides";
+    EXPECT_FALSE(StageStaysRight({18, 18, 1271, 1302}, {18, 18, 2542, 1302}));
+    EXPECT_FALSE(StageStaysRight({18, 18, 2542, 1302}, {18, 18, 2542, 1440}));
 }
 
 TEST(StageWayTest, OneMovementIsLeftAsItIs)
@@ -391,15 +451,15 @@ TEST(StageLookTest, SmallerItWaitsUntilItCovers)
     EXPECT_FALSE(StageLookDue(had, SIZE{2000, 1400}, to));
     EXPECT_FALSE(StageLookDue(had, SIZE{1500, 1400}, to));
     EXPECT_TRUE(StageLookDue(had, SIZE{1100, 1400}, to));
-    EXPECT_FLOAT_EQ(StageLookOver(1, to, SIZE{1500, 1400}, to), 0);
-    EXPECT_FLOAT_EQ(StageLookOver(1, to, SIZE{1100, 1400}, to), 1);
+    EXPECT_FALSE(StageLookOver(to, SIZE{1500, 1400}, to));
+    EXPECT_TRUE(StageLookOver(to, SIZE{1100, 1400}, to));
 }
 
 TEST(StageLookTest, LargerItComesAtOnce)
 {
     const SIZE had{1000, 1000}, to{2000, 1400};
     EXPECT_TRUE(StageLookDue(had, SIZE{1010, 1004}, to));
-    EXPECT_FLOAT_EQ(StageLookOver(0.5f, to, SIZE{1010, 1004}, to), 0.5f);
+    EXPECT_TRUE(StageLookOver(to, SIZE{1010, 1004}, to)) << "whole, not through the old one";
     EXPECT_TRUE(StageLookDue(had, had, SIZE{1000, 1000})) << "as large as before: nothing to wait for";
 }
 
@@ -408,9 +468,9 @@ TEST(StageLookTest, OneSideEach)
 {
     const SIZE had{2000, 900}, at{1700, 1100}, to{1200, 1400};
     EXPECT_TRUE(StageLookDue(had, at, to));
-    EXPECT_FLOAT_EQ(StageLookOver(1, to, at, to), 0);
-    EXPECT_GT(StageLookOver(1, to, SIZE{1400, 1300}, to), 0.4f);
-    EXPECT_FLOAT_EQ(StageLookOver(1, to, to, to), 1);
+    EXPECT_FALSE(StageLookOver(to, at, to));
+    EXPECT_TRUE(StageLookOver(to, SIZE{1300, 1350}, to));
+    EXPECT_TRUE(StageLookOver(to, to, to));
 }
 
 // One that has not drawn all of its new size is seen as far as it goes: waiting for the rest would never end.
@@ -425,7 +485,7 @@ TEST(StagePulledTest, IntoTheNewWorkArea)
     EXPECT_TRUE(StagePulled(inside, inside, work)) << "one within it stays";
 }
 
-TEST(StageLookTest, OneThatNeverCovers) { EXPECT_FLOAT_EQ(StageLookOver(1, SIZE{800, 600}, SIZE{1500, 1400}, SIZE{1000, 1400}), 1); }
+TEST(StageLookTest, OneThatNeverCovers) { EXPECT_TRUE(StageLookOver(SIZE{800, 600}, SIZE{1500, 1400}, SIZE{1000, 1400})); }
 
 TEST(StageMotionTest, EaseLandsSoftlyAndNeverPasses)
 {

@@ -368,18 +368,18 @@ private:
         bool blind = false;  // it was unseen before it went aside: frames made up to blindTo are empty
         double blindTo = 1e300;
         bool aside = false, there = false; // told to go beside the screens; there
-        bool good = false; // what it shows in its new size is seen, coming over how it was
+        bool good = false; // what it shows in its new size is seen, in place of how it was
         bool gap = false;  // a part of it is not drawn yet
         bool unzoom = false; // it was maximized, and is made an ordinary window first
         bool over = false;   // changed by something else on its way: only drawn on, as its picture fades
-        double asideAt = 0, thereAt = 0, goodAt = 0, arrived = -1, landing = -1; // Canvas::now
+        double asideAt = 0, thereAt = 0, arrived = -1, landing = -1; // Canvas::now
         int frames = 0;
         // A frame is seen once it is known to show something: each of the first ones after the window was put aside, then a
         // look now and then. next: taken, not known yet.
         LiveWindow::Frame next;
         StageLines was; // what its picture shows
         bool waiting = false, loose = false, compared = false;
-        double blankAt = -1, lookedAt = 0, inMs = 0, drewAt = -1; // drewAt: all of its new size, the first time
+        double blankAt = -1, lookedAt = 0, drewAt = -1; // drewAt: all of its new size, the first time
         // Turned on its way: how it was then, instead of its picture.
         winrt::com_ptr<ID2D1Bitmap1> base;
         SIZE baseSize{};
@@ -611,9 +611,12 @@ private:
         std::function<void(float opacity)> draw;
         SIZE size{};
     };
-    static void PaintLooks(Canvas& c, const D2D1_RECT_F& at, float corner, const D2D1_COLOR_F& tone, const Look& was, const Look& now, const SIZE& to, float in,
-                           bool loose);
+    static void PaintLooks(Canvas& c, const D2D1_RECT_F& at, float corner, const D2D1_COLOR_F& tone, const Look& was, const Look& now, const SIZE& to,
+                           bool there, bool loose);
     static SIZE LookSize(const Slide& s);
+    static bool ShowsOld(const Slide& s);
+    static float AcrossOf(const Canvas& c, const Slide& s, const D2D1_RECT_F& at, LONG wide);
+    static float AcrossWas(const Canvas& c, const Slide& s, const D2D1_RECT_F& at, const StageCalm*& calm);
     const StageCalm* CalmOf(const Slide& s) const; // where how it looked can give way, none: nowhere
     static bool GivesWay(const StageCalm* calm, SIZE is, SIZE want);
     static SIZE SeenSize(const Canvas& c, const Slide& s, const StageCalm* calm, const D2D1_RECT_F& at);

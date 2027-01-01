@@ -50,9 +50,10 @@ Die Simulation ersetzt keinen echten Windows-Rechner. Was sie nicht zeigen kann:
 | Eines schließen, minimieren oder dazuholen | Die übrigen füllen den Platz oder machen Platz, ohne sich zu überlappen | S |
 | Eine Karte auf die Bühne ziehen, während dort schon eine Gruppe steht | Die Gruppe bleibt, das neue Fenster kommt dazu; auch wenn unterwegs kurz der Desktop nach vorn kommt | S, T |
 | Ein Nachbar kommt dabei an einen anderen Platz und wird größer (das obere Fenster geht, WeChat rückt nach oben) | Er schiebt sich erst in seiner Größe dorthin und zieht sich dann auf. Wird er kleiner, zieht er sich erst zusammen und schiebt sich dann. Beides geht ohne Halt ineinander über, und alle Fenster der Gruppe halten sich daran | S, T |
+| Rechts steht ein Fenster, das links daneben geht oder kommt dazu (Browser und Dateimanager) | Sein rechter Rand bleibt stehen, es öffnet sich nach links oder zieht sich nach rechts zusammen. Was rechts in ihm steht, bleibt dabei stehen | S, T |
 | Ein geschlossenes wieder öffnen, auch eines aus dem Infobereich | Es gehört zu keiner Gruppe mehr und erscheint in seiner eigenen Größe | S |
-| Ein Fenster kommt in einer anderen Größe zurück, als es auf seiner Karte aussieht | Schon unterwegs wird sein neues Aussehen eingeblendet; es landet auf den Pixel genau | S |
-| Sein neues Aussehen ist anders umbrochen als das alte | Das neue erscheint erst, wenn es fast das ganze Fenster füllt, und dann zügig. So sind nie zwei Fassungen desselben Textes nebeneinander zu sehen | S, T |
+| Ein Fenster kommt in einer anderen Größe zurück, als es auf seiner Karte aussieht | Schon unterwegs zeigt es sein neues Aussehen; es landet auf den Pixel genau | S |
+| Sein neues Aussehen ist anders umbrochen als das alte | Das neue erscheint erst, wenn es fast das ganze Fenster füllt, und dann ganz, von einem Bild zum nächsten. So scheint nie die eine Fassung durch die andere. Kommt es unterwegs nicht, gilt das auch am Ende, wenn das Bild dem Fenster weicht | S, T |
 | Ein Fenster verlangt mehr Platz, als seine Kachel hat | Die anderen werden schmaler, es überlappt nichts. Sagt das Programm seine Mindestgröße nicht vorher, merkt WuYou sie unterwegs und ordnet danach noch einmal | S |
 | Drei Fenster: ein drittes kommt dazu, eines wird maximiert und wiederhergestellt, eines minimiert | Die anderen machen Platz, gehen und kommen gleichzeitig | S |
 | Win+Pfeil links, rechts (Explorer beendet) | Das Fenster tauscht den Platz mit dem auf dieser Seite; ist dort keines, bleibt es stehen | S |

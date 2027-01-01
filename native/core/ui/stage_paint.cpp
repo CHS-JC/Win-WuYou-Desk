@@ -29,6 +29,7 @@ constexpr double kClearMostMs = 500; // the longest a picture waits, landed, for
 constexpr double kPlacedMs = 220; // on its way it turns to another place
 constexpr double kLookAgainMs = 60;
 constexpr int kLooksMost = 4;
+constexpr double kOldGoesMs = 16; // one laid out for another size than the window under it has goes at once
 constexpr double kNewLookMs = 70, kNewLookInMs = 50; // up so long it is pictured in its new size; that comes over the old one
 constexpr float kFanOut = 0.6f;     // the windows behind on a card step out by this under the pointer
 constexpr UINT kFlightIdleMs = 60000, kFlightLeanMs = 10000, kFlightOffMs = 500;
@@ -538,6 +539,8 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
         opacity *= float(std::clamp(f.held / kSoftMs, 0.0, 1.0));
     if (!f.toStrip && over > 0 && !layered)
         opacity = 1 - float(std::clamp(over / kFlightFadeMs, 0.0, 1.0));
+    if (!f.toStrip && over > 0 && f.other && !f.after && f.restored)
+        opacity = over < kOldGoesMs ? 1.f : 0.f;
     const Pose& p = f.at;
     const float toPlace = f.toStrip ? 1 - step.size : step.size;
     const bool there = f.large && (!(f.other || f.seen) || c.Cached(f.largeKey));
@@ -547,7 +550,8 @@ bool StageManager::DrawFlight(Canvas& c, Flight& f, double fadeAt, bool layered)
                                                       StageSharp((p.rect.right - p.rect.left) * c.scale, float(f.picture->width));
     StepShade(f, step.size, c.now);
     const float shade = f.shade * (1 + 0.5f * step.lean); // lifted on its way
-    const float after = f.after ? SmoothStep(0.f, 1.f, float((c.now - f.afterAt) / kNewLookInMs)) : 0.f;
+    // Laid out for another size, the one is not seen through the other.
+    const float after = !f.after ? 0.f : f.other ? 1.f : SmoothStep(0.f, 1.f, float((c.now - f.afterAt) / kNewLookInMs));
     const bool evenly = f.other && there && f.scale > 0 && c.Hardware();
     DrawPicture(c, *f.picture, f.stand ? f.standKey : f.key, p, opacity, shade, !evenly && large < 0.999f && after < 0.999f);
     if (evenly && after < 0.999f) { // the same thing twice, in the same place: the one that is sharp while it is small goes

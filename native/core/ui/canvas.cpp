@@ -644,11 +644,12 @@ void Canvas::ImageWithin(const std::wstring& key, const IconImage& image, float 
     }
 }
 
-void Canvas::Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity, bool loose, const StageCalm* calm)
+void Canvas::Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity, bool loose, const StageCalm* calm,
+                  float across)
 {
     if (!bitmap || size.width <= 0 || size.height <= 0)
         return;
-    WithinPx(bitmap, origin, size, Px(r), corner, opacity * alpha_, loose, 0, calm);
+    WithinPx(bitmap, origin, size, Px(r), corner, opacity * alpha_, loose, across, calm);
 }
 
 winrt::com_ptr<ID2D1Bitmap1> Canvas::Copied(ID2D1Bitmap* bitmap, D2D1_POINT_2U origin, D2D1_SIZE_U size)

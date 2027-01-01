@@ -178,7 +178,7 @@ public:
     // as ImageWithin does. loose: some of its px have a colour, but not the opacity for it (GDI leaves that out). Windows shows
     // those solid; drawn as they are, what lies below would be added to them, a light that comes and goes with the movement.
     void Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity = 1, bool loose = false,
-              const StageCalm* calm = nullptr);
+              const StageCalm* calm = nullptr, float across = 0);
     winrt::com_ptr<ID2D1Bitmap1> Copied(ID2D1Bitmap* bitmap, D2D1_POINT_2U origin, D2D1_SIZE_U size); // a part of it, to keep. Null: it cannot be
     // The same on a plain `tone`, `size` px large with a margin of `pad`, as the image `made` (drawn by its key from then on).
     // of: how large what is in it is drawn there, 1 at its own size; made anew where that is another than `madeOf`, what it

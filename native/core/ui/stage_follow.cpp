@@ -36,7 +36,6 @@ constexpr double kChangedMs = 12;        // one that changes its size itself has
 constexpr double kBlindMs = 8;           // a frame made so shortly after it is seen again may still be of before
 constexpr double kNoFrameMs = 320;       // from being put aside to the first of its frames: later its picture goes on
 constexpr double kNotReadyMs = 260;      // and before it is: the capture not running yet
-constexpr double kInMs = 45;             // its new look comes over the old one, where it is laid out for another size: else at once
 constexpr double kWholeLateMs = 260;     // beside the screens for so long: seen as far as it has drawn itself
 constexpr double kBlankMs = 130;         // told to draw itself anew, and still nothing there
 constexpr double kLandLateMs = 260;      // on its place, and it has not drawn itself whole yet
@@ -424,15 +423,12 @@ double StageManager::StepLive(Canvas& c, Slide& s, double step)
     if (whole && l.drewAt < 0)
         l.drewAt = c.now;
     if (!l.good && l.frame.bitmap && (whole || (!l.gap && c.now - l.askedAt >= kWholeLateMs)) && NewLookDue(s)) {
-        const SIZE was = LookSize(s);
         l.good = true;
-        l.goodAt = c.now;
-        l.inMs = Near(l.drawn.drawn, was) ? 0 : kInMs;
     }
     step = paced();
     // Still black where it became larger: that is never shown. It draws the rest once it is back, its picture over it till then.
     const bool unseen = !l.good && l.gap && c.now - l.askedAt >= kWholeLateMs;
-    if ((unseen || (l.good && c.now - l.goodAt >= l.inMs)) && s.moving && (s.elapsed >= s.ms || StageNearRect(SlideRect(s), s.to, 1))) {
+    if ((unseen || l.good) && s.moving && (s.elapsed >= s.ms || StageNearRect(SlideRect(s), s.to, 1))) {
         if (l.arrived < 0)
             l.arrived = c.now;
         const bool all = Covers(l.drawn.drawn, to) || c.now - l.arrived >= kLandLateMs;
@@ -450,28 +446,28 @@ void StageManager::PaintLive(Canvas& c, const Slide& s, const D2D1_RECT_F& at)
 {
     const Live& l = *s.live;
     const bool good = l.good && l.frame.bitmap;
-    const float in = !good ? 0.f : l.inMs > 0 ? float(std::clamp((c.now - l.goodAt) / l.inMs, 0.0, 1.0)) : 1.f;
     const POINT from = l.window->Origin() == int(CaptureOf::Frame) ? l.fromFrame : l.fromWhole;
     const float round = kWindowCorner * PopupScale(MonitorInfo().rcWork), first = s.large->corner;
     const float last = l.zoomed || s.end.maximize ? 0.f : first > 0 ? first : round;
     const float corner = first + (last - first) * float(std::clamp(s.elapsed / s.ms, 0.0, 1.0));
     const StageCalm* calm = CalmOf(s);
+    const float across = l.loose ? 0.f : AcrossWas(c, s, at, calm), acrossNow = l.loose ? 0.f : AcrossOf(c, s, at, l.drawn.drawn.cx);
     const Look was{[&](float opacity) {
                        if (l.base)
                            c.Live(l.base.get(), D2D1::Point2F(0, 0), D2D1::SizeF(float(l.baseSize.cx), float(l.baseSize.cy)), at, corner, opacity, l.loose,
-                                  calm);
+                                  calm, across);
                        else
-                           c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, opacity, 0, calm);
+                           c.ImageWithin(s.largeKey, s.large->image, float(kPicturePad), at, corner, opacity, across, calm);
                    },
                    SeenSize(c, s, calm, at)};
     const SIZE drawn = l.drawn.drawn;
     const StageCalm opens = OpensAt(s);
     const Look now{[&](float opacity) {
                        c.Live(l.frame.bitmap.get(), D2D1::Point2F(float(from.x), float(from.y)), D2D1::SizeF(float(drawn.cx), float(drawn.cy)), at, corner,
-                              opacity, l.loose, opens.rows ? &opens : nullptr);
+                              opacity, l.loose, opens.rows ? &opens : nullptr, acrossNow);
                    },
                    good ? drawn : SIZE{}};
-    PaintLooks(c, at, corner, s.tone, was, now, SizeOf(s.to), in, l.loose);
+    PaintLooks(c, at, corner, s.tone, was, now, SizeOf(s.to), good, l.loose);
 }
 
 // The clicks meant for windows that are out of sight meanwhile.
