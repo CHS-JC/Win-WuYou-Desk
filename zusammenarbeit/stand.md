@@ -1,6 +1,6 @@
 # Stand
 
-**Stand 31.12.2026:** Bericht 010 hat die Ursache geliefert, warum 3.4.9 beim Start hängt. 3.4.11 behebt sie. Codex hat keine Tokens mehr, Claude arbeitet allein weiter. Auftrag 010 und 011 sind damit erledigt, offen bleibt nur, was unten steht.
+**Stand 31.12.2026:** Bericht 010 hat die Ursache geliefert, warum 3.4.9 beim Start hängt. 3.4.11 behebt sie, und der Inhaber bestätigt: 3.4.11 läuft auf seinem PC. Codex hat keine Tokens mehr, Claude arbeitet allein weiter. Auftrag 010 und 011 sind damit erledigt, offen bleibt nur, was unten steht.
 
 | Thema | Wer | Stand |
 | --- | --- | --- |
