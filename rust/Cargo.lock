@@ -865,14 +865,14 @@ dependencies = [
 
 [[package]]
 name = "wuyou-common"
-version = "3.5.0"
+version = "3.5.1"
 dependencies = [
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "wuyou-files"
-version = "3.5.0"
+version = "3.5.1"
 dependencies = [
  "embed-resource",
  "sevenz-rust2",
@@ -885,7 +885,7 @@ dependencies = [
 
 [[package]]
 name = "wuyou-link"
-version = "3.5.0"
+version = "3.5.1"
 dependencies = [
  "chacha20poly1305",
  "embed-resource",
@@ -898,7 +898,7 @@ dependencies = [
 
 [[package]]
 name = "wuyou-search"
-version = "3.5.0"
+version = "3.5.1"
 dependencies = [
  "memchr",
  "windows-sys 0.61.2",
@@ -907,7 +907,7 @@ dependencies = [
 
 [[package]]
 name = "wuyou-tasks"
-version = "3.5.0"
+version = "3.5.1"
 dependencies = [
  "embed-resource",
  "native-windows-gui",

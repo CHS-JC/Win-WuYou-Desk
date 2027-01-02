@@ -194,9 +194,9 @@ DeskKind DeskKindOf(std::wstring_view name, bool folder)
         return DeskKind::Folder;
     const size_t dot = name.rfind(L'.');
     const std::wstring ext = dot == std::wstring_view::npos ? std::wstring{} : Lower(name.substr(dot));
-    static constexpr std::array<std::wstring_view, 12> kPictures{L".png", L".jpg", L".jpeg", L".heic", L".heif", L".webp",
-                                                                 L".gif", L".bmp", L".tif",  L".tiff", L".avif", L".dng"};
-    if (std::ranges::find(kPictures, ext) != kPictures.end())
+    static constexpr std::array<std::wstring_view, 12> kEndings{L".png", L".jpg", L".jpeg", L".heic", L".heif", L".webp",
+                                                                L".gif", L".bmp", L".tif",  L".tiff", L".avif", L".dng"};
+    if (std::ranges::find(kEndings, ext) != kEndings.end())
         return DeskKind::Picture;
     return ext == L".txt" ? DeskKind::Text : DeskKind::File;
 }

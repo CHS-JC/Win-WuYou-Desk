@@ -5,7 +5,7 @@ resolver = "3"
 members = ["common", "explorer", "link", "search", "taskmanager"]
 
 [workspace.package]
-version = "3.5.0"
+version = "3.5.1"
 edition = "2024"
 
 [profile.release]

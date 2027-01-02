@@ -1,10 +1,10 @@
-# Auftrag 013: 3.5.0, WorkDesk
+# Auftrag 013: 3.5.1, WorkDesk
 
-Auftrag 012 bleibt gültig, jetzt mit 3.5.0 (an den Fenstern hat sich seit 3.4.13 nichts geändert). Neu ist **WorkDesk**: eine Ablage in der Leiste (`native/core/work_desk_host.h`) und die Verbindung zum Handy (`rust/link`, beschrieben in `docs/RUST.md`, Abschnitt „The phone link“).
+Auftrag 012 bleibt gültig, jetzt mit 3.5.1 (an den Fenstern hat sich seit 3.4.13 nichts geändert). Neu ist **WorkDesk**: eine Ablage in der Leiste (`native/core/work_desk_host.h`) und die Verbindung zum Handy (`rust/link`, beschrieben in `docs/RUST.md`, Abschnitt „The phone link“).
 
 **Bitte zuerst, vor den Messungen aus 012:**
 
-1. Mit MSVC und cargo bauen. Fehler und Warnungen sofort melden. Neu im Paket: `WuYouLink.exe`.
+1. Mit MSVC und cargo bauen (3.5.0 brach ab, 3.5.1 behebt es). Fehler und Warnungen sofort melden. Neu im Paket: `WuYouLink.exe`.
 2. `cargo test -p wuyou-link` und die Tests in `native/tests/work_desk.cpp`.
 3. Mit einem **eigenen Datenordner** (`--development --data-dir`), nur mit selbst erzeugten Testdateien:
    - Klick auf das Fach-Symbol: Öffnet die Karte flüssig, an der richtigen Stelle, hell und dunkel? Bitte ein Bild der Karte allein.

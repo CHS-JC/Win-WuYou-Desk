@@ -23,7 +23,7 @@
 | WorkDesk (Auftrag 013) | Codex prüft nach | In 3.5.0 neu; in Wine und mit einem nachgestellten Handy geprüft, nicht auf echtem Windows |
 | Messwerkzeug | erledigt | angenommen |
 
-**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.5.0** (3.4.4 und 3.4.9 sind zurückgenommen, 3.4.10 war 3.4.8 mit neuer Nummer). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
+**Version:** Jede Änderung am Programm trägt eine neue Nummer (`tools/set-version.ps1`, setzt Claude). Aktuell: **3.5.1** (3.4.4 und 3.4.9 sind zurückgenommen, 3.4.10 war 3.4.8 mit neuer Nummer). Bitte in jedem Bericht die Nummer aus der ersten Zeile von `core.log`
 nennen (`core: WuYou …`).
 
 ## Dauerliste für Codex 
