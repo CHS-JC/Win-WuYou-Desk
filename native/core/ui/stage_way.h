@@ -2,7 +2,9 @@
 // and grows there goes there first, as large as it is, and then opens up; one that shrinks is drawn in first, and then goes.
 // In one movement its corner and its size changed at once, and what it shows was seen to tremble. The two steps overlap a
 // little, so that nothing stands still in between, and those beside it keep to them: what only grows does so in the second,
-// what only shrinks in the first.
+// what only shrinks in the first. Across, though, an edge that is to stay where it is does so all the time: a window at the
+// right that becomes as wide as the screen opens up to the left, and does not first go there and then come back. So does the
+// bottom edge: one that makes room above it for another is only drawn in from the top.
 #pragma once
 
 #include "ui/stage_arrange.h"
@@ -47,6 +49,15 @@ namespace detail {
 struct StageAxis {
     LONG goes = 0, grows = 0;
     bool Both() const { return std::abs(goes) > StageWay::kLeastPx && std::abs(grows) > StageWay::kLeastPx; }
+    // In two steps its far edge would go past where it is to be, or the other way first.
+    bool Detours() const
+    {
+        const LONG between = grows > 0 ? goes : grows, all = goes + grows;
+        return Both() && (between < std::min<LONG>(0, all) - StageWay::kLeastPx || between > std::max<LONG>(0, all) + StageWay::kLeastPx);
+    }
+    // Down: drawn in from the top, with its bottom edge where it is.
+    bool MakesRoom() const { return Both() && grows < 0 && std::abs(goes + grows) <= StageWay::kLeastPx; }
+    bool OneStep(bool across) const { return across ? Detours() : MakesRoom(); }
 };
 inline StageAxis StageAcross(const StageFromTo& w) { return {w.to.left - w.from.left, (w.to.right - w.to.left) - (w.from.right - w.from.left)}; }
 inline StageAxis StageDown(const StageFromTo& w) { return {w.to.top - w.from.top, (w.to.bottom - w.to.top) - (w.from.bottom - w.from.top)}; }
@@ -59,7 +70,13 @@ inline StageWay StageWayOf(std::span<const StageFromTo> all)
     StageWay way;
     LONG first = 0, second = 0;
     for (const StageFromTo& w : all)
-        for (const detail::StageAxis& a : {detail::StageAcross(w), detail::StageDown(w)}) {
+        for (const bool across : {true, false}) {
+            const detail::StageAxis a = across ? detail::StageAcross(w) : detail::StageDown(w);
+            if (a.OneStep(across)) { // one step: as it opens up, or is drawn in
+                LONG& only = a.grows < 0 ? first : second;
+                only = std::max({only, std::abs(a.grows), std::abs(a.goes)});
+                continue;
+            }
             way.two |= a.Both();
             first = std::max(first, std::abs(a.grows < 0 ? a.grows : a.goes));
             second = std::max(second, std::abs(a.grows < 0 ? a.goes : a.grows));
@@ -99,7 +116,15 @@ inline StageWay::Ahead StageApart(std::span<const StageFromTo> all)
     return across <= down ? StageWay::Ahead::Across : StageWay::Ahead::Down;
 }
 
-// A window that changes its size on its way is seen as it was, then as it is in its new size, the one coming over the other.
+// Its right edge stays where it is, or all but, and the left one goes: what it shows stays with the right one.
+inline bool StageStaysRight(const RECT& from, const RECT& to)
+{
+    const LONG far_ = std::abs(to.right - from.right), near_ = std::abs(to.left - from.left);
+    return far_ <= StageWay::kLeastPx && near_ > std::max(StageWay::kLeastPx, 4 * far_);
+}
+
+// A window that changes its size on its way is seen as it was, then as it is in its new size: the one or the other, never both.
+// The same text in two places, one shining through the other, is noticed even for a moment.
 // The new look comes once it fills what is seen of the window, or all but: laid over the middle of a larger one, it would be a
 // window within a window. Where the old look no longer reaches, though, it comes at once.
 inline constexpr float kStageCovers = 0.9f;
@@ -116,14 +141,9 @@ inline bool StageLookDue(const SIZE& had, const SIZE& at, const SIZE& to)
     return at.cx > had.cx + 1 || at.cy > had.cy + 1 || StageCover(to, at, to) >= kStageCovers;
 }
 
-// How much of the new look is seen over the old one, `in` (0..1) of its coming done: one that gets wider and lower at once
-// has to have it early, yet not before it covers the old one.
-inline float StageLookOver(float in, const SIZE& has, const SIZE& at, const SIZE& to)
-{
-    constexpr float kSoft = 0.1f;
-    const float soft = in * in * (3 - 2 * in); // quick where both are seen alike: text in two places is what is noticed
-    return soft * std::clamp((StageCover(has, at, to) - (kStageCovers - kSoft)) / kSoft, 0.f, 1.f);
-}
+// Is the new look, there by now, seen over the old one? One that gets wider and lower at once has to have it early, yet not
+// before it covers the old one.
+inline bool StageLookOver(const SIZE& has, const SIZE& at, const SIZE& to) { return StageCover(has, at, to) >= kStageCovers; }
 
 // An app built on Chromium puts its window, which has the place `had`, into the work area once that is another one, no larger
 // than it: is it there? (It counts without the last pixel.)
@@ -161,8 +181,12 @@ inline RECT StageWayAt(const StageFromTo& w, const StageWay& way, float t)
     const auto at = [](LONG from, LONG by, float e) { return from + LONG(std::lround(float(by) * e)); };
     float goes = 0, grows = 0;
     pace(x, y, goes, grows);
+    if (x.OneStep(true))
+        goes = grows;
     const LONG left = at(w.from.left, x.goes, goes), wide = at(w.from.right - w.from.left, x.grows, grows);
     pace(y, x, goes, grows);
+    if (y.OneStep(false))
+        goes = grows;
     const LONG top = at(w.from.top, y.goes, goes), tall = at(w.from.bottom - w.from.top, y.grows, grows);
     return RECT{left, top, left + wide, top + tall};
 }

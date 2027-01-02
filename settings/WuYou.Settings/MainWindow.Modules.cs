@@ -640,6 +640,7 @@ public sealed partial class MainWindow
                 LaunchX = Slot(a.LaunchX, b.LaunchX),
                 MusicX = Slot(a.MusicX, b.MusicX),
                 StacksX = Slot(a.StacksX, b.StacksX),
+                WorkDeskX = Slot(a.WorkDeskX, b.WorkDeskX),
                 SpotlightX = Slot(a.SpotlightX, b.SpotlightX),
                 StatusExtra = Mix(a.StatusExtra, b.StatusExtra),
             };

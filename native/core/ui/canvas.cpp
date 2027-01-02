@@ -555,18 +555,37 @@ void Canvas::WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, co
                                        D2D1::BrushProperties(opacity, laid(0, 0)), brush.put())))
         return;
     if (calm && !loose && across == 0) {
-        const StageParts wide = StagePartsOf(calm->columns, size.width, std::round(px.right) - x),
-                         tall = StagePartsOf(calm->rows, size.height, std::round(px.bottom) - y);
+        const float wantX = std::round(px.right) - x, wantY = std::round(px.bottom) - y;
         const auto reaches = [](const StageParts& p, float to) { return p.count > 0 && p.parts[p.count - 1].end + 1 >= to; };
-        if (reaches(wide, px.right - x) && reaches(tall, px.bottom - y)) {
+        StageParts wide = StagePartsOf(calm->columns, size.width, wantX);
+        std::array<StageParts, StageBands::kMost> talls;
+        size_t bands = 1;
+        const bool learnt = calm->bands.count > 0 && std::abs(wantX - size.width) <= 2;
+        bool all = true;
+        if (learnt) { // side by side, each as it is wide
+            bands = calm->bands.count, wide = {};
+            for (size_t j = 0; j < bands; ++j) {
+                const StageBands::Band& band = calm->bands.all[j];
+                const float to = j + 1 == bands ? size.width : float(band.right);
+                wide.Add(float(band.left), to, float(band.left), to);
+                talls[j] = StagePartsOf(StageBandRun(calm->bands, j, int(size.height)), size.height, wantY);
+                all &= reaches(talls[j], px.bottom - y);
+            }
+            all &= wide.count == bands;
+        } else {
+            talls[0] = StagePartsOf(calm->rows, size.height, wantY);
+            all = reaches(wide, px.right - x) && reaches(talls[0], px.bottom - y);
+        }
+        if (all) {
             // One part: `from` of the picture at `at`. A line drawn out is taken from its middle, where no other shows through.
             const auto lay = [](const StageParts::Part& p, bool last, float far_, float& by, float& shift, float& stop) {
                 by = p.end - p.at > p.to - p.from + 0.01f && p.to - p.from <= 1.01f ? 1e-4f : 1.f;
                 shift = by < 1 ? (p.from + 0.5f) : p.from - p.at;
                 stop = last ? far_ : p.end;
             };
-            for (size_t i = 0; i < tall.count; ++i)
-                for (size_t j = 0; j < wide.count; ++j) {
+            for (size_t j = 0; j < wide.count; ++j) {
+                const StageParts& tall = talls[learnt ? j : 0];
+                for (size_t i = 0; i < tall.count; ++i) {
                     float bx = 1, by = 1, sx = 0, sy = 0, endX = 0, endY = 0;
                     lay(wide.parts[j], j + 1 == wide.count, px.right - x + 1, bx, sx, endX);
                     lay(tall.parts[i], i + 1 == tall.count, px.bottom - y + 1, by, sy, endY);
@@ -578,6 +597,7 @@ void Canvas::WithinPx(ID2D1Bitmap* b, D2D1_POINT_2F origin, D2D1_SIZE_F size, co
                     d2d_->FillRoundedRectangle(D2D1::RoundedRect(px, corner, corner), brush.get());
                     d2d_->PopAxisAlignedClip();
                 }
+            }
             return;
         }
         brush->SetTransform(laid(0, 0));
@@ -644,11 +664,12 @@ void Canvas::ImageWithin(const std::wstring& key, const IconImage& image, float 
     }
 }
 
-void Canvas::Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity, bool loose, const StageCalm* calm)
+void Canvas::Live(ID2D1Bitmap* bitmap, D2D1_POINT_2F origin, D2D1_SIZE_F size, D2D1_RECT_F r, float corner, float opacity, bool loose, const StageCalm* calm,
+                  float across)
 {
     if (!bitmap || size.width <= 0 || size.height <= 0)
         return;
-    WithinPx(bitmap, origin, size, Px(r), corner, opacity * alpha_, loose, 0, calm);
+    WithinPx(bitmap, origin, size, Px(r), corner, opacity * alpha_, loose, across, calm);
 }
 
 winrt::com_ptr<ID2D1Bitmap1> Canvas::Copied(ID2D1Bitmap* bitmap, D2D1_POINT_2U origin, D2D1_SIZE_U size)

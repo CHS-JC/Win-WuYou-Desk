@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         double StartX, double TrayX, double ImeX, double StatusX, double BellX,
         double K, double Centre, double Range,
         double LoupeX0, double LoupeY0, double LoupeW, double LoupeH, double StatusExtra = 0, double DeskX = -1,
-        double LaunchX = -1, double MusicX = -1, double StacksX = -1, double SpotlightX = -1)
+        double LaunchX = -1, double MusicX = -1, double StacksX = -1, double SpotlightX = -1, double WorkDeskX = -1)
     {
         public double PlateX(int i) => BaseX + (AppsLeft + i * Pitch) * S;
 
@@ -169,7 +169,8 @@ public sealed partial class MainWindow
         double clockW = s.ShowClock ? Math.Max(timePx * (s.ShowClockSeconds ? 4.8 : 2.75), datePx * 5.7) + 22 : 0;
         double deskW = s.ShowDesktop ? Math.Max(10, Math.Round(i * 0.45)) : 0; // the Show Desktop slot
         int rightCount = (s.ShowTray ? 1 : 0) + (s.ImeStatus ? 1 : 0) + (s.ShowStatus ? 1 : 0) +
-            (s.ShowNotifications ? 1 : 0) + (s.ShowClock ? 1 : 0) + (s.ShowDesktop ? 1 : 0) + (s.ShowNowPlaying ? 1 : 0) + (s.ShowFolderStacks ? 1 : 0);
+            (s.ShowNotifications ? 1 : 0) + (s.ShowClock ? 1 : 0) + (s.ShowDesktop ? 1 : 0) + (s.ShowNowPlaying ? 1 : 0) + (s.WorkDesk ? 1 : 0) +
+            (s.ShowFolderStacks ? 1 : 0);
         // As icons: a slot as wide as an app's for the speaker and for the battery (BarLayout's statusSlots).
         double statusExtra = s.StatusStyle == "icons" ? (1 + (BarFace.HasBattery() ? 1 : 0)) * (p + gap) : 0;
         double rightW = (rightCount - (s.ShowClock ? 1 : 0) - (s.ShowDesktop ? 1 : 0)) * p +
@@ -198,7 +199,7 @@ public sealed partial class MainWindow
         double deskLeft = Slot(deskW, s.ShowDesktop);
         double bellLeft = Slot(p, s.ShowNotifications), clockLeft = Slot(clockW, s.ShowClock), musicLeft = Slot(p, s.ShowNowPlaying);
         double statusLeft = Slot(p + statusExtra, s.ShowStatus), imeLeft = Slot(p, s.ImeStatus), trayLeft = Slot(p, s.ShowTray);
-        double stacksLeft = Slot(p, s.ShowFolderStacks);
+        double workDeskLeft = Slot(p, s.WorkDesk), stacksLeft = Slot(p, s.ShowFolderStacks);
         double rightLeft = rightCount > 0 ? cursor + gap : barW - pad;
         double appsMin = pad + leftW;
         double appsLeft = appsMin + Math.Max(0, (rightLeft - (rightCount > 0 ? 2 * sepGap : 0) - appsMin - (n * p + Math.Max(0, n - 1) * gap)) / 2);
@@ -238,7 +239,7 @@ public sealed partial class MainWindow
             k, centre, range,
             right - (lw - 10) * scale, by - 10 * scale, lw * scale, lh * scale, statusExtra * scale,
             deskLeft < 0 ? -1 : bx + (deskLeft + deskW / 2) * scale,
-            X(launchLeft), X(musicLeft), X(stacksLeft), X(spotlightLeft));
+            X(launchLeft), X(musicLeft), X(stacksLeft), X(spotlightLeft), X(workDeskLeft));
     }
 
     private void UpdateHero()

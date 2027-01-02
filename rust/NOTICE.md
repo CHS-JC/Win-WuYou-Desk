@@ -20,4 +20,6 @@ What was changed in this copy:
 - `common/src/style.rs`, `common/src/json.rs`, `common/src/shortcuts.rs` and `explorer/src/folder_menu.rs` are new or
   rewritten; the look follows WuYou and the Windows setting for light and dark apps.
 
+`search/` and `link/` were written for WuYou.
+
 The files of WinRust that this code comes from keep their comments; changes are in this repository's history.

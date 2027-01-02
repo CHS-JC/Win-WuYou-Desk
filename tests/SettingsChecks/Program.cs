@@ -30,7 +30,7 @@ static void Require(bool condition, string message)
     string First(string query) => SettingsSearch.Find(all, e => e, query, 5).FirstOrDefault()?.Title ?? "";
     Require(First("Systemstart") == "Mit Windows starten" && First("autostart") == "Mit Windows starten", "Search: other words for a setting.");
     Require(First("stagemanager") == "Work&Flow" && First("STAGE man") == "Work&Flow", "Search: without spaces, case or the end.");
-    Require(First("stage tempo") == "Tempo ankommender Fenster", "Search: every word, the page's name among them.");
+    Require(First("flow tempo") == "Tempo ankommender Fenster", "Search: every word, the page's name among them.");
     Require(First("grosse") == "Größe der Symbole" && First("große") == "Größe der Symbole", "Search: accents and ß.");
     Require(First("materail") == "Material" && First("fesnter") != "", "Search: one slip in a longer word.");
     Require(First("开机") == "Mit Windows starten", "Search: Chinese words.");
@@ -313,14 +313,14 @@ Require(new BarSettings().AutoUpdate && BarSettings.FromJson([], new()).AutoUpda
         !BarSettings.FromJson(JsonNode.Parse("""{"autoUpdate":"bad"}""")!.AsObject(), autoUpdateOff).AutoUpdate &&
         !new BarSettings().SameAs(autoUpdateOff),
     "AutoUpdate must default true and survive round trips, partial updates, malformed values, and dirty tracking.");
-var startupTask = BarSettings.FromJson(JsonNode.Parse("""{"startupMode":"task"}""")!.AsObject(), new());
-Require(new BarSettings().StartupMode == "run" && BarSettings.FromJson([], new()).StartupMode == "run" &&
-        startupTask.StartupMode == "task" && BarSettings.FromJson(startupTask.ToJson(), new()).StartupMode == "task" &&
-        BarSettings.FromJson([], startupTask).StartupMode == "task" &&
-        BarSettings.FromJson(JsonNode.Parse("""{"startupMode":123}""")!.AsObject(), startupTask).StartupMode == "task" &&
-        BarSettings.FromJson(JsonNode.Parse("""{"startupMode":"bad"}""")!.AsObject(), startupTask).StartupMode == "run" &&
-        !new BarSettings().SameAs(startupTask),
-    "StartupMode must default to run, survive round trips and malformed values, clamp unknown strings to run, and mark settings dirty.");
+var startupRun = BarSettings.FromJson(JsonNode.Parse("""{"startupMode":"run"}""")!.AsObject(), new());
+Require(new BarSettings().StartupMode == "task" && BarSettings.FromJson([], new()).StartupMode == "task" &&
+        startupRun.StartupMode == "run" && BarSettings.FromJson(startupRun.ToJson(), new()).StartupMode == "run" &&
+        BarSettings.FromJson([], startupRun).StartupMode == "run" &&
+        BarSettings.FromJson(JsonNode.Parse("""{"startupMode":123}""")!.AsObject(), startupRun).StartupMode == "run" &&
+        BarSettings.FromJson(JsonNode.Parse("""{"startupMode":"bad"}""")!.AsObject(), startupRun).StartupMode == "task" &&
+        !new BarSettings().SameAs(startupRun),
+    "StartupMode must default to task, survive round trips and malformed values, clamp unknown strings to task, and mark settings dirty.");
 var menuOff = BarSettings.FromJson(JsonNode.Parse("""{"windowsContextMenu":false}""")!.AsObject(), new());
 Require(!menuOff.WindowsContextMenu && BarSettings.FromJson(menuOff.ToJson(), new()).SameAs(menuOff),
     "The Windows-style context menu must turn off and survive a round trip.");
@@ -412,6 +412,7 @@ Require(new PinnedApp("Explorer", "", "", "Microsoft.Windows.Explorer").AllowsMu
             extrasDefault.ShowNowPlaying && extrasDefault.NowPlayingShowPaused &&
             extrasDefault.NowPlayingMotion == "normal" && extrasDefault.NowPlayingRhythm == "live" && extrasDefault.NowPlayingAppMode == "all" &&
             extrasDefault.NowPlayingApps.Count == 0 &&
+            extrasDefault.WorkDesk && extrasDefault.WorkDeskShots && !extrasDefault.WorkDeskShotsOnly && extrasDefault.WorkDeskCable &&
             !extrasDefault.ShowFolderStacks && extrasDefault.FolderStackLayout == "fan" &&
             extrasDefault.FolderStackMax == 8 && extrasDefault.FolderStacks.Count == 0 && extrasDefault.FolderStackFiles.Count == 0,
         "Extras settings must have expected defaults.");
@@ -427,6 +428,10 @@ Require(new PinnedApp("Explorer", "", "", "Microsoft.Windows.Explorer").AllowsMu
         NowPlayingRhythm = "loop",
         NowPlayingAppMode = "block",
         NowPlayingApps = ["spotify.exe"],
+        WorkDesk = false,
+        WorkDeskShots = false,
+        WorkDeskShotsOnly = true,
+        WorkDeskCable = false,
         ShowFolderStacks = true,
         FolderStackLayout = "column",
         FolderStackMax = 24,
@@ -452,6 +457,7 @@ Require(new PinnedApp("Explorer", "", "", "Microsoft.Windows.Explorer").AllowsMu
         s => s.ShowNowPlaying = false, s => s.NowPlayingShowPaused = false,
         s => s.NowPlayingMotion = "subtle", s => s.NowPlayingRhythm = "loop", s => s.NowPlayingAppMode = "allow",
         s => s.NowPlayingApps = ["a.exe"],
+        s => s.WorkDesk = false, s => s.WorkDeskShots = false, s => s.WorkDeskShotsOnly = true, s => s.WorkDeskCable = false,
         s => s.ShowFolderStacks = true, s => s.FolderStackLayout = "column",
         s => s.FolderStackMax = 10, s => s.FolderStacks = [@"D:\Work"], s => s.FolderStackFiles = [@"D:\Notes.pdf"],
     })

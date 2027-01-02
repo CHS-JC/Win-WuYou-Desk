@@ -14,10 +14,11 @@ namespace wuyou {
 
 class BarExtrasPainter {
 public:
-    // The entry `key` if it is one of these (#start, #launchpad, #spotlight, #music, #stacks),
+    // The entry `key` if it is one of these (#start, #launchpad, #spotlight, #music, #stacks, #workdesk),
     // faded to `opacity`; false for any other key (nothing drawn).
+    // full: WorkDesk has something in it.
     bool Draw(const std::wstring& key, ID2D1DeviceContext2* d2d, D2D1_RECT_F r, ID2D1SolidColorBrush* brush, D2D1_COLOR_F ink, float opacity,
-              const MusicBars& bars);
+              const MusicBars& bars, bool full = false);
     // The Windows logo, as four panes in Windows 11's light-to-deep blue.
     void DrawLogo(ID2D1DeviceContext2* d2d, D2D1_RECT_F r, float opacity);
     // Launchpad: nine small apps, three by three, in outline, in the bar's ink.
@@ -28,6 +29,8 @@ public:
     static void DrawMusic(ID2D1DeviceContext2* d2d, D2D1_RECT_F r, const MusicBars& bars, ID2D1SolidColorBrush* brush, D2D1_COLOR_F ink);
     // Folder stacks: a folder drawn in outline with a second one behind it, in the bar's ink.
     static void DrawStacks(ID2D1DeviceContext2* d2d, D2D1_RECT_F r, ID2D1SolidColorBrush* brush, D2D1_COLOR_F ink);
+    // WorkDesk: an open tray with a sheet over it, solid while something lies there.
+    static void DrawWorkDesk(ID2D1DeviceContext2* d2d, D2D1_RECT_F r, ID2D1SolidColorBrush* brush, D2D1_COLOR_F ink, bool full);
 
 private:
     winrt::com_ptr<ID2D1LinearGradientBrush> logoBlue_; // the logo's panes and their lit edge

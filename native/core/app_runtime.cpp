@@ -245,6 +245,10 @@ void OnTasksChanged()
 void MakeExtras(HINSTANCE instance)
 {
     g_app.extras = std::make_unique<ExtrasHost>(instance, *g_app.catalog, [](const std::function<void(Bar&)>& each) { ForBars(each); });
+    g_app.extras->onNotice = [](Notice n) {
+        if (g_app.notes)
+            g_app.notes->Post(std::move(n));
+    };
     g_app.extras->onPanelsChanged = [] { g_app.notes->PanelsChanged(); };
     g_app.extras->onOpenSettings = [](const wchar_t* page) {
         if (g_app.widgets)
@@ -647,6 +651,7 @@ NoticeActionEnv NoticeEnv()
                 g_app.widgets->ClearAddTarget();
             OpenSettings(page);
         },
+        [](const std::wstring& path) { return g_app.extras && g_app.extras->CopyFromDesk(path); },
     };
 }
 

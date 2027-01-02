@@ -3,6 +3,7 @@
 #include "frame_thread.h"
 #include "ui/picture_bare.h"
 #include "ui/picture_tone.h"
+#include "ui/stage_learn.h"
 
 #include "log.h"
 #include "shell/process_integrity.h"
@@ -613,6 +614,7 @@ void WindowSnapshots::Worker()
     const HRESULT roHr = RoInitialize(RO_INIT_MULTITHREADED);
     std::unordered_set<HWND> loggedFailures;
     WindowFrameCapturer capturer;
+    StageLearner learner;
     for (;;) {
         Job job{};
         ShrinkJob sjob{};
@@ -639,6 +641,11 @@ void WindowSnapshots::Worker()
                     BuildPictures(job.bgra, job.size.cx, job.size.cy, job.stride, job.maxWidth, job.maxHeight, job.radius, job.largeMax, &large, job.corner) :
                     Capture(job.window, job.maxWidth, job.maxHeight, job.radius, job.largeMax, &large, loggedFailures, capturer, stopEvent_);
             job.hold = nullptr;
+            if (large.ok && !large.image.Empty()) {
+                const size_t stride = size_t(large.image.width) * 4;
+                large.calm.bands =
+                    learner.Seen(job.window, StageLookOf(large.image.Data() + size_t(kPicturePad) * (stride + 4), large.width, large.height, stride));
+            }
             if (ready_ && p.ok)
                 for (const IconImage* image : {&large.image, &p.image, &p.shadow})
                     ready_(*image);

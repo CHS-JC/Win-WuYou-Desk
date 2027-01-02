@@ -67,7 +67,7 @@ winget install Ninja-build.Ninja
 | --- | --- |
 | Visual Studio 生成工具（含 C++ 和 Windows SDK） | 任务栏、工作流和动画 |
 | .NET SDK 10.0.4xx（10.0.403 或更新） | 设置 |
-| Rust | 文件管理器、文件搜索和任务管理器 |
+| Rust | 文件管理器、文件搜索、任务管理器和手机连接 |
 | CMake 和 Ninja | 执行构建 |
 
 **2. 获取源代码。** 在本页顶部点击 **Code** › **Download ZIP**，然后解压，最好放在 `C:\WuYou` 这样的短路径下。
@@ -97,6 +97,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 | 用 **Win 键**打开 WuYou 开始菜单 | 设置 › 系统 › Win 键打开 WuYou 开始菜单 | 关 |
 | 屏幕顶部的**菜单栏** | 设置 › 菜单栏 | 关 |
 | **聚焦搜索**：按 **Alt+空格** 搜索应用、文件和设置 | 设置 › 聚焦搜索 | 开 |
+| **WorkDesk**：临时存放，并连接手机 | 设置 › WorkDesk | 开 |
 | 开始菜单和聚焦搜索里的**文件搜索** | 设置 › Rust 工具 › 即时查找文件 | 开 |
 | Win+E 打开 WuYou 的**文件管理器** | 设置 › Rust 工具 › 用 WuYou 文件管理器打开文件夹 | 开 |
 | Ctrl+Shift+Esc 打开 WuYou 的**任务管理器** | 设置 › Rust 工具 › 使用 WuYou 的任务管理器 | 开 |
@@ -110,7 +111,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 ### 工作流
 
 <p align="center">
-  <img src="docs/images/readme/stage.jpg" alt="一个窗口在中间，其他窗口是左侧的倾斜卡片" width="100%">
+  <img src="docs/images/readme/stage.jpg" alt="三个窗口并排，其他窗口是左侧的倾斜卡片" width="100%">
 </p>
 
 正在使用的窗口在中间，其他窗口以小卡片的形式在边上等待。
@@ -125,6 +126,24 @@ powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Ninja -Zip
 - **关闭卡片里的窗口：** 指向卡片，点击叉号。
 
 **打开或关闭**工作流时，桌面总是先变干净：打开后，所有窗口以卡片形式在边上等待；关闭后，所有窗口都最小化到任务栏，再从那里以各自原来的大小回来：曾经组合在一起的窗口回到屏幕中央，其他窗口回到原来的位置。退出 WuYou 时，所有窗口直接回到原处。
+
+### WorkDesk：临时存放，与手机互传
+
+WorkDesk 是任务栏右侧的托盘图标，用来放只需暂时保留的内容。重启 Windows 后自动清空。
+
+- **放入：** 把文件、图片或文字拖到图标上。原文件不动，WorkDesk 里是副本。刚复制的内容可以在里面按 **Ctrl+V** 放入。截图会自动出现。
+- **取用：** 点一下就复制，在别的程序里按 **Ctrl+V** 粘贴；也可以直接拖过去。
+- **只留在这里：** 在“设置 › WorkDesk”里可以选择截图不再同时保存在“屏幕截图”文件夹。
+
+**用 Wi-Fi 连接手机**，不需要应用，任何品牌都行：点 WorkDesk 里的手机图标，用手机相机扫描二维码，会打开由你的电脑自己提供的网页。Windows 第一次询问时，请允许 **WuYouLink** 访问专用网络。
+
+- 照片和文件用网页上的按钮发送，文字粘贴到网页即可。电脑马上弹出通知：文字已在剪贴板里，照片点一下通知就能复制。
+- 在电脑上复制的文字会出现在手机网页上。密码管理器标记为保密的内容不会发送。
+- 任何网页都不能自己读取手机的相册或剪贴板，手机系统不允许。
+
+**用数据线连接手机：** 手机插着、已解锁并共享文件时（安卓选“文件传输”，iPhone 点“信任”），每张新照片都会自动进入 WorkDesk 并弹出通知。以前的照片不会动。
+
+负责与手机通信的部分只在连接手机时运行。内容在两台设备之间直接传送并加密。在咖啡馆等陌生网络里仍建议用数据线，原因见 [docs/RUST.md](docs/RUST.md#the-phone-link)。
 
 ### 查找和打开文件
 
@@ -170,8 +189,9 @@ WuYou 不替换系统文件，不侵入其他程序，也不安装服务。它�
 | 关闭窗口在屏幕边缘的贴靠 | 关闭工作流或退出 WuYou 后 |
 | 关闭 Windows 自带的三指和四指滑动（仅在使用 WuYou 触控板手势时） | 关闭该选项或退出 WuYou 后 |
 | 双显卡笔记本：Windows 为 `WuYou.exe` 记住使用省电显卡 | 恢复原样或卸载时 |
+| `WuYouLink.exe` 的防火墙规则（连接手机时由你同意、Windows 创建） | 在 Windows 防火墙里手动删除；程序不在时它不起作用 |
 
-设置和文件索引保存在 `%LOCALAPPDATA%\WuYou`。
+设置、文件索引和 WorkDesk 保存在 `%LOCALAPPDATA%\WuYou`。
 
 ### 回到原来的 Windows
 
@@ -220,13 +240,14 @@ WuYou 没有数字签名，所以 Windows 不认识这些文件。请只运行�
 ## 已知限制
 
 - 尚未充分测试：多显示器、HDR、高刷新率和睡眠唤醒。
+- 用数据线连接手机的功能尚未在真机上测试。
 - 网络驱动器和 U 盘不在文件索引中，文件管理器会直接搜索当前打开的文件夹。
 - 程序自己最小化时，神奇效果下面可能会短暂露出 Windows 自带的动画。
 - 双显卡笔记本第一次启动后，需要重启一次 WuYou。
 
 ## 开发者
 
-核心是 C++20（Win32、Direct3D 11、DirectComposition），设置是 C# 和 WinUI 3，文件管理器、文件搜索和任务管理器是 Rust。
+核心是 C++20（Win32、Direct3D 11、DirectComposition），设置是 C# 和 WinUI 3，文件管理器、文件搜索、任务管理器和手机连接是 Rust。
 
 - [CONTRIBUTING.md](CONTRIBUTING.md)：结构、规则和测试
 - [docs/RUST.md](docs/RUST.md)：文件管理器和搜索
@@ -241,4 +262,4 @@ WuYou 没有数字签名，所以 Windows 不认识这些文件。请只运行�
 - 文件管理器和任务管理器来自 [WinRust](https://github.com/HuhDept/WinRust)（MIT / Apache-2.0），采用和修改的内容见 [rust/NOTICE.md](rust/NOTICE.md)。
 - 工作流参考了 [CueStage](https://github.com/XXLDinosaur/CueStage-releases) 的思路，不包含它的代码。
 
-WuYou 与 Apple、Microsoft 无关。<sub>图片按 WuYou 的真实尺寸和材质渲染，图标和内容均为虚构。</sub>
+WuYou 与 Apple、Microsoft 无关。<sub>图片为绘制的示意图，用来展示 WuYou 的外观；其中的图标和内容均为虚构。</sub>

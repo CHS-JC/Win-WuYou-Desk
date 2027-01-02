@@ -7,6 +7,7 @@
 #include "crash_dump.h"
 #include "log.h"
 #include "settings.h"
+#include "shell/desk_data.h"
 #include "shell/own_app_bars.h"
 #include "shell/screen_air.h"
 #include "shell/shell_taskbar.h"
@@ -92,12 +93,14 @@ void Bar::ReapplyOwnCaptureExclusion()
 // the front after a moment; dropping opens them with that app.
 struct BarDropTarget : winrt::implements<BarDropTarget, IDropTarget> {
     Bar* bar;
-    bool files = false;
+    bool files = false, desk = false; // what an app takes; what WorkDesk takes
     explicit BarDropTarget(Bar* b) : bar(b) {}
 
-    DWORD Effect(POINTL pt)
+    DWORD Effect(POINTL pt, DWORD allowed)
     {
         std::wstring key = bar->FileDragOver(POINT{pt.x, pt.y});
+        if (key == kWorkDeskKey)
+            return desk ? allowed & DROPEFFECT_COPY : DROPEFFECT_NONE;
         return files && !key.empty() && bar->canOpenFiles && bar->canOpenFiles(key) ? DROPEFFECT_COPY : DROPEFFECT_NONE;
     }
 
@@ -105,13 +108,14 @@ struct BarDropTarget : winrt::implements<BarDropTarget, IDropTarget> {
     {
         FORMATETC fe{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
         files = data && data->QueryGetData(&fe) == S_OK;
-        *effect = Effect(pt);
+        desk = CanTake(data);
+        *effect = Effect(pt, *effect);
         return S_OK;
     }
 
     HRESULT __stdcall DragOver(DWORD, POINTL pt, DWORD* effect) override
     {
-        *effect = Effect(pt);
+        *effect = Effect(pt, *effect);
         return S_OK;
     }
 
@@ -123,11 +127,16 @@ struct BarDropTarget : winrt::implements<BarDropTarget, IDropTarget> {
 
     HRESULT __stdcall Drop(IDataObject* data, DWORD, POINTL pt, DWORD* effect) override
     {
-        *effect = Effect(pt);
+        *effect = Effect(pt, *effect);
         std::wstring key = bar->fileHoverKey_;
         bar->FileDragLeave();
         if (*effect == DROPEFFECT_NONE || !data)
             return S_OK;
+        if (key == kWorkDeskKey) {
+            if (bar->onDeskDrop)
+                bar->onDeskDrop(data);
+            return S_OK;
+        }
         FORMATETC fe{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
         STGMEDIUM sm{};
         if (FAILED(data->GetData(&fe, &sm)))
@@ -935,6 +944,12 @@ void Bar::SetUnread(int count)
         return;
     unread_ = count;
     Relayout();
+}
+
+void Bar::SetDeskFull(bool full)
+{
+    if (std::exchange(deskFull_, full) != full)
+        Relayout();
 }
 
 void Bar::SetDoNotDisturb(bool on)

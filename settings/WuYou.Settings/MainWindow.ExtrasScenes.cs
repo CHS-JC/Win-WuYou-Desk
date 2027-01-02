@@ -147,6 +147,80 @@ public sealed partial class MainWindow
         }
     }
 
+    // ---- WorkDesk: its panel with a few things in it ----
+
+    private sealed class WorkDeskScene : ModuleScene
+    {
+        // ui/work_desk_layout.h.
+        private const double CW = 396, Pad = 14, Head = 50, Gap = 10, Thumb = 84, NameH = 24, Row = Thumb + NameH + 8, CH = Head + 2 * Row + 4;
+        private const double Tile = (CW - 2 * Pad - 2 * Gap) / 3;
+        private static readonly (string Name, string Glyph, uint Top, uint Bottom)[] Things =
+        [
+            ("IMG_2041.jpg", "\uEB9F", 0x6AC4FF, 0x2D6BEA), ("Plan.pdf", "\uE8A5", 0xFF7A70, 0xE5383B), ("B7 12:40", "\uE8D2", 0xFFD25E, 0xF59F00),
+            ("PNG 1920 × 1080", "\uE7F4", 0x9DA6B5, 0x515A68), ("IMG_2042.jpg", "\uEB9F", 0x7CDB8A, 0x30B158), ("2027.xlsx", "\uE8A5", 0x63D297, 0x1E8E5A),
+        ];
+
+        private readonly PanelInk _ink = new();
+        private readonly TextBlock _title;
+        private readonly TextBlock[] _buttons, _names = new TextBlock[Things.Length];
+        private readonly Border[] _cards = new Border[Things.Length];
+        private readonly Grid[] _marks = new Grid[Things.Length];
+        private double _opened = double.MaxValue;
+
+        private sealed record Frame(double Left, double Top);
+
+        public WorkDeskScene(MainWindow m, Border stage, Canvas root) : base(m, stage, root)
+        {
+            _title = Words(15, _ink.Text, true);
+            _title.Text = "WorkDesk";
+            _buttons = [Symbol("\uE840", 14, _ink.Sub), Symbol("\uE77F", 14, _ink.Sub), Symbol("\uE74D", 14, _ink.Sub), Symbol("\uE8EA", 14, _ink.Sub)];
+            Marks.Children.Add(_title);
+            foreach (var b in _buttons) Marks.Children.Add(b);
+            for (int i = 0; i < Things.Length; i++)
+            {
+                _cards[i] = Plate(_ink.Card, 12);
+                _marks[i] = DrawnIcon(Things[i].Glyph, Things[i].Top, Things[i].Bottom);
+                _names[i] = Words(11.5, _ink.Text, false, TextAlignment.Center);
+                _names[i].Text = Things[i].Name;
+                Marks.Children.Add(_cards[i]);
+                Marks.Children.Add(_marks[i]);
+                Marks.Children.Add(_names[i]);
+            }
+        }
+
+        protected override bool IsOpen => M.CurrentSettings.WorkDesk;
+        protected override Size PopupSize => new(CW, CH);
+        protected override Vector2 Anchor => new((float)(Bar!.WorkDeskX >= 0 ? Bar.WorkDeskX + Bar.P / 2 : BarRight - 3 * Bar.P), (float)PopupBottom);
+        protected override void Ink(int piece, bool dark) => _ink.Set(dark);
+        protected override void Entered() => _opened = double.MaxValue;
+        protected override void PoppedIn() => _opened = Now;
+
+        protected override (GlassTile[] Tiles, object State) Pieces()
+        {
+            double w = CW * S, h = CH * S;
+            double left = Math.Clamp(Anchor.X - w / 2, 16, Math.Max(16, W - 16 - w)), top = PopupBottom - h;
+            return (new[] { new GlassTile(left, top, w, h, Radius * S) }, new Frame(left, top));
+        }
+
+        protected override bool Arrange(object state, double dt)
+        {
+            var f = (Frame)state;
+            PlaceMarks(f.Left, f.Top);
+            Box(_title, Pad + 4, 0, 160, Head);
+            for (int i = 0; i < _buttons.Length; i++) Box(_buttons[i], CW - Pad + 6 - 32 - i * 34, 0, 32, Head);
+            for (int i = 0; i < Things.Length; i++)
+            {
+                double e = _opened == double.MaxValue ? 1 : Motion.EaseOut(Math.Clamp((Now - _opened - 30 * i) / 260, 0, 1));
+                double x = Pad + i % 3 * (Tile + Gap), y = Head + i / 3 * Row + 8 * (1 - e);
+                Put(_cards[i], x, y, Tile, Thumb);
+                Put(_marks[i], x + (Tile - 44) / 2, y + (Thumb - 44) / 2, 44, 44);
+                Box(_names[i], x, y + Thumb, Tile, NameH);
+                _cards[i].Opacity = _marks[i].Opacity = _names[i].Opacity = e;
+            }
+            return _opened != double.MaxValue && Now - _opened < 260 + 30 * Things.Length;
+        }
+    }
+
     // ---- The folder stack: the folders fan out of the entry (or list in a card) ----
 
     private sealed class StacksScene : ModuleScene
@@ -195,7 +269,8 @@ public sealed partial class MainWindow
             M.CurrentSettings.ShowFolderStacks || M.CurrentSettings.FolderStacks.Count > 0 || M.CurrentSettings.FolderStackFiles.Count > 0;
         protected override Size PopupSize => Fan ? new Size(360, Gap + Icon + 6 * StepY + Margin) : new Size(ColumnW, 2 * ColumnPad + 5 * RowH);
         // One slot left of the tray, where the bar puts it.
-        protected override Vector2 Anchor => new((float)(Bar!.TrayX >= 0 ? Bar.TrayX - Bar.P * 0.6 : BarRight - 3 * Bar.P), (float)PopupBottom);
+        protected override Vector2 Anchor => new(
+            (float)(Bar!.StacksX >= 0 ? Bar.StacksX + Bar.P / 2 : Bar.TrayX >= 0 ? Bar.TrayX - Bar.P * 0.6 : BarRight - 3 * Bar.P), (float)PopupBottom);
         protected override void Ink(int piece, bool dark) => _ink.Set(dark);
         protected override void Entered() => _opened = double.MaxValue;
         protected override void PoppedIn() => _opened = Now;

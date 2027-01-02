@@ -114,6 +114,10 @@ struct Settings {
     std::wstring nowPlayingRhythm = L"live";   // live: the bars follow the sound | loop: a steady animation
     std::wstring nowPlayingAppMode = L"all";   // all | allow | block
     std::vector<std::wstring> nowPlayingApps;  // AUMIDs or exe names (max 64)
+    bool workDesk = true;            // WorkDesk, left of the tray: what lies there is gone after the next start of Windows
+    bool workDeskShots = true;       // screenshots come there, too
+    bool workDeskShotsOnly = false;  // and the file Windows saves of each one goes to the recycle bin
+    bool workDeskCable = true;       // a phone on the cable hands over what its camera adds
     bool showFolderStacks = false;   // the folder stack entry left of the tray
     std::wstring folderStackLayout = L"fan";   // fan | column
     int folderStackMax = 8;          // 4..24

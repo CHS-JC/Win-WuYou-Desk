@@ -133,6 +133,8 @@ bool Bar::HandleInputTimer(HWND h, WPARAM w)
         return true;
     case kFileHoverTimer:
         KillTimer(h, kFileHoverTimer);
+        if (fileHoverKey_ == kWorkDeskKey && onDeskDragHover)
+            onDeskDragHover(EntryRect(fileHoverKey_));
         if (!fileHoverKey_.empty() && !IsEntry(fileHoverKey_) && onFileDragHover)
             onFileDragHover(fileHoverKey_);
         return true;
@@ -239,7 +241,7 @@ void Bar::ClickEntry(const std::wstring& key)
     for (auto [k, f] : {std::pair{kClockKey, &onClockClick}, {kDesktopKey, &onDesktopClick}, {kAsideKey, &onAsideClick}, {kImeKey, &onImeClick}})
         if (key == k && *f)
             (*f)();
-    if ((key == kLaunchpadKey || key == kSpotlightKey || key == kMusicKey || key == kStacksKey) && onExtraClick)
+    if ((key == kLaunchpadKey || key == kSpotlightKey || key == kMusicKey || key == kStacksKey || key == kWorkDeskKey) && onExtraClick)
         onExtraClick(key, anchor);
 }
 
@@ -507,7 +509,7 @@ std::wstring Bar::FileDragOver(POINT screen)
     onInteract();
     ScreenToClient(input_, &screen);
     std::wstring key = HitTest(LayoutPoint(screen));
-    if (IsEntry(key))
+    if (IsEntry(key) && key != kWorkDeskKey)
         key.clear();
     if (key != fileHoverKey_) {
         fileHoverKey_ = key;
@@ -541,7 +543,7 @@ bool Bar::ApplyRemoteFileDragOver(POINT screen, std::wstring& keyOut)
     if (!visible_ || tucked_ || slidOut_)
         return false;
     keyOut = FileDragOver(screen);
-    return !keyOut.empty() && canOpenFiles && canOpenFiles(keyOut);
+    return keyOut == kWorkDeskKey || (!keyOut.empty() && canOpenFiles && canOpenFiles(keyOut));
 }
 
 void Bar::ApplyRemoteFileDragLeave()
@@ -553,6 +555,11 @@ void Bar::ApplyRemoteFileDragLeave()
 void Bar::ApplyRemoteDropFiles(const std::wstring& key, const std::vector<std::wstring>& files)
 {
     FileDragLeave();
+    if (key == kWorkDeskKey) {
+        if (!files.empty() && onDeskFiles)
+            onDeskFiles(files);
+        return;
+    }
     if (!key.empty() && !files.empty() && (!canOpenFiles || canOpenFiles(key)) && onDropFiles)
         onDropFiles(key, files);
 }
@@ -737,6 +744,8 @@ std::wstring Bar::TooltipText(const std::wstring& key) const
         return musicTip_.empty() ? std::wstring(Tr(L"Now Playing")) : musicTip_;
     if (key == kStacksKey)
         return Tr(L"File Stacks");
+    if (key == kWorkDeskKey)
+        return L"WorkDesk";
     if (key == kNotifyKey) {
         if (dnd_)
             return unread_ ? TrFormat(L"%d unread notifications · Do Not Disturb", int(unread_)) : Tr(L"Notifications · Do Not Disturb");

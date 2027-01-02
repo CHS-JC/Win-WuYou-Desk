@@ -327,7 +327,7 @@ try {
         } finally { $quit.Dispose() }
     }
     # The search service ends with WuYou; the file manager's and the task manager's windows are the user's own and are closed here.
-    foreach ($name in @('WuYouSearch', 'WuYouFiles', 'WuYouTasks')) {
+    foreach ($name in @('WuYouSearch', 'WuYouFiles', 'WuYouTasks', 'WuYouLink')) {
         $programExe = Join-Path $installRoot ($name + '.exe')
         foreach ($process in @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object {
             try { $_.Path -and [string]::Equals($_.Path, $programExe, [StringComparison]::OrdinalIgnoreCase) } catch { $false }
@@ -339,10 +339,10 @@ try {
         }
     }
     # The search's index is only a copy of what is on the drives. Settings stay, as the question promised.
-    # The dialogs' library is a copy too; a program still open may hold it, unused.
-    foreach ($copy in 'WuYou\search', 'WuYou\dialogs') {
+    # The dialogs' library is a copy too; a program still open may hold it, unused. What lies on WorkDesk was only for now.
+    foreach ($copy in 'WuYou\search', 'WuYou\dialogs', 'WuYou\WorkDesk', 'WuYou\WorkDesk.gone', 'WuYou\WorkDesk.since', 'WuYou\link.key') {
         $ownData = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) $copy
-        if (Test-Path -LiteralPath $ownData -PathType Container) {
+        if (Test-Path -LiteralPath $ownData) {
             try { Remove-Item -LiteralPath $ownData -Recurse -Force } catch { }
         }
     }

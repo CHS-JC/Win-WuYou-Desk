@@ -80,6 +80,10 @@
 | `nowPlayingRhythm` | string | `live` / `loop` | `live` | 五根竖杠跟随播放器的实际音量律动，或播放固定的律动动画 |
 | `nowPlayingAppMode` | string | `all` / `allow` / `block` | `all` | 正在播放媒体会话的应用过滤模式：全部、仅允许列表、排除列表 |
 | `nowPlayingApps` | string[] | 最多 64 项 | `[]` | 正在播放过滤列表（AUMID 或可执行文件名），每项去除首尾空白并丢弃空项 |
+| `workDesk` | bool | | true | 托盘左侧的 WorkDesk 入口：临时存放文件、图片、文字与截图，下次登录 Windows 时清空；关闭后不监听剪贴板 |
+| `workDeskShots` | bool | | true | 截图自动进入 WorkDesk（只认截图工具与 PrintScreen 放入剪贴板的图片） |
+| `workDeskShotsOnly` | bool | | false | 截图只留在 WorkDesk：Windows 同时存入“屏幕截图”文件夹的文件移入回收站 |
+| `workDeskCable` | bool | | true | 手机用数据线连接时，新拍的照片、视频和截图自动复制到 WorkDesk |
 | `showFolderStacks` | bool | | false | 托盘左侧的文件夹叠放入口 |
 | `folderStackLayout` | string | `fan` / `column` | `fan` | 文件夹叠放的展开样式：扇形（`fan`）或列表（`column`） |
 | `folderStackMax` | number | 4–24 | 8 | 文件夹叠放一次最多显示的项目数量（整数，超出范围截断） |

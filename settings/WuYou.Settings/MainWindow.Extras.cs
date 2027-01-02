@@ -10,21 +10,22 @@ using Windows.UI;
 namespace WuYou.Settings;
 
 // The pages of the bar's newer entries: the now-playing entry (page 15), the folder stack (page 16),
-// Launchpad (page 17) and Spotlight (page 19). Each page is built here when the window first asks
+// Launchpad (page 17), Spotlight (page 19) and WorkDesk (page 22). Each page is built here when the window first asks
 // for it (ExtrasPage, ExtrasSide), its navigation item with it; its controls read the settings each
 // time the page shows. The previews are module scenes: the card, and the stack as it opens.
 public sealed partial class MainWindow
 {
-    private const int NowPlayingPage = 15, StacksPage = 16, LaunchpadPage = 17, SpotlightPage = 19;
+    private const int NowPlayingPage = 15, StacksPage = 16, LaunchpadPage = 17, SpotlightPage = 19, WorkDeskPage = 22;
     private static readonly string[] MotionTags = ["off", "subtle", "normal", "vivid"];
     private static readonly int[] StackMaxima = [8, 12, 16, 24];
 
-    private StackPanel? _npMain, _npSide, _stMain, _stSide, _lpMain, _lpSide, _spMain, _spSide;
-    private Border? _npStage, _stStage, _lpStage, _spStage;
-    private Canvas? _npCanvas, _stCanvas, _lpCanvas, _spCanvas;
-    private ModuleScene? _npScene, _stScene, _lpScene, _spScene;
+    private StackPanel? _npMain, _npSide, _stMain, _stSide, _lpMain, _lpSide, _spMain, _spSide, _wdMain, _wdSide;
+    private Border? _npStage, _stStage, _lpStage, _spStage, _wdStage;
+    private Canvas? _npCanvas, _stCanvas, _lpCanvas, _spCanvas, _wdCanvas;
+    private ModuleScene? _npScene, _stScene, _lpScene, _spScene, _wdScene;
     private ToggleTile? _npMenuBarSwitch, _spMenuBarSwitch; // MenuBarToggle
     private ToggleTile? _launchpadSwitch, _lpHideLabelsSwitch, _npSwitch, _npPausedSwitch, _stSwitch, _spSwitch, _spFilesSwitch;
+    private ToggleTile? _wdSwitch, _wdShotsSwitch, _wdShotsOnlySwitch, _wdCableSwitch;
     private SegmentTrack? _lpLayout, _lpMaterial, _lpShortcut, _npMotion, _npRhythm, _stLayout, _stMax, _spShortcut;
     private StackItemsGroup? _stFoldersGroup, _stFilesGroup;
     private readonly ObservableCollection<StackItemVm> _stFolderVms = [];
@@ -34,13 +35,13 @@ public sealed partial class MainWindow
     private StackPanel ExtrasPage(int page)
     {
         BuildExtras();
-        return page switch { NowPlayingPage => _npMain!, StacksPage => _stMain!, SpotlightPage => _spMain!, _ => _lpMain! };
+        return page switch { NowPlayingPage => _npMain!, StacksPage => _stMain!, SpotlightPage => _spMain!, WorkDeskPage => _wdMain!, _ => _lpMain! };
     }
 
     private StackPanel ExtrasSide(int page)
     {
         BuildExtras();
-        return page switch { NowPlayingPage => _npSide!, StacksPage => _stSide!, SpotlightPage => _spSide!, _ => _lpSide! };
+        return page switch { NowPlayingPage => _npSide!, StacksPage => _stSide!, SpotlightPage => _spSide!, WorkDeskPage => _wdSide!, _ => _lpSide! };
     }
 
     private ModuleScene? ExtrasScene(int page) => page switch
@@ -49,12 +50,13 @@ public sealed partial class MainWindow
         StacksPage => _stScene ??= new StacksScene(this, _stStage!, _stCanvas!),
         LaunchpadPage => _lpScene ??= new LaunchpadScene(this, _lpStage!, _lpCanvas!),
         SpotlightPage => _spScene ??= new SpotlightScene(this, _spStage!, _spCanvas!),
+        WorkDeskPage => _wdScene ??= new WorkDeskScene(this, _wdStage!, _wdCanvas!),
         _ => null,
     };
 
     // The bar pages' scenes and these pages' (Scenes in MainWindow.Modules.cs).
     private IEnumerable<ModuleScene> WithExtras(ModuleScene?[] scenes) =>
-        scenes.Append(_npScene).Append(_stScene).Append(_lpScene).Append(_spScene).OfType<ModuleScene>();
+        scenes.Append(_npScene).Append(_stScene).Append(_lpScene).Append(_spScene).Append(_wdScene).OfType<ModuleScene>();
 
     // ---- Building ----
 
@@ -65,7 +67,9 @@ public sealed partial class MainWindow
         (_stMain, _stStage, _stCanvas) = StagePage();
         (_lpMain, _lpStage, _lpCanvas) = StagePage();
         (_spMain, _spStage, _spCanvas) = StagePage();
+        (_wdMain, _wdStage, _wdCanvas) = StagePage();
         int at = CenterStack.Children.IndexOf(MainIme) + 1;
+        CenterStack.Children.Insert(at, _wdMain);
         CenterStack.Children.Insert(at, _spMain);
         CenterStack.Children.Insert(at, _lpMain);
         CenterStack.Children.Insert(at, _stMain);
@@ -91,11 +95,26 @@ public sealed partial class MainWindow
         InspectorStack.Children.Add(_lpSide);
         _spSide = BuildSpotlightSide();
         InspectorStack.Children.Add(_spSide);
+        _wdSwitch = Toggle("Show on the taskbar", "Turn on WorkDesk",
+            "A place for what you need only for now: drag files, pictures and texts onto its entry on the taskbar. A restart of Windows empties it.",
+            (s, on) => s.WorkDesk = on);
+        _wdShotsSwitch = Toggle("Collect screenshots", "Collect screenshots",
+            "Each one is there as soon as it is taken, and can be copied or dragged into any app.",
+            (s, on) => s.WorkDeskShots = on);
+        _wdShotsOnlySwitch = Toggle("Keep them only there", "Keep screenshots only in WorkDesk",
+            "The file that Windows saves in the folder Screenshots goes to the recycle bin.", (s, on) => s.WorkDeskShotsOnly = on);
+        _wdCableSwitch = Toggle("New photos by cable", "Take over new photos from a phone on the cable",
+            "While a phone is plugged in and shares its files, each new photo and screenshot comes here by itself. By Wi-Fi, connect one with the phone button in WorkDesk.",
+            (s, on) => s.WorkDeskCable = on);
+        _wdSide = Side("WorkDesk", _wdSwitch, _wdShotsSwitch, _wdShotsOnlySwitch, _wdCableSwitch);
+        InspectorStack.Children.Add(_wdSide);
         // Each page reads the settings as it shows (they may have changed elsewhere since).
         _npSide.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => { if (_npSide.Visibility == Visibility.Visible) LoadExtras(); });
         _stSide.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => { if (_stSide.Visibility == Visibility.Visible) LoadExtras(); });
         AddNavItem(NowPlayingPage, "", "Now Playing", "12");
         AddNavItem(StacksPage, "", "File Stacks", "10"); // the bar's order: the stack sits left of the tray
+        AddNavItem(WorkDeskPage, "\uE8F1", "WorkDesk", "16");
+        _wdSide.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => { if (_wdSide.Visibility == Visibility.Visible) LoadExtras(); });
         _lpSide.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => { if (_lpSide.Visibility == Visibility.Visible) LoadExtras(); });
         // The bar's order, left to right: the start menu, Launchpad, the stack, then the tray's side.
         AddNavItem(LaunchpadPage, "\uF0E2", "Launchpad", "10");
@@ -299,6 +318,10 @@ public sealed partial class MainWindow
         Check(_npMotion, MotionTags.Contains(s.NowPlayingMotion) ? s.NowPlayingMotion : "normal");
         Check(_npRhythm, s.NowPlayingRhythm == "loop" ? "loop" : "live");
         RefreshPlayers();
+        _wdSwitch?.IsOn = s.WorkDesk;
+        _wdShotsSwitch?.IsOn = s.WorkDeskShots;
+        _wdShotsOnlySwitch?.IsOn = s.WorkDeskShotsOnly;
+        _wdCableSwitch?.IsOn = s.WorkDeskCable;
         _stSwitch?.IsOn = s.ShowFolderStacks;
         Check(_stLayout, s.FolderStackLayout == "column" ? "column" : "fan");
         int max = StackMaxima.MinBy(n => Math.Abs(n - s.FolderStackMax));

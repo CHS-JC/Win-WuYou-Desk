@@ -58,6 +58,10 @@ internal sealed partial class BarSettings
             ["nowPlayingMotion"] = NowPlayingMotion,
             ["nowPlayingRhythm"] = NowPlayingRhythm,
             ["nowPlayingAppMode"] = NowPlayingAppMode,
+            ["workDesk"] = WorkDesk,
+            ["workDeskShots"] = WorkDeskShots,
+            ["workDeskShotsOnly"] = WorkDeskShotsOnly,
+            ["workDeskCable"] = WorkDeskCable,
             ["showFolderStacks"] = ShowFolderStacks,
             ["folderStackLayout"] = FolderStackLayout,
             ["folderStackMax"] = (double)FolderStackMax, // as the other numbers: read back as a double in memory too
@@ -541,6 +545,10 @@ internal sealed partial class BarSettings
         string appMode = Str("nowPlayingAppMode", f.NowPlayingAppMode);
         s.NowPlayingAppMode = appMode is "allow" or "block" ? appMode : "all";
         s.NowPlayingApps = ReadStringArray(o, "nowPlayingApps", f.NowPlayingApps, 64);
+        s.WorkDesk = Flag("workDesk", f.WorkDesk);
+        s.WorkDeskShots = Flag("workDeskShots", f.WorkDeskShots);
+        s.WorkDeskShotsOnly = Flag("workDeskShotsOnly", f.WorkDeskShotsOnly);
+        s.WorkDeskCable = Flag("workDeskCable", f.WorkDeskCable);
         s.ShowFolderStacks = Flag("showFolderStacks", f.ShowFolderStacks);
         string stackLayout = Str("folderStackLayout", f.FolderStackLayout);
         s.FolderStackLayout = stackLayout == "column" ? "column" : "fan";

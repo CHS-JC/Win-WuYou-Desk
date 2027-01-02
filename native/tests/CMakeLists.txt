@@ -30,6 +30,7 @@ add_executable(wuyou_unit_tests
     desktop_shelf.cpp
     folder_stack_layout.cpp
     folder_stacks.cpp
+    work_desk.cpp
     game_pause.cpp
     genie_mesh.cpp
     genie_minimize.cpp

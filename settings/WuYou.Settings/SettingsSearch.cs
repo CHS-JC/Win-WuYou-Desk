@@ -64,6 +64,7 @@ internal static class SettingsSearch
         ["Input method"] = "ime keyboard language layout tastatur eingabe 输入法 键盘",
         ["Now Playing"] = "music media spotify player musik medien wiedergabe 音乐 播放",
         ["File Stacks"] = "folder downloads ordner stapel 文件夹 下载",
+        ["WorkDesk"] = "shelf clipboard screenshot phone airdrop drop temporary ablage zwischenablage bildschirmfoto handy 暂存 截图 手机 剪贴板",
         ["Launchpad"] = "all apps grid alle programme 启动台 应用",
         ["Menu bar"] = "top bar mac file edit oben menü 菜单栏",
         ["Spotlight"] = "search find suche suchen finden 搜索",

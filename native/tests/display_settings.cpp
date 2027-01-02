@@ -399,8 +399,9 @@ TEST(DisplaySettingsTest, ExtrasSettings)
     Settings defaults, parsed;
     EXPECT_TRUE(defaults.showLaunchpad && defaults.launchpadMaterial == L"bar" && defaults.launchpadLayout == L"window" && defaults.showNowPlaying &&
                 defaults.nowPlayingShowPaused && defaults.nowPlayingMotion == L"normal" && defaults.nowPlayingAppMode == L"all" &&
-                defaults.nowPlayingApps.empty() && !defaults.showFolderStacks && defaults.folderStackLayout == L"fan" && defaults.folderStackMax == 8 &&
-                defaults.folderStacks.empty() && defaults.folderStackFiles.empty())
+                defaults.nowPlayingApps.empty() && defaults.workDesk && defaults.workDeskShots && !defaults.workDeskShotsOnly && defaults.workDeskCable &&
+                !defaults.showFolderStacks && defaults.folderStackLayout == L"fan" && defaults.folderStackMax == 8 && defaults.folderStacks.empty() &&
+                defaults.folderStackFiles.empty())
         << "extras settings have expected defaults";
     EXPECT_TRUE(Settings::FromJson(LR"({})", Settings{}, parsed) && parsed.showLaunchpad && parsed.showNowPlaying && parsed.nowPlayingShowPaused &&
                 parsed.nowPlayingMotion == L"normal" && parsed.nowPlayingAppMode == L"all" && parsed.nowPlayingApps.empty() && !parsed.showFolderStacks &&
@@ -416,6 +417,9 @@ TEST(DisplaySettingsTest, ExtrasSettings)
     custom.nowPlayingMotion = L"vivid";
     custom.nowPlayingAppMode = L"allow";
     custom.nowPlayingApps = {L"spotify.exe", L"Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"};
+    custom.workDesk = custom.workDeskShots = false;
+    custom.workDeskShotsOnly = true;
+    custom.workDeskCable = false;
     custom.showFolderStacks = true;
     custom.folderStackLayout = L"column";
     custom.folderStackMax = 24;
@@ -423,9 +427,9 @@ TEST(DisplaySettingsTest, ExtrasSettings)
     custom.folderStackFiles = {L"C:\\Users\\Demo\\Notes.pdf", L"D:\\Deck.pptx"};
     EXPECT_TRUE(Settings::FromJson(custom.ToJson(), Settings{}, parsed) && !parsed.showLaunchpad && parsed.launchpadMaterial == L"tint" &&
                 parsed.launchpadLayout == L"fullscreen" && !parsed.showNowPlaying && !parsed.nowPlayingShowPaused && parsed.nowPlayingMotion == L"vivid" &&
-                parsed.nowPlayingAppMode == L"allow" && parsed.nowPlayingApps == custom.nowPlayingApps && parsed.showFolderStacks &&
-                parsed.folderStackLayout == L"column" && parsed.folderStackMax == 24 && parsed.folderStacks == custom.folderStacks &&
-                parsed.folderStackFiles == custom.folderStackFiles)
+                parsed.nowPlayingAppMode == L"allow" && parsed.nowPlayingApps == custom.nowPlayingApps && !parsed.workDesk && !parsed.workDeskShots &&
+                parsed.workDeskShotsOnly && !parsed.workDeskCable && parsed.showFolderStacks && parsed.folderStackLayout == L"column" &&
+                parsed.folderStackMax == 24 && parsed.folderStacks == custom.folderStacks && parsed.folderStackFiles == custom.folderStackFiles)
         << "extras settings survive round trip";
 
     EXPECT_TRUE(Settings::FromJson(
